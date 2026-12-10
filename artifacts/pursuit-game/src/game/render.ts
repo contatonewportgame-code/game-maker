@@ -3761,15 +3761,20 @@ export function drawPlayer(
     return { poseKey: 'roll', destX, destY, dw, dh, anchorX, flip: rollFlip };
   }
 
-  if (spriteImg && spriteImg.complete && spriteImg.naturalWidth > 0) {
+  // A pose usa a sheet dela quando ela já carregou, mesmo que o sprite
+  // estático ainda esteja carregando ou tenha falhado: o jogador nunca
+  // fica a partida inteira como retângulo por causa de uma só imagem.
+  const spriteOk = !!spriteImg && spriteImg.complete && spriteImg.naturalWidth > 0;
+  const isRunAnim = (p.state === 'run' || p.state === 'climb' || p.state === 'wallrun') &&
+                    !!runSheetImg && runSheetImg.complete && runSheetImg.naturalWidth > 0;
+  const isIdleAnim = p.state === 'idle' &&
+                     !!idleImg && idleImg.complete && idleImg.naturalWidth > 0;
+  const isJumpAnim = (p.state === 'jump' || p.state === 'fall' || p.state === 'hurt' || p.state === 'dead' ||
+                     (p.state === 'wallclimb' && !p.isWallClimbUp && !p.isWallHanging)) &&
+                     !!jumpSheetImg && jumpSheetImg.complete && jumpSheetImg.naturalWidth > 0;
+
+  if (spriteOk || isRunAnim || isIdleAnim || isJumpAnim) {
     const key = getSpriteKey(p.state);
-    const isRunAnim = (p.state === 'run' || p.state === 'climb' || p.state === 'wallrun') &&
-                      runSheetImg && runSheetImg.complete && runSheetImg.naturalWidth > 0;
-    const isIdleAnim = p.state === 'idle' &&
-                       idleImg && idleImg.complete && idleImg.naturalWidth > 0;
-    const isJumpAnim = (p.state === 'jump' || p.state === 'fall' || p.state === 'hurt' || p.state === 'dead' ||
-                       (p.state === 'wallclimb' && !p.isWallClimbUp && !p.isWallHanging)) &&
-                       jumpSheetImg && jumpSheetImg.complete && jumpSheetImg.naturalWidth > 0;
 
     const FOOT_OFFSET = 28;
 
@@ -3900,13 +3905,24 @@ export function drawPlayer(
         destX, topDestY, dw, topDestH,    // dest: scaled from waist up
       );
       ctx.restore();
-    } else {
+    } else if (spriteImg) {
       const reg = SPRITE_REGIONS[key];
       ctx.drawImage(
         spriteImg,
         reg.sx, reg.sy, reg.sw, reg.sh,
         destX, destY, dw, dh,
       );
+    } else {
+      // Nenhuma imagem disponível para esta pose: retângulo (só acontece
+      // se todas as imagens falharem — o retry do carregamento cobre isso).
+      // Restaura antes de desenhar, como o fallback externo: o retângulo
+      // usa as coordenadas sem os transforms de lean/flip.
+      ctx.restore();
+      ctx.fillStyle = p.invincible ? '#aa4444' : COLORS.playerHoodie;
+      ctx.fillRect(px, py, p.w, ph);
+      ctx.fillStyle = COLORS.playerSkin;
+      ctx.fillRect(px + 6, py + 2, 14, 12);
+      return null;
     }
 
     // Overlay vermelho-vinho recortado pelo contorno do sprite (sem bordas quadradas)

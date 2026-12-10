@@ -15,13 +15,36 @@
 import PartySocket from 'partysocket';
 import type { Player, PlayerState } from './types';
 
-// Configuração travada da corrida online (fase 1): igual à do ranking do
-// modo história — Melhor de 1, drone sim, checkpoints sim.
-export const ONLINE_RACE_CONFIG = {
+// Configuração da sala, escolhida pelo CRIADOR no painel de corrida
+// (Melhor de 1/2/3, drone sim/não, checkpoints sim/não). Espelha
+// `party/src/protocol.ts` — se mudar lá, mudar aqui também.
+export interface OnlineRoomConfig {
+  rounds: 1 | 2 | 3;
+  droneEnabled: boolean;
+  checkpointsEnabled: boolean;
+}
+
+// Padrão quando a sala não traz config (ex.: Worker antigo).
+export const DEFAULT_ONLINE_RACE_CONFIG: OnlineRoomConfig = {
   rounds: 1,
   droneEnabled: true,
   checkpointsEnabled: true,
-} as const;
+};
+
+/** Valida uma config vinda do servidor; qualquer valor fora do esperado
+ *  volta para o padrão, sem quebrar a sala. */
+export function normalizeRoomConfig(value: unknown): OnlineRoomConfig {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    return { ...DEFAULT_ONLINE_RACE_CONFIG };
+  }
+  const v = value as Record<string, unknown>;
+  const rounds = v.rounds === 2 || v.rounds === 3 ? v.rounds : 1;
+  return {
+    rounds,
+    droneEnabled: typeof v.droneEnabled === 'boolean' ? v.droneEnabled : true,
+    checkpointsEnabled: typeof v.checkpointsEnabled === 'boolean' ? v.checkpointsEnabled : true,
+  };
+}
 
 export const ONLINE_COUNTDOWN_MS = 4000;
 export const ONLINE_SNAPSHOT_HZ = 15;
@@ -30,6 +53,8 @@ export const ONLINE_SNAPSHOT_HZ = 15;
 export const ONLINE_RENDER_DELAY_MS = 100;
 // Sem snapshot por mais que isso, o oponente é considerado travado.
 export const ONLINE_OPPONENT_STALE_MS = 700;
+// Salto de posição acima disso é respawn/morte: teleporta em vez de deslizar.
+export const ONLINE_TELEPORT_PX = 500;
 // Se o oponente já terminou e eu não terminar neste prazo, desisto.
 export const ONLINE_OPPONENT_FINISH_TIMEOUT_MS = 90_000;
 
@@ -65,6 +90,8 @@ export interface JoinedPayload {
   startsAt: number | null;
   youFinished: boolean;
   lastResult: RoundResultPayload | null;
+  /** Config da sala, definida pelo criador (quem entra aplica ela). */
+  config: OnlineRoomConfig;
 }
 
 export interface OnlineRaceHandlers {
@@ -130,6 +157,8 @@ export class OnlineRaceClient {
   private readonly host: string;
   private readonly mode: 'create' | 'join';
   private readonly handlers: OnlineRaceHandlers;
+  /** Config da sala — só quem CRIA manda; quem entra recebe do servidor. */
+  private readonly config: OnlineRoomConfig | null;
   private openedCount = 0;
   private closed = false;
 
@@ -140,6 +169,7 @@ export class OnlineRaceClient {
     playerId: string,
     mode: 'create' | 'join',
     handlers: OnlineRaceHandlers,
+    config?: OnlineRoomConfig | null,
   ) {
     this.host = host;
     this.roomCode = roomCode;
@@ -147,6 +177,7 @@ export class OnlineRaceClient {
     this.playerId = playerId;
     this.mode = mode;
     this.handlers = handlers;
+    this.config = config ?? null;
   }
 
   connect(): void {
@@ -164,7 +195,14 @@ export class OnlineRaceClient {
       if (this.openedCount > 1) this.handlers.onReconnected();
       // (Re)envia o join: no 1º open ele vai junto com o ready (o
       // PartySocket enfileira até abrir); num reconnect, reanexa a vaga.
-      this.send({ type: 'join', nickname: this.nickname, playerId: this.playerId, mode: this.mode });
+      // Quem cria manda a config da sala junto; quem entra não manda nada.
+      this.send({
+        type: 'join',
+        nickname: this.nickname,
+        playerId: this.playerId,
+        mode: this.mode,
+        ...(this.mode === 'create' && this.config ? { config: this.config } : {}),
+      });
       this.send({ type: 'ready' });
     });
     socket.addEventListener('message', (event) => {
@@ -250,13 +288,29 @@ export class OnlineRaceClient {
 
 /**
  * Interpola os snapshots do oponente para desenhar ele andando suave, em
- * vez de teleportar a cada pacote (~15 Hz). Guarda os últimos snapshots
- * com o instante local de chegada e amostra a posição de 100 ms atrás.
+ * vez de teleportar a cada pacote (~15 Hz).
+ *
+ * A interpolação usa o relógio `t` que vem DENTRO do snapshot (ms da
+ * corrida do remetente), não a hora de chegada do pacote: assim um atraso
+ * ou uma rajada na rede não vira "fast-forward" — o oponente anda sempre
+ * na velocidade real dele, 100 ms atrás do relógio dele. O relógio de
+ * renderização avança em tempo real (performance.now) e nunca corre atrás
+ * dos pacotes: se ficar mais de 1 s atrás do remetente, ele salta para
+ * perto do snapshot mais novo (um teleporte só, em vez de um disparo).
+ * Saltos grandes de posição entre dois snapshots seguidos (respawn/morte)
+ * também teleportam direto, em vez de deslizar rápido pelo mapa.
  */
 export class OpponentInterpolator {
   private buf: { snap: RaceSnapshot; at: number }[] = [];
+  /** Relógio de renderização, no relógio `t` do remetente. */
+  private renderT: number | null = null;
+  private lastNowMs: number | null = null;
 
   push(snap: RaceSnapshot, nowMs: number): void {
+    // Pacote fora de ordem ou duplicado (chegou depois de um mais novo):
+    // ignora, senão o relógio de renderização andaria para trás.
+    const last = this.buf[this.buf.length - 1];
+    if (last && snap.t <= last.snap.t) return;
     this.buf.push({ snap, at: nowMs });
     while (this.buf.length > 24) this.buf.shift();
     while (this.buf.length > 2 && this.buf[0].at < nowMs - 1000) this.buf.shift();
@@ -264,6 +318,8 @@ export class OpponentInterpolator {
 
   reset(): void {
     this.buf = [];
+    this.renderT = null;
+    this.lastNowMs = null;
   }
 
   get last(): RaceSnapshot | null {
@@ -280,15 +336,39 @@ export class OpponentInterpolator {
 
   sample(nowMs: number): RaceSnapshot | null {
     if (this.buf.length === 0) return null;
-    const target = nowMs - ONLINE_RENDER_DELAY_MS;
-    if (this.buf.length === 1 || target <= this.buf[0].at) return this.buf[0].snap;
-    const last = this.buf[this.buf.length - 1];
-    if (target >= last.at) return last.snap;
+    const newest = this.buf[this.buf.length - 1].snap;
+
+    // Avança o relógio de renderização em tempo real, nunca mais rápido
+    // que os pacotes: ele fica sempre ONLINE_RENDER_DELAY_MS atrás do
+    // snapshot mais novo.
+    const dtMs = this.lastNowMs === null ? 0 : Math.max(0, Math.min(250, nowMs - this.lastNowMs));
+    this.lastNowMs = nowMs;
+    if (this.renderT === null) {
+      this.renderT = newest.t - ONLINE_RENDER_DELAY_MS;
+    } else {
+      this.renderT += dtMs;
+      const newestTarget = newest.t - ONLINE_RENDER_DELAY_MS;
+      if (this.renderT > newestTarget) this.renderT = newestTarget;
+      // Atrasei demais (rede travou e voltou em rajada): salta o relógio
+      // para perto do mais novo em vez de disparar o oponente para alcançar.
+      if (this.renderT < newest.t - 1200) this.renderT = newestTarget;
+    }
+    const target = this.renderT;
+
+    // Descarta o que já passou (mantém o par que cerca o alvo).
+    while (this.buf.length > 1 && this.buf[1].snap.t <= target) this.buf.shift();
+
+    if (this.buf.length === 1 || target <= this.buf[0].snap.t) return this.buf[0].snap;
+    if (target >= newest.t) return newest;
     for (let i = 0; i < this.buf.length - 1; i++) {
       const a = this.buf[i];
       const b = this.buf[i + 1];
-      if (target >= a.at && target <= b.at) {
-        const f = b.at === a.at ? 0 : (target - a.at) / (b.at - a.at);
+      if (target >= a.snap.t && target <= b.snap.t) {
+        // Salto grande de posição (respawn/morte): teleporta direto.
+        if (Math.abs(b.snap.x - a.snap.x) > ONLINE_TELEPORT_PX || Math.abs(b.snap.y - a.snap.y) > ONLINE_TELEPORT_PX) {
+          return b.snap;
+        }
+        const f = b.snap.t === a.snap.t ? 0 : (target - a.snap.t) / (b.snap.t - a.snap.t);
         return {
           ...b.snap,
           x: a.snap.x + (b.snap.x - a.snap.x) * f,
@@ -298,7 +378,7 @@ export class OpponentInterpolator {
         };
       }
     }
-    return last.snap;
+    return newest;
   }
 }
 

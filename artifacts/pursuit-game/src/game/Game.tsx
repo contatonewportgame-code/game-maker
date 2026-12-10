@@ -5,8 +5,9 @@ import { createGhostPlayer, stepGhostPlayer, isGhostDead, loadGhostRecording, is
 import {
   OnlineRaceClient, OpponentInterpolator, advanceRemotePlayer,
   generateRoomCode, createPlayerId, getMultiplayerHost, isOnlineConfigured,
+  DEFAULT_ONLINE_RACE_CONFIG, normalizeRoomConfig,
   ONLINE_OPPONENT_FINISH_TIMEOUT_MS,
-  type JoinedPayload, type OnlineRaceHandlers, type PlayerSlot, type RaceSnapshot, type RoundResultPayload,
+  type JoinedPayload, type OnlineRaceHandlers, type OnlineRoomConfig, type PlayerSlot, type RaceSnapshot, type RoundResultPayload,
 } from './multiplayer';
 import { CAPITULO_1_TEXTO } from './capitulo1';
 import type { GameState, Keys, Player, Drone, Platform, Bystander } from './types';
@@ -792,6 +793,12 @@ export default function Game() {
   const onlineAwaitingResultRef = useRef(false);
   const onlineSeriesRef = useRef(false);
   const onlineInterpolatorRef = useRef(new OpponentInterpolator());
+  // Config da sala online (a do criador): aplicada nas refs da corrida
+  // quando o segundo jogador entra, e usada na largada de cada round.
+  const onlineRoomConfigRef = useRef<OnlineRoomConfig>({ ...DEFAULT_ONLINE_RACE_CONFIG });
+  // Placar da série online (vitórias minhas e do oponente). Sobrevive ao
+  // resetGame de cada round; zera quando a série acaba (vitória/derrota).
+  const onlineSeriesWinsRef = useRef({ me: 0, opponent: 0 });
   const onlineOpponentFinishedAtRef = useRef<number | null>(null);
   const onlineLastSnapshotSentRef = useRef(0);
   const onlinePlayerIdRef = useRef<string>(createPlayerId());
@@ -1316,9 +1323,14 @@ export default function Game() {
   // o lobby está aberto (as teclas não agem por trás dele).
   type OnlinePanelState =
     | { mode: 'lobby'; roomCode: string; error: string | null }
-    | { mode: 'waiting'; roomCode: string; opponentNickname: string | null; rematch: boolean; error: string | null }
-    | { mode: 'result'; roomCode: string; opponentNickname: string | null; winner: 'me' | 'opponent'; myTime: number | null; opponentTime: number | null; reason: 'finish' | 'walkover' };
+    | { mode: 'waiting'; roomCode: string; opponentNickname: string | null; rematch: boolean; error: string | null; seriesScore?: { me: number; opponent: number } }
+    | { mode: 'result'; roomCode: string; opponentNickname: string | null; winner: 'me' | 'opponent'; myTime: number | null; opponentTime: number | null; reason: 'finish' | 'walkover'; seriesScore?: { me: number; opponent: number } };
   const [onlinePanel, setOnlinePanel] = useState<OnlinePanelState | null>(null);
+  // Config mostrada no painel online (a do criador ao abrir o lobby; a da
+  // sala quando o segundo jogador entra).
+  const [onlineConfig, setOnlineConfig] = useState<OnlineRoomConfig>({ ...DEFAULT_ONLINE_RACE_CONFIG });
+  const onlineConfigLabel = (config: OnlineRoomConfig) =>
+    `Melhor de ${config.rounds} • Drone: ${config.droneEnabled ? 'sim' : 'não'} • Checkpoints: ${config.checkpointsEnabled ? 'sim' : 'não'}`;
   // Aviso fino durante a corrida (ex.: oponente terminou, conexão caiu).
   const [onlineNotice, setOnlineNotice] = useState<string | null>(null);
   const clickCoordsTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -1766,6 +1778,7 @@ export default function Game() {
     onlineFinishedRef.current = false;
     onlineAwaitingResultRef.current = false;
     onlineSeriesRef.current = false;
+    onlineSeriesWinsRef.current = { me: 0, opponent: 0 };
     onlineOpponentFinishedAtRef.current = null;
     onlinePanelOpenRef.current = false;
     setOnlinePanel(null);
@@ -1787,6 +1800,7 @@ export default function Game() {
     onlineFinishedRef.current = false;
     onlineAwaitingResultRef.current = false;
     onlineSeriesRef.current = false;
+    onlineSeriesWinsRef.current = { me: 0, opponent: 0 };
     onlineOpponentFinishedAtRef.current = null;
     onlinePanelOpenRef.current = false;
     setOnlinePanel(null);
@@ -1797,6 +1811,13 @@ export default function Game() {
     raceMenuOpenRef.current = false;
     onlinePanelOpenRef.current = true;
     setOnlineNotice(null);
+    // O lobby mostra a config atual do painel de corrida — é ela que vai
+    // valer na sala se eu criar (o segundo jogador recebe ela ao entrar).
+    setOnlineConfig({
+      rounds: raceRoundTargetRef.current,
+      droneEnabled: raceDroneEnabledRef.current,
+      checkpointsEnabled: raceCheckpointsEnabledRef.current,
+    });
     setOnlinePanel({
       mode: 'lobby',
       roomCode: '',
@@ -1807,12 +1828,23 @@ export default function Game() {
   }, []);
 
   const handleOnlineCountdown = useCallback((startsAt: number) => {
-    // Configuração travada do online (fase 1): Melhor de 1, drone sim,
-    // checkpoints sim — igual à do ranking do modo história.
-    raceDroneEnabledRef.current = true;
-    raceCheckpointsEnabledRef.current = true;
-    raceRoundTargetRef.current = 1;
+    // A config da corrida online é a da SALA (a do criador): Melhor de
+    // 1/2/3, drone e checkpoints valem o que ele escolheu no painel de
+    // corrida — nada é travado aqui.
+    const config = onlineRoomConfigRef.current;
+    raceDroneEnabledRef.current = config.droneEnabled;
+    raceCheckpointsEnabledRef.current = config.checkpointsEnabled;
+    raceRoundTargetRef.current = config.rounds;
+    // O resetGame zera o placar da série: restaura as vitórias acumuladas.
+    const seriesWins = { ...onlineSeriesWinsRef.current };
     resetGame('race');
+    const gs0 = gsRef.current;
+    if (gs0) {
+      gs0.raceRoundTarget = config.rounds;
+      gs0.racePlayerWins = seriesWins.me;
+      gs0.raceRivalWins = seriesWins.opponent;
+      gs0.raceRoundNumber = Math.min(seriesWins.me + seriesWins.opponent + 1, config.rounds * 2 - 1);
+    }
     onlineSeriesRef.current = true;
     onlineActiveRef.current = true;
     onlineFinishedRef.current = false;
@@ -1837,6 +1869,14 @@ export default function Game() {
     onJoined: (payload: JoinedPayload) => {
       onlineSlotRef.current = payload.slot;
       if (payload.opponent) onlineOpponentNicknameRef.current = payload.opponent.nickname;
+      // Config da sala (a do criador): quem entra aplica ela nas refs da
+      // corrida, para a largada usar drone/checkpoints/voltas certos.
+      const config = normalizeRoomConfig(payload.config);
+      onlineRoomConfigRef.current = config;
+      raceDroneEnabledRef.current = config.droneEnabled;
+      raceCheckpointsEnabledRef.current = config.checkpointsEnabled;
+      raceRoundTargetRef.current = config.rounds;
+      setOnlineConfig(config);
       onlinePanelOpenRef.current = true;
       setOnlinePanel({
         mode: 'waiting',
@@ -1877,6 +1917,49 @@ export default function Game() {
       const opponentTime = result.times[oppSlot];
       onlineActiveRef.current = false;
       onlineAwaitingResultRef.current = false;
+      // ── Série (Melhor de N): o round acabou, a série nem sempre. ──────
+      // Acumula a vitória do round; se ninguém atingiu o alvo, os dois
+      // clientes pedem revanche sozinhos e o servidor larga o próximo
+      // round (mesmo fluxo do botão REVANCHE). Só mostra o modal de
+      // resultado final quando a série acabar. W.O. sempre encerra a
+      // série, porque o oponente não está mais na sala.
+      const seriesTarget = onlineRoomConfigRef.current.rounds;
+      if (winner === 'me') onlineSeriesWinsRef.current.me += 1;
+      else onlineSeriesWinsRef.current.opponent += 1;
+      const seriesWins = { ...onlineSeriesWinsRef.current };
+      const seriesOver =
+        result.reason === 'walkover' ||
+        seriesWins.me >= seriesTarget ||
+        seriesWins.opponent >= seriesTarget;
+      if (!seriesOver) {
+        onlinePanelOpenRef.current = true;
+        setOnlineNotice(null);
+        setOnlinePanel({
+          mode: 'waiting',
+          roomCode: onlineClientRef.current?.roomCode ?? '',
+          opponentNickname: onlineOpponentNicknameRef.current,
+          rematch: true,
+          error: null,
+          seriesScore: seriesWins,
+        });
+        const gs = gsRef.current;
+        if (gs) {
+          gs.raceRoundTarget = seriesTarget;
+          gs.racePlayerWins = seriesWins.me;
+          gs.raceRivalWins = seriesWins.opponent;
+          gs.raceRoundNumber = Math.min(seriesWins.me + seriesWins.opponent + 1, seriesTarget * 2 - 1);
+          raceRoundWinnerRef.current = winner === 'me' ? 'player' : 'rival';
+          if (gs.gamePhase === 'playing' || gs.gamePhase === 'race-countdown' || gs.gamePhase === 'gameover') {
+            gs.gamePhase = 'victory';
+            gs.victoryTimer = 2400;
+          }
+        }
+        // Próximo round da série: pede revanche sozinho, sem esperar clique.
+        onlineClientRef.current?.sendRematch();
+        return;
+      }
+      // Série acabou: zera o placar para a próxima série (Revanche) começar do zero.
+      onlineSeriesWinsRef.current = { me: 0, opponent: 0 };
       onlinePanelOpenRef.current = true;
       setOnlineNotice(null);
       setOnlinePanel({
@@ -1887,12 +1970,13 @@ export default function Game() {
         myTime,
         opponentTime,
         reason: result.reason,
+        seriesScore: seriesWins,
       });
       const gs = gsRef.current;
       if (gs) {
-        gs.raceRoundTarget = 1;
-        gs.racePlayerWins = winner === 'me' ? 1 : 0;
-        gs.raceRivalWins = winner === 'me' ? 0 : 1;
+        gs.raceRoundTarget = seriesTarget;
+        gs.racePlayerWins = seriesWins.me;
+        gs.raceRivalWins = seriesWins.opponent;
         raceRoundWinnerRef.current = winner === 'me' ? 'player' : 'rival';
         if (gs.gamePhase === 'playing' || gs.gamePhase === 'race-countdown') {
           gs.gamePhase = 'victory';
@@ -1948,8 +2032,23 @@ export default function Game() {
     if (onlineClientRef.current) {
       try { onlineClientRef.current.close(); } catch { /* ignore */ }
     }
+    // Sala nova = série nova: o placar da série anterior não vaza para cá.
+    onlineSeriesWinsRef.current = { me: 0, opponent: 0 };
     onlinePanelOpenRef.current = true;
     setOnlinePanel({ mode: 'waiting', roomCode, opponentNickname: null, rematch: false, error: null });
+    // Quem cria manda a config da sala junto (a do painel de corrida);
+    // quem entra não manda nada e recebe a do criador no 'joined'.
+    const roomConfig: OnlineRoomConfig | null = mode === 'create'
+      ? {
+          rounds: raceRoundTargetRef.current,
+          droneEnabled: raceDroneEnabledRef.current,
+          checkpointsEnabled: raceCheckpointsEnabledRef.current,
+        }
+      : null;
+    if (roomConfig) {
+      onlineRoomConfigRef.current = roomConfig;
+      setOnlineConfig(roomConfig);
+    }
     const client = new OnlineRaceClient(
       getMultiplayerHost(),
       roomCode,
@@ -1957,6 +2056,7 @@ export default function Game() {
       onlinePlayerIdRef.current,
       mode,
       makeOnlineHandlers(),
+      roomConfig,
     );
     onlineClientRef.current = client;
     client.connect();
@@ -2238,29 +2338,41 @@ export default function Game() {
       })
       .catch(() => { /* sem patch salvo ainda */ finishPatchLoad(); });
 
+    // Carrega uma imagem do jogador com retry: se a rede falhar, tenta de
+    // novo até 3 vezes (500 ms, 1 s, 2 s) em vez de deixar o jogador como
+    // retângulo a partida inteira — sem a imagem, o drawPlayer cai no
+    // fallback e nunca tenta de novo. A imagem só vira a atual quando
+    // carrega de verdade.
+    const loadImageWithRetry = (
+      url: string,
+      onLoad: (img: HTMLImageElement) => void,
+      attemptsLeft = 3,
+      delayMs = 500,
+    ): void => {
+      const attempt = new Image();
+      attempt.onload = () => onLoad(attempt);
+      attempt.onerror = () => {
+        if (attemptsLeft > 1) {
+          window.setTimeout(() => loadImageWithRetry(url, onLoad, attemptsLeft - 1, delayMs * 2), delayMs);
+        }
+        // Sem mais tentativas: o fallback de retângulo continua valendo.
+      };
+      attempt.src = url;
+    };
+
     // Load sprite images
-    const img = new Image();
-    img.src = spriteUrl;
-    spriteImgRef.current = img;
+    loadImageWithRetry(spriteUrl, (img) => { spriteImgRef.current = img; });
 
-    const runImg = new Image();
-    runImg.src = runSheetUrl;
-    runSheetImgRef.current = runImg;
+    loadImageWithRetry(runSheetUrl, (img) => { runSheetImgRef.current = img; });
 
-    const idleImg = new Image();
-    idleImg.src = idleUrl;
-    idleImgRef.current = idleImg;
+    loadImageWithRetry(idleUrl, (img) => { idleImgRef.current = img; });
 
-    const rollImg = new Image();
-    rollImg.src = rollSheetUrl;
-    rollSheetImgRef.current = rollImg;
+    loadImageWithRetry(rollSheetUrl, (img) => { rollSheetImgRef.current = img; });
 
-    const jumpImg = new Image();
-    jumpImg.onload = () => {
+    loadImageWithRetry(jumpSheetUrl, (jumpImg) => {
       // erodeEdge=true suaviza bordas; removeGlobalWhite=true remove branco interno (ex: entre as pernas)
       jumpSheetImgRef.current = stripWhiteBackground(jumpImg, true, true);
-    };
-    jumpImg.src = jumpSheetUrl;
+    });
 
     const diveImg = new Image();
     diveImg.onload = () => {
@@ -5975,9 +6087,15 @@ export default function Game() {
               newState.player.y = GROUND_Y - PLAYER_H;
               newState.player.vx = 0;
               newState.player.vy = 0;
+              // Proteção de spawn: 2,5 s invencível ao renascer, para o
+              // jogador ter tempo de sair do checkpoint antes do próximo tiro.
+              newState.player.invincible = true;
+              newState.player.invincibleTimer = 2500;
               newState.camera.x = Math.max(0, _raceCpX - CANVAS_W * CAMERA_LEAD_X);
               // O drone é uma entidade independente da corrida: preserva a
               // posição e o impulso atuais em vez de nascer junto do jogador.
+              // (O drone mira no líder — quem respawnou está atrás, então o
+              // drone vai atrás de quem está na frente, não campa o CP.)
               newState.drone.x = gs.drone.x;
               newState.drone.y = gs.drone.y;
               newState.drone.vx = gs.drone.vx;
@@ -6302,7 +6420,9 @@ export default function Game() {
         // O perdedor permanece no ponto onde estava, como se o vencedor tivesse
         // dado uma volta completa na fase. A série termina quando um corredor
         // alcança o número de vitórias escolhido.
-        if (gs.gameMode === 'race' && gs.victoryTimer <= 0) {
+        // (Só no solo: na série online o próximo round vem do servidor,
+        // pelo fluxo de revanche — a transição solo aqui bagunçaria a sala.)
+        if (gs.gameMode === 'race' && gs.victoryTimer <= 0 && !onlineSeriesRef.current) {
           const seriesOver =
             gs.racePlayerWins >= gs.raceRoundTarget ||
             gs.raceRivalWins >= gs.raceRoundTarget;
@@ -6773,10 +6893,13 @@ export default function Game() {
             kongVaultStartImgRef.current, kongVaultAirImgRef.current,
             poseDisplayOverridesRef.current);
 
-          // Passo 1: desenha o rival inteiro com hue-rotate (roupa colorida).
+          // Passo 1: desenha o rival inteiro com uma mudança SUTIL de tom
+          // (leve rotação de matiz + leve escurecimento, no estilo do
+          // fantasma/rival da CPU) — só para distinguir do Horácio, sem o
+          // verde gritante do filtro antigo.
           // Captura o geom retornado para saber onde o sprite foi realmente desenhado.
           ctx.save();
-          ctx.filter = 'hue-rotate(160deg) saturate(1.5)';
+          ctx.filter = 'hue-rotate(-28deg) saturate(0.9) brightness(0.92)';
           const _geom = _drawRival();
           ctx.restore();
 
@@ -7820,7 +7943,7 @@ export default function Game() {
               >✕</button>
             </div>
             <div style={{ color: 'rgba(200,176,144,0.8)', fontSize: 11 }}>
-              Melhor de 1 • Drone: sim • Checkpoints: sim
+              {onlineConfigLabel(onlineConfig)}
             </div>
 
             {onlinePanel.mode === 'lobby' && (
@@ -7916,6 +8039,11 @@ export default function Game() {
                       ? 'Aguardando o oponente aceitar a revanche…'
                       : 'Aguardando o oponente entrar na sala…'}
                 </div>
+                {onlinePanel.seriesScore && onlineConfig.rounds > 1 && (
+                  <div style={{ color: '#e8c87a', fontSize: 13, textAlign: 'center', fontWeight: 'bold' }}>
+                    Placar da série: Você {onlinePanel.seriesScore.me} × {onlinePanel.seriesScore.opponent} {onlinePanel.opponentNickname ?? 'Oponente'}
+                  </div>
+                )}
                 <button
                   onClick={() => void leaveOnline()}
                   style={{ background: 'none', border: 'none', color: 'rgba(232,200,122,0.8)', fontFamily: 'monospace', fontSize: 12, cursor: 'pointer' }}
@@ -7948,6 +8076,12 @@ export default function Game() {
                       {onlinePanel.opponentTime !== null ? formatRaceTime(onlinePanel.opponentTime) : 'desistiu'}
                     </span>
                   </div>
+                  {onlinePanel.seriesScore && onlineConfig.rounds > 1 && (
+                    <div style={{ display: 'flex', justifyContent: 'space-between', color: '#e8c87a', fontWeight: 'bold', borderTop: '1px solid rgba(200,160,75,0.4)', paddingTop: 4 }}>
+                      <span>Placar da série</span>
+                      <span>Você {onlinePanel.seriesScore.me} × {onlinePanel.seriesScore.opponent} {onlinePanel.opponentNickname ?? 'Oponente'}</span>
+                    </div>
+                  )}
                 </div>
                 <button
                   onClick={() => startOnlineRematch()}

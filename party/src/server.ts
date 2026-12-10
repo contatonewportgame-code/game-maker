@@ -27,8 +27,11 @@
 import { routePartykitRequest, Server } from 'partyserver';
 import type { Connection, WSMessage } from 'partyserver';
 import {
+  DEFAULT_ONLINE_RACE_CONFIG,
   ONLINE_COUNTDOWN_MS,
+  normalizeRoomConfig,
   type ClientMessage,
+  type OnlineRoomConfig,
   type PlayerSlot,
   type RaceSnapshot,
   type RoomPhase,
@@ -59,12 +62,14 @@ interface RoomState {
   startsAt: number | null;
   firstFinishAt: number | null;
   lastResult: RoundResultPayload | null;
+  /** Config da sala, definida pelo criador ao criar (padrão se ausente). */
+  config: OnlineRoomConfig;
 }
 
 const STORAGE_KEY = 'room';
 
 function freshState(): RoomState {
-  return { phase: 'waiting', players: [], startsAt: null, firstFinishAt: null, lastResult: null };
+  return { phase: 'waiting', players: [], startsAt: null, firstFinishAt: null, lastResult: null, config: { ...DEFAULT_ONLINE_RACE_CONFIG } };
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -218,6 +223,7 @@ export class RaceRoom extends Server<Env> {
           startsAt: this.state.startsAt,
           youFinished: existing.finishMs !== null || existing.dnf,
           lastResult: this.state.lastResult,
+          config: this.state.config,
         });
         const otherConn = this.otherConnection(existing);
         if (otherConn) {
@@ -241,6 +247,11 @@ export class RaceRoom extends Server<Env> {
         this.send(sender, { type: 'error', code: 'room-exists', message: 'Já existe uma sala com esse código.' });
         return;
       }
+      // Quem cria define a config da sala (Melhor de 1/2/3, drone,
+      // checkpoints); quem entra recebe ela no 'joined' e aplica.
+      if (mode === 'create') {
+        this.state.config = normalizeRoomConfig((msg as { config?: unknown }).config);
+      }
       const slot: PlayerSlot = this.state.players.some((p) => p.slot === 1) ? 2 : 1;
       const player: PlayerInfo = {
         slot,
@@ -263,6 +274,7 @@ export class RaceRoom extends Server<Env> {
         startsAt: this.state.startsAt,
         youFinished: false,
         lastResult: this.state.lastResult,
+        config: this.state.config,
       });
       const otherConn = this.otherConnection(player);
       if (otherConn) {

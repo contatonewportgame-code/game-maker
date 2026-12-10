@@ -10,13 +10,37 @@
  * sincroniza a largada e arbitra o resultado (quem terminou, W.O.).
  */
 
-// Configuração travada da corrida online (fase 1): igual à do ranking do
-// modo história — Melhor de 1, drone sim, checkpoints sim.
-export const ONLINE_RACE_CONFIG = {
+// Configuração da sala, escolhida pelo CRIADOR no painel de corrida
+// (Melhor de 1/2/3, drone sim/não, checkpoints sim/não) e enviada ao
+// segundo jogador quando ele entra. O servidor só guarda e repassa —
+// nunca inventa uma config própria.
+export interface OnlineRoomConfig {
+  rounds: 1 | 2 | 3;
+  droneEnabled: boolean;
+  checkpointsEnabled: boolean;
+}
+
+// Padrão quando o criador não manda config (ex.: cliente antigo em cache).
+export const DEFAULT_ONLINE_RACE_CONFIG: OnlineRoomConfig = {
   rounds: 1,
   droneEnabled: true,
   checkpointsEnabled: true,
-} as const;
+};
+
+/** Valida uma config vinda do cliente; qualquer valor fora do esperado
+ *  volta para o padrão, sem quebrar a sala. */
+export function normalizeRoomConfig(value: unknown): OnlineRoomConfig {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    return { ...DEFAULT_ONLINE_RACE_CONFIG };
+  }
+  const v = value as Record<string, unknown>;
+  const rounds = v.rounds === 2 || v.rounds === 3 ? v.rounds : 1;
+  return {
+    rounds,
+    droneEnabled: typeof v.droneEnabled === 'boolean' ? v.droneEnabled : true,
+    checkpointsEnabled: typeof v.checkpointsEnabled === 'boolean' ? v.checkpointsEnabled : true,
+  };
+}
 
 // Tempo entre "os dois prontos" e a largada, em ms.
 export const ONLINE_COUNTDOWN_MS = 4000;
@@ -63,7 +87,7 @@ export interface RaceSnapshot {
 }
 
 export type ClientMessage =
-  | { type: 'join'; nickname: string; playerId: string; mode: 'create' | 'join' }
+  | { type: 'join'; nickname: string; playerId: string; mode: 'create' | 'join'; config?: OnlineRoomConfig }
   | { type: 'ready' }
   | { type: 'snapshot'; snapshot: RaceSnapshot }
   | { type: 'finish'; timeMs: number | null; dnf?: boolean }
@@ -87,6 +111,8 @@ export type ServerMessage =
       startsAt: number | null;
       youFinished: boolean;
       lastResult: RoundResultPayload | null;
+      /** Config da sala, definida pelo criador (o segundo jogador aplica ela). */
+      config: OnlineRoomConfig;
     }
   | { type: 'opponent-joined'; nickname: string; slot: PlayerSlot }
   | { type: 'countdown'; startsAt: number; rematch: boolean }
