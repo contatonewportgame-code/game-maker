@@ -1,0 +1,330 @@
+/**
+ * Cliente da corrida 1v1 ao vivo (Cloudflare PartyServer).
+ *
+ * Espelha o protocolo de `party/src/protocol.ts` — se mudar algo lá,
+ * mudar aqui também. O servidor (`party/`) é a única fonte de verdade
+ * sobre sala/largada/resultado; este módulo só transporta mensagens e
+ * interpola a posição do oponente.
+ *
+ * Host do Worker: variável de build `VITE_MULTIPLAYER_HOST` (só o domínio,
+ * ex. `preco-da-ordem-rooms.<sub>.workers.dev`). Em dev, sem variável,
+ * aponta para o Worker local (`localhost:8787`). Em produção sem variável,
+ * o online fica indisponível (o lobby avisa) em vez de tentar conectar
+ * num host inexistente.
+ */
+import PartySocket from 'partysocket';
+import type { Player, PlayerState } from './types';
+
+// Configuração travada da corrida online (fase 1): igual à do ranking do
+// modo história — Melhor de 1, drone sim, checkpoints sim.
+export const ONLINE_RACE_CONFIG = {
+  rounds: 1,
+  droneEnabled: true,
+  checkpointsEnabled: true,
+} as const;
+
+export const ONLINE_COUNTDOWN_MS = 4000;
+export const ONLINE_SNAPSHOT_HZ = 15;
+// Atraso de renderização do oponente: interpola snapshots de 100 ms atrás
+// para esconder o jitter da rede.
+export const ONLINE_RENDER_DELAY_MS = 100;
+// Sem snapshot por mais que isso, o oponente é considerado travado.
+export const ONLINE_OPPONENT_STALE_MS = 700;
+// Se o oponente já terminou e eu não terminar neste prazo, desisto.
+export const ONLINE_OPPONENT_FINISH_TIMEOUT_MS = 90_000;
+
+export type PlayerSlot = 1 | 2;
+export type RoomPhase = 'waiting' | 'countdown' | 'racing' | 'finished';
+
+export interface RaceSnapshot {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  facingRight: boolean;
+  onGround: boolean;
+  state: PlayerState;
+  health: number;
+  checkpointX: number;
+  /** Relógio da corrida do remetente (ms desde a largada). */
+  t: number;
+}
+
+export interface RoundResultPayload {
+  winnerSlot: PlayerSlot;
+  times: Record<PlayerSlot, number | null>;
+  reason: 'finish' | 'walkover';
+  dnfSlots: PlayerSlot[];
+}
+
+export interface JoinedPayload {
+  slot: PlayerSlot;
+  room: string;
+  opponent: { nickname: string; slot: PlayerSlot } | null;
+  phase: RoomPhase;
+  startsAt: number | null;
+  youFinished: boolean;
+  lastResult: RoundResultPayload | null;
+}
+
+export interface OnlineRaceHandlers {
+  onJoined(payload: JoinedPayload): void;
+  onOpponentJoined(nickname: string, slot: PlayerSlot): void;
+  onCountdown(startsAt: number, rematch: boolean): void;
+  onSnapshot(slot: PlayerSlot, snapshot: RaceSnapshot): void;
+  onOpponentFinished(slot: PlayerSlot, timeMs: number | null, dnf: boolean): void;
+  onRoundResult(result: RoundResultPayload): void;
+  onOpponentLeft(slot: PlayerSlot): void;
+  onError(code: string, message: string): void;
+  /** Conexão caiu; o PartySocket tenta reconectar sozinho. */
+  onConnectionLost(): void;
+  onReconnected(): void;
+}
+
+export function getMultiplayerHost(): string {
+  const env = (import.meta.env.VITE_MULTIPLAYER_HOST as string | undefined)?.trim() ?? '';
+  if (env) return env.replace(/^https?:\/\//, '').replace(/\/+$/, '');
+  if (import.meta.env.DEV) return 'localhost:8787';
+  return '';
+}
+
+export function isOnlineConfigured(): boolean {
+  return getMultiplayerHost().length > 0;
+}
+
+const ROOM_CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ'; // sem I e O, para não confundir
+
+export function generateRoomCode(): string {
+  const bytes = new Uint8Array(4);
+  if (typeof crypto !== 'undefined' && crypto.getRandomValues) {
+    crypto.getRandomValues(bytes);
+  } else {
+    for (let i = 0; i < 4; i++) bytes[i] = Math.floor(Math.random() * 256);
+  }
+  return Array.from(bytes, (b) => ROOM_CODE_ALPHABET[b % ROOM_CODE_ALPHABET.length]).join('');
+}
+
+export function createPlayerId(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  return `p-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/**
+ * WebSocket da sala. Usa PartySocket (reconecta sozinho e enfileira
+ * mensagens enviadas offline). O `playerId` estável faz o servidor
+ * reanexar a mesma vaga quando a conexão cai e volta.
+ */
+export class OnlineRaceClient {
+  readonly roomCode: string;
+  readonly nickname: string;
+  readonly playerId: string;
+  slot: PlayerSlot | null = null;
+
+  private socket: PartySocket | null = null;
+  private readonly host: string;
+  private readonly mode: 'create' | 'join';
+  private readonly handlers: OnlineRaceHandlers;
+  private openedCount = 0;
+  private closed = false;
+
+  constructor(
+    host: string,
+    roomCode: string,
+    nickname: string,
+    playerId: string,
+    mode: 'create' | 'join',
+    handlers: OnlineRaceHandlers,
+  ) {
+    this.host = host;
+    this.roomCode = roomCode;
+    this.nickname = nickname;
+    this.playerId = playerId;
+    this.mode = mode;
+    this.handlers = handlers;
+  }
+
+  connect(): void {
+    const socket = new PartySocket({
+      host: this.host,
+      party: 'race-room',
+      room: this.roomCode,
+      protocol: this.host.startsWith('localhost') || this.host.startsWith('127.0.0.1')
+        ? 'ws'
+        : 'wss',
+    });
+    this.socket = socket;
+    socket.addEventListener('open', () => {
+      this.openedCount += 1;
+      if (this.openedCount > 1) this.handlers.onReconnected();
+      // (Re)envia o join: no 1º open ele vai junto com o ready (o
+      // PartySocket enfileira até abrir); num reconnect, reanexa a vaga.
+      this.send({ type: 'join', nickname: this.nickname, playerId: this.playerId, mode: this.mode });
+      this.send({ type: 'ready' });
+    });
+    socket.addEventListener('message', (event) => {
+      const data = (event as MessageEvent).data;
+      if (typeof data !== 'string') return;
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(data);
+      } catch {
+        return;
+      }
+      if (!isRecord(parsed) || typeof parsed.type !== 'string') return;
+      const msg = parsed as Record<string, unknown>;
+      switch (msg.type) {
+        case 'joined':
+          this.slot = msg.slot as PlayerSlot;
+          this.handlers.onJoined(msg as unknown as JoinedPayload);
+          break;
+        case 'opponent-joined':
+          this.handlers.onOpponentJoined(msg.nickname as string, msg.slot as PlayerSlot);
+          break;
+        case 'countdown':
+          this.handlers.onCountdown(msg.startsAt as number, msg.rematch as boolean);
+          break;
+        case 'snapshot':
+          this.handlers.onSnapshot(msg.slot as PlayerSlot, msg.snapshot as RaceSnapshot);
+          break;
+        case 'opponent-finished':
+          this.handlers.onOpponentFinished(msg.slot as PlayerSlot, (msg.timeMs as number | null) ?? null, msg.dnf === true);
+          break;
+        case 'round-result':
+          this.handlers.onRoundResult(msg as unknown as RoundResultPayload);
+          break;
+        case 'opponent-left':
+          this.handlers.onOpponentLeft(msg.slot as PlayerSlot);
+          break;
+        case 'error':
+          this.handlers.onError(String(msg.code ?? 'unknown'), String(msg.message ?? 'Erro na sala.'));
+          break;
+        default:
+          break;
+      }
+    });
+    socket.addEventListener('close', () => {
+      if (!this.closed) this.handlers.onConnectionLost();
+    });
+    socket.addEventListener('error', () => {
+      // O 'close' seguinte já avisa a UI; erro sozinho não faz nada.
+    });
+  }
+
+  private send(payload: Record<string, unknown>): void {
+    if (this.closed || !this.socket) return;
+    try {
+      this.socket.send(JSON.stringify(payload));
+    } catch {
+      // Socket fechado: o PartySocket enfileira e reenvia ao reconectar.
+    }
+  }
+
+  sendSnapshot(snapshot: RaceSnapshot): void {
+    this.send({ type: 'snapshot', snapshot });
+  }
+
+  sendFinish(timeMs: number | null, dnf = false): void {
+    this.send({ type: 'finish', timeMs, dnf });
+  }
+
+  sendRematch(): void {
+    this.send({ type: 'rematch' });
+  }
+
+  close(): void {
+    this.closed = true;
+    try {
+      this.socket?.close();
+    } catch {
+      /* ignore */
+    }
+    this.socket = null;
+  }
+}
+
+/**
+ * Interpola os snapshots do oponente para desenhar ele andando suave, em
+ * vez de teleportar a cada pacote (~15 Hz). Guarda os últimos snapshots
+ * com o instante local de chegada e amostra a posição de 100 ms atrás.
+ */
+export class OpponentInterpolator {
+  private buf: { snap: RaceSnapshot; at: number }[] = [];
+
+  push(snap: RaceSnapshot, nowMs: number): void {
+    this.buf.push({ snap, at: nowMs });
+    while (this.buf.length > 24) this.buf.shift();
+    while (this.buf.length > 2 && this.buf[0].at < nowMs - 1000) this.buf.shift();
+  }
+
+  reset(): void {
+    this.buf = [];
+  }
+
+  get last(): RaceSnapshot | null {
+    return this.buf.length > 0 ? this.buf[this.buf.length - 1].snap : null;
+  }
+
+  get lastAt(): number | null {
+    return this.buf.length > 0 ? this.buf[this.buf.length - 1].at : null;
+  }
+
+  get hasData(): boolean {
+    return this.buf.length > 0;
+  }
+
+  sample(nowMs: number): RaceSnapshot | null {
+    if (this.buf.length === 0) return null;
+    const target = nowMs - ONLINE_RENDER_DELAY_MS;
+    if (this.buf.length === 1 || target <= this.buf[0].at) return this.buf[0].snap;
+    const last = this.buf[this.buf.length - 1];
+    if (target >= last.at) return last.snap;
+    for (let i = 0; i < this.buf.length - 1; i++) {
+      const a = this.buf[i];
+      const b = this.buf[i + 1];
+      if (target >= a.at && target <= b.at) {
+        const f = b.at === a.at ? 0 : (target - a.at) / (b.at - a.at);
+        return {
+          ...b.snap,
+          x: a.snap.x + (b.snap.x - a.snap.x) * f,
+          y: a.snap.y + (b.snap.y - a.snap.y) * f,
+          vx: b.snap.vx,
+          vy: b.snap.vy,
+        };
+      }
+    }
+    return last.snap;
+  }
+}
+
+/**
+ * Aplica um snapshot interpolado ao jogador-rival (racePlayerRef) e avança
+ * a animação dele. O rival online NUNCA passa por stepGhostPlayer / IA:
+ * a posição vem da rede, a física roda no computador do oponente.
+ */
+export function advanceRemotePlayer(player: Player, snap: RaceSnapshot, dt: number): void {
+  player.x = snap.x;
+  player.y = snap.y;
+  player.vx = snap.vx;
+  player.vy = snap.vy;
+  player.facingRight = snap.facingRight;
+  player.onGround = snap.onGround;
+  player.state = snap.state;
+  player.health = snap.health;
+  // Animação de corrida: mesmo avanço que updatePlayer faz (80 ms/frame).
+  if (player.state === 'run' && player.onGround) {
+    player.animTimer += dt;
+    if (player.animTimer > 80) {
+      player.animTimer = 0;
+      player.animFrame = (player.animFrame + 1) % 8;
+    }
+  } else if (player.state === 'idle') {
+    player.animFrame = 0;
+    player.animTimer = 0;
+  }
+}

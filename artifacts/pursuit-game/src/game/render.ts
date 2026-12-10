@@ -5178,9 +5178,9 @@ export function drawMenuScreen(
     ctx.fillStyle = 'rgba(0,0,0,0.92)';
     ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
     ctx.fillStyle = 'rgba(18,15,30,0.99)';
-    ctx.fillRect(cx - 230, cy - 165, 460, 330);
+    ctx.fillRect(cx - 230, cy - 165, 460, 376);
     ctx.strokeStyle = 'rgba(255,160,50,0.85)';
-    ctx.strokeRect(cx - 230, cy - 165, 460, 330);
+    ctx.strokeRect(cx - 230, cy - 165, 460, 376);
     ctx.fillStyle = 'rgba(255,190,70,0.95)';
     ctx.font = 'bold 18px monospace';
     ctx.textAlign = 'center';
@@ -5190,6 +5190,7 @@ export function drawMenuScreen(
       { label: 'CHECKPOINTS:', value: raceCheckpointsEnabled ? 'SIM' : 'NÃO', configurable: true },
       { label: 'VITÓRIAS P/ VENCER:', value: String(raceRoundTarget), configurable: true },
       { label: 'INICIAR', value: '', configurable: false },
+      { label: 'ONLINE 1V1', value: '', configurable: false },
     ];
     items.forEach((label, index) => {
       const y = cy - 38 + index * 46;
@@ -5208,7 +5209,7 @@ export function drawMenuScreen(
     });
     ctx.fillStyle = 'rgba(150,140,175,0.65)';
     ctx.font = '9px monospace';
-    ctx.fillText('↑ ↓  ESCOLHER   |   ← →  ALTERAR   |   ESPAÇO / ENTER  INICIAR', cx, cy + 148);
+    ctx.fillText('↑ ↓  ESCOLHER   |   ← →  ALTERAR   |   ESPAÇO / ENTER  INICIAR', cx, cy + 172);
     ctx.restore();
   }
 

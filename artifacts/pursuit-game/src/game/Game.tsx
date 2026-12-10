@@ -2,6 +2,12 @@ import { useEffect, useRef, useCallback, useState } from 'react';
 import { getGetLeaderboardQueryKey, useCreateRaceRun, useGetLeaderboard } from '@workspace/api-client-react';
 import type { GetLeaderboardParams } from '@workspace/api-client-react';
 import { createGhostPlayer, stepGhostPlayer, isGhostDead, loadGhostRecording, isGhostReplayActive } from './ghostPlayer';
+import {
+  OnlineRaceClient, OpponentInterpolator, advanceRemotePlayer,
+  generateRoomCode, createPlayerId, getMultiplayerHost, isOnlineConfigured,
+  ONLINE_OPPONENT_FINISH_TIMEOUT_MS,
+  type JoinedPayload, type OnlineRaceHandlers, type PlayerSlot, type RaceSnapshot, type RoundResultPayload,
+} from './multiplayer';
 import { CAPITULO_1_TEXTO } from './capitulo1';
 import type { GameState, Keys, Player, Drone, Platform, Bystander } from './types';
 import spriteUrl from '/horacio_transparent.png';
@@ -776,6 +782,21 @@ export default function Game() {
   const raceTictacSnapDoneRef = useRef(false);
   const raceMenuOpenRef = useRef(false);
   const raceFocusRef = useRef(0);
+  // ── Corrida 1v1 ao vivo (Cloudflare PartyServer) ───────────────────────
+  // racePlayerRef vira o oponente remoto quando onlineActiveRef está ligado:
+  // a posição vem da rede (OpponentInterpolator), nunca da IA do fantasma.
+  const onlineClientRef = useRef<OnlineRaceClient | null>(null);
+  const onlineSlotRef = useRef<PlayerSlot | null>(null);
+  const onlineActiveRef = useRef(false);
+  const onlineFinishedRef = useRef(false);
+  const onlineAwaitingResultRef = useRef(false);
+  const onlineSeriesRef = useRef(false);
+  const onlineInterpolatorRef = useRef(new OpponentInterpolator());
+  const onlineOpponentFinishedAtRef = useRef<number | null>(null);
+  const onlineLastSnapshotSentRef = useRef(0);
+  const onlinePlayerIdRef = useRef<string>(createPlayerId());
+  const onlineOpponentNicknameRef = useRef<string | null>(null);
+  const onlinePanelOpenRef = useRef(false);
   const raceDroneEnabledRef = useRef(true);
   // Checkpoints na corrida começam sempre selecionados como sim, mas a
   // opção de escolher não continua no menu.
@@ -1289,6 +1310,17 @@ export default function Game() {
       setRankingSubmitError('Não foi possível enviar. Verifique a conexão e tente novamente.');
     }
   };
+  // ── Corrida 1v1 ao vivo — lobby / espera / resultado (overlay DOM) ─────
+  // Mesmo padrão do painel do ranking: estado React para o overlay, refs
+  // para o loop do jogo. onlinePanelOpenRef guarda o loop do menu enquanto
+  // o lobby está aberto (as teclas não agem por trás dele).
+  type OnlinePanelState =
+    | { mode: 'lobby'; roomCode: string; error: string | null }
+    | { mode: 'waiting'; roomCode: string; opponentNickname: string | null; rematch: boolean; error: string | null }
+    | { mode: 'result'; roomCode: string; opponentNickname: string | null; winner: 'me' | 'opponent'; myTime: number | null; opponentTime: number | null; reason: 'finish' | 'walkover' };
+  const [onlinePanel, setOnlinePanel] = useState<OnlinePanelState | null>(null);
+  // Aviso fino durante a corrida (ex.: oponente terminou, conexão caiu).
+  const [onlineNotice, setOnlineNotice] = useState<string | null>(null);
   const clickCoordsTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const playCamFreeYRef = useRef(0); // offset manual da câmera Y em modo de jogo (scroll)
 
@@ -1681,6 +1713,16 @@ export default function Game() {
     raceCheckpointXRef.current = 0;
     raceReplayArmedRef.current = false;
     raceTictacSnapDoneRef.current = false;
+    // Uma série nova (solo ou online) começa sem estado online pendente.
+    // handleOnlineCountdown religa onlineActiveRef/onlineSeriesRef depois
+    // de chamar resetGame — a ordem importa.
+    onlineActiveRef.current = false;
+    onlineFinishedRef.current = false;
+    onlineAwaitingResultRef.current = false;
+    onlineSeriesRef.current = false;
+    onlineOpponentFinishedAtRef.current = null;
+    onlineLastSnapshotSentRef.current = 0;
+    onlineInterpolatorRef.current.reset();
     // Nova série: o painel do ranking (se aberto) fecha e o tempo
     // vencido anterior deixa de valer.
     rankingShownForSeriesRef.current = false;
@@ -1711,8 +1753,253 @@ export default function Game() {
     rankingPanelOpenRef.current = false;
     setRankingPanel(null);
     setRankingPending(null);
+    // Sair para o menu encerra a sala online (se houver): fecha o socket
+    // e limpa o lobby/resultado. Quem sai no meio de uma corrida online
+    // já mandou finish com dnf antes (pausa/gameover) ou o servidor vê
+    // o fechamento e dá W.O. ao oponente.
+    if (onlineClientRef.current) {
+      try { onlineClientRef.current.close(); } catch { /* ignore */ }
+      onlineClientRef.current = null;
+    }
+    onlineSlotRef.current = null;
+    onlineActiveRef.current = false;
+    onlineFinishedRef.current = false;
+    onlineAwaitingResultRef.current = false;
+    onlineSeriesRef.current = false;
+    onlineOpponentFinishedAtRef.current = null;
+    onlinePanelOpenRef.current = false;
+    setOnlinePanel(null);
+    setOnlineNotice(null);
     gsRef.current = { ...makeInitialState('story'), gamePhase: 'menu' };
   }, [makeInitialState, clearKeys]);
+
+  // ── Corrida 1v1 ao vivo — handlers e fluxo da sala ─────────────────────
+  // O servidor é o árbitro: largada (startsAt), resultado e W.O. vêm dele.
+  // O cliente só envia snapshots/finish e desenha o oponente via interpolador.
+  const closeOnlinePanel = useCallback(() => {
+    if (onlineClientRef.current) {
+      try { onlineClientRef.current.close(); } catch { /* ignore */ }
+      onlineClientRef.current = null;
+    }
+    onlineSlotRef.current = null;
+    onlineOpponentNicknameRef.current = null;
+    onlineActiveRef.current = false;
+    onlineFinishedRef.current = false;
+    onlineAwaitingResultRef.current = false;
+    onlineSeriesRef.current = false;
+    onlineOpponentFinishedAtRef.current = null;
+    onlinePanelOpenRef.current = false;
+    setOnlinePanel(null);
+    setOnlineNotice(null);
+  }, []);
+
+  const openOnlineLobby = useCallback(() => {
+    raceMenuOpenRef.current = false;
+    onlinePanelOpenRef.current = true;
+    setOnlineNotice(null);
+    setOnlinePanel({
+      mode: 'lobby',
+      roomCode: '',
+      error: isOnlineConfigured()
+        ? null
+        : 'Servidor online ainda não configurado. O 1v1 só funciona depois do deploy do Worker na Cloudflare.',
+    });
+  }, []);
+
+  const handleOnlineCountdown = useCallback((startsAt: number) => {
+    // Configuração travada do online (fase 1): Melhor de 1, drone sim,
+    // checkpoints sim — igual à do ranking do modo história.
+    raceDroneEnabledRef.current = true;
+    raceCheckpointsEnabledRef.current = true;
+    raceRoundTargetRef.current = 1;
+    resetGame('race');
+    onlineSeriesRef.current = true;
+    onlineActiveRef.current = true;
+    onlineFinishedRef.current = false;
+    onlineAwaitingResultRef.current = false;
+    onlineOpponentFinishedAtRef.current = null;
+    onlineLastSnapshotSentRef.current = 0;
+    onlineInterpolatorRef.current.reset();
+    onlinePanelOpenRef.current = false;
+    setOnlinePanel(null);
+    setOnlineNotice(
+      `ONLINE — sala ${onlineClientRef.current?.roomCode ?? ''} • vs ${onlineOpponentNicknameRef.current ?? 'oponente'}`,
+    );
+    const gs = gsRef.current;
+    if (gs) {
+      gs.gamePhase = 'race-countdown';
+      // Largada pelo relógio do servidor: o tempo restante real, não 3,5 s fixos.
+      gs.raceCountdownTimer = Math.max(500, startsAt - Date.now());
+    }
+  }, [resetGame]);
+
+  const makeOnlineHandlers = useCallback((): OnlineRaceHandlers => ({
+    onJoined: (payload: JoinedPayload) => {
+      onlineSlotRef.current = payload.slot;
+      if (payload.opponent) onlineOpponentNicknameRef.current = payload.opponent.nickname;
+      onlinePanelOpenRef.current = true;
+      setOnlinePanel({
+        mode: 'waiting',
+        roomCode: payload.room,
+        opponentNickname: payload.opponent?.nickname ?? onlineOpponentNicknameRef.current,
+        rematch: false,
+        error: null,
+      });
+    },
+    onOpponentJoined: (nickname: string) => {
+      onlineOpponentNicknameRef.current = nickname;
+      setOnlinePanel((prev) =>
+        prev && prev.mode === 'waiting'
+          ? { ...prev, opponentNickname: nickname, error: null }
+          : prev,
+      );
+    },
+    onCountdown: (startsAt: number) => {
+      handleOnlineCountdown(startsAt);
+    },
+    onSnapshot: (slot: PlayerSlot, snapshot: RaceSnapshot) => {
+      if (slot === onlineSlotRef.current) return;
+      onlineInterpolatorRef.current.push(snapshot, performance.now());
+    },
+    onOpponentFinished: (_slot: PlayerSlot, timeMs: number | null, dnf: boolean) => {
+      onlineOpponentFinishedAtRef.current = Date.now();
+      setOnlineNotice(
+        dnf
+          ? 'Oponente desistiu — termine a corrida para confirmar a vitória.'
+          : `Oponente terminou em ${formatRaceTime(timeMs ?? 0)} — termine a sua!`,
+      );
+    },
+    onRoundResult: (result: RoundResultPayload) => {
+      const mySlot = onlineSlotRef.current;
+      const winner: 'me' | 'opponent' = mySlot !== null && result.winnerSlot === mySlot ? 'me' : 'opponent';
+      const myTime = mySlot !== null ? result.times[mySlot] : null;
+      const oppSlot: PlayerSlot = mySlot === 1 ? 2 : 1;
+      const opponentTime = result.times[oppSlot];
+      onlineActiveRef.current = false;
+      onlineAwaitingResultRef.current = false;
+      onlinePanelOpenRef.current = true;
+      setOnlineNotice(null);
+      setOnlinePanel({
+        mode: 'result',
+        roomCode: onlineClientRef.current?.roomCode ?? '',
+        opponentNickname: onlineOpponentNicknameRef.current,
+        winner,
+        myTime,
+        opponentTime,
+        reason: result.reason,
+      });
+      const gs = gsRef.current;
+      if (gs) {
+        gs.raceRoundTarget = 1;
+        gs.racePlayerWins = winner === 'me' ? 1 : 0;
+        gs.raceRivalWins = winner === 'me' ? 0 : 1;
+        raceRoundWinnerRef.current = winner === 'me' ? 'player' : 'rival';
+        if (gs.gamePhase === 'playing' || gs.gamePhase === 'race-countdown') {
+          gs.gamePhase = 'victory';
+          gs.victoryTimer = 2400;
+          stopBeat();
+          if (winner === 'me') playVictory();
+        } else if (gs.gamePhase === 'victory') {
+          gs.victoryTimer = 2400;
+        }
+      }
+    },
+    onOpponentLeft: () => {
+      onlineOpponentNicknameRef.current = null;
+      setOnlinePanel((prev) =>
+        prev && prev.mode === 'waiting'
+          ? { ...prev, opponentNickname: null, error: 'O oponente saiu da sala.' }
+          : prev,
+      );
+      if (onlineActiveRef.current) setOnlineNotice('Oponente saiu da corrida.');
+    },
+    onError: (code: string, message: string) => {
+      const roomCode = onlineClientRef.current?.roomCode ?? '';
+      if (onlineClientRef.current) {
+        try { onlineClientRef.current.close(); } catch { /* ignore */ }
+        onlineClientRef.current = null;
+      }
+      onlineSlotRef.current = null;
+      onlineActiveRef.current = false;
+      onlineFinishedRef.current = false;
+      onlineAwaitingResultRef.current = false;
+      onlinePanelOpenRef.current = true;
+      setOnlineNotice(null);
+      setOnlinePanel({ mode: 'lobby', roomCode, error: `${message} (${code})` });
+    },
+    onConnectionLost: () => {
+      setOnlineNotice('Conexão com a sala caiu — tentando reconectar…');
+    },
+    onReconnected: () => {
+      setOnlineNotice(null);
+    },
+  }), [handleOnlineCountdown]);
+
+  const connectOnlineRoom = useCallback((mode: 'create' | 'join', roomCode: string) => {
+    const nickname = rankingNickname.trim();
+    if (!nickname) {
+      setOnlinePanel({ mode: 'lobby', roomCode, error: 'Digite um apelido para entrar na sala.' });
+      return;
+    }
+    if (!isOnlineConfigured()) {
+      setOnlinePanel({ mode: 'lobby', roomCode, error: 'Servidor online ainda não configurado. O 1v1 só funciona depois do deploy do Worker na Cloudflare.' });
+      return;
+    }
+    if (onlineClientRef.current) {
+      try { onlineClientRef.current.close(); } catch { /* ignore */ }
+    }
+    onlinePanelOpenRef.current = true;
+    setOnlinePanel({ mode: 'waiting', roomCode, opponentNickname: null, rematch: false, error: null });
+    const client = new OnlineRaceClient(
+      getMultiplayerHost(),
+      roomCode,
+      nickname,
+      onlinePlayerIdRef.current,
+      mode,
+      makeOnlineHandlers(),
+    );
+    onlineClientRef.current = client;
+    client.connect();
+  }, [makeOnlineHandlers, rankingNickname]);
+
+  const createOnlineRoom = useCallback(() => {
+    connectOnlineRoom('create', generateRoomCode());
+  }, [connectOnlineRoom]);
+
+  const joinOnlineRoom = useCallback((roomCode: string) => {
+    const code = roomCode.trim().toUpperCase();
+    if (code.length !== 4) {
+      setOnlinePanel((prev) => ({ mode: 'lobby', roomCode, error: 'O código da sala tem 4 letras.' }));
+      return;
+    }
+    connectOnlineRoom('join', code);
+  }, [connectOnlineRoom]);
+
+  const startOnlineRematch = useCallback(() => {
+    onlineClientRef.current?.sendRematch();
+    onlinePanelOpenRef.current = true;
+    setOnlinePanel((prev) => ({
+      mode: 'waiting',
+      roomCode: prev && (prev.mode === 'result' || prev.mode === 'waiting') ? prev.roomCode : (onlineClientRef.current?.roomCode ?? ''),
+      opponentNickname: onlineOpponentNicknameRef.current,
+      rematch: true,
+      error: null,
+    }));
+  }, []);
+
+  const leaveOnline = useCallback(() => {
+    const gs = gsRef.current;
+    if (gs && gs.gamePhase !== 'menu') {
+      // Sair no meio da corrida = desistência: o servidor dá W.O. ao oponente.
+      if (onlineActiveRef.current && !onlineFinishedRef.current) {
+        try { onlineClientRef.current?.sendFinish(null, true); } catch { /* ignore */ }
+        onlineFinishedRef.current = true;
+      }
+      resetToMenu();
+      return;
+    }
+    closeOnlinePanel();
+  }, [closeOnlinePanel, resetToMenu]);
 
   // Assinatura de conteúdo de uma plataforma — inclui tudo que importa para
   // detectar "dirty" (posição/tamanho/rotação/crop/hitboxes/sprite).
@@ -3205,7 +3492,7 @@ export default function Game() {
       if (!gs) return;
 
         // Cliques no menu inicial (incluindo o submenu de corrida)
-      if (gs.gamePhase === 'menu' && e.button === 0 && !showOptionsRef.current && !rankingPanelOpenRef.current) {
+      if (gs.gamePhase === 'menu' && e.button === 0 && !showOptionsRef.current && !rankingPanelOpenRef.current && !onlinePanelOpenRef.current) {
         // Inicia trilha do menu (chiptune) na primeira interação do usuário
         if (!menuMutedRef.current) {
           setMusicType('chiptune');
@@ -3227,9 +3514,12 @@ export default function Game() {
               raceCheckpointsEnabledRef.current = !raceCheckpointsEnabledRef.current;
             } else if (raceFocusRef.current === 2) {
               raceRoundTargetRef.current = (raceRoundTargetRef.current % 3 + 1) as 1 | 2 | 3;
-            } else {
+            } else if (raceFocusRef.current === 3) {
               raceMenuOpenRef.current = false;
               resetGame('race');
+            } else {
+              // ONLINE 1V1 — abre o lobby (criar sala / entrar com código).
+              openOnlineLobby();
             }
           }
           return;
@@ -4400,9 +4690,19 @@ export default function Game() {
 
       // --- Update ---
       if (gs.gamePhase === 'menu') {
-        // Painel do ranking aberto sobre o menu: nenhuma tecla do menu age
-        // por trás dele. Escape fecha o painel; as demais são descartadas.
-        if (rankingPanelOpenRef.current) {
+        // Lobby online aberto sobre o menu: nenhuma tecla do menu age por
+        // trás dele. Escape fecha o lobby (e sai da sala, se já entrou).
+        if (onlinePanelOpenRef.current) {
+          if (escJustPressed.current) closeOnlinePanel();
+          spaceJustPressed.current = false;
+          enterJustPressed.current = false;
+          escJustPressed.current = false;
+          pauseUpJustPressed.current = false;
+          pauseDownJustPressed.current = false;
+          optionsJustPressed.current = false;
+          trainingJustPressed.current = false;
+          editorJustPressed.current = false;
+        } else if (rankingPanelOpenRef.current) {
           if (escJustPressed.current) closeRankingPanel();
           spaceJustPressed.current = false;
           enterJustPressed.current = false;
@@ -4466,10 +4766,10 @@ export default function Game() {
             raceLeftJustPressed.current = false;
             raceRightJustPressed.current = false;
           } else if (pauseUpJustPressed.current) {
-            raceFocusRef.current = (raceFocusRef.current - 1 + 4) % 4;
+            raceFocusRef.current = (raceFocusRef.current - 1 + 5) % 5;
             pauseUpJustPressed.current = false;
           } else if (pauseDownJustPressed.current) {
-            raceFocusRef.current = (raceFocusRef.current + 1) % 4;
+            raceFocusRef.current = (raceFocusRef.current + 1) % 5;
             pauseDownJustPressed.current = false;
           } else if (escJustPressed.current) {
             raceMenuOpenRef.current = false;
@@ -4478,6 +4778,8 @@ export default function Game() {
             if (raceFocusRef.current === 3) {
               raceMenuOpenRef.current = false;
               resetGame('race');
+            } else if (raceFocusRef.current === 4) {
+              openOnlineLobby();
             }
             spaceJustPressed.current = false;
             enterJustPressed.current = false;
@@ -4803,6 +5105,11 @@ export default function Game() {
             stopBeat();
             stopDogAmbient();
             menuFocusRef.current = 0;
+            // Sair da pausa no meio de uma corrida online = desistência.
+            if (onlineActiveRef.current && !onlineFinishedRef.current) {
+              try { onlineClientRef.current?.sendFinish(null, true); } catch { /* ignore */ }
+              onlineFinishedRef.current = true;
+            }
             // Sair da pausa para o menu inicia uma sessão nova. Isso limpa
             // caixas/pneus destruídos sem reconstruir a fase quando Esc apenas
             // abre a pausa.
@@ -4832,12 +5139,17 @@ export default function Game() {
           gs.bullets = [];
         } else if (escJustPressed.current) {
           escJustPressed.current = false;
-          pauseSelection.current = 0;
-          pauseDownJustPressed.current = false;
-          pauseUpJustPressed.current = false;
-          spaceJustPressed.current = false;
-          enterJustPressed.current = false;
-          gs.gamePhase = 'paused';
+          // No online, Esc não pausa: pausar congelaria o relógio local e
+          // o tempo enviado ao servidor ficaria menor que o real. Esc é
+          // simplesmente ignorado durante a corrida online.
+          if (!onlineActiveRef.current) {
+            pauseSelection.current = 0;
+            pauseDownJustPressed.current = false;
+            pauseUpJustPressed.current = false;
+            spaceJustPressed.current = false;
+            enterJustPressed.current = false;
+            gs.gamePhase = 'paused';
+          }
         }
         gs.time += dt;
         showControls.current = gs.time < 8000;
@@ -5068,7 +5380,14 @@ export default function Game() {
         // ── Rival da Corrida ─────────────────────────────────────────────────
         if (gs.gameMode === 'race' && racePlayerRef.current) {
           const _rival = racePlayerRef.current;
-          if (isGhostDead(_rival)) {
+          if (onlineActiveRef.current) {
+            // ONLINE: o rival é o outro jogador, via rede. Nunca passa pela
+            // IA do fantasma nem respawna sozinho: a posição vem dos
+            // snapshots interpolados; se ele morrer, o computador dele
+            // respawna e os snapshots voltam do checkpoint.
+            const _snap = onlineInterpolatorRef.current.sample(performance.now());
+            if (_snap) advanceRemotePlayer(_rival, _snap, dt);
+          } else if (isGhostDead(_rival)) {
             // Respawna no último checkpoint do rival
             // Usa a posição fixa e segura do último checkpoint conquistado,
             // nunca a posição exata do frame em que ele morreu.
@@ -5194,6 +5513,37 @@ export default function Game() {
                 raceInterRoundTransitionRef.current = false;
               }
             }
+          }
+        }
+
+        // ── Corrida online: envia minha posição e vigia o fim do oponente ──
+        if (onlineActiveRef.current && gs.gameMode === 'race') {
+          const _nowMs = performance.now();
+          if (!onlineFinishedRef.current && _nowMs - onlineLastSnapshotSentRef.current >= 66) {
+            onlineLastSnapshotSentRef.current = _nowMs;
+            onlineClientRef.current?.sendSnapshot({
+              x: gs.player.x,
+              y: gs.player.y,
+              vx: gs.player.vx,
+              vy: gs.player.vy,
+              facingRight: gs.player.facingRight,
+              onGround: gs.player.onGround,
+              state: gs.player.state,
+              health: gs.player.health,
+              checkpointX: gs.storyCheckpointX,
+              t: Math.round(gs.time),
+            });
+          }
+          // O oponente já terminou e eu não terminei em 90 s: desisto, para
+          // a partida não travar — o servidor decide o resultado.
+          if (
+            !onlineFinishedRef.current &&
+            onlineOpponentFinishedAtRef.current !== null &&
+            Date.now() - onlineOpponentFinishedAtRef.current > ONLINE_OPPONENT_FINISH_TIMEOUT_MS
+          ) {
+            onlineFinishedRef.current = true;
+            onlineAwaitingResultRef.current = true;
+            onlineClientRef.current?.sendFinish(null, true);
           }
         }
 
@@ -5524,6 +5874,23 @@ export default function Game() {
         // ── Trigger de vitória: Horácio passou o muro final ──
         const VICTORY_TRIGGER_X = 36346; // borda direita do muro (x:36321 + w:25)
         if ((!editorTestModeRef.current || editorRealStoryModeRef.current) && gs.player.x + PLAYER_W > VICTORY_TRIGGER_X && gs.player.state !== 'dead' && gs.player.onGround) {
+          if (onlineActiveRef.current && !onlineFinishedRef.current) {
+            // ONLINE: cruzei a chegada — envio meu tempo ao servidor e
+            // espero o resultado dele. Não declaro vitória local nem envio
+            // ao ranking assíncrono: o vencedor é decidido pelo servidor
+            // quando os dois terminarem (ou por W.O.). O victoryTimer fica
+            // travado alto para a tela de vitória não aparecer antes do
+            // resultado; onRoundResult baixa ele para 2400.
+            onlineFinishedRef.current = true;
+            onlineAwaitingResultRef.current = true;
+            raceRoundWinnerRef.current = 'player';
+            raceRoundLoserXRef.current = racePlayerRef.current?.x ?? 80;
+            onlineClientRef.current?.sendFinish(Math.round(gs.time), false);
+            gs.gamePhase = 'victory';
+            gs.victoryTimer = 3600000;
+            stopBeat();
+            playVictory();
+          } else if (!onlineActiveRef.current) {
           let raceSeriesOver = true;
           if (gs.gameMode === 'race') {
             raceRoundWinnerRef.current = 'player';
@@ -5544,6 +5911,7 @@ export default function Game() {
             gs.victoryTimer = gs.gameMode === 'race' ? 2400 : 3600;
             stopBeat();
             playVictory();
+          }
           }
         }
 
@@ -5584,6 +5952,13 @@ export default function Game() {
             // ── Modo corrida: consome vida, rival segue correndo ──────────
             gs.lives = (gs.lives ?? 3) - 1;
             if (gs.lives <= 0) {
+              // Sem vidas no online = desistência: o servidor dá a vitória
+              // ao oponente (o resultado chega em onRoundResult).
+              if (onlineActiveRef.current && !onlineFinishedRef.current) {
+                onlineFinishedRef.current = true;
+                onlineAwaitingResultRef.current = true;
+                try { onlineClientRef.current?.sendFinish(null, true); } catch { /* ignore */ }
+              }
               gs.gamePhase = 'gameover';
             } else {
               const _raceCpX = gs.raceCheckpointsEnabled && gs.storyCheckpointX > 0
@@ -5839,7 +6214,10 @@ export default function Game() {
           if (Math.abs(gs.camera.y) < 0.5) gs.camera.y = 0;
         }
       } else if (gs.gamePhase === 'gameover') {
-        if (spaceJustPressed.current) {
+        // Com o painel de resultado online aberto, espaço não volta ao menu.
+        if (onlinePanelOpenRef.current) {
+          spaceJustPressed.current = false;
+        } else if (spaceJustPressed.current) {
           // Volta ao menu inicial com vidas zeradas (estado fresco)
           stopBeat();
           stopDogAmbient();
@@ -5854,6 +6232,7 @@ export default function Game() {
         // e é preservado entre rounds e respawns.
         if (
           gs.gameMode === 'race' &&
+          !onlineSeriesRef.current &&
           gs.victoryTimer <= 0 &&
           raceRoundWinnerRef.current === 'player' &&
           gs.racePlayerWins >= gs.raceRoundTarget &&
@@ -5914,7 +6293,8 @@ export default function Game() {
           gs.camera.x += (targetCamX - gs.camera.x) * 0.045;
         }
         // Com o painel do ranking aberto, espaço não reinicia a corrida.
-        if (rankingPanelOpenRef.current) {
+        // O mesmo vale para o painel de resultado online.
+        if (rankingPanelOpenRef.current || onlinePanelOpenRef.current) {
           spaceJustPressed.current = false;
           editorSpawnJustPressed.current = false;
         }
@@ -5988,11 +6368,11 @@ export default function Game() {
                next.gamePhase = 'playing';
                next.raceCountdownTimer = 0;
             }
-          } else if (spaceJustPressed.current) {
+          } else if (spaceJustPressed.current && !onlinePanelOpenRef.current) {
             resetGame('race');
             spaceJustPressed.current = false;
           }
-        } else if (gs.victoryTimer <= 0 && spaceJustPressed.current) {
+        } else if (gs.victoryTimer <= 0 && spaceJustPressed.current && !onlinePanelOpenRef.current) {
           resetGame(gs.gameMode);
           spaceJustPressed.current = false;
         }
@@ -7376,6 +7756,224 @@ export default function Game() {
               <div style={{ textAlign: 'center', fontSize: 12, color: '#9a917e', marginTop: 8 }}>— fim do capítulo 1 —</div>
               </div>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Aviso fino da corrida online (sala, oponente terminou, reconexão) */}
+      {onlineNotice && (
+        <div
+          style={{
+            position: 'absolute',
+            top: 8,
+            left: '50%',
+            transform: 'translateX(-50%)',
+            background: 'rgba(12,18,38,0.85)',
+            border: '1px solid rgba(50,210,255,0.5)',
+            borderRadius: 6,
+            color: '#cfeeff',
+            fontFamily: 'monospace',
+            fontSize: 12,
+            padding: '6px 12px',
+            zIndex: 250,
+            whiteSpace: 'nowrap',
+            maxWidth: 'calc(100% - 24px)',
+            overflow: 'hidden',
+            textOverflow: 'ellipsis',
+          }}
+        >{onlineNotice}</div>
+      )}
+
+      {/* Lobby da corrida 1v1 ao vivo — mesmo padrão do painel do ranking */}
+      {onlinePanel && (
+        <div
+          style={{
+            position: 'absolute',
+            inset: 0,
+            background: 'rgba(0,0,0,0.7)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: 300,
+          }}
+        >
+          <div
+            style={{
+              background: '#171008',
+              border: '2px solid rgba(200,160,75,0.7)',
+              borderRadius: 8,
+              padding: '18px 20px',
+              width: Math.min(cssW - 40, 440),
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 12,
+              fontFamily: 'monospace',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+              <span style={{ color: '#e8c87a', fontWeight: 'bold', fontSize: 15, letterSpacing: 1 }}>
+                {onlinePanel.mode === 'result' ? '🏁 RESULTADO ONLINE' : '🌐 CORRIDA ONLINE 1V1'}
+              </span>
+              <button
+                onClick={() => void leaveOnline()}
+                style={{ background: 'none', border: 'none', color: 'rgba(232,200,122,0.7)', cursor: 'pointer', fontSize: 16, lineHeight: 1 }}
+              >✕</button>
+            </div>
+            <div style={{ color: 'rgba(200,176,144,0.8)', fontSize: 11 }}>
+              Melhor de 1 • Drone: sim • Checkpoints: sim
+            </div>
+
+            {onlinePanel.mode === 'lobby' && (
+              <>
+                <input
+                  autoFocus
+                  value={rankingNickname}
+                  maxLength={20}
+                  placeholder="Seu apelido"
+                  onChange={e => setRankingNickname(e.target.value)}
+                  style={{
+                    background: 'rgba(255,255,255,0.07)',
+                    border: '1px solid rgba(200,160,75,0.5)',
+                    borderRadius: 6,
+                    color: '#fff',
+                    fontFamily: 'monospace',
+                    fontSize: 15,
+                    padding: '10px 12px',
+                    outline: 'none',
+                  }}
+                />
+                <button
+                  onClick={() => createOnlineRoom()}
+                  style={{
+                    background: '#c89b4b',
+                    border: 'none',
+                    borderRadius: 6,
+                    color: '#171008',
+                    fontFamily: 'monospace',
+                    fontSize: 14,
+                    fontWeight: 'bold',
+                    letterSpacing: 1,
+                    padding: '11px 0',
+                    cursor: 'pointer',
+                  }}
+                >CRIAR SALA</button>
+                <div style={{ display: 'flex', gap: 8 }}>
+                  <input
+                    value={onlinePanel.roomCode}
+                    maxLength={4}
+                    placeholder="CÓDIGO"
+                    onChange={e => setOnlinePanel(prev => prev && prev.mode === 'lobby' ? { ...prev, roomCode: e.target.value.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4) } : prev)}
+                    style={{
+                      background: 'rgba(255,255,255,0.07)',
+                      border: '1px solid rgba(200,160,75,0.5)',
+                      borderRadius: 6,
+                      color: '#fff',
+                      fontFamily: 'monospace',
+                      fontSize: 15,
+                      padding: '10px 12px',
+                      outline: 'none',
+                      width: 120,
+                      textTransform: 'uppercase',
+                      letterSpacing: 2,
+                    }}
+                  />
+                  <button
+                    onClick={() => joinOnlineRoom(onlinePanel.roomCode)}
+                    disabled={onlinePanel.roomCode.length !== 4}
+                    style={{
+                      background: onlinePanel.roomCode.length === 4 ? '#c89b4b' : 'rgba(200,160,75,0.3)',
+                      border: 'none',
+                      borderRadius: 6,
+                      color: '#171008',
+                      fontFamily: 'monospace',
+                      fontSize: 14,
+                      fontWeight: 'bold',
+                      letterSpacing: 1,
+                      padding: '11px 0',
+                      flex: 1,
+                      cursor: onlinePanel.roomCode.length === 4 ? 'pointer' : 'default',
+                    }}
+                  >ENTRAR NA SALA</button>
+                </div>
+                <div style={{ color: 'rgba(200,176,144,0.55)', fontSize: 11, textAlign: 'center' }}>
+                  Crie uma sala e passe o código de 4 letras para o seu oponente.
+                </div>
+              </>
+            )}
+
+            {onlinePanel.mode === 'waiting' && (
+              <>
+                <div style={{ textAlign: 'center' }}>
+                  <div style={{ color: '#c8b090', fontSize: 12 }}>Código da sala</div>
+                  <div style={{ color: '#fff', fontSize: 34, fontWeight: 'bold', letterSpacing: 6 }}>
+                    {onlinePanel.roomCode}
+                  </div>
+                </div>
+                <div style={{ color: '#fff', fontSize: 13, textAlign: 'center' }}>
+                  {onlinePanel.opponentNickname
+                    ? `Oponente: ${onlinePanel.opponentNickname} — a largada começa em instantes!`
+                    : onlinePanel.rematch
+                      ? 'Aguardando o oponente aceitar a revanche…'
+                      : 'Aguardando o oponente entrar na sala…'}
+                </div>
+                <button
+                  onClick={() => void leaveOnline()}
+                  style={{ background: 'none', border: 'none', color: 'rgba(232,200,122,0.8)', fontFamily: 'monospace', fontSize: 12, cursor: 'pointer' }}
+                >Sair da sala</button>
+              </>
+            )}
+
+            {onlinePanel.mode === 'result' && (
+              <>
+                <div style={{ textAlign: 'center' }}>
+                  <div style={{ color: '#fff', fontSize: 22, fontWeight: 'bold' }}>
+                    {onlinePanel.winner === 'me' ? '🏆 VOCÊ VENCEU!' : '😞 O OPONENTE VENCEU'}
+                  </div>
+                  {onlinePanel.reason === 'walkover' && (
+                    <div style={{ color: 'rgba(200,176,144,0.8)', fontSize: 12, marginTop: 4 }}>
+                      Vitória por W.O. — o oponente saiu no meio da corrida.
+                    </div>
+                  )}
+                </div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 13 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', color: '#fff' }}>
+                    <span>Você</span>
+                    <span style={{ color: '#e8c87a', fontWeight: 'bold' }}>
+                      {onlinePanel.myTime !== null ? formatRaceTime(onlinePanel.myTime) : 'desistiu'}
+                    </span>
+                  </div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', color: '#fff' }}>
+                    <span>{onlinePanel.opponentNickname ?? 'Oponente'}</span>
+                    <span style={{ color: '#e8c87a', fontWeight: 'bold' }}>
+                      {onlinePanel.opponentTime !== null ? formatRaceTime(onlinePanel.opponentTime) : 'desistiu'}
+                    </span>
+                  </div>
+                </div>
+                <button
+                  onClick={() => startOnlineRematch()}
+                  style={{
+                    background: '#c89b4b',
+                    border: 'none',
+                    borderRadius: 6,
+                    color: '#171008',
+                    fontFamily: 'monospace',
+                    fontSize: 14,
+                    fontWeight: 'bold',
+                    letterSpacing: 1,
+                    padding: '11px 0',
+                    cursor: 'pointer',
+                  }}
+                >REVANCHE</button>
+                <button
+                  onClick={() => void leaveOnline()}
+                  style={{ background: 'none', border: 'none', color: 'rgba(232,200,122,0.8)', fontFamily: 'monospace', fontSize: 12, cursor: 'pointer' }}
+                >Sair para o menu</button>
+              </>
+            )}
+
+            {onlinePanel.mode !== 'result' && onlinePanel.error && (
+              <div style={{ color: '#ff9a8a', fontSize: 12 }}>{onlinePanel.error}</div>
+            )}
           </div>
         </div>
       )}
