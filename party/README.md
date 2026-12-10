@@ -13,6 +13,8 @@ arbitragem do resultado.
 Espelho de `party/src/protocol.ts` — o cliente
 (`artifacts/pursuit-game/src/game/multiplayer.ts`) duplica estes tipos.
 Sala = 1 Durable Object por código de 4 letras, máx. 2 jogadores.
+O código é normalizado para minúsculas ao conectar e ao rotear: "GUTK"
+e "gutk" caem na mesma sala (a exibição continua em maiúsculas).
 
 Cliente → servidor:
 
@@ -28,6 +30,20 @@ Servidor → clientes: `hello`, `joined { slot, opponent, phase, startsAt }`,
 `opponent-joined`, `countdown { startsAt }`, `snapshot` (do oponente),
 `opponent-finished`, `round-result { winnerSlot, times, reason }`,
 `opponent-left`, `error { room-full, room-not-found, room-exists }`.
+
+### Partida rápida (matchmaking) — sem código
+
+`POST /matchmake { config, exclude?, heartbeatRoom? }` → `{ room, mode: 'create' | 'join', config }`.
+O lobby (Durable Object `Lobby`, 1 singleton) guarda só as salas com 1
+jogador esperando, com a config de cada uma. O jogador cai na sala livre
+mais antiga com a MESMA config (Melhor de N, drone, checkpoints); se não
+houver, o lobby cria uma sala nova invisível e o jogador espera nela. A
+sala avisa o lobby (POST /room-event) quando enche, sai da espera ou
+esvazia; entradas com mais de 10 min expiram sozinhas; o criador esperando
+renova o registro com `heartbeatRoom` a cada ~45 s. Se a sala devolvida
+falhar (cheia / não encontrada), o cliente tenta o matchmaking de novo
+com a sala em `exclude`. O fluxo por código continua existindo como
+segunda opção no painel do jogo.
 
 Regras do servidor: largada quando os 2 estão prontos (`startsAt` =
 agora + 4 s); vencedor = menor `timeMs` quando os dois terminam;
@@ -60,6 +76,24 @@ cd party
 npx wrangler login
 npm run deploy     # publica em https://preco-da-ordem-rooms.<subdominio>.workers.dev
 ```
+
+### Publicar pelo bundle (upload via API, sem `wrangler login`)
+
+O `src/server.ts` importa `cloudflare:workers` (classe `Lobby`); o
+bundle precisa deixar esse import externo — e **não** usar
+`--platform=neutral`, que ignora o `main` do `partyserver` e quebra a
+resolução do pacote:
+
+```sh
+cd party
+npx esbuild src/server.ts --bundle --format=esm \
+  --external:cloudflare:workers --minify --outfile=worker.mjs
+```
+
+O upload (script da API) precisa enviar o `worker.mjs` **e** as
+migrações de Durable Objects declaradas no `wrangler.jsonc`
+(`RaceRoom` v1 + `Lobby` v2); sem a v2 o binding `env.Lobby` não
+existe e o matchmaking falha.
 
 Depois, no projeto `game-maker` da Vercel, definir a variável de ambiente:
 

@@ -24,16 +24,22 @@
  * Deploy: `npm run deploy` (precisa de conta Cloudflare com `wrangler login`).
  * Local: `npm run dev` (wrangler --local, sem login).
  */
+import { DurableObject } from 'cloudflare:workers';
 import { routePartykitRequest, Server } from 'partyserver';
 import type { Connection, WSMessage } from 'partyserver';
 import {
   DEFAULT_ONLINE_RACE_CONFIG,
   ONLINE_COUNTDOWN_MS,
+  configEquals,
+  normalizeRoomCode,
   normalizeRoomConfig,
   type ClientMessage,
+  type MatchmakeRequest,
+  type MatchmakeResponse,
   type OnlineRoomConfig,
   type PlayerSlot,
   type RaceSnapshot,
+  type RoomEvent,
   type RoomPhase,
   type RoundResultPayload,
   type ServerMessage,
@@ -41,7 +47,16 @@ import {
 
 type Env = {
   RaceRoom: DurableObjectNamespace<RaceRoom>;
+  Lobby: DurableObjectNamespace<Lobby>;
 };
+
+const ROOM_CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ'; // sem I e O, para não confundir
+
+function generateRoomCode(): string {
+  const bytes = new Uint8Array(4);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes, (b) => ROOM_CODE_ALPHABET[b % ROOM_CODE_ALPHABET.length]).join('');
+}
 
 interface PlayerInfo {
   slot: PlayerSlot;
@@ -102,9 +117,41 @@ export class RaceRoom extends Server<Env> {
     if (this.state.players.length === 0) {
       await this.ctx.storage.delete(STORAGE_KEY);
       this.state = freshState();
-      return;
+    } else {
+      await this.ctx.storage.put(STORAGE_KEY, this.state);
     }
-    await this.ctx.storage.put(STORAGE_KEY, this.state);
+    // Avisa o lobby do novo estado (fire-and-forget, sem travar o jogo:
+    // se o aviso se perder, o lobby expira o registro sozinho no próximo
+    // /matchmake — ver WAITING_TTL_MS em Lobby).
+    this.notifyLobby();
+  }
+
+  /** POST /room-event no lobby com o estado atual da sala. Não lança
+   *  exceção: um lobby fora do ar nunca pode quebrar a partida. */
+  private notifyLobby(): void {
+    try {
+      const event: RoomEvent = {
+        room: normalizeRoomCode(this.name),
+        players: this.state.players.length,
+        phase: this.state.phase,
+        config: this.state.config,
+      };
+      const id = this.env.Lobby.idFromName('lobby');
+      const stub = this.env.Lobby.get(id);
+      const promise = stub
+        .fetch(
+          new Request('http://lobby/room-event', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(event),
+          }),
+        )
+        .then(() => undefined)
+        .catch(() => undefined);
+      this.ctx.waitUntil(promise);
+    } catch {
+      // sem lobby — a sala funciona normal, só não aparece na partida rápida
+    }
   }
 
   private send(conn: Connection, msg: ServerMessage): void {
@@ -381,11 +428,212 @@ export class RaceRoom extends Server<Env> {
   }
 }
 
+/**
+ * Lobby da partida rápida — 1 Durable Object singleton ("lobby").
+ *
+ * Guarda só as salas com 1 jogador ESPERANDO, com a config de cada uma:
+ * `{ room, config, createdAt }`. O jogador nunca vê o código: o
+ * /matchmake devolve a sala livre mais antiga com a MESMA config dele
+ * (modo 'join') ou cria uma sala nova invisível (modo 'create').
+ *
+ * A lista é mantida em 3 frentes, para não oferecer sala ocupada nem
+ * deixar um criador esperando para sempre:
+ *  1. a sala avisa (POST /room-event) quando enche, sai da espera ou
+ *     esvazia — o lobby tira ela da lista na hora;
+ *  2. entradas com mais de WAITING_TTL_MS são descartadas no próximo
+ *     /matchmake (rede de segurança se um aviso se perder);
+ *  3. o criador esperando renova o registro (heartbeatRoom) a cada
+ *     ~45 s enquanto a tela de espera estiver aberta.
+ *
+ * Concorrência: o DO processa um request por vez, então dois
+ * /matchmake simultâneos nunca recebem a mesma sala como "livre" duas
+ * vezes sem querer — e se dois jogadores caírem na mesma sala ao mesmo
+ * tempo, o 3º recebe `room-full` da sala e o cliente tenta o
+ * matchmaking de novo (ver `exclude` no request). Máx. 2 por sala,
+ * como no fluxo por código.
+ */
+const LOBBY_NAME = 'lobby';
+const LOBBY_STORAGE_KEY = 'waiting';
+const WAITING_TTL_MS = 10 * 60 * 1000; // 10 min sem aviso = registro obsoleto
+
+interface WaitingEntry {
+  room: string; // sempre normalizado (minúsculas)
+  config: OnlineRoomConfig;
+  createdAt: number;
+}
+
+export class Lobby extends DurableObject<Env> {
+  // ctx e env herdados de DurableObject (protected); storage em this.ctx.
+  private async load(): Promise<WaitingEntry[]> {
+    return (await this.ctx.storage.get<WaitingEntry[]>(LOBBY_STORAGE_KEY)) ?? [];
+  }
+
+  private async save(entries: WaitingEntry[]): Promise<void> {
+    if (entries.length === 0) {
+      await this.ctx.storage.delete(LOBBY_STORAGE_KEY);
+    } else {
+      await this.ctx.storage.put(LOBBY_STORAGE_KEY, entries);
+    }
+  }
+
+  private purgeStale(entries: WaitingEntry[], now: number): WaitingEntry[] {
+    return entries.filter((e) => now - e.createdAt <= WAITING_TTL_MS);
+  }
+
+  async fetch(request: Request): Promise<Response> {
+    const url = new URL(request.url);
+    try {
+      if (url.pathname === '/matchmake' && request.method === 'POST') {
+        return await this.handleMatchmake(request);
+      }
+      if (url.pathname === '/room-event' && request.method === 'POST') {
+        return await this.handleRoomEvent(request);
+      }
+    } catch (err) {
+      console.error('Lobby error', url.pathname, err);
+      return new Response(JSON.stringify({ error: 'lobby-error' }), {
+        status: 500,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }
+    return new Response('Not Found', { status: 404 });
+  }
+
+  private async handleMatchmake(request: Request): Promise<Response> {
+    let body: unknown;
+    try {
+      body = await request.json();
+    } catch {
+      return this.json({ error: 'bad-request' }, 400);
+    }
+    if (!isRecord(body)) return this.json({ error: 'bad-request' }, 400);
+    const req = body as unknown as MatchmakeRequest;
+    const config = normalizeRoomConfig(req.config);
+    const exclude = new Set(
+      (Array.isArray(req.exclude) ? req.exclude : []).map((r) => normalizeRoomCode(String(r))),
+    );
+    const now = Date.now();
+    let entries = this.purgeStale(await this.load(), now);
+
+    // Heartbeat do criador esperando: só renova um registro que já
+    // existe — nunca recria uma sala que já encheu ou esvaziou.
+    if (typeof req.heartbeatRoom === 'string' && req.heartbeatRoom.trim() !== '') {
+      const room = normalizeRoomCode(req.heartbeatRoom);
+      const entry = entries.find((e) => e.room === room);
+      if (entry) {
+        entry.createdAt = now;
+        await this.save(entries);
+        return this.json({ room, mode: 'create', config: entry.config } satisfies MatchmakeResponse);
+      }
+      return this.json({ error: 'room-gone' }, 404);
+    }
+
+    // Sala livre mais antiga com a MESMA config (e que eu ainda não
+    // tentei). A entrada fica na lista: se o 2º jogador não chegar, a
+    // sala continua oferecível; quando ele entrar, a sala avisa e sai.
+    const match = entries.find((e) => configEquals(e.config, config) && !exclude.has(e.room));
+    if (match) {
+      await this.save(entries);
+      return this.json({ room: match.room, mode: 'join', config: match.config } satisfies MatchmakeResponse);
+    }
+
+    // Nenhuma sala livre com essa config: cria uma invisível e registra.
+    let room = '';
+    for (let attempt = 0; attempt < 20 && room === ''; attempt++) {
+      const candidate = normalizeRoomCode(generateRoomCode());
+      if (!entries.some((e) => e.room === candidate)) room = candidate;
+    }
+    if (room === '') return this.json({ error: 'no-room' }, 503);
+    entries.push({ room, config, createdAt: now });
+    await this.save(entries);
+    return this.json({ room, mode: 'create', config } satisfies MatchmakeResponse);
+  }
+
+  private async handleRoomEvent(request: Request): Promise<Response> {
+    let body: unknown;
+    try {
+      body = await request.json();
+    } catch {
+      return this.json({ error: 'bad-request' }, 400);
+    }
+    if (!isRecord(body)) return this.json({ error: 'bad-request' }, 400);
+    const event = body as unknown as RoomEvent;
+    const room = normalizeRoomCode(String(event.room ?? ''));
+    if (room === '') return this.json({ error: 'bad-request' }, 400);
+    const now = Date.now();
+    let entries = this.purgeStale(await this.load(), now);
+    if (event.players >= 2 || event.phase !== 'waiting') {
+      // Encheu ou saiu da espera: não é mais sala livre.
+      entries = entries.filter((e) => e.room !== room);
+    } else if (event.players === 1) {
+      // 1 jogador esperando: registra (ou renova) com a config da sala.
+      const existing = entries.find((e) => e.room === room);
+      if (existing) {
+        existing.config = normalizeRoomConfig(event.config);
+      } else {
+        entries.push({ room, config: normalizeRoomConfig(event.config), createdAt: now });
+      }
+    } else {
+      // 0 jogadores: sala vazia, some da lista.
+      entries = entries.filter((e) => e.room !== room);
+    }
+    await this.save(entries);
+    return this.json({ ok: true });
+  }
+
+  private json(value: unknown, status = 200): Response {
+    return new Response(JSON.stringify(value), {
+      status,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  }
+}
+
+const CORS_HEADERS: Record<string, string> = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+  'Access-Control-Allow-Headers': 'Content-Type',
+};
+
+/** Devolve a resposta com os headers de CORS do /matchmake (o jogo chama
+ *  esse endpoint por fetch, de outra origem — sem eles o navegador
+ *  bloqueia a resposta). */
+function withCors(response: Response): Response {
+  const headers = new Headers(response.headers);
+  for (const [k, v] of Object.entries(CORS_HEADERS)) headers.set(k, v);
+  return new Response(response.body, { status: response.status, headers });
+}
+
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
+    const url = new URL(request.url);
+    // Partida rápida: POST /matchmake vai para o lobby (Durable Object
+    // singleton). Preflight do navegador respondido aqui mesmo.
+    if (url.pathname === '/matchmake') {
+      if (request.method === 'OPTIONS') {
+        return new Response(null, { status: 204, headers: CORS_HEADERS });
+      }
+      if (request.method === 'POST') {
+        const id = env.Lobby.idFromName(LOBBY_NAME);
+        const stub = env.Lobby.get(id);
+        return withCors(await stub.fetch(request));
+      }
+      return new Response('Method Not Allowed', { status: 405 });
+    }
+    // A caixa do código não pode mudar a sala: "GUTK" e "gutk" têm que
+    // cair no mesmo Durable Object. Reescreve o trecho da sala na URL
+    // para minúsculas antes de rotear (o cliente também normaliza).
+    const parts = url.pathname.split('/').filter(Boolean);
+    if (parts.length >= 3 && parts[0] === 'parties' && parts[1] === 'race-room') {
+      const normalized = normalizeRoomCode(decodeURIComponent(parts[2]));
+      if (normalized !== parts[2]) {
+        const rewritten = new URL(request.url);
+        rewritten.pathname = `/${parts[0]}/${parts[1]}/${encodeURIComponent(normalized)}${parts.length > 3 ? `/${parts.slice(3).join('/')}` : ''}`;
+        return (await routePartykitRequest(new Request(rewritten, request), env)) ?? new Response('Not Found', { status: 404 });
+      }
+    }
     const routed = await routePartykitRequest(request, env);
     if (routed) return routed;
-    const url = new URL(request.url);
     if (url.pathname === '/' || url.pathname === '/healthz') {
       return new Response('preco-da-ordem-rooms ok', { status: 200 });
     }

@@ -5,6 +5,7 @@ import { createGhostPlayer, stepGhostPlayer, isGhostDead, loadGhostRecording, is
 import {
   OnlineRaceClient, OpponentInterpolator, advanceRemotePlayer,
   generateRoomCode, createPlayerId, getMultiplayerHost, isOnlineConfigured,
+  requestQuickPlay,
   DEFAULT_ONLINE_RACE_CONFIG, normalizeRoomConfig,
   ONLINE_OPPONENT_FINISH_TIMEOUT_MS,
   type JoinedPayload, type OnlineRaceHandlers, type OnlineRoomConfig, type PlayerSlot, type RaceSnapshot, type RoundResultPayload,
@@ -804,6 +805,21 @@ export default function Game() {
   const onlinePlayerIdRef = useRef<string>(createPlayerId());
   const onlineOpponentNicknameRef = useRef<string | null>(null);
   const onlinePanelOpenRef = useRef(false);
+  // ── Partida rápida (matchmaking): entrei sem código. ────────────────
+  // onlineQuickPlayRef: o fluxo atual é partida rápida (não código).
+  // onlineQuickPlayCreatorRef: o matchmaking me colocou como criador da
+  // sala (sou eu que renovo o registro dela com heartbeat enquanto espero).
+  // onlineQuickPlayExcludeRef: salas que já tentei e falharam (cheia / não
+  // encontrada) — o próximo /matchmake pula elas. quickPlayRetryRef: a
+  // próxima tentativa de matchmaking, chamada pelo onError quando a sala
+  // devolvida falha (até QUICK_PLAY_MAX_ATTEMPTS).
+  const onlineQuickPlayRef = useRef(false);
+  const onlineQuickPlayCreatorRef = useRef(false);
+  const onlineQuickPlayExcludeRef = useRef<string[]>([]);
+  const quickPlayRetryRef = useRef<(() => void) | null>(null);
+  const quickPlayAttemptsRef = useRef(0);
+  const quickPlayHeartbeatRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const QUICK_PLAY_MAX_ATTEMPTS = 5;
   const raceDroneEnabledRef = useRef(true);
   // Checkpoints na corrida começam sempre selecionados como sim, mas a
   // opção de escolher não continua no menu.
@@ -1323,7 +1339,7 @@ export default function Game() {
   // o lobby está aberto (as teclas não agem por trás dele).
   type OnlinePanelState =
     | { mode: 'lobby'; roomCode: string; error: string | null }
-    | { mode: 'waiting'; roomCode: string; opponentNickname: string | null; rematch: boolean; error: string | null; seriesScore?: { me: number; opponent: number } }
+    | { mode: 'waiting'; roomCode: string; opponentNickname: string | null; rematch: boolean; error: string | null; seriesScore?: { me: number; opponent: number }; quickPlay?: boolean; searching?: boolean }
     | { mode: 'result'; roomCode: string; opponentNickname: string | null; winner: 'me' | 'opponent'; myTime: number | null; opponentTime: number | null; reason: 'finish' | 'walkover'; seriesScore?: { me: number; opponent: number } };
   const [onlinePanel, setOnlinePanel] = useState<OnlinePanelState | null>(null);
   // Config mostrada no painel online (a do criador ao abrir o lobby; a da
@@ -1884,6 +1900,7 @@ export default function Game() {
         opponentNickname: payload.opponent?.nickname ?? onlineOpponentNicknameRef.current,
         rematch: false,
         error: null,
+        quickPlay: onlineQuickPlayRef.current,
       });
     },
     onOpponentJoined: (nickname: string) => {
@@ -1998,6 +2015,33 @@ export default function Game() {
       if (onlineActiveRef.current) setOnlineNotice('Oponente saiu da corrida.');
     },
     onError: (code: string, message: string) => {
+      // Partida rápida: a sala devolvida pelo matchmaking pode ter
+      // enchido (ou sumido) entre o /matchmake e o join — tenta outra
+      // sala sozinha, sem mostrar erro, até o limite de tentativas.
+      // Depois do limite, cai no lobby com o erro, como no fluxo por código.
+      if (
+        onlineQuickPlayRef.current &&
+        (code === 'room-full' || code === 'room-not-found') &&
+        quickPlayAttemptsRef.current < QUICK_PLAY_MAX_ATTEMPTS
+      ) {
+        const roomCode = onlineClientRef.current?.roomCode ?? '';
+        if (onlineClientRef.current) {
+          try { onlineClientRef.current.close(); } catch { /* ignore */ }
+          onlineClientRef.current = null;
+        }
+        onlineSlotRef.current = null;
+        const retry = quickPlayRetryRef.current;
+        if (retry) {
+          if (roomCode) onlineQuickPlayExcludeRef.current = [...onlineQuickPlayExcludeRef.current, roomCode];
+          setOnlinePanel((prev) =>
+            prev && prev.mode === 'waiting'
+              ? { ...prev, searching: true }
+              : { mode: 'waiting', roomCode: '', opponentNickname: null, rematch: false, error: null, quickPlay: true, searching: true },
+          );
+          retry();
+          return;
+        }
+      }
       const roomCode = onlineClientRef.current?.roomCode ?? '';
       if (onlineClientRef.current) {
         try { onlineClientRef.current.close(); } catch { /* ignore */ }
@@ -2007,6 +2051,8 @@ export default function Game() {
       onlineActiveRef.current = false;
       onlineFinishedRef.current = false;
       onlineAwaitingResultRef.current = false;
+      onlineQuickPlayRef.current = false;
+      onlineQuickPlayCreatorRef.current = false;
       onlinePanelOpenRef.current = true;
       setOnlineNotice(null);
       setOnlinePanel({ mode: 'lobby', roomCode, error: `${message} (${code})` });
@@ -2075,6 +2121,51 @@ export default function Game() {
     connectOnlineRoom('join', code);
   }, [connectOnlineRoom]);
 
+  // ── Partida rápida: encontra uma sala livre sem código. ──────────────
+  // POST /matchmake devolve a sala (invisível) e se eu crio ou entro nela;
+  // o resto do fluxo é o mesmo do código (join + ready + countdown).
+  // Salas que falharam vão para o `exclude` e a próxima tentativa pula
+  // elas. O botão principal do lobby é este; o código fica como segunda
+  // opção (criar/entrar com código, acima).
+  const startQuickPlay = useCallback((exclude: string[] = []) => {
+    const nickname = rankingNickname.trim();
+    if (!nickname) {
+      setOnlinePanel({ mode: 'lobby', roomCode: '', error: 'Digite um apelido para entrar na sala.' });
+      return;
+    }
+    if (!isOnlineConfigured()) {
+      setOnlinePanel({ mode: 'lobby', roomCode: '', error: 'Servidor online ainda não configurado. O 1v1 só funciona depois do deploy do Worker na Cloudflare.' });
+      return;
+    }
+    onlineQuickPlayRef.current = true;
+    onlineQuickPlayExcludeRef.current = exclude;
+    // Chamada nova do lobby (sem exclusões): zera a contagem; as
+    // retentativas passam a lista de salas que falharam e acumulam.
+    if (exclude.length === 0) quickPlayAttemptsRef.current = 0;
+    quickPlayAttemptsRef.current += 1;
+    onlinePanelOpenRef.current = true;
+    setOnlineNotice(null);
+    setOnlinePanel({ mode: 'waiting', roomCode: '', opponentNickname: null, rematch: false, error: null, quickPlay: true, searching: true });
+    const config: OnlineRoomConfig = {
+      rounds: raceRoundTargetRef.current,
+      droneEnabled: raceDroneEnabledRef.current,
+      checkpointsEnabled: raceCheckpointsEnabledRef.current,
+    };
+    // A próxima tentativa (onError de sala cheia/não encontrada) reusa
+    // esta mesma função com a lista de salas excluídas atualizada.
+    quickPlayRetryRef.current = () => startQuickPlay([...onlineQuickPlayExcludeRef.current]);
+    void requestQuickPlay(getMultiplayerHost(), config, { exclude })
+      .then(({ room, mode }) => {
+        onlineQuickPlayCreatorRef.current = mode === 'create';
+        connectOnlineRoom(mode, room);
+      })
+      .catch(() => {
+        onlineQuickPlayRef.current = false;
+        onlineQuickPlayCreatorRef.current = false;
+        setOnlinePanel({ mode: 'lobby', roomCode: '', error: 'Não foi possível procurar uma sala. Verifique a conexão e tente novamente.' });
+      });
+  }, [connectOnlineRoom, rankingNickname]);
+
   const startOnlineRematch = useCallback(() => {
     onlineClientRef.current?.sendRematch();
     onlinePanelOpenRef.current = true;
@@ -2084,10 +2175,15 @@ export default function Game() {
       opponentNickname: onlineOpponentNicknameRef.current,
       rematch: true,
       error: null,
+      quickPlay: onlineQuickPlayRef.current,
     }));
   }, []);
 
   const leaveOnline = useCallback(() => {
+    onlineQuickPlayRef.current = false;
+    onlineQuickPlayCreatorRef.current = false;
+    onlineQuickPlayExcludeRef.current = [];
+    quickPlayRetryRef.current = null;
     const gs = gsRef.current;
     if (gs && gs.gamePhase !== 'menu') {
       // Sair no meio da corrida = desistência: o servidor dá W.O. ao oponente.
@@ -2100,6 +2196,35 @@ export default function Game() {
     }
     closeOnlinePanel();
   }, [closeOnlinePanel, resetToMenu]);
+
+  // Partida rápida: enquanto eu sou o criador esperando oponente, renovo
+  // o registro da sala no lobby a cada 45 s — senão o registro expira em
+  // 10 min e ninguém mais me encontra (minha sala continua existindo, só
+  // some da lista). Para quando a espera acaba (largada, saída, erro).
+  useEffect(() => {
+    if (quickPlayHeartbeatRef.current) {
+      clearInterval(quickPlayHeartbeatRef.current);
+      quickPlayHeartbeatRef.current = null;
+    }
+    if (
+      onlinePanel?.mode === 'waiting' &&
+      onlinePanel.quickPlay &&
+      onlineQuickPlayCreatorRef.current &&
+      onlinePanel.roomCode
+    ) {
+      const roomCode = onlinePanel.roomCode;
+      const config = onlineRoomConfigRef.current;
+      quickPlayHeartbeatRef.current = setInterval(() => {
+        void requestQuickPlay(getMultiplayerHost(), config, { heartbeatRoom: roomCode }).catch(() => { /* sem lobby — a sala segue valendo */ });
+      }, 45_000);
+    }
+    return () => {
+      if (quickPlayHeartbeatRef.current) {
+        clearInterval(quickPlayHeartbeatRef.current);
+        quickPlayHeartbeatRef.current = null;
+      }
+    };
+  }, [onlinePanel]);
 
   // Assinatura de conteúdo de uma plataforma — inclui tudo que importa para
   // detectar "dirty" (posição/tamanho/rotação/crop/hitboxes/sprite).
@@ -7966,12 +8091,35 @@ export default function Game() {
                   }}
                 />
                 <button
-                  onClick={() => createOnlineRoom()}
+                  onClick={() => startQuickPlay()}
                   style={{
                     background: '#c89b4b',
                     border: 'none',
                     borderRadius: 6,
                     color: '#171008',
+                    fontFamily: 'monospace',
+                    fontSize: 14,
+                    fontWeight: 'bold',
+                    letterSpacing: 1,
+                    padding: '11px 0',
+                    cursor: 'pointer',
+                  }}
+                >🎲 JOGAR AGORA</button>
+                <div style={{ color: 'rgba(200,176,144,0.55)', fontSize: 11, textAlign: 'center' }}>
+                  Encontra uma sala livre sozinho, com a configuração acima.
+                </div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: 'rgba(200,176,144,0.45)', fontSize: 11 }}>
+                  <span style={{ flex: 1, borderTop: '1px solid rgba(200,160,75,0.3)' }} />
+                  <span>ou jogue com código</span>
+                  <span style={{ flex: 1, borderTop: '1px solid rgba(200,160,75,0.3)' }} />
+                </div>
+                <button
+                  onClick={() => createOnlineRoom()}
+                  style={{
+                    background: 'rgba(200,155,75,0.25)',
+                    border: '1px solid rgba(200,160,75,0.5)',
+                    borderRadius: 6,
+                    color: '#e8c87a',
                     fontFamily: 'monospace',
                     fontSize: 14,
                     fontWeight: 'bold',
@@ -8019,25 +8167,29 @@ export default function Game() {
                   >ENTRAR NA SALA</button>
                 </div>
                 <div style={{ color: 'rgba(200,176,144,0.55)', fontSize: 11, textAlign: 'center' }}>
-                  Crie uma sala e passe o código de 4 letras para o seu oponente.
+                  Com código você joga com uma pessoa específica: crie uma sala e passe o código de 4 letras para o seu oponente.
                 </div>
               </>
             )}
 
             {onlinePanel.mode === 'waiting' && (
               <>
-                <div style={{ textAlign: 'center' }}>
-                  <div style={{ color: '#c8b090', fontSize: 12 }}>Código da sala</div>
-                  <div style={{ color: '#fff', fontSize: 34, fontWeight: 'bold', letterSpacing: 6 }}>
-                    {onlinePanel.roomCode}
+                {!onlinePanel.quickPlay && (
+                  <div style={{ textAlign: 'center' }}>
+                    <div style={{ color: '#c8b090', fontSize: 12 }}>Código da sala</div>
+                    <div style={{ color: '#fff', fontSize: 34, fontWeight: 'bold', letterSpacing: 6 }}>
+                      {onlinePanel.roomCode}
+                    </div>
                   </div>
-                </div>
+                )}
                 <div style={{ color: '#fff', fontSize: 13, textAlign: 'center' }}>
                   {onlinePanel.opponentNickname
                     ? `Oponente: ${onlinePanel.opponentNickname} — a largada começa em instantes!`
-                    : onlinePanel.rematch
-                      ? 'Aguardando o oponente aceitar a revanche…'
-                      : 'Aguardando o oponente entrar na sala…'}
+                    : onlinePanel.searching
+                      ? 'Procurando oponente…'
+                      : onlinePanel.rematch
+                        ? 'Aguardando o oponente aceitar a revanche…'
+                        : 'Aguardando o oponente entrar na sala…'}
                 </div>
                 {onlinePanel.seriesScore && onlineConfig.rounds > 1 && (
                   <div style={{ color: '#e8c87a', fontSize: 13, textAlign: 'center', fontWeight: 'bold' }}>

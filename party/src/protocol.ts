@@ -42,6 +42,53 @@ export function normalizeRoomConfig(value: unknown): OnlineRoomConfig {
   };
 }
 
+// ── Partida rápida (matchmaking) ────────────────────────────────────────
+// O código da sala continua existindo internamente (o cliente conecta na
+// sala por ele), mas o jogador não vê nem digita: o matchmaking devolve o
+// código da sala livre. O lobby (Durable Object `Lobby`, em server.ts)
+// guarda só as salas com 1 jogador esperando, com a config delas.
+
+/** Código da sala normalizado: minúsculas, sem espaços. A caixa não pode
+ *  mudar a sala — `idFromName` do Durable Object é sensível a ela, então
+ *  "GUTK" e "gutk" seriam DOs diferentes. Cliente e servidor normalizam
+ *  antes de conectar/rotear; a exibição continua em maiúsculas. */
+export function normalizeRoomCode(code: string): string {
+  return code.trim().toLowerCase();
+}
+
+/** Duas configs são iguais quando Melhor de N, drone e checkpoints batem:
+ *  só entra na sala de outro quem escolheu exatamente a mesma config. */
+export function configEquals(a: OnlineRoomConfig, b: OnlineRoomConfig): boolean {
+  return a.rounds === b.rounds && a.droneEnabled === b.droneEnabled && a.checkpointsEnabled === b.checkpointsEnabled;
+}
+
+/** POST /matchmake — pede uma sala livre com a minha config. */
+export interface MatchmakeRequest {
+  config: OnlineRoomConfig;
+  /** Salas que já tentei e falharam (cheia / não encontrada): pular elas. */
+  exclude?: string[];
+  /** Sou o criador de uma sala esperando e ainda estou lá: só renova o
+   *  registro dela, sem criar outra nem me colocar em outra sala. */
+  heartbeatRoom?: string;
+}
+
+/** Resposta do /matchmake: a sala (código interno, invisível no jogo) e
+ *  se eu crio ela (sou o 1º) ou entro nela (sou o 2º). */
+export interface MatchmakeResponse {
+  room: string;
+  mode: 'create' | 'join';
+  config: OnlineRoomConfig;
+}
+
+/** Aviso da sala ao lobby (POST /room-event): quando a sala enche, sai da
+ *  fase de espera ou esvazia, o lobby tira ela da lista de salas livres. */
+export interface RoomEvent {
+  room: string;
+  players: number;
+  phase: RoomPhase;
+  config: OnlineRoomConfig;
+}
+
 // Tempo entre "os dois prontos" e a largada, em ms.
 export const ONLINE_COUNTDOWN_MS = 4000;
 

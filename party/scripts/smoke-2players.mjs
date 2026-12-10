@@ -8,7 +8,10 @@
  * O script usa WebSocket puro (sem partysocket): conecta em
  * ws://localhost:8787/parties/race-room/<CÓDIGO> e reproduz o fluxo
  * do jogo — criar sala, entrar, ready dos dois, countdown, snapshots,
- * finish dos dois e resultado. Também testa sala cheia (3º jogador).
+ * finish dos dois e resultado. Também testa sala cheia (3º jogador),
+ * o matchmaking (POST /matchmake: mesma config cai na mesma sala,
+ * 3º jogador ganha sala diferente, config diferente cria a própria,
+ * caixa do código não muda a sala, heartbeat e exclude).
  *
  * HOST e PORT podem ser sobrescritos por env: SMOKE_HOST, SMOKE_PORT.
  */
@@ -61,6 +64,17 @@ function waitFor(client, pred, timeoutMs = 8000) {
 
 const send = (client, payload) => client.ws.send(JSON.stringify(payload));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// POST /matchmake do lobby da partida rápida.
+async function matchmake(config, extra = {}) {
+  const res = await fetch(`http://${HOST}:${PORT}/matchmake`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ config, ...extra }),
+  });
+  const data = await res.json().catch(() => ({}));
+  return { status: res.status, ...data };
+}
 
 async function main() {
   console.log(`Sala de teste: ${ROOM} (host ${HOST}:${PORT})`);
@@ -157,8 +171,86 @@ async function main() {
   );
   p4.ws.close();
 
+  // 11. Partida rápida (matchmaking): dois com a mesma config caem na
+  // mesma sala; o 3º ganha sala diferente; config diferente, sala própria.
+  // O lobby persiste entre execuções do smoke (storage do DO), então uma
+  // sala devolvida pode ser um registro obsoleto (criador que nunca
+  // conectou): o helper entra como o cliente do jogo — se o join falhar
+  // (sala vazia/cheia), tenta o matchmaking de novo com exclude.
+  const MM_CONFIG_A = { rounds: 2, droneEnabled: false, checkpointsEnabled: true };
+  const MM_CONFIG_B = { rounds: 1, droneEnabled: true, checkpointsEnabled: true };
+  async function matchmakeJoin(config, label, playerId) {
+    const exclude = [];
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const mm = await matchmake(config, { exclude });
+      const client = await connect(mm.room, label);
+      send(client, { type: 'join', nickname: label, playerId, mode: mm.mode, ...(mm.mode === 'create' ? { config } : {}) });
+      const first = await waitFor(client, (m) => m.type === 'joined' || m.type === 'error');
+      if (first.type === 'joined') return { client, joined: first, mm };
+      client.ws.close();
+      exclude.push(mm.room);
+    }
+    throw new Error(`${label} não conseguiu entrar via matchmaking`);
+  }
+  const p5 = await matchmakeJoin(MM_CONFIG_A, 'Eva', 'smoke-p5');
+  check('matchmaking 1º jogador entra numa sala (slot 1)', p5.joined.slot === 1, `slot=${p5.joined.slot} room=${p5.mm.room} mode=${p5.mm.mode}`);
+  check('criador da sala do matchmaking recebe a config', JSON.stringify(p5.joined.config) === JSON.stringify(MM_CONFIG_A), JSON.stringify(p5.joined.config));
+  send(p5.client, { type: 'ready' });
+  const p6 = await matchmakeJoin(MM_CONFIG_A, 'Fabio', 'smoke-p6');
+  check('matchmaking 2º jogador (mesma config) cai na mesma sala', p6.mm.room === p5.mm.room, `room=${p6.mm.room}`);
+  check('2º jogador entra (slot 2) e herda a config do criador', p6.joined.slot === 2 && JSON.stringify(p6.joined.config) === JSON.stringify(MM_CONFIG_A), JSON.stringify(p6.joined.config));
+  send(p6.client, { type: 'ready' });
+  const cdMm = await waitFor(p5.client, (m) => m.type === 'countdown');
+  check('sala do matchmaking larga o countdown', typeof cdMm.startsAt === 'number', `startsAt=${cdMm.startsAt}`);
+
+  // 12. 3º jogador (mesma config) ganha sala diferente — a cheia saiu da lista.
+  const p7 = await matchmakeJoin(MM_CONFIG_A, 'Iara', 'smoke-p7');
+  check('3º jogador ganha sala diferente (cheia saiu da lista)', p7.mm.room !== p5.mm.room, `room=${p7.mm.room}`);
+
+  // 13. Config diferente não cai na sala do 1º — cria a própria.
+  const p8 = await matchmakeJoin(MM_CONFIG_B, 'Joao', 'smoke-p8');
+  check('config diferente cria sala própria', p8.mm.room !== p5.mm.room && p8.mm.room !== p7.mm.room, `room=${p8.mm.room}`);
+
+  // 14. Caixa do código não muda a sala: entrar na sala cheia pela URL
+  // em MAIÚSCULAS e em minúsculas cai no mesmo DO (room-full nos dois).
+  const pUpper = await connect(p5.mm.room.toUpperCase(), 'P-UPPER');
+  send(pUpper, { type: 'join', nickname: 'Guto', playerId: 'smoke-pupper', mode: 'join' });
+  const fullUpper = await waitFor(pUpper, (m) => m.type === 'error');
+  check('join com código em MAIÚSCULAS acha a mesma sala (room-full)', fullUpper.code === 'room-full', `code=${fullUpper.code}`);
+  pUpper.ws.close();
+  const pLower = await connect(p5.mm.room.toLowerCase(), 'P-LOWER');
+  send(pLower, { type: 'join', nickname: 'Hugo', playerId: 'smoke-plower', mode: 'join' });
+  const fullLower = await waitFor(pLower, (m) => m.type === 'error');
+  check('join com código em minúsculas acha a mesma sala (room-full)', fullLower.code === 'room-full', `code=${fullLower.code}`);
+  pLower.ws.close();
+
+  // 15. Heartbeat do criador esperando renova o registro da sala.
+  const hb = await matchmake(MM_CONFIG_A, { heartbeatRoom: p7.mm.room });
+  check('heartbeat renova a sala esperando', hb.status === 200 && hb.room === p7.mm.room && hb.mode === 'create', JSON.stringify(hb));
+
+  // 16. Criador que sai da sala esperando: a sala some da lista — o
+  // próximo matchmaking cria outra, em vez de devolver a sala vazia.
+  // (Prova direta: entrar na sala esvaziada dá room-not-found.)
+  const emptiedRoom = p7.mm.room;
+  p7.client.ws.close();
+  await sleep(1000); // dá tempo do room-event da saída chegar ao lobby
+  const ghost2 = await connect(emptiedRoom, 'GHOST2');
+  send(ghost2, { type: 'join', nickname: 'Fantasma2', playerId: 'smoke-ghost2', mode: 'join' });
+  const gone = await waitFor(ghost2, (m) => m.type === 'error');
+  check('sala esvaziada não existe mais', gone.code === 'room-not-found', `code=${gone.code}`);
+  ghost2.ws.close();
+  const mm5 = await matchmake(MM_CONFIG_A);
+  check('sala esvaziada some da lista do matchmaking', mm5.status === 200 && mm5.room !== emptiedRoom, JSON.stringify(mm5));
+
+  // 17. Exclude: salas que falharam são puladas no próximo matchmaking.
+  const mm6 = await matchmake(MM_CONFIG_A, { exclude: [mm5.room] });
+  check('exclude pula a sala que falhou', mm6.status === 200 && mm6.room !== mm5.room, JSON.stringify(mm6));
+
   p1.ws.close();
   p2.ws.close();
+  p5.client.ws.close();
+  p6.client.ws.close();
+  p8.client.ws.close();
   console.log(failures === 0 ? '\nSMOKE OK — todos os testes passaram.' : `\nSMOKE FALHOU — ${failures} falha(s).`);
   process.exit(failures === 0 ? 0 : 1);
 }

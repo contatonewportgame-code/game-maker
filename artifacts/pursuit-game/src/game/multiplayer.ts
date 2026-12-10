@@ -131,6 +131,44 @@ export function generateRoomCode(): string {
   return Array.from(bytes, (b) => ROOM_CODE_ALPHABET[b % ROOM_CODE_ALPHABET.length]).join('');
 }
 
+/** Código da sala normalizado: minúsculas, sem espaços. Espelha
+ *  `party/src/protocol.ts` — a caixa não pode mudar a sala, porque o
+ *  `idFromName` do Durable Object é sensível a ela. A exibição continua
+ *  em maiúsculas; só a conexão usa o código normalizado. */
+export function normalizeRoomCode(code: string): string {
+  return code.trim().toLowerCase();
+}
+
+/**
+ * Partida rápida: pede ao servidor (POST /matchmake) uma sala livre com
+ * a minha config. Devolve o código interno da sala (invisível no jogo)
+ * e se eu crio ela (sou o 1º) ou entro nela (sou o 2º). `exclude` lista
+ * salas que já tentei e falharam (cheia / não encontrada); `heartbeatRoom`
+ * só renova o registro da sala que eu criei e ainda estou esperando.
+ */
+export async function requestQuickPlay(
+  host: string,
+  config: OnlineRoomConfig,
+  opts?: { exclude?: string[]; heartbeatRoom?: string },
+): Promise<{ room: string; mode: 'create' | 'join'; config: OnlineRoomConfig }> {
+  const protocol = host.startsWith('localhost') || host.startsWith('127.0.0.1') ? 'http' : 'https';
+  const res = await fetch(`${protocol}://${host}/matchmake`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      config,
+      ...(opts?.exclude && opts.exclude.length > 0 ? { exclude: opts.exclude } : {}),
+      ...(opts?.heartbeatRoom ? { heartbeatRoom: opts.heartbeatRoom } : {}),
+    }),
+  });
+  if (!res.ok) throw new Error(`matchmake ${res.status}`);
+  const data = (await res.json()) as { room?: unknown; mode?: unknown; config?: unknown };
+  if (typeof data.room !== 'string' || (data.mode !== 'create' && data.mode !== 'join')) {
+    throw new Error('matchmake: resposta inválida');
+  }
+  return { room: data.room, mode: data.mode, config: normalizeRoomConfig(data.config) };
+}
+
 export function createPlayerId(): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
     return crypto.randomUUID();
@@ -184,7 +222,8 @@ export class OnlineRaceClient {
     const socket = new PartySocket({
       host: this.host,
       party: 'race-room',
-      room: this.roomCode,
+      // Código normalizado: "GUTK" e "gutk" conectam na mesma sala.
+      room: normalizeRoomCode(this.roomCode),
       protocol: this.host.startsWith('localhost') || this.host.startsWith('127.0.0.1')
         ? 'ws'
         : 'wss',
