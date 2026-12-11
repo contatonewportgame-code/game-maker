@@ -5152,11 +5152,20 @@ export default function Game() {
     }
     window.addEventListener('mouseup', onMouseUp);
 
+    // Passo fixo de física: a física integra por passo (p.x += vx,
+    // gravidade/atrito por passo), então sem isto a velocidade do jogo
+    // era proporcional ao Hz da tela (120 Hz = o dobro de 60 Hz — no
+    // online, quem tinha a tela mais rápida corria mais). O Update roda
+    // em passos fixos de 1000/60 ms acumulando o tempo real; a
+    // renderização continua a cada rAF.
+    const STEP_MS = 1000 / 60;
+    let accumulator = 0;
     const loop = (timestamp: number) => {
-      const dt = Math.min(timestamp - lastTime.current, 50);
+      const frameDt = lastTime.current === 0
+        ? STEP_MS
+        : Math.min(timestamp - lastTime.current, 250);
       lastTime.current = timestamp;
 
-      const gs = gsRef.current!;
       const keys = keysRef.current;
       const canvas = canvasRef.current;
       if (!canvas) { animRef.current = requestAnimationFrame(loop); return; }
@@ -5170,6 +5179,9 @@ export default function Game() {
       // coordenadas lógicas; só a rasterização ganha resolução (texto nítido,
       // pixel art continua com smoothing desligado nos drawImage).
       ctx.setTransform(canvas.width / CANVAS_W, 0, 0, canvas.height / CANVAS_H, 0, 0);
+
+      const stepUpdate = (dt: number) => {
+      const gs = gsRef.current!;
 
       // ── Reconstrói grade espacial quando o array de plataformas muda ──
       if (spatialGridSourceRef.current !== gs.platforms) {
@@ -6919,6 +6931,23 @@ export default function Game() {
         spaceJustPressed.current = false;
         editorSpawnJustPressed.current = false;
       }
+
+      };
+
+      accumulator += frameDt;
+      let steps = 0;
+      while (accumulator >= STEP_MS && steps < 5) {
+        stepUpdate(STEP_MS);
+        accumulator -= STEP_MS;
+        steps++;
+      }
+      // Atraso grande (aba oculta, engasgo): descarta o backlog em vez de
+      // disparar dezenas de passos para "recuperar" — o jogo pausa, como
+      // fazia com o teto de dt antigo.
+      if (accumulator >= STEP_MS) accumulator = 0;
+
+      const gs = gsRef.current!;
+      if (!gs) { animRef.current = requestAnimationFrame(loop); return; }
 
       // --- Render ---
       ctx.save();
