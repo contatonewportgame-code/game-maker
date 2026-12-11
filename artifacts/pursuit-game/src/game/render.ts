@@ -5027,28 +5027,28 @@ const MENU_PANEL_H = 338;
 export function getMenuHitAreas() {
   const cx = CANVAS_W / 2;
   const cy = CANVAS_H / 2;
-  const storyBtnW = 200;
+  const storyBtnW = 240;
   const storyBtnH = 40;
   const storyBtnX = cx - storyBtnW / 2;
   const storyBtnY = cy - 84;
-  const chapterBtnW = 200;
+  const chapterBtnW = 240;
   const chapterBtnH = 34;
   const chapterBtnX = cx - chapterBtnW / 2;
   const chapterBtnY = cy - 40;
-  const raceBtnW = 200;
+  const raceBtnW = 240;
   const raceBtnH = 34;
   const raceBtnX = cx - raceBtnW / 2;
   const raceBtnY = cy + 36;
-  const onlineBtnW = 200;
+  const onlineBtnW = 240;
   const onlineBtnH = 34;
   const onlineBtnX = cx - onlineBtnW / 2;
   const onlineBtnY = cy - 2;
   // Botões com a mesma largura (200) — antes treino tinha 170 e opções 140.
-  const trainBtnW = 200;
+  const trainBtnW = 240;
   const trainBtnH = 34;
   const trainBtnX = cx - trainBtnW / 2;
   const trainBtnY = cy + 74;
-  const optBtnW = 200;
+  const optBtnW = 240;
   const optBtnH = 28;
   const optBtnX = cx - optBtnW / 2;
   const optBtnY = cy + 112;
@@ -5080,30 +5080,191 @@ export function drawMenuScreen(
   const panelW = 420;
   const panelH = MENU_PANEL_H;
 
-  ctx.fillStyle = 'rgba(0,0,0,0.72)';
+  // ── Fundo: a cidade da fase em parallax, meio em fade ─────────────
+  // Céu noturno, duas camadas de prédios deslizando em velocidades
+  // diferentes, holofotes vasculhando o céu e drones cruzando de vez
+  // em quando — tudo apagado o bastante pra não competir com o painel.
+  const now = performance.now();
+  const sky = ctx.createLinearGradient(0, 0, 0, CANVAS_H);
+  sky.addColorStop(0, '#070b1a');
+  sky.addColorStop(0.55, '#0d1328');
+  sky.addColorStop(1, '#161126');
+  ctx.fillStyle = sky;
+  ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
+
+  const rand = (i: number, seed: number) => {
+    const v = Math.sin(i * 127.1 + seed * 311.7) * 43758.5453;
+    return v - Math.floor(v);
+  };
+  const drawSkyline = (
+    speed: number, baseY: number, minH: number, maxH: number,
+    color: string, winAlpha: number, seed: number,
+  ) => {
+    const widths: number[] = [];
+    let total = 0;
+    for (let i = 0; i < 24; i++) {
+      const w = 46 + rand(i, seed) * 54;
+      widths.push(w);
+      total += w;
+    }
+    let x = -((now * speed) % total);
+    for (let repI = 0; repI < 2; repI++) {
+      for (let i = 0; i < 24; i++) {
+        const w = widths[i];
+        const h = minH + rand(i, seed + 1) * (maxH - minH);
+        if (x + w > -4 && x < CANVAS_W + 4) {
+          ctx.fillStyle = color;
+          ctx.fillRect(x, baseY - h, w - 3, h);
+          // janelas acesas
+          const cols = Math.floor((w - 12) / 13);
+          const rows = Math.floor((h - 16) / 17);
+          for (let cxi = 0; cxi < cols; cxi++) {
+            for (let ryi = 0; ryi < rows; ryi++) {
+              if (rand(i * 91 + cxi * 17 + ryi * 7, seed + 2) > 0.62) {
+                ctx.fillStyle = rand(i + cxi, seed + 3) > 0.25
+                  ? `rgba(255,190,90,${winAlpha})`
+                  : `rgba(140,210,255,${winAlpha})`;
+                ctx.fillRect(x + 7 + cxi * 13, baseY - h + 9 + ryi * 17, 5, 7);
+              }
+            }
+          }
+        }
+        x += w;
+      }
+    }
+  };
+  drawSkyline(0.004, CANVAS_H - 26, 120, 300, 'rgba(24,30,58,0.85)', 0.35, 1);
+  drawSkyline(0.011, CANVAS_H - 8, 70, 210, 'rgba(12,15,32,0.95)', 0.5, 7);
+
+  // Holofotes vasculhando o céu (feixes translúcidos em 'lighter')
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  const beams = [
+    { ox: CANVAS_W * 0.14, oy: CANVAS_H - 120, phase: 0, speed: 0.00016, amp: 0.55 },
+    { ox: CANVAS_W * 0.86, oy: CANVAS_H - 150, phase: 2.4, speed: 0.00013, amp: 0.5 },
+    { ox: CANVAS_W * 0.55, oy: CANVAS_H - 96, phase: 4.2, speed: 0.00019, amp: 0.42 },
+  ];
+  for (const b of beams) {
+    const ang = -Math.PI / 2 + Math.sin(now * b.speed + b.phase) * b.amp;
+    const len = CANVAS_H * 1.05;
+    const ex = b.ox + Math.cos(ang) * len;
+    const ey = b.oy + Math.sin(ang) * len;
+    const spread = 0.085;
+    const g = ctx.createLinearGradient(b.ox, b.oy, ex, ey);
+    g.addColorStop(0, 'rgba(200,225,255,0.16)');
+    g.addColorStop(1, 'rgba(200,225,255,0)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.moveTo(b.ox, b.oy);
+    ctx.lineTo(b.ox + Math.cos(ang - spread) * len, b.oy + Math.sin(ang - spread) * len);
+    ctx.lineTo(b.ox + Math.cos(ang + spread) * len, b.oy + Math.sin(ang + spread) * len);
+    ctx.closePath();
+    ctx.fill();
+    // fonte do feixe
+    const rg = ctx.createRadialGradient(b.ox, b.oy, 0, b.ox, b.oy, 26);
+    rg.addColorStop(0, 'rgba(220,238,255,0.5)');
+    rg.addColorStop(1, 'rgba(220,238,255,0)');
+    ctx.fillStyle = rg;
+    ctx.beginPath();
+    ctx.arc(b.ox, b.oy, 26, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+
+  // Drones cruzando de vez em quando (olho vermelho piscando)
+  const drawMenuDrone = (cycleMs: number, offset: number, yBase: number, dir: 1 | -1, scale: number) => {
+    const t = ((now + offset) % cycleMs) / cycleMs;
+    if (t > 0.32) return; // fora de cena no resto do ciclo
+    const p = t / 0.32;
+    const x = dir === 1 ? -60 + p * (CANVAS_W + 120) : CANVAS_W + 60 - p * (CANVAS_W + 120);
+    const y = yBase + Math.sin(now * 0.004 + offset) * 5;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(dir * scale, scale);
+    ctx.globalAlpha = 0.85;
+    // rotores
+    ctx.strokeStyle = 'rgba(170,190,220,0.35)';
+    ctx.lineWidth = 2;
+    for (const rx of [-17, 17]) {
+      ctx.beginPath();
+      ctx.moveTo(rx - 13, -8);
+      ctx.lineTo(rx + 13, -8);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(rx, -8);
+      ctx.lineTo(rx * 0.55, -2);
+      ctx.stroke();
+    }
+    // corpo
+    ctx.fillStyle = 'rgba(16,20,36,0.95)';
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 17, 7, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(130,160,210,0.5)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    // olho vermelho
+    const blink = 0.55 + 0.45 * Math.sin(now * 0.01 + offset);
+    const eg = ctx.createRadialGradient(9, 1, 0, 9, 1, 13);
+    eg.addColorStop(0, `rgba(255,60,50,${0.75 * blink})`);
+    eg.addColorStop(1, 'rgba(255,60,50,0)');
+    ctx.fillStyle = eg;
+    ctx.beginPath();
+    ctx.arc(9, 1, 13, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#ff4a3d';
+    ctx.beginPath();
+    ctx.arc(9, 1, 2.6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  };
+  drawMenuDrone(15000, 0, 74, 1, 1);
+  drawMenuDrone(21000, 9000, 118, -1, 0.75);
+
+  // Fade geral + vinheta: o cenário fica atrás, sem competir
+  ctx.fillStyle = 'rgba(4,6,14,0.42)';
+  ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
+  const vig = ctx.createRadialGradient(cx, cy, CANVAS_H * 0.34, cx, cy, CANVAS_W * 0.72);
+  vig.addColorStop(0, 'rgba(0,0,0,0)');
+  vig.addColorStop(1, 'rgba(0,0,0,0.55)');
+  ctx.fillStyle = vig;
   ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
 
   // City watermark bottom-left
   ctx.textAlign = 'left';
-  ctx.fillStyle = 'rgba(80,75,120,0.35)';
+  ctx.fillStyle = 'rgba(120,130,180,0.28)';
   ctx.font = 'bold 52px monospace';
   ctx.fillText('BRAVUNA', 14, CANVAS_H - 16);
 
-  // Title panel background
-  ctx.fillStyle = 'rgba(18,15,30,0.97)';
-  ctx.fillRect(panelX, panelY, panelW, panelH);
-  ctx.strokeStyle = 'rgba(100,90,140,0.8)';
+  // Painel principal — cartão arredondado com gradiente e sombra
+  ctx.save();
+  ctx.shadowColor = 'rgba(0,0,0,0.75)';
+  ctx.shadowBlur = 42;
+  ctx.shadowOffsetY = 10;
+  const panelGrad = ctx.createLinearGradient(0, panelY, 0, panelY + panelH);
+  panelGrad.addColorStop(0, 'rgba(17,22,42,0.96)');
+  panelGrad.addColorStop(1, 'rgba(9,11,24,0.97)');
+  ctx.beginPath();
+  ctx.roundRect(panelX, panelY, panelW, panelH, 14);
+  ctx.fillStyle = panelGrad;
+  ctx.fill();
+  ctx.restore();
+  ctx.beginPath();
+  ctx.roundRect(panelX, panelY, panelW, panelH, 14);
+  ctx.strokeStyle = 'rgba(200,160,75,0.55)';
   ctx.lineWidth = 1;
-  ctx.strokeRect(panelX, panelY, panelW, panelH);
-
-  // Red accent top
-  ctx.fillStyle = 'rgba(255,60,60,0.65)';
-  ctx.fillRect(panelX, panelY, panelW, 3);
-
-  // Moldura fina dourada — contorno interno do painel
-  ctx.strokeStyle = 'rgba(200,160,75,0.75)';
-  ctx.lineWidth = 1;
-  ctx.strokeRect(panelX + 4, panelY + 4, panelW - 8, panelH - 8);
+  ctx.stroke();
+  // fio de luz no topo interno
+  ctx.beginPath();
+  ctx.moveTo(panelX + 16, panelY + 1.5);
+  ctx.lineTo(panelX + panelW - 16, panelY + 1.5);
+  ctx.strokeStyle = 'rgba(180,210,255,0.28)';
+  ctx.stroke();
+  // Moldura fina interna
+  ctx.beginPath();
+  ctx.roundRect(panelX + 5, panelY + 5, panelW - 10, panelH - 10, 10);
+  ctx.strokeStyle = 'rgba(200,160,75,0.22)';
+  ctx.stroke();
 
   // Gear icon — top-right corner of panel (editor de fase)
   const { gearCx, gearCy, gearR, storyBtnX, storyBtnY, storyBtnW, storyBtnH, chapterBtnX, chapterBtnY, chapterBtnW, chapterBtnH, raceBtnX, raceBtnY, raceBtnW, raceBtnH, onlineBtnX, onlineBtnY, onlineBtnW, onlineBtnH, trainBtnX, trainBtnY, trainBtnW, trainBtnH, optBtnX, optBtnY, optBtnW, optBtnH } = getMenuHitAreas();
@@ -5119,46 +5280,78 @@ export function drawMenuScreen(
   ctx.textAlign = 'center';
   ctx.fillText('⚙', gearCx, gearCy + 5);
 
-  // Title — brilho sutil em volta do texto
+  // Título — gradiente gelo→azul com brilho, olho de vigilância acima
+  ctx.textAlign = 'center';
+  const eyePulse = 0.6 + 0.4 * Math.sin(now * 0.005);
+  const eyeG = ctx.createRadialGradient(cx, panelY + 17, 0, cx, panelY + 17, 15);
+  eyeG.addColorStop(0, `rgba(255,60,50,${0.55 * eyePulse})`);
+  eyeG.addColorStop(1, 'rgba(255,60,50,0)');
+  ctx.fillStyle = eyeG;
+  ctx.beginPath();
+  ctx.arc(cx, panelY + 17, 15, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#ff4a3d';
+  ctx.beginPath();
+  ctx.arc(cx, panelY + 17, 3, 0, Math.PI * 2);
+  ctx.fill();
   ctx.save();
-  ctx.shadowColor = 'rgba(150,140,255,0.8)';
-  ctx.shadowBlur = 14;
-  ctx.fillStyle = '#d8d5e8';
-  ctx.font = 'bold 26px monospace';
-  ctx.fillText('O PREÇO DA ORDEM', cx, panelY + 42);
+  ctx.shadowColor = 'rgba(90,160,255,0.65)';
+  ctx.shadowBlur = 16;
+  const titleGrad = ctx.createLinearGradient(0, panelY + 24, 0, panelY + 52);
+  titleGrad.addColorStop(0, '#ffffff');
+  titleGrad.addColorStop(0.55, '#cfe4ff');
+  titleGrad.addColorStop(1, '#7fb2ff');
+  ctx.fillStyle = titleGrad;
+  ctx.font = 'bold 29px monospace';
+  ctx.fillText('O PREÇO DA ORDEM', cx, panelY + 50);
   ctx.restore();
 
-  // Divider below title
-  ctx.strokeStyle = 'rgba(80,75,110,0.4)';
-  ctx.lineWidth = 1;
+  // Linha sob o título: vermelha no centro, desvanecendo nas pontas
+  const lineGrad = ctx.createLinearGradient(cx - 165, 0, cx + 165, 0);
+  lineGrad.addColorStop(0, 'rgba(255,70,60,0)');
+  lineGrad.addColorStop(0.5, 'rgba(255,70,60,0.75)');
+  lineGrad.addColorStop(1, 'rgba(255,70,60,0)');
+  ctx.strokeStyle = lineGrad;
+  ctx.lineWidth = 1.5;
   ctx.beginPath();
-  ctx.moveTo(cx - 160, panelY + 62);
-  ctx.lineTo(cx + 160, panelY + 62);
+  ctx.moveTo(cx - 165, panelY + 62);
+  ctx.lineTo(cx + 165, panelY + 62);
   ctx.stroke();
 
-  // ── Cores compartilhadas: TODOS os botões em amarelo forte; o focado
-  // se destaca por brilho + moldura dourada + seta ▶, nunca por os
-  // outros ficarem apagados (parecendo desabilitados). ────────────────
-  // O fundo translúcido (alpha 0.30) sobre o painel quase preto virava
-  // marrom escuro — os botões sem foco pareciam desabilitados no teste
-  // de 2 abas, mesmo com o texto amarelo opaco. Agora o fundo é dourado
-  // SÓLIDO (#c89b4b, igual aos botões do painel online, que passaram no
-  // teste) com texto escuro; o focado usa um dourado ainda mais vivo
-  // (#ffcd5a) + brilho + borda de 2 px + seta ▶. Tamanho da fonte é o
-  // mesmo com e sem foco (só o peso muda) — texto menor também lia
-  // como "apagado".
-  const FOCUSED_BG      = '#ffcd5a';
-  const FOCUSED_BORDER  = 'rgba(255,205,90,1.0)';
-  const FOCUSED_TEXT    = '#171008';
-  const FOCUSED_SUB     = 'rgba(23,16,8,0.75)';
-  const UNFOCUSED_BG    = '#c89b4b';
-  const UNFOCUSED_BORDER= 'rgba(23,16,8,0.35)';
-  const UNFOCUSED_TEXT  = '#171008';
-  const UNFOCUSED_SUB   = 'rgba(23,16,8,0.75)';
+  // ── Botões azuis com gradiente e brilho de vidro; o focado é mais
+  // vivo, com moldura ciano brilhante + seta ▶ — sem exagero, e os
+  // demais continuam bem visíveis (nunca parecendo desabilitados). ──
+  const FOCUSED_BORDER  = 'rgba(125,211,252,1.0)';
+  const FOCUSED_TEXT    = '#ffffff';
+  const FOCUSED_SUB     = 'rgba(219,240,255,0.85)';
+  const UNFOCUSED_BORDER= 'rgba(125,180,255,0.45)';
+  const UNFOCUSED_TEXT  = '#eaf3ff';
+  const UNFOCUSED_SUB   = 'rgba(200,224,255,0.75)';
 
-  // Borda do botão: 2px + brilho forte na cor de destaque quando focado,
-  // com seta ▶ na borda esquerda; 1px dourada quando não. O save/restore
-  // impede o brilho de vazar para os desenhos seguintes.
+  const fillMenuButton = (x: number, y: number, w: number, h: number, focused: boolean) => {
+    const g = ctx.createLinearGradient(0, y, 0, y + h);
+    if (focused) {
+      g.addColorStop(0, '#5db2ff');
+      g.addColorStop(0.5, '#2f7de1');
+      g.addColorStop(1, '#1d5fc0');
+    } else {
+      g.addColorStop(0, '#2c5ea8');
+      g.addColorStop(0.5, '#21497f');
+      g.addColorStop(1, '#18365f');
+    }
+    ctx.beginPath();
+    ctx.roundRect(x, y, w, h, 7);
+    ctx.fillStyle = g;
+    ctx.fill();
+    // brilho de vidro na metade superior
+    ctx.beginPath();
+    ctx.roundRect(x + 2, y + 2, w - 4, h / 2 - 2, 5);
+    ctx.fillStyle = focused ? 'rgba(255,255,255,0.20)' : 'rgba(255,255,255,0.10)';
+    ctx.fill();
+  };
+
+  // Borda do botão: 2px + brilho ciano quando focado, com seta ▶ na
+  // borda esquerda; 1px azul-clara quando não.
   const strokeButtonRect = (x: number, y: number, w: number, h: number, focused: boolean, accent: string) => {
     if (focused) {
       ctx.save();
@@ -5166,24 +5359,28 @@ export function drawMenuScreen(
       ctx.shadowBlur = 14;
       ctx.strokeStyle = accent;
       ctx.lineWidth = 2;
-      ctx.strokeRect(x, y, w, h);
+      ctx.beginPath();
+      ctx.roundRect(x, y, w, h, 7);
+      ctx.stroke();
       ctx.shadowBlur = 0;
-      ctx.fillStyle = accent;
+      ctx.fillStyle = '#ffffff';
       ctx.font = '12px monospace';
       ctx.textAlign = 'left';
-      ctx.fillText('▶', x + 10, y + h / 2 + 4);
+      ctx.fillText('▶', x + 12, y + h / 2 + 4);
       ctx.restore();
+      ctx.textAlign = 'center';
     } else {
       ctx.strokeStyle = UNFOCUSED_BORDER;
       ctx.lineWidth = 1;
-      ctx.strokeRect(x, y, w, h);
+      ctx.beginPath();
+      ctx.roundRect(x, y, w, h, 7);
+      ctx.stroke();
     }
   };
 
   // MODO HISTÓRIA button  (focus 0)
   const storyFocused = menuFocus === 0;
-  ctx.fillStyle = storyFocused ? FOCUSED_BG : UNFOCUSED_BG;
-  ctx.fillRect(storyBtnX, storyBtnY, storyBtnW, storyBtnH);
+  fillMenuButton(storyBtnX, storyBtnY, storyBtnW, storyBtnH, storyFocused);
   strokeButtonRect(storyBtnX, storyBtnY, storyBtnW, storyBtnH, storyFocused, FOCUSED_BORDER);
   ctx.fillStyle = storyFocused ? FOCUSED_TEXT : UNFOCUSED_TEXT;
   ctx.font = storyFocused ? 'bold 16px monospace' : '16px monospace';
@@ -5194,8 +5391,7 @@ export function drawMenuScreen(
 
   // LER CAPÍTULO 1 button (focus 1) — segundo botão do menu
   const chapterFocused = menuFocus === 1;
-  ctx.fillStyle = chapterFocused ? FOCUSED_BG : UNFOCUSED_BG;
-  ctx.fillRect(chapterBtnX, chapterBtnY, chapterBtnW, chapterBtnH);
+  fillMenuButton(chapterBtnX, chapterBtnY, chapterBtnW, chapterBtnH, chapterFocused);
   strokeButtonRect(chapterBtnX, chapterBtnY, chapterBtnW, chapterBtnH, chapterFocused, FOCUSED_BORDER);
   ctx.fillStyle = chapterFocused ? FOCUSED_TEXT : UNFOCUSED_TEXT;
   ctx.font = chapterFocused ? 'bold 14px monospace' : '14px monospace';
@@ -5206,8 +5402,7 @@ export function drawMenuScreen(
 
   // CORRIDA CONTRA CPU button (focus 3)
   const raceFocused = menuFocus === 3;
-  ctx.fillStyle = raceFocused ? FOCUSED_BG : UNFOCUSED_BG;
-  ctx.fillRect(raceBtnX, raceBtnY, raceBtnW, raceBtnH);
+  fillMenuButton(raceBtnX, raceBtnY, raceBtnW, raceBtnH, raceFocused);
   strokeButtonRect(raceBtnX, raceBtnY, raceBtnW, raceBtnH, raceFocused, FOCUSED_BORDER);
   ctx.fillStyle = raceFocused ? FOCUSED_TEXT : UNFOCUSED_TEXT;
   ctx.font = raceFocused ? 'bold 14px monospace' : '14px monospace';
@@ -5219,8 +5414,7 @@ export function drawMenuScreen(
   // CORRIDA ONLINE 1X1 button (focus 2) — na tela principal, acima da
   // corrida contra CPU, sem ficar escondido em submenu
   const onlineFocused = menuFocus === 2;
-  ctx.fillStyle = onlineFocused ? FOCUSED_BG : UNFOCUSED_BG;
-  ctx.fillRect(onlineBtnX, onlineBtnY, onlineBtnW, onlineBtnH);
+  fillMenuButton(onlineBtnX, onlineBtnY, onlineBtnW, onlineBtnH, onlineFocused);
   strokeButtonRect(onlineBtnX, onlineBtnY, onlineBtnW, onlineBtnH, onlineFocused, FOCUSED_BORDER);
   ctx.fillStyle = onlineFocused ? FOCUSED_TEXT : UNFOCUSED_TEXT;
   ctx.font = onlineFocused ? 'bold 14px monospace' : '14px monospace';
@@ -5231,8 +5425,7 @@ export function drawMenuScreen(
 
   // SALA DE TREINO button (focus 4)
   const trainFocused = menuFocus === 4;
-  ctx.fillStyle = trainFocused ? FOCUSED_BG : UNFOCUSED_BG;
-  ctx.fillRect(trainBtnX, trainBtnY, trainBtnW, trainBtnH);
+  fillMenuButton(trainBtnX, trainBtnY, trainBtnW, trainBtnH, trainFocused);
   strokeButtonRect(trainBtnX, trainBtnY, trainBtnW, trainBtnH, trainFocused, FOCUSED_BORDER);
   ctx.fillStyle = trainFocused ? FOCUSED_TEXT : UNFOCUSED_TEXT;
   ctx.font = trainFocused ? 'bold 14px monospace' : '14px monospace';
@@ -5243,8 +5436,7 @@ export function drawMenuScreen(
 
   // OPÇÕES button (focus 5)
   const optFocused = menuFocus === 5;
-  ctx.fillStyle = optFocused ? FOCUSED_BG : UNFOCUSED_BG;
-  ctx.fillRect(optBtnX, optBtnY, optBtnW, optBtnH);
+  fillMenuButton(optBtnX, optBtnY, optBtnW, optBtnH, optFocused);
   strokeButtonRect(optBtnX, optBtnY, optBtnW, optBtnH, optFocused, FOCUSED_BORDER);
   ctx.fillStyle = optFocused ? FOCUSED_TEXT : UNFOCUSED_TEXT;
   ctx.font = optFocused ? 'bold 14px monospace' : '14px monospace';
@@ -5266,9 +5458,9 @@ export function drawMenuScreen(
   ctx.fillText(menuMuted ? '🔇 MUDO  M' : '🔊 SOM   M', muteBtnX + muteBtnW / 2, muteBtnY + 13);
 
   // Footer — author credit inside panel
-  ctx.fillStyle = 'rgba(95,88,125,0.45)';
-  ctx.font = '9px monospace';
-  ctx.fillText('DE CRISTIANO MARIANO  ·  CAPÍTULO 1: LINHAS INVISÍVEIS', cx, panelY + panelH - 12);
+  ctx.fillStyle = 'rgba(232,200,122,0.85)';
+  ctx.font = 'italic bold 11px monospace';
+  ctx.fillText('de Cristiano Mariano — Newportgame', cx + 34, panelY + panelH - 13);
 
   // Créditos musicais — obrigatório CC BY 4.0
   ctx.textAlign = 'right';
