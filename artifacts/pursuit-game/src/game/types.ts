@@ -88,6 +88,9 @@ export interface Player {
   onGround: boolean;
   touchingWall: boolean;
   touchingLadder: boolean;
+  // Escada de verdade (isLadder) — parede escalável também marca
+  // touchingLadder, mas NÃO pode ancorar no centro da escada.
+  onLadder: boolean;
   ladderCenterX: number;
   wallX: number;
   wallTopY: number;

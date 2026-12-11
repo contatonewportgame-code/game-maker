@@ -208,6 +208,24 @@ function resolveClimbableWallContact(p: Player, hit: SlopedRect, vx: number, box
       p.wallRunBoxStackHeight = 0;
       p.wallRunBoxClimbAllowed = true;
     }
+  } else {
+    // Penetração profunda (quina/queda sobre o canto): nenhum ramo casou.
+    // Expulsa de volta pelo lado de onde veio — nunca deixa dentro da
+    // parede nem atravessa para o outro lado.
+    if (vx > 0 || (vx === 0 && overlapLeft <= overlapRight)) {
+      p.x = hit.x - p.w;
+      p.wallSide = 'right';
+      p.wallX = hit.x;
+      if (p.vx > 0) p.vx = 0;
+    } else {
+      p.x = hit.x + hit.w;
+      p.wallSide = 'left';
+      p.wallX = hit.x + hit.w;
+      if (p.vx < 0) p.vx = 0;
+    }
+    p.touchingWall = true;
+    p.wallTopY = hit.y;
+    p.wallLowImpulse = lowImpulse;
   }
 }
 
@@ -259,6 +277,7 @@ function resolvePlayerPlatform(
   // Escada (ladder): atravessável, só seta touchingLadder pra subir com ↑
   if (plat.isLadder) {
     p.touchingLadder = true;
+    p.onLadder = true;
     p.ladderCenterX = plat.x + plat.w / 2;
     p.wallNoHang = false; // reseta flag de noHang (pode vir de parede tic-tac anterior)
     return false;
@@ -292,6 +311,15 @@ function resolvePlayerPlatform(
   }
 
   if (plat.type === 'wall' && plat.climbable) {
+    // Pouso no topo do muro: sem isto, cair sobre a quina já sobreposto
+    // gera penetração profunda sem resolução e atravessa o muro por dentro.
+    if (minOverlap === overlapTop && p.vy >= 0) {
+      p.y = hit.y - ph;
+      p.vy = 0;
+      p.onGround = true;
+      p.coyoteTime = 6;
+      return true;
+    }
     const allowedSide = plat.climbableSide ?? 'both';
     const touchedFace: 'left' | 'right' = overlapLeft < overlapRight ? 'left' : 'right';
     if (allowedSide === 'both' || allowedSide === touchedFace) {
@@ -415,6 +443,7 @@ export function updatePlayer(
   p.onGround = false;
   p.touchingWall = false;
   p.touchingLadder = false;
+  p.onLadder = false;
   p.justLandedOnNoRollSlope = false;
   p.onTictacWall = false;
   p.wallSide = null;
@@ -1053,7 +1082,7 @@ export function updatePlayer(
 
   // Escada: subir parado no chão apenas pressionando para cima
   // (rodado APÓS a colisão pra garantir que p.touchingLadder esteja atualizado)
-  if (p.touchingLadder && keys.up && !p.isClimbing && !p.isWallRunning && !p.isWallClimbUp && !p.wallNoHang) {
+  if (p.onLadder && keys.up && !p.isClimbing && !p.isWallRunning && !p.isWallClimbUp && !p.wallNoHang) {
     p.isClimbing = true;
     p.onGround = false;
     p.vy = -CLIMB_SPEED;
@@ -1201,7 +1230,7 @@ export function updatePlayer(
   }
 
   // Se estiver em wall run, mantém contato visual/físico com a parede
-  if (p.isWallRunning && !p.touchingWall) {
+  if (p.isWallRunning && !p.touchingWall && p.wallX > 0) {
     const wallSide = p.wallSide ?? previousWallSide;
     if (wallSide === 'right') {
       p.x = p.wallX - p.w;

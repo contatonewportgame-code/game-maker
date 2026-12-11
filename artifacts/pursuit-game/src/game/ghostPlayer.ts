@@ -164,6 +164,7 @@ export function createGhostPlayer(x: number, y: number): Player {
     onGround: false,
     touchingWall: false,
     touchingLadder: false,
+    onLadder: false,
     ladderCenterX: 0,
     wallX: 0, wallTopY: GROUND_Y, wallSide: null,
     health: PLAYER_MAX_HEALTH, maxHealth: PLAYER_MAX_HEALTH,
