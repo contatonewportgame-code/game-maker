@@ -7,7 +7,7 @@ import {
   generateRoomCode, createPlayerId, getMultiplayerHost, isOnlineConfigured,
   listPublicRooms, requestQuickPlay,
   DEFAULT_ONLINE_RACE_CONFIG, normalizeRoomConfig,
-  ONLINE_OPPONENT_FINISH_TIMEOUT_MS,
+  ONLINE_COUNTDOWN_MS, ONLINE_OPPONENT_FINISH_TIMEOUT_MS,
   type JoinedPayload, type OnlineRaceHandlers, type OnlineRoomConfig, type PlayerSlot, type PublicRoom, type RaceSnapshot, type RoomVisibility, type RoundResultPayload,
 } from './multiplayer';
 import { CAPITULO_1_TEXTO } from './capitulo1';
@@ -823,6 +823,18 @@ export default function Game() {
   const onlineWaitingCreatorRef = useRef(false);
   const onlineJoinFromListRef = useRef(false);
   const roomHeartbeatRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  // ── Reconexão pós-resultado: o servidor reenvia 'joined' com a fase
+  // atual; sem a chave abaixo, o resultado seria processado duas vezes
+  // (a série contaria a vitória em dobro). A chave zera a cada largada.
+  const onlineProcessedResultKeyRef = useRef<string | null>(null);
+  // ── Retry do join pela lista: a 1ª tentativa pode falhar por
+  // transitório (a 2ª, idêntica, funcionou no teste) — tenta de novo
+  // uma vez antes de mostrar o erro. Guarda a sala e a função de
+  // retry; leaveOnline/closeOnlinePanel limpam, para não entrar numa
+  // sala depois que o jogador já saiu.
+  const onlineListJoinRoomRef = useRef<PublicRoom | null>(null);
+  const onlineListJoinRetriesRef = useRef(0);
+  const onlineListJoinRetryRef = useRef<(() => void) | null>(null);
   const raceDroneEnabledRef = useRef(true);
   // Checkpoints na corrida começam sempre selecionados como sim, mas a
   // opção de escolher não continua no menu.
@@ -1805,6 +1817,8 @@ export default function Game() {
     onlineRoomPublicRef.current = false;
     onlineWaitingCreatorRef.current = false;
     onlineJoinFromListRef.current = false;
+    onlineListJoinRoomRef.current = null;
+    onlineListJoinRetryRef.current = null;
     if (roomHeartbeatRef.current) {
       clearInterval(roomHeartbeatRef.current);
       roomHeartbeatRef.current = null;
@@ -1834,6 +1848,8 @@ export default function Game() {
     onlineRoomPublicRef.current = false;
     onlineWaitingCreatorRef.current = false;
     onlineJoinFromListRef.current = false;
+    onlineListJoinRoomRef.current = null;
+    onlineListJoinRetryRef.current = null;
     if (roomHeartbeatRef.current) {
       clearInterval(roomHeartbeatRef.current);
       roomHeartbeatRef.current = null;
@@ -1888,6 +1904,9 @@ export default function Game() {
     onlineOpponentFinishedAtRef.current = null;
     onlineLastSnapshotSentRef.current = 0;
     onlineInterpolatorRef.current.reset();
+    // Round novo = resultado novo: a chave de deduplicação do resultado
+    // anterior não pode bloquear o resultado deste round.
+    onlineProcessedResultKeyRef.current = null;
     onlinePanelOpenRef.current = false;
     setOnlinePanel(null);
     setOnlineNotice(
@@ -1908,15 +1927,120 @@ export default function Game() {
     if (!isOnlineConfigured()) return;
     void listPublicRooms(getMultiplayerHost())
       .then((rooms) => {
+        // Preserva um erro de join anterior: antes, a atualização da
+        // lista apagava o erro (error: null) assim que o fetch resolvia
+        // — o join falhava e o jogador voltava para a lista sem nenhuma
+        // mensagem, sem saber o que aconteceu.
         setOnlinePanel((prev) =>
-          prev && prev.mode === 'rooms' ? { ...prev, rooms, loading: false, error: null } : prev,
+          prev && prev.mode === 'rooms' ? { ...prev, rooms, loading: false } : prev,
         );
       })
       .catch(() => {
         setOnlinePanel((prev) =>
-          prev && prev.mode === 'rooms' ? { ...prev, loading: false, error: 'Não foi possível carregar as salas. Verifique a conexão.' } : prev,
+          prev && prev.mode === 'rooms'
+            ? { ...prev, loading: false, error: prev.error ?? 'Não foi possível carregar as salas. Verifique a conexão.' }
+            : prev,
         );
       });
+  }, []);
+
+  // ── Resultado do round (servidor é o árbitro) ───────────────────────
+  // Extraído do onRoundResult para ser reusado no reanexo: quando o
+  // socket cai e volta, o servidor reenvia 'joined' com o lastResult do
+  // round já decidido — sem reprocessar aqui, o jogador que reconectou
+  // depois do fim ficaria correndo sozinho sem resultado na tela. A
+  // guarda de deduplicação impede contar a vitória duas vezes quando o
+  // mesmo resultado chega via 'round-result' E via 'joined' (a chave
+  // zera a cada largada, em handleOnlineCountdown e connectOnlineRoom).
+  const handleOnlineRoundResult = useCallback((result: RoundResultPayload) => {
+    const key = `${result.reason}|${result.winnerSlot}|${result.times[1] ?? ''}|${result.times[2] ?? ''}|${result.dnfSlots.join(',')}`;
+    if (onlineProcessedResultKeyRef.current === key) return;
+    onlineProcessedResultKeyRef.current = key;
+    const mySlot = onlineSlotRef.current;
+    const winner: 'me' | 'opponent' = mySlot !== null && result.winnerSlot === mySlot ? 'me' : 'opponent';
+    const myTime = mySlot !== null ? result.times[mySlot] : null;
+    const oppSlot: PlayerSlot = mySlot === 1 ? 2 : 1;
+    const opponentTime = result.times[oppSlot];
+    // Quem realmente desistiu (DNF): o servidor marca em dnfSlots.
+    // Sem isso, o vencedor por W.O. — que também não tem tempo —
+    // apareceria como "desistiu" no modal de resultado.
+    const myDnf = mySlot !== null && result.dnfSlots.includes(mySlot);
+    const opponentDnf = result.dnfSlots.includes(oppSlot);
+    onlineActiveRef.current = false;
+    onlineAwaitingResultRef.current = false;
+    // ── Série (Melhor de N): o round acabou, a série nem sempre. ──────
+    // Acumula a vitória do round; se ninguém atingiu o alvo, os dois
+    // clientes pedem revanche sozinhos e o servidor larga o próximo
+    // round (mesmo fluxo do botão REVANCHE). Só mostra o modal de
+    // resultado final quando a série acabar. W.O. sempre encerra a
+    // série, porque o oponente não está mais na sala.
+    const seriesTarget = onlineRoomConfigRef.current.rounds;
+    if (winner === 'me') onlineSeriesWinsRef.current.me += 1;
+    else onlineSeriesWinsRef.current.opponent += 1;
+    const seriesWins = { ...onlineSeriesWinsRef.current };
+    const seriesOver =
+      result.reason === 'walkover' ||
+      seriesWins.me >= seriesTarget ||
+      seriesWins.opponent >= seriesTarget;
+    if (!seriesOver) {
+      onlinePanelOpenRef.current = true;
+      setOnlineNotice(null);
+      setOnlinePanel({
+        mode: 'waiting',
+        roomCode: (onlineClientRef.current?.roomCode ?? '').toUpperCase(),
+        opponentNickname: onlineOpponentNicknameRef.current,
+        rematch: true,
+        error: null,
+        seriesScore: seriesWins,
+        isPublic: onlineRoomPublicRef.current,
+      });
+      const gs = gsRef.current;
+      if (gs) {
+        gs.raceRoundTarget = seriesTarget;
+        gs.racePlayerWins = seriesWins.me;
+        gs.raceRivalWins = seriesWins.opponent;
+        gs.raceRoundNumber = Math.min(seriesWins.me + seriesWins.opponent + 1, seriesTarget * 2 - 1);
+        raceRoundWinnerRef.current = winner === 'me' ? 'player' : 'rival';
+        if (gs.gamePhase === 'playing' || gs.gamePhase === 'race-countdown' || gs.gamePhase === 'gameover') {
+          gs.gamePhase = 'victory';
+          gs.victoryTimer = 2400;
+        }
+      }
+      // Próximo round da série: pede revanche sozinho, sem esperar clique.
+      onlineClientRef.current?.sendRematch();
+      return;
+    }
+    // Série acabou: zera o placar para a próxima série (Revanche) começar do zero.
+    onlineSeriesWinsRef.current = { me: 0, opponent: 0 };
+    onlinePanelOpenRef.current = true;
+    setOnlineNotice(null);
+    setOnlinePanel({
+      mode: 'result',
+      roomCode: (onlineClientRef.current?.roomCode ?? '').toUpperCase(),
+      opponentNickname: onlineOpponentNicknameRef.current,
+      winner,
+      myTime,
+      opponentTime,
+      myDnf,
+      opponentDnf,
+      reason: result.reason,
+      seriesScore: seriesWins,
+    });
+    const gs = gsRef.current;
+    if (gs) {
+      gs.raceRoundTarget = seriesTarget;
+      gs.racePlayerWins = seriesWins.me;
+      gs.raceRivalWins = seriesWins.opponent;
+      raceRoundWinnerRef.current = winner === 'me' ? 'player' : 'rival';
+      if (gs.gamePhase === 'playing' || gs.gamePhase === 'race-countdown') {
+        gs.gamePhase = 'victory';
+        gs.victoryTimer = 2400;
+        stopBeat();
+        if (winner === 'me') playVictory();
+      } else if (gs.gamePhase === 'victory') {
+        gs.victoryTimer = 2400;
+      }
+    }
   }, []);
 
   const makeOnlineHandlers = useCallback((): OnlineRaceHandlers => ({
@@ -1931,18 +2055,38 @@ export default function Game() {
       raceCheckpointsEnabledRef.current = config.checkpointsEnabled;
       raceRoundTargetRef.current = config.rounds;
       setOnlineConfig(config);
-      onlinePanelOpenRef.current = true;
-      setOnlinePanel({
-        mode: 'waiting',
-        // O código é exibido sempre em maiúsculas (é como ele é gerado);
-        // o servidor devolve minúsculas, e sem isso a aba de quem entra
-        // mostrava "sala puqg" enquanto a do criador mostrava "sala PUQG".
-        roomCode: payload.room.toUpperCase(),
-        opponentNickname: payload.opponent?.nickname ?? onlineOpponentNicknameRef.current,
-        rematch: false,
-        error: null,
-        isPublic: onlineRoomPublicRef.current,
-      });
+      // Reconexão: o servidor reenvia 'joined' com a fase ATUAL da sala
+      // (o PartySocket reconecta sozinho quando a conexão cai, ex.: aba
+      // em segundo plano). Antes, qualquer 'joined' voltava o painel
+      // para 'waiting' — depois de um W.O., isso fingia uma largada que
+      // nunca vem ("a largada começa em instantes", com o oponente que
+      // já saiu) e o heartbeat re-registrava a sala fantasma na lista.
+      // Agora o painel segue a fase real:
+      // - 'waiting': espera normal (1º join ou reconnect na espera);
+      // - 'finished' + lastResult: o round já foi decidido — restaura o
+      //   resultado (a guarda de deduplicação ignora se já foi mostrado);
+      // - 'countdown': reanexo antes da largada — larga a contagem com
+      //   o startsAt do servidor (só se eu ainda não estiver correndo);
+      // - 'racing': reanexo no meio da corrida — não toca na UI, a
+      //   corrida continua de onde estava.
+      if (payload.phase === 'waiting') {
+        onlinePanelOpenRef.current = true;
+        setOnlinePanel({
+          mode: 'waiting',
+          // O código é exibido sempre em maiúsculas (é como ele é gerado);
+          // o servidor devolve minúsculas, e sem isso a aba de quem entra
+          // mostrava "sala puqg" enquanto a do criador mostrava "sala PUQG".
+          roomCode: payload.room.toUpperCase(),
+          opponentNickname: payload.opponent?.nickname ?? onlineOpponentNicknameRef.current,
+          rematch: false,
+          error: null,
+          isPublic: onlineRoomPublicRef.current,
+        });
+      } else if (payload.phase === 'finished' && payload.lastResult) {
+        handleOnlineRoundResult(payload.lastResult);
+      } else if (payload.phase === 'countdown' && !onlineActiveRef.current) {
+        handleOnlineCountdown(payload.startsAt ?? Date.now() + ONLINE_COUNTDOWN_MS);
+      }
     },
     onOpponentJoined: (nickname: string) => {
       onlineOpponentNicknameRef.current = nickname;
@@ -1967,93 +2111,7 @@ export default function Game() {
           : `Oponente terminou em ${formatRaceTime(timeMs ?? 0)} — termine a sua!`,
       );
     },
-    onRoundResult: (result: RoundResultPayload) => {
-      const mySlot = onlineSlotRef.current;
-      const winner: 'me' | 'opponent' = mySlot !== null && result.winnerSlot === mySlot ? 'me' : 'opponent';
-      const myTime = mySlot !== null ? result.times[mySlot] : null;
-      const oppSlot: PlayerSlot = mySlot === 1 ? 2 : 1;
-      const opponentTime = result.times[oppSlot];
-      // Quem realmente desistiu (DNF): o servidor marca em dnfSlots.
-      // Sem isso, o vencedor por W.O. — que também não tem tempo —
-      // apareceria como "desistiu" no modal de resultado.
-      const myDnf = mySlot !== null && result.dnfSlots.includes(mySlot);
-      const opponentDnf = result.dnfSlots.includes(oppSlot);
-      onlineActiveRef.current = false;
-      onlineAwaitingResultRef.current = false;
-      // ── Série (Melhor de N): o round acabou, a série nem sempre. ──────
-      // Acumula a vitória do round; se ninguém atingiu o alvo, os dois
-      // clientes pedem revanche sozinhos e o servidor larga o próximo
-      // round (mesmo fluxo do botão REVANCHE). Só mostra o modal de
-      // resultado final quando a série acabar. W.O. sempre encerra a
-      // série, porque o oponente não está mais na sala.
-      const seriesTarget = onlineRoomConfigRef.current.rounds;
-      if (winner === 'me') onlineSeriesWinsRef.current.me += 1;
-      else onlineSeriesWinsRef.current.opponent += 1;
-      const seriesWins = { ...onlineSeriesWinsRef.current };
-      const seriesOver =
-        result.reason === 'walkover' ||
-        seriesWins.me >= seriesTarget ||
-        seriesWins.opponent >= seriesTarget;
-      if (!seriesOver) {
-        onlinePanelOpenRef.current = true;
-        setOnlineNotice(null);
-        setOnlinePanel({
-          mode: 'waiting',
-          roomCode: (onlineClientRef.current?.roomCode ?? '').toUpperCase(),
-          opponentNickname: onlineOpponentNicknameRef.current,
-          rematch: true,
-          error: null,
-          seriesScore: seriesWins,
-          isPublic: onlineRoomPublicRef.current,
-        });
-        const gs = gsRef.current;
-        if (gs) {
-          gs.raceRoundTarget = seriesTarget;
-          gs.racePlayerWins = seriesWins.me;
-          gs.raceRivalWins = seriesWins.opponent;
-          gs.raceRoundNumber = Math.min(seriesWins.me + seriesWins.opponent + 1, seriesTarget * 2 - 1);
-          raceRoundWinnerRef.current = winner === 'me' ? 'player' : 'rival';
-          if (gs.gamePhase === 'playing' || gs.gamePhase === 'race-countdown' || gs.gamePhase === 'gameover') {
-            gs.gamePhase = 'victory';
-            gs.victoryTimer = 2400;
-          }
-        }
-        // Próximo round da série: pede revanche sozinho, sem esperar clique.
-        onlineClientRef.current?.sendRematch();
-        return;
-      }
-      // Série acabou: zera o placar para a próxima série (Revanche) começar do zero.
-      onlineSeriesWinsRef.current = { me: 0, opponent: 0 };
-      onlinePanelOpenRef.current = true;
-      setOnlineNotice(null);
-      setOnlinePanel({
-        mode: 'result',
-        roomCode: (onlineClientRef.current?.roomCode ?? '').toUpperCase(),
-        opponentNickname: onlineOpponentNicknameRef.current,
-        winner,
-        myTime,
-        opponentTime,
-        myDnf,
-        opponentDnf,
-        reason: result.reason,
-        seriesScore: seriesWins,
-      });
-      const gs = gsRef.current;
-      if (gs) {
-        gs.raceRoundTarget = seriesTarget;
-        gs.racePlayerWins = seriesWins.me;
-        gs.raceRivalWins = seriesWins.opponent;
-        raceRoundWinnerRef.current = winner === 'me' ? 'player' : 'rival';
-        if (gs.gamePhase === 'playing' || gs.gamePhase === 'race-countdown') {
-          gs.gamePhase = 'victory';
-          gs.victoryTimer = 2400;
-          stopBeat();
-          if (winner === 'me') playVictory();
-        } else if (gs.gamePhase === 'victory') {
-          gs.victoryTimer = 2400;
-        }
-      }
-    },
+    onRoundResult: (result: RoundResultPayload) => { handleOnlineRoundResult(result); },
     onOpponentLeft: () => {
       onlineOpponentNicknameRef.current = null;
       setOnlinePanel((prev) =>
@@ -2066,9 +2124,38 @@ export default function Game() {
     onError: (code: string, message: string) => {
       // Entrada pela lista: a sala pode ter enchido entre o card e o
       // join — volta para a lista (atualizada) com o erro, sem mostrar
-      // o lobby, para o jogador escolher outra sala.
+      // o lobby, para o jogador escolher outra sala. Antes de desistir,
+      // tenta o join mais uma vez sozinho: no teste, a 1ª tentativa
+      // falhou e a 2ª, idêntica, funcionou (transitório de conexão) —
+      // mas só vale para erro transitório; sala cheia, sala não
+      // encontrada e apelido inválido não adianta repetir.
       if (onlineJoinFromListRef.current) {
+        const retryable = code !== 'room-full' && code !== 'room-not-found' && code !== 'bad-join';
+        const retry = onlineListJoinRetryRef.current;
+        if (retryable && retry && onlineListJoinRetriesRef.current < 1) {
+          onlineListJoinRetriesRef.current += 1;
+          if (onlineClientRef.current) {
+            try { onlineClientRef.current.close(); } catch { /* ignore */ }
+            onlineClientRef.current = null;
+          }
+          onlineSlotRef.current = null;
+          onlineActiveRef.current = false;
+          onlineFinishedRef.current = false;
+          onlineAwaitingResultRef.current = false;
+          onlineRoomPublicRef.current = false;
+          onlineWaitingCreatorRef.current = false;
+          // O painel continua na espera durante a nova tentativa (700 ms);
+          // se ela falhar também, cai no caminho normal abaixo com o erro.
+          window.setTimeout(() => {
+            // O jogador pode ter saído nesse meio tempo (✕/ESC) — nesse
+            // caso o retry foi limpo e não entra na sala sozinho.
+            if (onlineListJoinRetryRef.current === retry) retry();
+          }, 700);
+          return;
+        }
         onlineJoinFromListRef.current = false;
+        onlineListJoinRoomRef.current = null;
+        onlineListJoinRetryRef.current = null;
         if (onlineClientRef.current) {
           try { onlineClientRef.current.close(); } catch { /* ignore */ }
           onlineClientRef.current = null;
@@ -2110,7 +2197,7 @@ export default function Game() {
     onReconnected: () => {
       setOnlineNotice(null);
     },
-  }), [handleOnlineCountdown, refreshRoomList]);
+  }), [handleOnlineCountdown, handleOnlineRoundResult, refreshRoomList]);
 
   const connectOnlineRoom = useCallback((mode: 'create' | 'join', roomCode: string, visibility: RoomVisibility = 'private') => {
     const nickname = rankingNickname.trim();
@@ -2130,6 +2217,7 @@ export default function Game() {
     }
     // Sala nova = série nova: o placar da série anterior não vaza para cá.
     onlineSeriesWinsRef.current = { me: 0, opponent: 0 };
+    onlineProcessedResultKeyRef.current = null;
     // Sala pública não mostra código na espera; a privada mostra.
     // Só quem CRIA a sala espera como criador (heartbeat da lista).
     onlineRoomPublicRef.current = visibility === 'public';
@@ -2222,8 +2310,13 @@ export default function Game() {
 
   // ── Navegador de salas: entrar pelo card (o código é interno — a UI
   // nunca mostra ele). Se a sala encheu nesse meio tempo, o onError
-  // volta para a lista atualizada.
-  const joinListedRoom = useCallback((room: PublicRoom) => {
+  // volta para a lista atualizada. Se o join falhar por transitório, o
+  // onError tenta de novo uma vez sozinho (ver onlineListJoinRetryRef);
+  // o contador só zera num clique novo do jogador, não no retry.
+  const joinListedRoom = useCallback((room: PublicRoom, isRetry = false) => {
+    if (!isRetry) onlineListJoinRetriesRef.current = 0;
+    onlineListJoinRoomRef.current = room;
+    onlineListJoinRetryRef.current = () => joinListedRoom(room, true);
     onlineJoinFromListRef.current = true;
     connectOnlineRoom('join', room.room, 'public');
   }, [connectOnlineRoom]);
@@ -2245,6 +2338,8 @@ export default function Game() {
     onlineRoomPublicRef.current = false;
     onlineWaitingCreatorRef.current = false;
     onlineJoinFromListRef.current = false;
+    onlineListJoinRoomRef.current = null;
+    onlineListJoinRetryRef.current = null;
     if (roomHeartbeatRef.current) {
       clearInterval(roomHeartbeatRef.current);
       roomHeartbeatRef.current = null;
@@ -2282,7 +2377,13 @@ export default function Game() {
   // senão o registro expira em 10 min e ninguém mais me encontra (minha
   // sala continua existindo, só some da lista). Para quando a espera
   // acaba (largada, saída, erro). Sala privada não está na lista, então
-  // não precisa de heartbeat.
+  // não precisa de heartbeat. NÃO dispara na espera de revanche entre
+  // rounds (rematch): a sala já tem 2 jogadores e está em 'finished' —
+  // o heartbeat recriaria ela na lista como "esperando jogador" (sala
+  // fantasma que ninguém consegue entrar, só dá room-full). O heartbeat
+  // manda a fase junto; o servidor só (re)cria o registro quando a fase
+  // é 'waiting' — defesa caso um aviso se perca ou um cliente antigo
+  // mande heartbeat fora da espera.
   useEffect(() => {
     if (roomHeartbeatRef.current) {
       clearInterval(roomHeartbeatRef.current);
@@ -2290,6 +2391,7 @@ export default function Game() {
     }
     if (
       onlinePanel?.mode === 'waiting' &&
+      !onlinePanel.rematch &&
       onlinePanel.isPublic &&
       onlineWaitingCreatorRef.current &&
       onlinePanel.roomCode
@@ -2297,7 +2399,7 @@ export default function Game() {
       const roomCode = onlinePanel.roomCode;
       const config = onlineRoomConfigRef.current;
       roomHeartbeatRef.current = setInterval(() => {
-        void requestQuickPlay(getMultiplayerHost(), config, { heartbeatRoom: roomCode, nickname: rankingNickname.trim() }).catch(() => { /* sem lobby — a sala segue valendo */ });
+        void requestQuickPlay(getMultiplayerHost(), config, { heartbeatRoom: roomCode, nickname: rankingNickname.trim(), phase: 'waiting' }).catch(() => { /* sem lobby — a sala segue valendo */ });
       }, 45_000);
     }
     return () => {

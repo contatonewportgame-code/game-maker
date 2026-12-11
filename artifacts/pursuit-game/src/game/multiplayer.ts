@@ -190,7 +190,7 @@ export function normalizeRoomCode(code: string): string {
 export async function requestQuickPlay(
   host: string,
   config: OnlineRoomConfig,
-  opts?: { exclude?: string[]; heartbeatRoom?: string; nickname?: string },
+  opts?: { exclude?: string[]; heartbeatRoom?: string; nickname?: string; phase?: RoomPhase },
 ): Promise<{ room: string; mode: 'create' | 'join'; config: OnlineRoomConfig }> {
   const protocol = host.startsWith('localhost') || host.startsWith('127.0.0.1') ? 'http' : 'https';
   const res = await fetch(`${protocol}://${host}/matchmake`, {
@@ -201,6 +201,7 @@ export async function requestQuickPlay(
       ...(opts?.exclude && opts.exclude.length > 0 ? { exclude: opts.exclude } : {}),
       ...(opts?.heartbeatRoom ? { heartbeatRoom: opts.heartbeatRoom } : {}),
       ...(opts?.nickname ? { nickname: opts.nickname } : {}),
+      ...(opts?.phase ? { phase: opts.phase } : {}),
     }),
   });
   if (!res.ok) throw new Error(`matchmake ${res.status}`);

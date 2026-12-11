@@ -557,8 +557,20 @@ export class Lobby extends DurableObject<Env> {
     // com a config e o apelido do heartbeat — o criador está vivo e
     // esperando, então a sala existe de verdade. Sem isso, uma sala
     // pública criada nunca apareceria na lista.
+    // Guarda de fase: o cliente novo manda phase: 'waiting' junto; se a
+    // fase for outra (ex.: 'finished' na espera de revanche entre
+    // rounds, ou depois do fim da partida), o heartbeat não renova nem
+    // recria — e remove o registro, se existir: a sala não está esperando
+    // jogador novo e não pode ficar na lista como fantasma. Ausência do
+    // campo = cliente antigo: aceita (compatibilidade).
     if (typeof req.heartbeatRoom === 'string' && req.heartbeatRoom.trim() !== '') {
       const room = normalizeRoomCode(req.heartbeatRoom);
+      const phase = typeof (req as { phase?: unknown }).phase === 'string' ? (req as { phase?: string }).phase : undefined;
+      if (phase !== undefined && phase !== 'waiting') {
+        entries = entries.filter((e) => e.room !== room);
+        await this.save(entries);
+        return this.json({ room, mode: 'create', config } satisfies MatchmakeResponse);
+      }
       const entry = entries.find((e) => e.room === room);
       if (entry) {
         entry.createdAt = now;

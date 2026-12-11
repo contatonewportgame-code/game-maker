@@ -5079,14 +5079,22 @@ export function drawMenuScreen(
   // ── Cores compartilhadas: TODOS os botões em amarelo forte; o focado
   // se destaca por brilho + moldura dourada + seta ▶, nunca por os
   // outros ficarem apagados (parecendo desabilitados). ────────────────
-  const FOCUSED_BG      = 'rgba(255,170,50,0.32)';
+  // O fundo translúcido (alpha 0.30) sobre o painel quase preto virava
+  // marrom escuro — os botões sem foco pareciam desabilitados no teste
+  // de 2 abas, mesmo com o texto amarelo opaco. Agora o fundo é dourado
+  // SÓLIDO (#c89b4b, igual aos botões do painel online, que passaram no
+  // teste) com texto escuro; o focado usa um dourado ainda mais vivo
+  // (#ffcd5a) + brilho + borda de 2 px + seta ▶. Tamanho da fonte é o
+  // mesmo com e sem foco (só o peso muda) — texto menor também lia
+  // como "apagado".
+  const FOCUSED_BG      = '#ffcd5a';
   const FOCUSED_BORDER  = 'rgba(255,205,90,1.0)';
-  const FOCUSED_TEXT    = 'rgba(255,222,120,1.0)';
-  const FOCUSED_SUB     = 'rgba(255,190,90,0.8)';
-  const UNFOCUSED_BG    = 'rgba(200,155,75,0.30)';
-  const UNFOCUSED_BORDER= 'rgba(200,160,75,0.9)';
-  const UNFOCUSED_TEXT  = 'rgba(255,210,100,1.0)';
-  const UNFOCUSED_SUB   = 'rgba(255,190,90,0.7)';
+  const FOCUSED_TEXT    = '#171008';
+  const FOCUSED_SUB     = 'rgba(23,16,8,0.75)';
+  const UNFOCUSED_BG    = '#c89b4b';
+  const UNFOCUSED_BORDER= 'rgba(23,16,8,0.35)';
+  const UNFOCUSED_TEXT  = '#171008';
+  const UNFOCUSED_SUB   = 'rgba(23,16,8,0.75)';
 
   // Borda do botão: 2px + brilho forte na cor de destaque quando focado,
   // com seta ▶ na borda esquerda; 1px dourada quando não. O save/restore
@@ -5118,11 +5126,11 @@ export function drawMenuScreen(
   ctx.fillRect(storyBtnX, storyBtnY, storyBtnW, storyBtnH);
   strokeButtonRect(storyBtnX, storyBtnY, storyBtnW, storyBtnH, storyFocused, FOCUSED_BORDER);
   ctx.fillStyle = storyFocused ? FOCUSED_TEXT : UNFOCUSED_TEXT;
-  ctx.font = storyFocused ? 'bold 16px monospace' : '13px monospace';
-  ctx.fillText('MODO HISTÓRIA', cx, storyBtnY + (storyFocused ? 22 : 24));
+  ctx.font = storyFocused ? 'bold 16px monospace' : '16px monospace';
+  ctx.fillText('MODO HISTÓRIA', cx, storyBtnY + 22);
   ctx.fillStyle = storyFocused ? FOCUSED_SUB : UNFOCUSED_SUB;
   ctx.font = '9px monospace';
-  ctx.fillText('ESPAÇO', cx, storyBtnY + (storyFocused ? 34 : 33));
+  ctx.fillText('ESPAÇO', cx, storyBtnY + 34);
 
   // LER CAPÍTULO 1 button (focus 1) — segundo botão do menu
   const chapterFocused = menuFocus === 1;
@@ -5130,11 +5138,11 @@ export function drawMenuScreen(
   ctx.fillRect(chapterBtnX, chapterBtnY, chapterBtnW, chapterBtnH);
   strokeButtonRect(chapterBtnX, chapterBtnY, chapterBtnW, chapterBtnH, chapterFocused, FOCUSED_BORDER);
   ctx.fillStyle = chapterFocused ? FOCUSED_TEXT : UNFOCUSED_TEXT;
-  ctx.font = chapterFocused ? 'bold 14px monospace' : '11px monospace';
-  ctx.fillText('LER CAPÍTULO 1', cx, chapterBtnY + (chapterFocused ? 18 : 20));
+  ctx.font = chapterFocused ? 'bold 14px monospace' : '14px monospace';
+  ctx.fillText('LER CAPÍTULO 1', cx, chapterBtnY + 18);
   ctx.fillStyle = chapterFocused ? FOCUSED_SUB : UNFOCUSED_SUB;
   ctx.font = '9px monospace';
-  ctx.fillText('ESPAÇO', cx, chapterBtnY + (chapterFocused ? 29 : 28));
+  ctx.fillText('ESPAÇO', cx, chapterBtnY + 29);
 
   // CORRIDA button (focus 2)
   const raceFocused = menuFocus === 2;
@@ -5142,11 +5150,11 @@ export function drawMenuScreen(
   ctx.fillRect(raceBtnX, raceBtnY, raceBtnW, raceBtnH);
   strokeButtonRect(raceBtnX, raceBtnY, raceBtnW, raceBtnH, raceFocused, FOCUSED_BORDER);
   ctx.fillStyle = raceFocused ? FOCUSED_TEXT : UNFOCUSED_TEXT;
-  ctx.font = raceFocused ? 'bold 14px monospace' : '11px monospace';
-  ctx.fillText('CORRIDA', cx, raceBtnY + (raceFocused ? 18 : 20));
+  ctx.font = raceFocused ? 'bold 14px monospace' : '14px monospace';
+  ctx.fillText('CORRIDA', cx, raceBtnY + 18);
   ctx.fillStyle = raceFocused ? FOCUSED_SUB : UNFOCUSED_SUB;
   ctx.font = '9px monospace';
-  ctx.fillText('ESPAÇO', cx, raceBtnY + (raceFocused ? 29 : 28));
+  ctx.fillText('ESPAÇO', cx, raceBtnY + 29);
 
   // SALA DE TREINO button (focus 3)
   const trainFocused = menuFocus === 3;
@@ -5154,11 +5162,11 @@ export function drawMenuScreen(
   ctx.fillRect(trainBtnX, trainBtnY, trainBtnW, trainBtnH);
   strokeButtonRect(trainBtnX, trainBtnY, trainBtnW, trainBtnH, trainFocused, FOCUSED_BORDER);
   ctx.fillStyle = trainFocused ? FOCUSED_TEXT : UNFOCUSED_TEXT;
-  ctx.font = trainFocused ? 'bold 14px monospace' : '11px monospace';
-  ctx.fillText('SALA DE TREINO', cx, trainBtnY + (trainFocused ? 19 : 20));
+  ctx.font = trainFocused ? 'bold 14px monospace' : '14px monospace';
+  ctx.fillText('SALA DE TREINO', cx, trainBtnY + 19);
   ctx.fillStyle = trainFocused ? FOCUSED_SUB : UNFOCUSED_SUB;
   ctx.font = '9px monospace';
-  ctx.fillText('T', cx, trainBtnY + (trainFocused ? 30 : 29));
+  ctx.fillText('T', cx, trainBtnY + 30);
 
   // OPÇÕES button (focus 4)
   const optFocused = menuFocus === 4;
@@ -5166,11 +5174,11 @@ export function drawMenuScreen(
   ctx.fillRect(optBtnX, optBtnY, optBtnW, optBtnH);
   strokeButtonRect(optBtnX, optBtnY, optBtnW, optBtnH, optFocused, FOCUSED_BORDER);
   ctx.fillStyle = optFocused ? FOCUSED_TEXT : UNFOCUSED_TEXT;
-  ctx.font = optFocused ? 'bold 14px monospace' : '11px monospace';
-  ctx.fillText('OPÇÕES', cx, optBtnY + (optFocused ? 16 : 17));
+  ctx.font = optFocused ? 'bold 14px monospace' : '14px monospace';
+  ctx.fillText('OPÇÕES', cx, optBtnY + 16);
   ctx.fillStyle = optFocused ? FOCUSED_SUB : UNFOCUSED_SUB;
   ctx.font = '9px monospace';
-  ctx.fillText('O', cx, optBtnY + (optFocused ? 26 : 25));
+  ctx.fillText('O', cx, optBtnY + 26);
 
   // Botão mute — canto inferior-esquerdo do painel
   const { muteBtnX, muteBtnY, muteBtnW, muteBtnH } = getMenuHitAreas();
@@ -5218,10 +5226,12 @@ export function drawMenuScreen(
     items.forEach((label, index) => {
       const y = cy - 38 + index * 46;
       const focused = raceFocus === index;
-      // Linhas do submenu: todas em amarelo forte; a focada se destaca
+      // Linhas do submenu: todas em amarelo forte (fundo dourado sólido
+      // com texto escuro, igual aos botões do menu); a focada se destaca
       // por brilho + moldura dourada + seta ▶, nunca por as outras
-      // ficarem apagadas.
-      ctx.fillStyle = focused ? 'rgba(255,170,50,0.32)' : 'rgba(200,155,75,0.30)';
+      // ficarem apagadas. O fundo translúcido de antes virava marrom
+      // escuro sobre o painel e parecia desabilitado.
+      ctx.fillStyle = focused ? '#ffcd5a' : '#c89b4b';
       ctx.fillRect(cx - 170, y - 20, 340, 32);
       if (focused) {
         ctx.save();
@@ -5237,12 +5247,12 @@ export function drawMenuScreen(
         ctx.fillText('▶', cx - 158, y + 4);
         ctx.restore();
       } else {
-        ctx.strokeStyle = 'rgba(200,160,75,0.9)';
+        ctx.strokeStyle = 'rgba(23,16,8,0.35)';
         ctx.lineWidth = 1;
         ctx.strokeRect(cx - 170, y - 20, 340, 32);
       }
-      ctx.fillStyle = focused ? 'rgba(255,222,120,1)' : 'rgba(255,210,100,1)';
-      ctx.font = focused ? 'bold 13px monospace' : '11px monospace';
+      ctx.fillStyle = '#171008';
+      ctx.font = focused ? 'bold 13px monospace' : '13px monospace';
       if (label.configurable) {
         ctx.fillText(`${label.label}   ◀  ${label.value}  ▶`, cx, y + 1);
       } else {

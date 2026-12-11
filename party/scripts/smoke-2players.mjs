@@ -23,6 +23,13 @@
  * (dnfSlots não contém o winnerSlot) e o perdedor por DNF aparece em
  * dnfSlots; o servidor devolve o código da sala em minúsculas no
  * joined (o cliente exibe em maiúsculas — ver Game.tsx/multiplayer.ts).
+ * Desta rodada: sala some da lista ao fim por W.O.; heartbeat com fase
+ * 'finished' não recria (e remove) o registro; heartbeat 'waiting'
+ * recria o de sala genuinamente esperando; reconnect pós-W.O. recebe
+ * 'joined' com phase 'finished' + lastResult; entre rounds a sala não
+ * volta para a lista. Botões do menu (canvas), erro preservado e retry
+ * do join pela lista, e a restauração do painel no reanexo só são
+ * verificáveis no navegador — não estão aqui.
  * Cliques do mouse no menu, tooltip de debug e deslocamento visual do
  * rival na largada só são verificáveis no navegador — não estão aqui.
  *
@@ -435,6 +442,137 @@ async function main() {
   );
   pDnf1.ws.close();
   pDnf2.ws.close();
+
+  // 27. Bug 2 — sala some da lista ao fim da partida por W.O., e o
+  // heartbeat com fase 'finished' NÃO recria ela (nem renova): o
+  // fantasma do teste era a sala continuando listada depois do W.O.
+  // (o heartbeat do criador re-registrava ela). Sala pública, Melhor
+  // de 2, W.O. no round 1.
+  const WO2_ROOM = Array.from({ length: 4 }, () =>
+    'ABCDEFGHJKMNPQRSTUVWXYZ'[Math.floor(Math.random() * 23)],
+  ).join('');
+  const pWo2a = await connect(WO2_ROOM, 'P-WO2A');
+  send(pWo2a, { type: 'join', nickname: 'Wanda', playerId: 'smoke-pwo2a', mode: 'create', config: ROOM_CONFIG, visibility: 'public' });
+  await waitFor(pWo2a, (m) => m.type === 'joined');
+  await sleep(1000); // room-event registra a sala pública na lista
+  const listWo0 = await listRooms();
+  check('sala pública do W.O. aparece na lista antes da largada', listWo0.rooms.some((r) => r.room === WO2_ROOM.toLowerCase()), listWo0.rooms.map((r) => r.room).join(','));
+  const pWo2b = await connect(WO2_ROOM, 'P-WO2B');
+  send(pWo2b, { type: 'join', nickname: 'Xande', playerId: 'smoke-pwo2b', mode: 'join' });
+  await waitFor(pWo2b, (m) => m.type === 'joined');
+  send(pWo2a, { type: 'ready' });
+  send(pWo2b, { type: 'ready' });
+  const cdWo2 = await waitFor(pWo2a, (m) => m.type === 'countdown');
+  await sleep(Math.max(0, cdWo2.startsAt - Date.now()) + 200); // fase racing
+  send(pWo2b, { type: 'finish', timeMs: null, dnf: true }); // o que o ESC manda
+  pWo2b.ws.close();
+  const wo2Res = await waitFor(pWo2a, (m) => m.type === 'round-result');
+  check('W.O. da sala pública decidido', wo2Res.reason === 'walkover' && wo2Res.winnerSlot === 1, JSON.stringify(wo2Res));
+  await sleep(1000); // dá tempo do room-event do fim chegar ao lobby
+  const listWo1 = await listRooms();
+  check(
+    'sala some da lista ao fim da partida por W.O.',
+    !listWo1.rooms.some((r) => r.room === WO2_ROOM.toLowerCase()),
+    listWo1.rooms.map((r) => r.room).join(','),
+  );
+  // Heartbeat com fase 'finished' (ex.: cliente na espera de revanche
+  // ou depois do fim) não pode recriar a sala na lista.
+  const hbFin = await matchmake(ROOM_CONFIG, { heartbeatRoom: WO2_ROOM, phase: 'finished', nickname: 'Wanda' });
+  check('heartbeat com fase finished responde 200 sem recriar', hbFin.status === 200, JSON.stringify(hbFin));
+  await sleep(300);
+  const listWo2 = await listRooms();
+  check(
+    'heartbeat finished não recria a sala na lista',
+    !listWo2.rooms.some((r) => r.room === WO2_ROOM.toLowerCase()),
+    listWo2.rooms.map((r) => r.room).join(','),
+  );
+
+  // 28. Bug 2 (guarda) — heartbeat 'finished' REMOVE o registro de uma
+  // sala que ainda está listado, e heartbeat 'waiting' recria o de uma
+  // sala genuinamente esperando (o caso do room-event perdido).
+  const WAIT_ROOM = Array.from({ length: 4 }, () =>
+    'ABCDEFGHJKMNPQRSTUVWXYZ'[Math.floor(Math.random() * 23)],
+  ).join('');
+  const pWait = await connect(WAIT_ROOM, 'P-WAIT');
+  send(pWait, { type: 'join', nickname: 'Yara', playerId: 'smoke-pwait', mode: 'create', config: ROOM_CONFIG, visibility: 'public' });
+  await waitFor(pWait, (m) => m.type === 'joined');
+  await sleep(1000);
+  const listWait0 = await listRooms();
+  check('sala esperando aparece na lista', listWait0.rooms.some((r) => r.room === WAIT_ROOM.toLowerCase()), listWait0.rooms.map((r) => r.room).join(','));
+  await matchmake(ROOM_CONFIG, { heartbeatRoom: WAIT_ROOM, phase: 'finished', nickname: 'Yara' });
+  await sleep(300);
+  const listWait1 = await listRooms();
+  check(
+    'heartbeat finished remove a sala da lista',
+    !listWait1.rooms.some((r) => r.room === WAIT_ROOM.toLowerCase()),
+    listWait1.rooms.map((r) => r.room).join(','),
+  );
+  await matchmake(ROOM_CONFIG, { heartbeatRoom: WAIT_ROOM, phase: 'waiting', nickname: 'Yara' });
+  await sleep(300);
+  const listWait2 = await listRooms();
+  const listedWait = listWait2.rooms.find((r) => r.room === WAIT_ROOM.toLowerCase());
+  check(
+    'heartbeat waiting recria a sala esperando na lista',
+    !!listedWait && listedWait.hostNickname === 'Yara',
+    JSON.stringify(listedWait ?? listWait2.rooms.map((r) => r.room)),
+  );
+  pWait.ws.close();
+
+  // 29. Bug 4 (servidor) — reconnect depois do W.O.: o vencedor reanexa
+  // com o mesmo playerId e recebe 'joined' com phase 'finished' e o
+  // lastResult do W.O. (é com isso que o cliente restaura o painel de
+  // resultado, em vez de fingir uma largada que nunca vem).
+  const pWo2a2 = await connect(WO2_ROOM, 'P-WO2A2');
+  send(pWo2a2, { type: 'join', nickname: 'Wanda', playerId: 'smoke-pwo2a', mode: 'create', config: ROOM_CONFIG, visibility: 'public' });
+  const rejoined = await waitFor(pWo2a2, (m) => m.type === 'joined');
+  check(
+    'reconnect pós-W.O. recebe joined com phase finished + lastResult',
+    rejoined.phase === 'finished' && rejoined.lastResult?.reason === 'walkover' && rejoined.lastResult?.winnerSlot === 1,
+    JSON.stringify({ phase: rejoined.phase, lastResult: rejoined.lastResult }),
+  );
+  pWo2a2.ws.close();
+  pWo2a.ws.close();
+
+  // 30. Bug 2 (servidor) — entre rounds a sala NÃO volta para a lista:
+  // round 1 termina por finish (série Melhor de 2 não acabou), a sala
+  // está em 'finished' esperando revanche — não é sala livre.
+  const RR_ROOM = Array.from({ length: 4 }, () =>
+    'ABCDEFGHJKMNPQRSTUVWXYZ'[Math.floor(Math.random() * 23)],
+  ).join('');
+  const pRr1 = await connect(RR_ROOM, 'P-RR1');
+  send(pRr1, { type: 'join', nickname: 'Zeca', playerId: 'smoke-prr1', mode: 'create', config: ROOM_CONFIG, visibility: 'public' });
+  await waitFor(pRr1, (m) => m.type === 'joined');
+  const pRr2 = await connect(RR_ROOM, 'P-RR2');
+  send(pRr2, { type: 'join', nickname: 'Bia', playerId: 'smoke-prr2', mode: 'join' });
+  await waitFor(pRr2, (m) => m.type === 'joined');
+  send(pRr1, { type: 'ready' });
+  send(pRr2, { type: 'ready' });
+  const cdRr = await waitFor(pRr1, (m) => m.type === 'countdown');
+  await sleep(Math.max(0, cdRr.startsAt - Date.now()) + 200); // fase racing
+  send(pRr1, { type: 'finish', timeMs: 60000 });
+  send(pRr2, { type: 'finish', timeMs: 65000 });
+  const resRr1 = await waitFor(pRr1, (m) => m.type === 'round-result');
+  check('round 1 entre rounds tem resultado (P1 vence)', resRr1.winnerSlot === 1 && resRr1.reason === 'finish', JSON.stringify(resRr1));
+  await sleep(1000); // dá tempo do room-event do fim chegar ao lobby
+  const listRr1 = await listRooms();
+  check(
+    'sala entre rounds NÃO volta para a lista',
+    !listRr1.rooms.some((r) => r.room === RR_ROOM.toLowerCase()),
+    listRr1.rooms.map((r) => r.room).join(','),
+  );
+  send(pRr1, { type: 'rematch' });
+  send(pRr2, { type: 'rematch' });
+  const cdRr2 = await waitFor(pRr1, (m) => m.type === 'countdown' && m.rematch === true, 8000);
+  check('revanche entre rounds larga o round 2', cdRr2.rematch === true, `startsAt=${cdRr2.startsAt}`);
+  await sleep(1000);
+  const listRr2 = await listRooms();
+  check(
+    'sala no round 2 continua fora da lista',
+    !listRr2.rooms.some((r) => r.room === RR_ROOM.toLowerCase()),
+    listRr2.rooms.map((r) => r.room).join(','),
+  );
+  pRr1.ws.close();
+  pRr2.ws.close();
 
   console.log(failures === 0 ? '\nSMOKE OK — todos os testes passaram.' : `\nSMOKE FALHOU — ${failures} falha(s).`);
   process.exit(failures === 0 ? 0 : 1);

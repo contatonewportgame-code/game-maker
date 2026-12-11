@@ -115,6 +115,14 @@ export interface MatchmakeRequest {
   heartbeatRoom?: string;
   /** Apelido de quem pede (vira o anfitrião se criar sala pública). */
   nickname?: string;
+  /** Fase da sala no heartbeat: o lobby só (re)cria o registro quando
+   *  a fase é 'waiting'; com outra fase, o registro é removido, se
+   *  existir. Sem isso, um heartbeat disparado fora da espera (ex.:
+   *  espera de revanche entre rounds, ou reconnect depois do fim)
+   *  recriava a sala na lista como fantasma — ela já tem 2 jogadores
+   *  ou a partida acabou, e ninguém consegue entrar nela. Cliente
+   *  antigo não manda o campo: ausência = 'waiting' (compat). */
+  phase?: RoomPhase;
 }
 
 /** Resposta do /matchmake: a sala (código interno, invisível no jogo) e

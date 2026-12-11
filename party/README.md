@@ -34,6 +34,13 @@ Servidor → clientes: `hello`, `joined { slot, opponent, phase, startsAt }`,
 nunca está lá — o modal de resultado mostra "desistiu" só para quem
 está em `dnfSlots` (ou, no W.O., para o perdedor); o vencedor sem tempo
 mostra "—".
+Reconexão: o cliente reenvia `join` com o mesmo `playerId` e o servidor
+reanexa a vaga, devolvendo `joined` com a fase atual (`phase`) e, se o
+round já foi decidido, o `lastResult`. O cliente restaura a UI pela
+fase — 'waiting' volta para a espera, 'finished' restaura o resultado
+(sem recontar a série), 'countdown' larga a contagem com o `startsAt`
+do servidor, 'racing' não toca em nada. Sem isso, um reconnect depois
+do W.O. fingia uma largada que nunca vem.
 
 ### Navegador de salas — lista pública
 
@@ -53,7 +60,7 @@ expiram sozinhas.
 
 ### Partida rápida (matchmaking) — sem código
 
-`POST /matchmake { config, exclude?, heartbeatRoom?, nickname? }` → `{ room, mode: 'create' | 'join', config }`.
+`POST /matchmake { config, exclude?, heartbeatRoom?, nickname?, phase? }` → `{ room, mode: 'create' | 'join', config }`.
 O lobby (Durable Object `Lobby`, 1 singleton) guarda só as salas
 PÚBLICAS com 1 jogador esperando, com a config de cada uma. O jogador
 cai na sala livre mais antiga com a MESMA config (Melhor de N, drone,
@@ -64,13 +71,23 @@ na lista como fantasma sem ninguém dentro. A sala avisa o lobby
 (POST /room-event) quando enche, sai da espera ou esvazia; entradas
 com mais de 10 min expiram sozinhas; o criador esperando renova o
 registro com `heartbeatRoom` a cada ~45 s (e o heartbeat recria o
-registro se ele se perdeu, com a config e o apelido do request). Se a
-sala devolvida falhar (cheia / não encontrada), o cliente tenta o
-matchmaking de novo com a sala em `exclude`. A UI nova usa o navegador
-de salas (`GET /rooms`); o /matchmake fica para o heartbeat e
-compatibilidade. O fluxo por código continua existindo como opção no
-painel do jogo. Quem entra recebe o apelido do criador no `joined`
-(`opponent`), então a barra superior mostra `vs <apelido>` dos dois lados.
+registro se ele se perdeu, com a config e o apelido do request).
+O heartbeat manda `phase: 'waiting'` junto: o lobby só (re)cria o
+registro quando a fase é 'waiting' — com outra fase (ex.: 'finished'
+na espera de revanche entre rounds, ou depois do fim), o registro é
+removido, se existir. Sem a guarda, o heartbeat do criador
+re-registrava a sala na lista depois do fim da partida (fantasma que
+ninguém consegue entrar). O cliente também não dispara heartbeat na
+espera de revanche. Se a sala devolvida falhar (cheia / não
+encontrada), o cliente tenta o matchmaking de novo com a sala em
+`exclude`. A UI nova usa o navegador de salas (`GET /rooms`); o
+/matchmake fica para o heartbeat e compatibilidade. O fluxo por código
+continua existindo como opção no painel do jogo. Quem entra recebe o
+apelido do criador no `joined` (`opponent`), então a barra superior
+mostra `vs <apelido>` dos dois lados. O join pela lista tenta de novo
+uma vez sozinho se falhar por transitório (sala cheia / não encontrada
+não repetem); se falhar de novo, o erro aparece na lista (a atualização
+da lista não apaga mais o erro).
 
 Regras do servidor: largada quando os 2 estão prontos (`startsAt` =
 agora + 4 s); vencedor = menor `timeMs` quando os dois terminam;
