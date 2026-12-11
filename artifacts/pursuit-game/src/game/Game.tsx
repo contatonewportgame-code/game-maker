@@ -725,11 +725,14 @@ const isTouchDevice = () => 'ontouchstart' in window || navigator.maxTouchPoints
 // Celular na horizontal vira um "mini game": faixas laterais reservadas
 // para o direcional (esquerda) e o botão PULAR (direita), fora da tela
 // do jogo. A tela fica mais estreita que no PC (teto 800), com moderação.
-const TOUCH_SIDE_W = 160;
+// Faixa esquerda mais larga que a direita: a tela do jogo fica um
+// pouquinho para a direita e a ponta do dedão do direcional ganha folga.
+const TOUCH_LEFT_W = 190;
+const TOUCH_RIGHT_W = 130;
 function getGameArea() {
   if (isTouchDevice() && window.innerWidth > window.innerHeight) {
     return {
-      w: Math.max(320, window.innerWidth - TOUCH_SIDE_W * 2),
+      w: Math.max(320, window.innerWidth - TOUCH_LEFT_W - TOUCH_RIGHT_W),
       h: window.innerHeight,
       touch: true,
     };
@@ -7757,6 +7760,10 @@ export default function Game() {
         justifyContent: 'center',
         overflow: 'hidden',
         gap: 0,
+        paddingLeft: isTouchDevice() && window.innerWidth > window.innerHeight
+          ? TOUCH_LEFT_W - TOUCH_RIGHT_W
+          : 0,
+        boxSizing: 'border-box',
       }}
     >
       {/* Canvas em alta resolução — o backing store é CSS × dpr e o loop
@@ -9251,12 +9258,12 @@ function MobileControls({
     <>
       {/* Faixas laterais do "mini game" — fora da tela do jogo */}
       <div style={{
-        position: 'fixed', left: 0, top: 0, bottom: 0, width: TOUCH_SIDE_W,
+        position: 'fixed', left: 0, top: 0, bottom: 0, width: TOUCH_LEFT_W,
         background: 'linear-gradient(90deg, #14100c, #1d1712)',
         borderRight: '1px solid rgba(200,160,75,0.25)', zIndex: 150,
       }} />
       <div style={{
-        position: 'fixed', right: 0, top: 0, bottom: 0, width: TOUCH_SIDE_W,
+        position: 'fixed', right: 0, top: 0, bottom: 0, width: TOUCH_RIGHT_W,
         background: 'linear-gradient(270deg, #14100c, #1d1712)',
         borderLeft: '1px solid rgba(200,160,75,0.25)', zIndex: 150,
       }} />
@@ -9266,7 +9273,7 @@ function MobileControls({
         style={{
           position: 'fixed',
           bottom: '16vh',
-          left: (TOUCH_SIDE_W - BASE) / 2,
+          left: (TOUCH_LEFT_W - BASE) / 2,
           width: BASE, height: BASE,
           borderRadius: '50%',
           background: 'rgba(18,13,8,0.68)',
@@ -9325,7 +9332,7 @@ function MobileControls({
         style={{
           position: 'fixed',
           bottom: '16vh',
-          right: (TOUCH_SIDE_W - 88) / 2,
+          right: (TOUCH_RIGHT_W - 88) / 2,
           width: 88, height: 88,
           borderRadius: '50%',
           background: 'rgba(18,35,80,0.80)',
