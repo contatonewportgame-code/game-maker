@@ -9466,7 +9466,16 @@ function MobileControls({
           e.preventDefault();
           onPausePress();
         }}
-      >{submenuOpen ? '←' : '❚❚'}</div>
+      >{(submenuOpen || phase === 'training') ? (
+        <svg width="30" height="30" viewBox="0 0 24 24" fill="none" aria-hidden="true" style={{ display: 'block' }}>
+          <path d="M20 12H5M11 5l-7 7 7 7" stroke="#cfe4ff" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      ) : (
+        <svg width="26" height="26" viewBox="0 0 24 24" fill="none" aria-hidden="true" style={{ display: 'block' }}>
+          <rect x="5" y="4" width="5" height="16" rx="1.5" fill="#cfe4ff" />
+          <rect x="14" y="4" width="5" height="16" rx="1.5" fill="#cfe4ff" />
+        </svg>
+      )}</div>
       )}
 
       {/* ── Botão PULAR ── */}
