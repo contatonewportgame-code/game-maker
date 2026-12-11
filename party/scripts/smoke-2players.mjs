@@ -11,7 +11,10 @@
  * finish dos dois e resultado. Também testa sala cheia (3º jogador),
  * o matchmaking (POST /matchmake: mesma config cai na mesma sala,
  * 3º jogador ganha sala diferente, config diferente cria a própria,
- * caixa do código não muda a sala, heartbeat e exclude).
+ * caixa do código não muda a sala, heartbeat e exclude) e o navegador
+ * de salas (GET /rooms: pública aparece na lista com anfitrião e
+ * config, privada não aparece, entrar pelo card larga o countdown,
+ * sala cheia e sala de anfitrião que saiu somem da lista).
  *
  * HOST e PORT podem ser sobrescritos por env: SMOKE_HOST, SMOKE_PORT.
  */
@@ -184,7 +187,10 @@ async function main() {
     for (let attempt = 0; attempt < 5; attempt++) {
       const mm = await matchmake(config, { exclude });
       const client = await connect(mm.room, label);
-      send(client, { type: 'join', nickname: label, playerId, mode: mm.mode, ...(mm.mode === 'create' ? { config } : {}) });
+      // Sala do matchmaking é pública por definição (o lobby criou ela
+      // como pública): o join avisa a visibilidade, senão o padrão
+      // 'private' do servidor apagaria o registro do lobby.
+      send(client, { type: 'join', nickname: label, playerId, mode: mm.mode, ...(mm.mode === 'create' ? { config, visibility: 'public' } : {}) });
       const first = await waitFor(client, (m) => m.type === 'joined' || m.type === 'error');
       if (first.type === 'joined') return { client, joined: first, mm };
       client.ws.close();
@@ -245,6 +251,80 @@ async function main() {
   // 17. Exclude: salas que falharam são puladas no próximo matchmaking.
   const mm6 = await matchmake(MM_CONFIG_A, { exclude: [mm5.room] });
   check('exclude pula a sala que falhou', mm6.status === 200 && mm6.room !== mm5.room, JSON.stringify(mm6));
+
+  // 18. Navegador de salas (GET /rooms): sala pública aparece na lista
+  // com anfitrião e config; privada não aparece; entrar pelo card
+  // (código da lista) larga o countdown; sala cheia some da lista.
+  async function listRooms() {
+    const res = await fetch(`http://${HOST}:${PORT}/rooms`);
+    const data = await res.json().catch(() => ({}));
+    return { status: res.status, rooms: Array.isArray(data.rooms) ? data.rooms : [] };
+  }
+  const BROWSER_CONFIG = { rounds: 3, droneEnabled: true, checkpointsEnabled: false };
+  const PUB_ROOM = Array.from({ length: 4 }, () =>
+    'ABCDEFGHJKMNPQRSTUVWXYZ'[Math.floor(Math.random() * 23)],
+  ).join('');
+  const pPub = await connect(PUB_ROOM, 'P-PUB');
+  send(pPub, { type: 'join', nickname: 'Nina', playerId: 'smoke-ppub', mode: 'create', config: BROWSER_CONFIG, visibility: 'public' });
+  const joinedPub = await waitFor(pPub, (m) => m.type === 'joined');
+  check('criar sala pública recebe joined', joinedPub.slot === 1, `slot=${joinedPub.slot}`);
+  await sleep(1000); // dá tempo do room-event chegar ao lobby
+  const list1 = await listRooms();
+  const listedPub = list1.rooms.find((r) => r.room === PUB_ROOM.toLowerCase());
+  check(
+    'sala pública aparece na lista com anfitrião e config',
+    list1.status === 200 && !!listedPub && listedPub.hostNickname === 'Nina' && JSON.stringify(listedPub.config) === JSON.stringify(BROWSER_CONFIG),
+    JSON.stringify(listedPub ?? list1.rooms.map((r) => r.room)),
+  );
+
+  // 19. Sala privada NÃO aparece na lista (mesmo esperando). O cliente
+  // manda visibility 'private' explícita ao criar com código.
+  const PRIV_ROOM = Array.from({ length: 4 }, () =>
+    'ABCDEFGHJKMNPQRSTUVWXYZ'[Math.floor(Math.random() * 23)],
+  ).join('');
+  const pPriv = await connect(PRIV_ROOM, 'P-PRIV');
+  send(pPriv, { type: 'join', nickname: 'Otto', playerId: 'smoke-ppriv', mode: 'create', config: BROWSER_CONFIG, visibility: 'private' });
+  const joinedPriv = await waitFor(pPriv, (m) => m.type === 'joined');
+  check('criar sala privada recebe joined', joinedPriv.slot === 1, `slot=${joinedPriv.slot}`);
+  await sleep(1000);
+  const list2 = await listRooms();
+  check(
+    'sala privada não aparece na lista',
+    !list2.rooms.some((r) => r.room === PRIV_ROOM.toLowerCase()) && list2.rooms.some((r) => r.room === PUB_ROOM.toLowerCase()),
+    list2.rooms.map((r) => r.room).join(','),
+  );
+  pPriv.ws.close();
+
+  // 20. Entrar pela lista (código interno do card) com countdown — e a
+  // sala some da lista quando enche.
+  const pJoin = await connect(PUB_ROOM, 'P-JOIN');
+  send(pJoin, { type: 'join', nickname: 'Paulo', playerId: 'smoke-pjoin', mode: 'join' });
+  const joinedJoin = await waitFor(pJoin, (m) => m.type === 'joined');
+  check('entrar pela lista recebe joined slot 2 com a config', joinedJoin.slot === 2 && JSON.stringify(joinedJoin.config) === JSON.stringify(BROWSER_CONFIG), JSON.stringify(joinedJoin.config));
+  send(pPub, { type: 'ready' });
+  send(pJoin, { type: 'ready' });
+  const cdPub = await waitFor(pPub, (m) => m.type === 'countdown');
+  check('sala da lista larga o countdown', typeof cdPub.startsAt === 'number', `startsAt=${cdPub.startsAt}`);
+  await sleep(1000);
+  const list3 = await listRooms();
+  check('sala cheia some da lista', !list3.rooms.some((r) => r.room === PUB_ROOM.toLowerCase()), list3.rooms.map((r) => r.room).join(','));
+  pPub.ws.close();
+  pJoin.ws.close();
+
+  // 21. Anfitrião que sai da sala pública esperando: ela some da lista.
+  const PUB2_ROOM = Array.from({ length: 4 }, () =>
+    'ABCDEFGHJKMNPQRSTUVWXYZ'[Math.floor(Math.random() * 23)],
+  ).join('');
+  const pPub2 = await connect(PUB2_ROOM, 'P-PUB2');
+  send(pPub2, { type: 'join', nickname: 'Rita', playerId: 'smoke-ppub2', mode: 'create', config: BROWSER_CONFIG, visibility: 'public' });
+  await waitFor(pPub2, (m) => m.type === 'joined');
+  await sleep(1000);
+  const list4 = await listRooms();
+  check('2ª sala pública aparece na lista', list4.rooms.some((r) => r.room === PUB2_ROOM.toLowerCase()), list4.rooms.map((r) => r.room).join(','));
+  pPub2.ws.close();
+  await sleep(1000); // dá tempo do room-event da saída chegar ao lobby
+  const list5 = await listRooms();
+  check('anfitrião que saiu: sala some da lista', !list5.rooms.some((r) => r.room === PUB2_ROOM.toLowerCase()), list5.rooms.map((r) => r.room).join(','));
 
   p1.ws.close();
   p2.ws.close();

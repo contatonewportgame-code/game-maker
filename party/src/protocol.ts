@@ -42,11 +42,52 @@ export function normalizeRoomConfig(value: unknown): OnlineRoomConfig {
   };
 }
 
+// ── Navegador de salas (server browser) ─────────────────────────────────
+// A partida rápida automática virou lista: o jogador vê as salas
+// públicas esperando e escolhe em qual entrar. O código da sala continua
+// existindo internamente (o cliente conecta por ele), mas só aparece para
+// salas PRIVADAS. O lobby (Durable Object `Lobby`, em server.ts) guarda
+// só as salas públicas com 1 jogador esperando, com visibilidade,
+// anfitrião e config de cada uma. O /matchmake continua existindo para o
+// heartbeat do criador esperando e compatibilidade — a UI nova usa /rooms.
+
+/** Visibilidade da sala: pública aparece na lista; privada só com código. */
+export type RoomVisibility = 'public' | 'private';
+
+/** Uma sala pública esperando jogador, como a lista devolve. O `room`
+ *  (código interno) vai junto para o join — a UI nunca mostra ele. */
+export interface PublicRoom {
+  room: string;
+  hostNickname: string;
+  config: OnlineRoomConfig;
+  createdAt: number;
+}
+
+/** GET /rooms — lista as salas públicas esperando jogador. */
+export interface ListRoomsResponse {
+  rooms: PublicRoom[];
+}
+
+/** Aviso da sala ao lobby (POST /room-event): quando a sala enche, sai da
+ *  fase de espera ou esvazia, o lobby tira ela da lista de salas livres. */
+export interface RoomEvent {
+  room: string;
+  players: number;
+  phase: RoomPhase;
+  config: OnlineRoomConfig;
+  /** Só salas públicas entram na lista; privada nunca aparece. */
+  visibility: RoomVisibility;
+  /** Apelido do anfitrião (1º jogador da sala). */
+  hostNickname: string;
+}
+
 // ── Partida rápida (matchmaking) ────────────────────────────────────────
 // O código da sala continua existindo internamente (o cliente conecta na
 // sala por ele), mas o jogador não vê nem digita: o matchmaking devolve o
 // código da sala livre. O lobby (Durable Object `Lobby`, em server.ts)
-// guarda só as salas com 1 jogador esperando, com a config delas.
+// guarda só as salas públicas com 1 jogador esperando, com a config
+// delas. A UI nova usa /rooms (navegador de salas); o /matchmake fica
+// para o heartbeat do criador esperando e compatibilidade.
 
 /** Código da sala normalizado: minúsculas, sem espaços. A caixa não pode
  *  mudar a sala — `idFromName` do Durable Object é sensível a ela, então
@@ -70,6 +111,8 @@ export interface MatchmakeRequest {
   /** Sou o criador de uma sala esperando e ainda estou lá: só renova o
    *  registro dela, sem criar outra nem me colocar em outra sala. */
   heartbeatRoom?: string;
+  /** Apelido de quem pede (vira o anfitrião se criar sala pública). */
+  nickname?: string;
 }
 
 /** Resposta do /matchmake: a sala (código interno, invisível no jogo) e
@@ -77,15 +120,6 @@ export interface MatchmakeRequest {
 export interface MatchmakeResponse {
   room: string;
   mode: 'create' | 'join';
-  config: OnlineRoomConfig;
-}
-
-/** Aviso da sala ao lobby (POST /room-event): quando a sala enche, sai da
- *  fase de espera ou esvazia, o lobby tira ela da lista de salas livres. */
-export interface RoomEvent {
-  room: string;
-  players: number;
-  phase: RoomPhase;
   config: OnlineRoomConfig;
 }
 
@@ -134,7 +168,7 @@ export interface RaceSnapshot {
 }
 
 export type ClientMessage =
-  | { type: 'join'; nickname: string; playerId: string; mode: 'create' | 'join'; config?: OnlineRoomConfig }
+  | { type: 'join'; nickname: string; playerId: string; mode: 'create' | 'join'; config?: OnlineRoomConfig; visibility?: RoomVisibility }
   | { type: 'ready' }
   | { type: 'snapshot'; snapshot: RaceSnapshot }
   | { type: 'finish'; timeMs: number | null; dnf?: boolean }

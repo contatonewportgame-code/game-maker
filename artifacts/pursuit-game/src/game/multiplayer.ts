@@ -61,6 +61,44 @@ export const ONLINE_OPPONENT_FINISH_TIMEOUT_MS = 90_000;
 export type PlayerSlot = 1 | 2;
 export type RoomPhase = 'waiting' | 'countdown' | 'racing' | 'finished';
 
+/** Visibilidade da sala: pública aparece na lista; privada só com código. */
+export type RoomVisibility = 'public' | 'private';
+
+/** Uma sala pública esperando jogador, como o GET /rooms devolve. O
+ *  `room` é o código interno (para o join) — a UI nunca mostra ele. */
+export interface PublicRoom {
+  room: string;
+  hostNickname: string;
+  config: OnlineRoomConfig;
+  createdAt: number;
+}
+
+/**
+ * Navegador de salas: lista as salas públicas esperando jogador
+ * (GET /rooms). Devolve os cards na ordem do servidor (mais antigas
+ * primeiro); resposta inválida vira lista vazia, nunca quebra o painel.
+ */
+export async function listPublicRooms(host: string): Promise<PublicRoom[]> {
+  const protocol = host.startsWith('localhost') || host.startsWith('127.0.0.1') ? 'http' : 'https';
+  const res = await fetch(`${protocol}://${host}/rooms`);
+  if (!res.ok) throw new Error(`rooms ${res.status}`);
+  const data = (await res.json()) as { rooms?: unknown };
+  if (!Array.isArray(data.rooms)) return [];
+  const rooms: PublicRoom[] = [];
+  for (const item of data.rooms) {
+    if (typeof item !== 'object' || item === null || Array.isArray(item)) continue;
+    const r = item as Record<string, unknown>;
+    if (typeof r.room !== 'string' || r.room.trim() === '') continue;
+    rooms.push({
+      room: normalizeRoomCode(r.room),
+      hostNickname: typeof r.hostNickname === 'string' ? r.hostNickname.trim().slice(0, 20) : 'Oponente',
+      config: normalizeRoomConfig(r.config),
+      createdAt: typeof r.createdAt === 'number' && Number.isFinite(r.createdAt) ? r.createdAt : 0,
+    });
+  }
+  return rooms;
+}
+
 export interface RaceSnapshot {
   x: number;
   y: number;
@@ -197,6 +235,9 @@ export class OnlineRaceClient {
   private readonly handlers: OnlineRaceHandlers;
   /** Config da sala — só quem CRIA manda; quem entra recebe do servidor. */
   private readonly config: OnlineRoomConfig | null;
+  /** Visibilidade da sala — só quem CRIA manda (pública vai para a
+   *  lista, privada só com código); sem ela, privada. */
+  private readonly visibility: RoomVisibility;
   private openedCount = 0;
   private closed = false;
 
@@ -208,6 +249,7 @@ export class OnlineRaceClient {
     mode: 'create' | 'join',
     handlers: OnlineRaceHandlers,
     config?: OnlineRoomConfig | null,
+    visibility?: RoomVisibility,
   ) {
     this.host = host;
     this.roomCode = roomCode;
@@ -216,6 +258,7 @@ export class OnlineRaceClient {
     this.mode = mode;
     this.handlers = handlers;
     this.config = config ?? null;
+    this.visibility = visibility === 'public' ? 'public' : 'private';
   }
 
   connect(): void {
@@ -234,13 +277,15 @@ export class OnlineRaceClient {
       if (this.openedCount > 1) this.handlers.onReconnected();
       // (Re)envia o join: no 1º open ele vai junto com o ready (o
       // PartySocket enfileira até abrir); num reconnect, reanexa a vaga.
-      // Quem cria manda a config da sala junto; quem entra não manda nada.
+      // Quem cria manda a config e a visibilidade da sala junto; quem
+      // entra não manda nada.
       this.send({
         type: 'join',
         nickname: this.nickname,
         playerId: this.playerId,
         mode: this.mode,
         ...(this.mode === 'create' && this.config ? { config: this.config } : {}),
+        ...(this.mode === 'create' ? { visibility: this.visibility } : {}),
       });
       this.send({ type: 'ready' });
     });

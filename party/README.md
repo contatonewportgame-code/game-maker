@@ -20,7 +20,7 @@ Cliente → servidor:
 
 | Mensagem | Quando |
 | --- | --- |
-| `join { nickname, playerId, mode: 'create' \| 'join' }` | ao entrar na sala |
+| `join { nickname, playerId, mode: 'create' \| 'join', config?, visibility? }` | ao entrar na sala (quem cria manda a config e a visibilidade) |
 | `ready` | logo após o join (fase 1: pronto automático) |
 | `snapshot { x, y, vx, vy, facingRight, onGround, state, health, checkpointX, t }` | ~15 Hz, só durante a corrida |
 | `finish { timeMs \| null, dnf? }` | ao cruzar a chegada (ou desistência por tempo) |
@@ -31,19 +31,37 @@ Servidor → clientes: `hello`, `joined { slot, opponent, phase, startsAt }`,
 `opponent-finished`, `round-result { winnerSlot, times, reason }`,
 `opponent-left`, `error { room-full, room-not-found, room-exists }`.
 
+### Navegador de salas — lista pública
+
+`GET /rooms` → `{ rooms: [{ room, hostNickname, config, createdAt }] }`
+(salas públicas esperando jogador, mais antigas primeiro; o `room` é o
+código interno, para o join — a UI nunca mostra ele).
+
+O criador escolhe a visibilidade ao criar: **pública** vai para a lista
+(a espera não mostra código) e **privada** só entra com o código
+(comportamento de antes; nunca aparece na lista). O `join` de quem cria
+manda `visibility: 'public' | 'private'` junto com a config; sem ela, a
+sala é privada. A sala avisa o lobby com a visibilidade e o apelido do
+anfitrião (POST /room-event); a lista só mostra salas realmente
+esperando (anfitrião conectado e heartbeat recente) — sala que encheu
+ou cujo anfitrião saiu some na hora; entradas com mais de 10 min
+expiram sozinhas.
+
 ### Partida rápida (matchmaking) — sem código
 
-`POST /matchmake { config, exclude?, heartbeatRoom? }` → `{ room, mode: 'create' | 'join', config }`.
-O lobby (Durable Object `Lobby`, 1 singleton) guarda só as salas com 1
-jogador esperando, com a config de cada uma. O jogador cai na sala livre
-mais antiga com a MESMA config (Melhor de N, drone, checkpoints); se não
-houver, o lobby cria uma sala nova invisível e o jogador espera nela. A
-sala avisa o lobby (POST /room-event) quando enche, sai da espera ou
-esvazia; entradas com mais de 10 min expiram sozinhas; o criador esperando
-renova o registro com `heartbeatRoom` a cada ~45 s. Se a sala devolvida
-falhar (cheia / não encontrada), o cliente tenta o matchmaking de novo
-com a sala em `exclude`. O fluxo por código continua existindo como
-segunda opção no painel do jogo.
+`POST /matchmake { config, exclude?, heartbeatRoom?, nickname? }` → `{ room, mode: 'create' | 'join', config }`.
+O lobby (Durable Object `Lobby`, 1 singleton) guarda só as salas
+PÚBLICAS com 1 jogador esperando, com a config de cada uma. O jogador
+cai na sala livre mais antiga com a MESMA config (Melhor de N, drone,
+checkpoints); se não houver, o lobby cria uma sala nova invisível e o
+jogador espera nela. A sala avisa o lobby (POST /room-event) quando
+enche, sai da espera ou esvazia; entradas com mais de 10 min expiram
+sozinhas; o criador esperando renova o registro com `heartbeatRoom` a
+cada ~45 s. Se a sala devolvida falhar (cheia / não encontrada), o
+cliente tenta o matchmaking de novo com a sala em `exclude`. A UI nova
+usa o navegador de salas (`GET /rooms`); o /matchmake fica para o
+heartbeat e compatibilidade. O fluxo por código continua existindo como
+opção no painel do jogo.
 
 Regras do servidor: largada quando os 2 estão prontos (`startsAt` =
 agora + 4 s); vencedor = menor `timeMs` quando os dois terminam;

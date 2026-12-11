@@ -34,13 +34,16 @@ import {
   normalizeRoomCode,
   normalizeRoomConfig,
   type ClientMessage,
+  type ListRoomsResponse,
   type MatchmakeRequest,
   type MatchmakeResponse,
   type OnlineRoomConfig,
   type PlayerSlot,
+  type PublicRoom,
   type RaceSnapshot,
   type RoomEvent,
   type RoomPhase,
+  type RoomVisibility,
   type RoundResultPayload,
   type ServerMessage,
 } from './protocol';
@@ -79,12 +82,15 @@ interface RoomState {
   lastResult: RoundResultPayload | null;
   /** Config da sala, definida pelo criador ao criar (padrão se ausente). */
   config: OnlineRoomConfig;
+  /** Visibilidade da sala: pública aparece na lista (/rooms); privada só
+   *  com código. Definida pelo criador; sem ela, privada (seguro). */
+  visibility: RoomVisibility;
 }
 
 const STORAGE_KEY = 'room';
 
 function freshState(): RoomState {
-  return { phase: 'waiting', players: [], startsAt: null, firstFinishAt: null, lastResult: null, config: { ...DEFAULT_ONLINE_RACE_CONFIG } };
+  return { phase: 'waiting', players: [], startsAt: null, firstFinishAt: null, lastResult: null, config: { ...DEFAULT_ONLINE_RACE_CONFIG }, visibility: 'private' };
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -130,11 +136,14 @@ export class RaceRoom extends Server<Env> {
    *  exceção: um lobby fora do ar nunca pode quebrar a partida. */
   private notifyLobby(): void {
     try {
+      const host = this.state.players.find((p) => p.slot === 1) ?? this.state.players[0];
       const event: RoomEvent = {
         room: normalizeRoomCode(this.name),
         players: this.state.players.length,
         phase: this.state.phase,
         config: this.state.config,
+        visibility: this.state.visibility,
+        hostNickname: host?.nickname ?? '',
       };
       const id = this.env.Lobby.idFromName('lobby');
       const stub = this.env.Lobby.get(id);
@@ -295,9 +304,11 @@ export class RaceRoom extends Server<Env> {
         return;
       }
       // Quem cria define a config da sala (Melhor de 1/2/3, drone,
-      // checkpoints); quem entra recebe ela no 'joined' e aplica.
+      // checkpoints) e a visibilidade (pública vai para a lista, privada
+      // só com código); quem entra recebe a config no 'joined' e aplica.
       if (mode === 'create') {
         this.state.config = normalizeRoomConfig((msg as { config?: unknown }).config);
+        this.state.visibility = (msg as { visibility?: unknown }).visibility === 'public' ? 'public' : 'private';
       }
       const slot: PlayerSlot = this.state.players.some((p) => p.slot === 1) ? 2 : 1;
       const player: PlayerInfo = {
@@ -429,27 +440,30 @@ export class RaceRoom extends Server<Env> {
 }
 
 /**
- * Lobby da partida rápida — 1 Durable Object singleton ("lobby").
+ * Lobby da partida rápida / navegador de salas — 1 Durable Object
+ * singleton ("lobby").
  *
- * Guarda só as salas com 1 jogador ESPERANDO, com a config de cada uma:
- * `{ room, config, createdAt }`. O jogador nunca vê o código: o
- * /matchmake devolve a sala livre mais antiga com a MESMA config dele
- * (modo 'join') ou cria uma sala nova invisível (modo 'create').
+ * Guarda só as salas PÚBLICAS com 1 jogador ESPERANDO, com visibilidade,
+ * anfitrião e config de cada uma: `{ room, visibility, hostNickname,
+ * config, createdAt }`. Salas privadas nunca entram aqui (só com código).
+ * O /matchmake devolve a sala livre mais antiga com a MESMA config dele
+ * (modo 'join') ou cria uma sala nova invisível (modo 'create'); o
+ * GET /rooms devolve a lista pública para o jogador escolher.
  *
  * A lista é mantida em 3 frentes, para não oferecer sala ocupada nem
  * deixar um criador esperando para sempre:
  *  1. a sala avisa (POST /room-event) quando enche, sai da espera ou
  *     esvazia — o lobby tira ela da lista na hora;
  *  2. entradas com mais de WAITING_TTL_MS são descartadas no próximo
- *     /matchmake (rede de segurança se um aviso se perder);
+ *     acesso (rede de segurança se um aviso se perder);
  *  3. o criador esperando renova o registro (heartbeatRoom) a cada
  *     ~45 s enquanto a tela de espera estiver aberta.
  *
  * Concorrência: o DO processa um request por vez, então dois
  * /matchmake simultâneos nunca recebem a mesma sala como "livre" duas
  * vezes sem querer — e se dois jogadores caírem na mesma sala ao mesmo
- * tempo, o 3º recebe `room-full` da sala e o cliente tenta o
- * matchmaking de novo (ver `exclude` no request). Máx. 2 por sala,
+ * tempo, o 3º recebe `room-full` da sala e o cliente tenta de novo
+ * (ver `exclude` no request, ou volta para a lista). Máx. 2 por sala,
  * como no fluxo por código.
  */
 const LOBBY_NAME = 'lobby';
@@ -458,6 +472,8 @@ const WAITING_TTL_MS = 10 * 60 * 1000; // 10 min sem aviso = registro obsoleto
 
 interface WaitingEntry {
   room: string; // sempre normalizado (minúsculas)
+  visibility: RoomVisibility;
+  hostNickname: string;
   config: OnlineRoomConfig;
   createdAt: number;
 }
@@ -489,6 +505,9 @@ export class Lobby extends DurableObject<Env> {
       if (url.pathname === '/room-event' && request.method === 'POST') {
         return await this.handleRoomEvent(request);
       }
+      if (url.pathname === '/rooms' && request.method === 'GET') {
+        return await this.handleListRooms();
+      }
     } catch (err) {
       console.error('Lobby error', url.pathname, err);
       return new Response(JSON.stringify({ error: 'lobby-error' }), {
@@ -497,6 +516,20 @@ export class Lobby extends DurableObject<Env> {
       });
     }
     return new Response('Not Found', { status: 404 });
+  }
+
+  /** GET /rooms — salas PÚBLICAS esperando jogador, mais antigas
+   *  primeiro. O código vai junto (interno, para o join) — a UI nunca
+   *  mostra ele. Salas privadas nunca aparecem aqui. */
+  private async handleListRooms(): Promise<Response> {
+    const now = Date.now();
+    const entries = this.purgeStale(await this.load(), now);
+    await this.save(entries);
+    const rooms: PublicRoom[] = entries
+      .filter((e) => e.visibility === 'public')
+      .sort((a, b) => a.createdAt - b.createdAt)
+      .map((e) => ({ room: e.room, hostNickname: e.hostNickname, config: e.config, createdAt: e.createdAt }));
+    return this.json({ rooms } satisfies ListRoomsResponse);
   }
 
   private async handleMatchmake(request: Request): Promise<Response> {
@@ -538,13 +571,15 @@ export class Lobby extends DurableObject<Env> {
     }
 
     // Nenhuma sala livre com essa config: cria uma invisível e registra.
+    // Salas do matchmaking são públicas (aparecem na lista /rooms).
     let room = '';
     for (let attempt = 0; attempt < 20 && room === ''; attempt++) {
       const candidate = normalizeRoomCode(generateRoomCode());
       if (!entries.some((e) => e.room === candidate)) room = candidate;
     }
     if (room === '') return this.json({ error: 'no-room' }, 503);
-    entries.push({ room, config, createdAt: now });
+    const hostNickname = typeof req.nickname === 'string' ? req.nickname.trim().slice(0, 20) : '';
+    entries.push({ room, visibility: 'public', hostNickname, config, createdAt: now });
     await this.save(entries);
     return this.json({ room, mode: 'create', config } satisfies MatchmakeResponse);
   }
@@ -562,16 +597,30 @@ export class Lobby extends DurableObject<Env> {
     if (room === '') return this.json({ error: 'bad-request' }, 400);
     const now = Date.now();
     let entries = this.purgeStale(await this.load(), now);
+    const visibility: RoomVisibility = event.visibility === 'public' ? 'public' : 'private';
+    const hostNickname = typeof event.hostNickname === 'string' ? event.hostNickname.trim().slice(0, 20) : '';
+    if (visibility !== 'public') {
+      // Sala privada: nunca entra na lista (nem no matchmaking).
+      entries = entries.filter((e) => e.room !== room);
+      await this.save(entries);
+      return this.json({ ok: true });
+    }
     if (event.players >= 2 || event.phase !== 'waiting') {
       // Encheu ou saiu da espera: não é mais sala livre.
       entries = entries.filter((e) => e.room !== room);
     } else if (event.players === 1) {
       // 1 jogador esperando: registra (ou renova) com a config da sala.
+      // Renova o createdAt a cada aviso: a sala segue oferecível
+      // enquanto o anfitrião estiver lá (o heartbeat cobre a espera
+      // sem eventos).
       const existing = entries.find((e) => e.room === room);
       if (existing) {
         existing.config = normalizeRoomConfig(event.config);
+        existing.visibility = 'public';
+        existing.hostNickname = hostNickname;
+        existing.createdAt = now;
       } else {
-        entries.push({ room, config: normalizeRoomConfig(event.config), createdAt: now });
+        entries.push({ room, visibility: 'public', hostNickname, config: normalizeRoomConfig(event.config), createdAt: now });
       }
     } else {
       // 0 jogadores: sala vazia, some da lista.
@@ -614,6 +663,19 @@ export default {
         return new Response(null, { status: 204, headers: CORS_HEADERS });
       }
       if (request.method === 'POST') {
+        const id = env.Lobby.idFromName(LOBBY_NAME);
+        const stub = env.Lobby.get(id);
+        return withCors(await stub.fetch(request));
+      }
+      return new Response('Method Not Allowed', { status: 405 });
+    }
+    // Navegador de salas: GET /rooms lista as salas públicas esperando
+    // (vai para o lobby). Preflight do navegador respondido aqui mesmo.
+    if (url.pathname === '/rooms') {
+      if (request.method === 'OPTIONS') {
+        return new Response(null, { status: 204, headers: CORS_HEADERS });
+      }
+      if (request.method === 'GET') {
         const id = env.Lobby.idFromName(LOBBY_NAME);
         const stub = env.Lobby.get(id);
         return withCors(await stub.fetch(request));
