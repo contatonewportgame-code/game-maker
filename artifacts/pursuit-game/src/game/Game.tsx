@@ -4004,7 +4004,7 @@ export default function Game() {
         const rect = canvas.getBoundingClientRect();
         const mx = (e.clientX - rect.left) * (CANVAS_W / rect.width);
         const my = (e.clientY - rect.top) * (CANVAS_H / rect.height);
-        const { storyBtnX, storyBtnY, storyBtnW, storyBtnH, chapterBtnX, chapterBtnY, chapterBtnW, chapterBtnH, raceBtnX, raceBtnY, raceBtnW, raceBtnH, onlineBtnX, onlineBtnY, onlineBtnW, onlineBtnH, trainBtnX, trainBtnY, trainBtnW, trainBtnH, optBtnX, optBtnY, optBtnW, optBtnH, gearCx, gearCy, gearR, muteBtnX, muteBtnY, muteBtnW, muteBtnH } = getMenuHitAreas();
+        const { storyBtnX, storyBtnY, storyBtnW, storyBtnH, chapterBtnX, chapterBtnY, chapterBtnW, chapterBtnH, raceBtnX, raceBtnY, raceBtnW, raceBtnH, onlineBtnX, onlineBtnY, onlineBtnW, onlineBtnH, trainBtnX, trainBtnY, trainBtnW, trainBtnH, optBtnX, optBtnY, optBtnW, optBtnH, muteBtnX, muteBtnY, muteBtnW, muteBtnH } = getMenuHitAreas();
         if (raceMenuOpenRef.current) {
           // O item clicado é o que está sob o mouse — não o item com
           // foco do teclado. Antes o clique só olhava a linha do item
@@ -4073,12 +4073,6 @@ export default function Game() {
         if (mx >= optBtnX && mx <= optBtnX + optBtnW && my >= optBtnY && my <= optBtnY + optBtnH) {
           musicTypeRef.current = getMusicType();
           showOptionsRef.current = true;
-          return;
-        }
-        const dx = mx - gearCx;
-        const dy = my - gearCy;
-        if (dx * dx + dy * dy <= gearR * gearR) {
-          editorJustPressed.current = true;
           return;
         }
       }

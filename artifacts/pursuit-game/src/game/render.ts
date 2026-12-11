@@ -5052,15 +5052,12 @@ export function getMenuHitAreas() {
   const optBtnH = 28;
   const optBtnX = cx - optBtnW / 2;
   const optBtnY = cy + 112;
-  const gearCx = cx + 210 - 22;
-  const gearCy = cy - MENU_PANEL_H / 2 + 22;
-  const gearR = 16;
-  // Botão mute — canto inferior-esquerdo do painel
-  const muteBtnX = cx - 210 + 8;
-  const muteBtnY = cy - MENU_PANEL_H / 2 + MENU_PANEL_H - 28;
-  const muteBtnW = 76;
-  const muteBtnH = 20;
-  return { storyBtnX, storyBtnY, storyBtnW, storyBtnH, chapterBtnX, chapterBtnY, chapterBtnW, chapterBtnH, raceBtnX, raceBtnY, raceBtnW, raceBtnH, onlineBtnX, onlineBtnY, onlineBtnW, onlineBtnH, trainBtnX, trainBtnY, trainBtnW, trainBtnH, optBtnX, optBtnY, optBtnW, optBtnH, gearCx, gearCy, gearR, muteBtnX, muteBtnY, muteBtnW, muteBtnH };
+  // Botão de som — só o ícone, fora do painel, canto superior esquerdo
+  const muteBtnX = 16;
+  const muteBtnY = 16;
+  const muteBtnW = 42;
+  const muteBtnH = 42;
+  return { storyBtnX, storyBtnY, storyBtnW, storyBtnH, chapterBtnX, chapterBtnY, chapterBtnW, chapterBtnH, raceBtnX, raceBtnY, raceBtnW, raceBtnH, onlineBtnX, onlineBtnY, onlineBtnW, onlineBtnH, trainBtnX, trainBtnY, trainBtnW, trainBtnH, optBtnX, optBtnY, optBtnW, optBtnH, muteBtnX, muteBtnY, muteBtnW, muteBtnH };
 }
 
 export function drawMenuScreen(
@@ -5290,20 +5287,7 @@ export function drawMenuScreen(
   ctx.strokeStyle = 'rgba(200,160,75,0.22)';
   ctx.stroke();
 
-  // Gear icon — top-right corner of panel (editor de fase)
-  const { gearCx, gearCy, gearR, storyBtnX, storyBtnY, storyBtnW, storyBtnH, chapterBtnX, chapterBtnY, chapterBtnW, chapterBtnH, raceBtnX, raceBtnY, raceBtnW, raceBtnH, onlineBtnX, onlineBtnY, onlineBtnW, onlineBtnH, trainBtnX, trainBtnY, trainBtnW, trainBtnH, optBtnX, optBtnY, optBtnW, optBtnH } = getMenuHitAreas();
-  ctx.fillStyle = 'rgba(55,50,85,0.85)';
-  ctx.beginPath();
-  ctx.arc(gearCx, gearCy, gearR, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.strokeStyle = 'rgba(160,150,200,0.55)';
-  ctx.lineWidth = 1;
-  ctx.stroke();
-  ctx.fillStyle = 'rgba(190,180,230,0.75)';
-  ctx.font = '14px monospace';
-  ctx.textAlign = 'center';
-  ctx.fillText('⚙', gearCx, gearCy + 5);
-
+  const { storyBtnX, storyBtnY, storyBtnW, storyBtnH, chapterBtnX, chapterBtnY, chapterBtnW, chapterBtnH, raceBtnX, raceBtnY, raceBtnW, raceBtnH, onlineBtnX, onlineBtnY, onlineBtnW, onlineBtnH, trainBtnX, trainBtnY, trainBtnW, trainBtnH, optBtnX, optBtnY, optBtnW, optBtnH } = getMenuHitAreas();
   // Título — gradiente gelo→azul com brilho, olho de vigilância acima
   ctx.textAlign = 'center';
   const eyePulse = 0.6 + 0.4 * Math.sin(now * 0.005);
@@ -5469,17 +5453,54 @@ export function drawMenuScreen(
   ctx.font = '9px monospace';
   ctx.fillText('O', cx, optBtnY + 26);
 
-  // Botão mute — canto inferior-esquerdo do painel
+  // Botão de som — só o ícone da caixa de som, fora do painel,
+  // no canto superior esquerdo da tela (tecla M também alterna)
   const { muteBtnX, muteBtnY, muteBtnW, muteBtnH } = getMenuHitAreas();
-  ctx.fillStyle = menuMuted ? 'rgba(200,60,60,0.18)' : 'rgba(0,200,255,0.10)';
-  ctx.fillRect(muteBtnX, muteBtnY, muteBtnW, muteBtnH);
-  ctx.strokeStyle = menuMuted ? 'rgba(200,80,80,0.65)' : 'rgba(0,200,255,0.40)';
+  const mcx = muteBtnX + muteBtnW / 2;
+  const mcy = muteBtnY + muteBtnH / 2;
+  ctx.beginPath();
+  ctx.arc(mcx, mcy, muteBtnW / 2, 0, Math.PI * 2);
+  ctx.fillStyle = 'rgba(10,14,28,0.72)';
+  ctx.fill();
+  ctx.strokeStyle = menuMuted ? 'rgba(220,100,100,0.65)' : 'rgba(125,180,255,0.55)';
   ctx.lineWidth = 1;
-  ctx.strokeRect(muteBtnX, muteBtnY, muteBtnW, muteBtnH);
-  ctx.fillStyle = menuMuted ? 'rgba(220,100,100,0.90)' : 'rgba(0,210,255,0.75)';
-  ctx.font = '9px monospace';
-  ctx.textAlign = 'center';
-  ctx.fillText(menuMuted ? '🔇 MUDO  M' : '🔊 SOM   M', muteBtnX + muteBtnW / 2, muteBtnY + 13);
+  ctx.stroke();
+  const iconColor = menuMuted ? 'rgba(230,120,110,0.95)' : 'rgba(190,220,255,0.95)';
+  // caixa de som: corpo + cone
+  ctx.fillStyle = iconColor;
+  ctx.beginPath();
+  ctx.moveTo(mcx - 10, mcy - 4);
+  ctx.lineTo(mcx - 5, mcy - 4);
+  ctx.lineTo(mcx + 3, mcy - 10);
+  ctx.lineTo(mcx + 3, mcy + 10);
+  ctx.lineTo(mcx - 5, mcy + 4);
+  ctx.lineTo(mcx - 10, mcy + 4);
+  ctx.closePath();
+  ctx.fill();
+  if (menuMuted) {
+    // X do mudo
+    ctx.strokeStyle = iconColor;
+    ctx.lineWidth = 2.2;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(mcx + 7, mcy - 5);
+    ctx.lineTo(mcx + 14, mcy + 5);
+    ctx.moveTo(mcx + 14, mcy - 5);
+    ctx.lineTo(mcx + 7, mcy + 5);
+    ctx.stroke();
+    ctx.lineCap = 'butt';
+  } else {
+    // ondas sonoras
+    ctx.strokeStyle = iconColor;
+    ctx.lineWidth = 2;
+    ctx.lineCap = 'round';
+    for (const r of [6, 10]) {
+      ctx.beginPath();
+      ctx.arc(mcx + 3, mcy, r, -0.85, 0.85);
+      ctx.stroke();
+    }
+    ctx.lineCap = 'butt';
+  }
 
   // Footer — author credit inside panel
   ctx.fillStyle = 'rgba(232,200,122,0.85)';
