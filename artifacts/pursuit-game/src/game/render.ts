@@ -5076,27 +5076,34 @@ export function drawMenuScreen(
   ctx.lineTo(cx + 160, cy - 58);
   ctx.stroke();
 
-  // ── Cores compartilhadas: focado = azul, desfocado = cinza ─────────────────
-  const FOCUSED_BG      = 'rgba(0,200,255,0.16)';
-  const FOCUSED_BORDER  = 'rgba(0,220,255,1.0)';
-  const FOCUSED_TEXT    = 'rgba(0,230,255,1.0)';
-  const FOCUSED_SUB     = 'rgba(0,200,240,0.65)';
-  const UNFOCUSED_BG    = 'rgba(40,38,55,0.06)';
-  const UNFOCUSED_BORDER= 'rgba(110,105,130,0.30)';
-  const UNFOCUSED_TEXT  = 'rgba(130,127,145,0.55)';
-  const UNFOCUSED_SUB   = 'rgba(100,97,118,0.35)';
+  // ── Cores compartilhadas: TODOS os botões em amarelo forte; o focado
+  // se destaca por brilho + moldura dourada + seta ▶, nunca por os
+  // outros ficarem apagados (parecendo desabilitados). ────────────────
+  const FOCUSED_BG      = 'rgba(255,170,50,0.32)';
+  const FOCUSED_BORDER  = 'rgba(255,205,90,1.0)';
+  const FOCUSED_TEXT    = 'rgba(255,222,120,1.0)';
+  const FOCUSED_SUB     = 'rgba(255,190,90,0.8)';
+  const UNFOCUSED_BG    = 'rgba(200,155,75,0.30)';
+  const UNFOCUSED_BORDER= 'rgba(200,160,75,0.9)';
+  const UNFOCUSED_TEXT  = 'rgba(255,210,100,1.0)';
+  const UNFOCUSED_SUB   = 'rgba(255,190,90,0.7)';
 
-  // Borda do botão: 2px + brilho sutil na cor de destaque quando focado,
-  // 1px discreta quando não. O save/restore impede o brilho de vazar para
-  // os desenhos seguintes.
+  // Borda do botão: 2px + brilho forte na cor de destaque quando focado,
+  // com seta ▶ na borda esquerda; 1px dourada quando não. O save/restore
+  // impede o brilho de vazar para os desenhos seguintes.
   const strokeButtonRect = (x: number, y: number, w: number, h: number, focused: boolean, accent: string) => {
     if (focused) {
       ctx.save();
       ctx.shadowColor = accent;
-      ctx.shadowBlur = 10;
+      ctx.shadowBlur = 14;
       ctx.strokeStyle = accent;
       ctx.lineWidth = 2;
       ctx.strokeRect(x, y, w, h);
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = accent;
+      ctx.font = '12px monospace';
+      ctx.textAlign = 'left';
+      ctx.fillText('▶', x + 10, y + h / 2 + 4);
       ctx.restore();
     } else {
       ctx.strokeStyle = UNFOCUSED_BORDER;
@@ -5131,13 +5138,13 @@ export function drawMenuScreen(
 
   // CORRIDA button (focus 2)
   const raceFocused = menuFocus === 2;
-  ctx.fillStyle = raceFocused ? 'rgba(255,150,40,0.15)' : UNFOCUSED_BG;
+  ctx.fillStyle = raceFocused ? FOCUSED_BG : UNFOCUSED_BG;
   ctx.fillRect(raceBtnX, raceBtnY, raceBtnW, raceBtnH);
-  strokeButtonRect(raceBtnX, raceBtnY, raceBtnW, raceBtnH, raceFocused, 'rgba(255,170,55,1)');
-  ctx.fillStyle = raceFocused ? 'rgba(255,190,70,1)' : UNFOCUSED_TEXT;
+  strokeButtonRect(raceBtnX, raceBtnY, raceBtnW, raceBtnH, raceFocused, FOCUSED_BORDER);
+  ctx.fillStyle = raceFocused ? FOCUSED_TEXT : UNFOCUSED_TEXT;
   ctx.font = raceFocused ? 'bold 14px monospace' : '11px monospace';
   ctx.fillText('CORRIDA', cx, raceBtnY + (raceFocused ? 18 : 20));
-  ctx.fillStyle = raceFocused ? 'rgba(255,175,50,0.7)' : UNFOCUSED_SUB;
+  ctx.fillStyle = raceFocused ? FOCUSED_SUB : UNFOCUSED_SUB;
   ctx.font = '9px monospace';
   ctx.fillText('ESPAÇO', cx, raceBtnY + (raceFocused ? 29 : 28));
 
@@ -5211,11 +5218,30 @@ export function drawMenuScreen(
     items.forEach((label, index) => {
       const y = cy - 38 + index * 46;
       const focused = raceFocus === index;
-      ctx.fillStyle = focused ? 'rgba(255,150,40,0.18)' : 'rgba(40,38,55,0.08)';
+      // Linhas do submenu: todas em amarelo forte; a focada se destaca
+      // por brilho + moldura dourada + seta ▶, nunca por as outras
+      // ficarem apagadas.
+      ctx.fillStyle = focused ? 'rgba(255,170,50,0.32)' : 'rgba(200,155,75,0.30)';
       ctx.fillRect(cx - 170, y - 20, 340, 32);
-      ctx.strokeStyle = focused ? 'rgba(255,180,70,1)' : 'rgba(110,105,130,0.35)';
-      ctx.strokeRect(cx - 170, y - 20, 340, 32);
-      ctx.fillStyle = focused ? 'rgba(255,205,100,1)' : 'rgba(150,145,165,0.65)';
+      if (focused) {
+        ctx.save();
+        ctx.shadowColor = 'rgba(255,205,90,1)';
+        ctx.shadowBlur = 12;
+        ctx.strokeStyle = 'rgba(255,205,90,1)';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(cx - 170, y - 20, 340, 32);
+        ctx.shadowBlur = 0;
+        ctx.fillStyle = 'rgba(255,205,90,1)';
+        ctx.font = '11px monospace';
+        ctx.textAlign = 'left';
+        ctx.fillText('▶', cx - 158, y + 4);
+        ctx.restore();
+      } else {
+        ctx.strokeStyle = 'rgba(200,160,75,0.9)';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(cx - 170, y - 20, 340, 32);
+      }
+      ctx.fillStyle = focused ? 'rgba(255,222,120,1)' : 'rgba(255,210,100,1)';
       ctx.font = focused ? 'bold 13px monospace' : '11px monospace';
       if (label.configurable) {
         ctx.fillText(`${label.label}   ◀  ${label.value}  ▶`, cx, y + 1);

@@ -1346,7 +1346,7 @@ export default function Game() {
     | { mode: 'rooms'; rooms: PublicRoom[]; loading: boolean; error: string | null }
     | { mode: 'confirm'; room: PublicRoom; error: string | null }
     | { mode: 'waiting'; roomCode: string; opponentNickname: string | null; rematch: boolean; error: string | null; seriesScore?: { me: number; opponent: number }; isPublic?: boolean }
-    | { mode: 'result'; roomCode: string; opponentNickname: string | null; winner: 'me' | 'opponent'; myTime: number | null; opponentTime: number | null; reason: 'finish' | 'walkover'; seriesScore?: { me: number; opponent: number } };
+    | { mode: 'result'; roomCode: string; opponentNickname: string | null; winner: 'me' | 'opponent'; myTime: number | null; opponentTime: number | null; myDnf: boolean; opponentDnf: boolean; reason: 'finish' | 'walkover'; seriesScore?: { me: number; opponent: number } };
   const [onlinePanel, setOnlinePanel] = useState<OnlinePanelState | null>(null);
   // Config mostrada no painel online (a do criador ao abrir o lobby; a da
   // sala quando o segundo jogador entra).
@@ -1891,7 +1891,7 @@ export default function Game() {
     onlinePanelOpenRef.current = false;
     setOnlinePanel(null);
     setOnlineNotice(
-      `ONLINE — sala ${onlineClientRef.current?.roomCode ?? ''} • vs ${onlineOpponentNicknameRef.current ?? 'oponente'}`,
+      `ONLINE — sala ${(onlineClientRef.current?.roomCode ?? '').toUpperCase()} • vs ${onlineOpponentNicknameRef.current ?? 'oponente'}`,
     );
     const gs = gsRef.current;
     if (gs) {
@@ -1934,7 +1934,10 @@ export default function Game() {
       onlinePanelOpenRef.current = true;
       setOnlinePanel({
         mode: 'waiting',
-        roomCode: payload.room,
+        // O código é exibido sempre em maiúsculas (é como ele é gerado);
+        // o servidor devolve minúsculas, e sem isso a aba de quem entra
+        // mostrava "sala puqg" enquanto a do criador mostrava "sala PUQG".
+        roomCode: payload.room.toUpperCase(),
         opponentNickname: payload.opponent?.nickname ?? onlineOpponentNicknameRef.current,
         rematch: false,
         error: null,
@@ -1970,6 +1973,11 @@ export default function Game() {
       const myTime = mySlot !== null ? result.times[mySlot] : null;
       const oppSlot: PlayerSlot = mySlot === 1 ? 2 : 1;
       const opponentTime = result.times[oppSlot];
+      // Quem realmente desistiu (DNF): o servidor marca em dnfSlots.
+      // Sem isso, o vencedor por W.O. — que também não tem tempo —
+      // apareceria como "desistiu" no modal de resultado.
+      const myDnf = mySlot !== null && result.dnfSlots.includes(mySlot);
+      const opponentDnf = result.dnfSlots.includes(oppSlot);
       onlineActiveRef.current = false;
       onlineAwaitingResultRef.current = false;
       // ── Série (Melhor de N): o round acabou, a série nem sempre. ──────
@@ -1991,7 +1999,7 @@ export default function Game() {
         setOnlineNotice(null);
         setOnlinePanel({
           mode: 'waiting',
-          roomCode: onlineClientRef.current?.roomCode ?? '',
+          roomCode: (onlineClientRef.current?.roomCode ?? '').toUpperCase(),
           opponentNickname: onlineOpponentNicknameRef.current,
           rematch: true,
           error: null,
@@ -2020,11 +2028,13 @@ export default function Game() {
       setOnlineNotice(null);
       setOnlinePanel({
         mode: 'result',
-        roomCode: onlineClientRef.current?.roomCode ?? '',
+        roomCode: (onlineClientRef.current?.roomCode ?? '').toUpperCase(),
         opponentNickname: onlineOpponentNicknameRef.current,
         winner,
         myTime,
         opponentTime,
+        myDnf,
+        opponentDnf,
         reason: result.reason,
         seriesScore: seriesWins,
       });
@@ -2075,7 +2085,7 @@ export default function Game() {
         refreshRoomList();
         return;
       }
-      const roomCode = onlineClientRef.current?.roomCode ?? '';
+      const roomCode = (onlineClientRef.current?.roomCode ?? '').toUpperCase();
       if (onlineClientRef.current) {
         try { onlineClientRef.current.close(); } catch { /* ignore */ }
         onlineClientRef.current = null;
@@ -2104,12 +2114,15 @@ export default function Game() {
 
   const connectOnlineRoom = useCallback((mode: 'create' | 'join', roomCode: string, visibility: RoomVisibility = 'private') => {
     const nickname = rankingNickname.trim();
+    // O código é exibido sempre em maiúsculas (é como ele é gerado);
+    // a conexão normaliza para minúsculas, então a caixa não muda a sala.
+    const displayRoomCode = roomCode.toUpperCase();
     if (!nickname) {
-      setOnlinePanel({ mode: 'lobby', roomCode, error: 'Digite um apelido para entrar na sala.' });
+      setOnlinePanel({ mode: 'lobby', roomCode: displayRoomCode, error: 'Digite um apelido para entrar na sala.' });
       return;
     }
     if (!isOnlineConfigured()) {
-      setOnlinePanel({ mode: 'lobby', roomCode, error: 'Servidor online ainda não configurado. O 1v1 só funciona depois do deploy do Worker na Cloudflare.' });
+      setOnlinePanel({ mode: 'lobby', roomCode: displayRoomCode, error: 'Servidor online ainda não configurado. O 1v1 só funciona depois do deploy do Worker na Cloudflare.' });
       return;
     }
     if (onlineClientRef.current) {
@@ -2122,7 +2135,7 @@ export default function Game() {
     onlineRoomPublicRef.current = visibility === 'public';
     onlineWaitingCreatorRef.current = mode === 'create';
     onlinePanelOpenRef.current = true;
-    setOnlinePanel({ mode: 'waiting', roomCode, opponentNickname: null, rematch: false, error: null, isPublic: visibility === 'public' });
+    setOnlinePanel({ mode: 'waiting', roomCode: displayRoomCode, opponentNickname: null, rematch: false, error: null, isPublic: visibility === 'public' });
     // Quem cria manda a config da sala junto (a do painel de corrida);
     // quem entra não manda nada e recebe a do criador no 'joined'.
     const roomConfig: OnlineRoomConfig | null = mode === 'create'
@@ -2161,7 +2174,7 @@ export default function Game() {
   const joinOnlineRoom = useCallback((roomCode: string) => {
     const code = roomCode.trim().toUpperCase();
     if (code.length !== 4) {
-      setOnlinePanel((prev) => ({ mode: 'lobby', roomCode, error: 'O código da sala tem 4 letras.' }));
+      setOnlinePanel((prev) => ({ mode: 'lobby', roomCode: code, error: 'O código da sala tem 4 letras.' }));
       return;
     }
     connectOnlineRoom('join', code);
@@ -2248,6 +2261,21 @@ export default function Game() {
     }
     closeOnlinePanel();
   }, [closeOnlinePanel, resetToMenu]);
+
+  // Fechar o painel ONLINE 1V1 (✕ ou ESC no menu) volta ao submenu de
+  // corrida de onde ele veio — não ao menu principal. Na tela de
+  // resultado (série encerrada) ou no meio de uma corrida, mantém o
+  // comportamento atual: sair para o menu principal (e desistência, se
+  // for o caso).
+  const closeOnlinePanelBackToRace = useCallback(() => {
+    const gs = gsRef.current;
+    if (onlinePanel?.mode === 'result' || (gs && gs.gamePhase !== 'menu')) {
+      void leaveOnline();
+      return;
+    }
+    closeOnlinePanel();
+    raceMenuOpenRef.current = true;
+  }, [closeOnlinePanel, leaveOnline, onlinePanel]);
 
   // Navegador de salas: enquanto eu sou o criador de uma sala PÚBLICA
   // esperando oponente, renovo o registro dela no lobby a cada 45 s —
@@ -5004,9 +5032,10 @@ export default function Game() {
       // --- Update ---
       if (gs.gamePhase === 'menu') {
         // Lobby online aberto sobre o menu: nenhuma tecla do menu age por
-        // trás dele. Escape fecha o lobby (e sai da sala, se já entrou).
+        // trás dele. Escape fecha o lobby e volta ao submenu de corrida
+        // (e sai da sala, se já entrou).
         if (onlinePanelOpenRef.current) {
-          if (escJustPressed.current) closeOnlinePanel();
+          if (escJustPressed.current) closeOnlinePanelBackToRace();
           spaceJustPressed.current = false;
           enterJustPressed.current = false;
           escJustPressed.current = false;
@@ -6604,8 +6633,13 @@ export default function Game() {
         // Horácio auto-corre apenas na vitória dele (ou na fuga da História).
         // Quando o rival vence, manter o jogador parado evita que a transição
         // pareça uma vitória do jogador e não altera seu estado físico.
+        // Com o painel de resultado online aberto, o jogador também fica
+        // parado: sem isso ele continuaria auto-correndo atrás do modal
+        // (o x andando sem input, como no teste do W.O.) enquanto o
+        // resultado está na tela.
         const shouldAutoRun =
           gs.victoryTimer > 200 &&
+          !onlinePanelOpenRef.current &&
           (gs.gameMode !== 'race' || raceRoundWinnerRef.current === 'player');
         if (shouldAutoRun) {
           const RUN_VX_PPS = 240; // px/s
@@ -8159,7 +8193,7 @@ export default function Game() {
                 {onlinePanel.mode === 'result' ? '🏁 RESULTADO ONLINE' : '🌐 CORRIDA ONLINE 1V1'}
               </span>
               <button
-                onClick={() => void leaveOnline()}
+                onClick={() => closeOnlinePanelBackToRace()}
                 style={{ background: 'none', border: 'none', color: 'rgba(232,200,122,0.7)', cursor: 'pointer', fontSize: 16, lineHeight: 1 }}
               >✕</button>
             </div>
@@ -8207,10 +8241,10 @@ export default function Game() {
                 <button
                   onClick={() => openRoomList()}
                   style={{
-                    background: 'rgba(200,155,75,0.25)',
-                    border: '1px solid rgba(200,160,75,0.5)',
+                    background: '#c89b4b',
+                    border: 'none',
                     borderRadius: 6,
-                    color: '#e8c87a',
+                    color: '#171008',
                     fontFamily: 'monospace',
                     fontSize: 14,
                     fontWeight: 'bold',
@@ -8300,10 +8334,10 @@ export default function Game() {
                 <button
                   onClick={() => createOnlineRoom('private')}
                   style={{
-                    background: 'rgba(200,155,75,0.25)',
-                    border: '1px solid rgba(200,160,75,0.5)',
+                    background: '#c89b4b',
+                    border: 'none',
                     borderRadius: 6,
-                    color: '#e8c87a',
+                    color: '#171008',
                     fontFamily: 'monospace',
                     fontSize: 14,
                     fontWeight: 'bold',
@@ -8357,8 +8391,8 @@ export default function Game() {
                         key={room.room}
                         onClick={() => confirmJoinRoom(room)}
                         style={{
-                          background: 'rgba(200,155,75,0.15)',
-                          border: '1px solid rgba(200,160,75,0.5)',
+                          background: '#c89b4b',
+                          border: '1px solid rgba(23,16,8,0.35)',
                           borderRadius: 6,
                           padding: '10px 12px',
                           cursor: 'pointer',
@@ -8366,10 +8400,10 @@ export default function Game() {
                           fontFamily: 'monospace',
                         }}
                       >
-                        <div style={{ color: '#fff', fontSize: 13, fontWeight: 'bold' }}>
+                        <div style={{ color: '#171008', fontSize: 13, fontWeight: 'bold' }}>
                           Sala de {room.hostNickname || 'Oponente'}
                         </div>
-                        <div style={{ color: 'rgba(200,176,144,0.85)', fontSize: 11, marginTop: 2 }}>
+                        <div style={{ color: 'rgba(23,16,8,0.75)', fontSize: 11, marginTop: 2 }}>
                           {onlineConfigLabel(room.config)}
                         </div>
                       </button>
@@ -8380,10 +8414,10 @@ export default function Game() {
                   <button
                     onClick={() => refreshRoomList()}
                     style={{
-                      background: 'rgba(200,155,75,0.25)',
-                      border: '1px solid rgba(200,160,75,0.5)',
+                      background: '#c89b4b',
+                      border: 'none',
                       borderRadius: 6,
-                      color: '#e8c87a',
+                      color: '#171008',
                       fontFamily: 'monospace',
                       fontSize: 12,
                       fontWeight: 'bold',
@@ -8395,10 +8429,10 @@ export default function Game() {
                   <button
                     onClick={() => openOnlineLobby()}
                     style={{
-                      background: 'none',
-                      border: '1px solid rgba(200,160,75,0.4)',
+                      background: '#c89b4b',
+                      border: 'none',
                       borderRadius: 6,
-                      color: 'rgba(232,200,122,0.8)',
+                      color: '#171008',
                       fontFamily: 'monospace',
                       fontSize: 12,
                       padding: '9px 0',
@@ -8436,10 +8470,10 @@ export default function Game() {
                 <button
                   onClick={() => openRoomList()}
                   style={{
-                    background: 'rgba(200,155,75,0.25)',
-                    border: '1px solid rgba(200,160,75,0.5)',
+                    background: '#c89b4b',
+                    border: 'none',
                     borderRadius: 6,
-                    color: '#e8c87a',
+                    color: '#171008',
                     fontFamily: 'monospace',
                     fontSize: 14,
                     fontWeight: 'bold',
@@ -8490,7 +8524,9 @@ export default function Game() {
                   </div>
                   {onlinePanel.reason === 'walkover' && (
                     <div style={{ color: 'rgba(200,176,144,0.8)', fontSize: 12, marginTop: 4 }}>
-                      Vitória por W.O. — o oponente saiu no meio da corrida.
+                      {onlinePanel.winner === 'me'
+                        ? 'Vitória por W.O. — o oponente saiu no meio da corrida.'
+                        : 'Derrota por W.O. — você saiu no meio da corrida.'}
                     </div>
                   )}
                 </div>
@@ -8498,13 +8534,21 @@ export default function Game() {
                   <div style={{ display: 'flex', justifyContent: 'space-between', color: '#fff' }}>
                     <span>Você</span>
                     <span style={{ color: '#e8c87a', fontWeight: 'bold' }}>
-                      {onlinePanel.myTime !== null ? formatRaceTime(onlinePanel.myTime) : 'desistiu'}
+                      {onlinePanel.myTime !== null
+                        ? formatRaceTime(onlinePanel.myTime)
+                        : onlinePanel.myDnf || (onlinePanel.reason === 'walkover' && onlinePanel.winner === 'opponent')
+                          ? 'desistiu'
+                          : '—'}
                     </span>
                   </div>
                   <div style={{ display: 'flex', justifyContent: 'space-between', color: '#fff' }}>
                     <span>{onlinePanel.opponentNickname ?? 'Oponente'}</span>
                     <span style={{ color: '#e8c87a', fontWeight: 'bold' }}>
-                      {onlinePanel.opponentTime !== null ? formatRaceTime(onlinePanel.opponentTime) : 'desistiu'}
+                      {onlinePanel.opponentTime !== null
+                        ? formatRaceTime(onlinePanel.opponentTime)
+                        : onlinePanel.opponentDnf || (onlinePanel.reason === 'walkover' && onlinePanel.winner === 'me')
+                          ? 'desistiu'
+                          : '—'}
                     </span>
                   </div>
                   {onlinePanel.seriesScore && onlineConfig.rounds > 1 && (
@@ -8701,10 +8745,10 @@ export default function Game() {
                   <button
                     onClick={() => setRankingPanel({ mode: 'submit', timeMs: rankingPending.timeMs, config: rankingPending.config })}
                     style={{
-                      background: 'rgba(200,155,75,0.2)',
-                      border: '1px solid rgba(200,160,75,0.6)',
+                      background: '#c89b4b',
+                      border: 'none',
                       borderRadius: 6,
-                      color: '#e8c87a',
+                      color: '#171008',
                       fontFamily: 'monospace',
                       fontSize: 12,
                       fontWeight: 'bold',

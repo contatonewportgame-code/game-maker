@@ -19,6 +19,10 @@
  * pré-registra sala fantasma, heartbeat recria registro perdido,
  * quem entra recebe o apelido do criador no joined, e saída no meio
  * da corrida (DNF + fechar o socket, o que o ESC faz) dá W.O. ao outro.
+ * Da rodada seguinte: o vencedor por W.O. nunca é marcado DNF
+ * (dnfSlots não contém o winnerSlot) e o perdedor por DNF aparece em
+ * dnfSlots; o servidor devolve o código da sala em minúsculas no
+ * joined (o cliente exibe em maiúsculas — ver Game.tsx/multiplayer.ts).
  * Cliques do mouse no menu, tooltip de debug e deslocamento visual do
  * rival na largada só são verificáveis no navegador — não estão aqui.
  *
@@ -99,6 +103,7 @@ async function main() {
   send(p1, { type: 'join', nickname: 'Alice', playerId: 'smoke-p1', mode: 'create', config: ROOM_CONFIG });
   const joined1 = await waitFor(p1, (m) => m.type === 'joined');
   check('P1 cria sala e recebe joined slot 1', joined1.slot === 1, `slot=${joined1.slot}`);
+  check('código da sala vem minúsculo no joined (o cliente exibe em maiúsculas)', joined1.room === ROOM.toLowerCase(), `room=${joined1.room}`);
   check('criador recebe a config da sala no joined', JSON.stringify(joined1.config) === JSON.stringify(ROOM_CONFIG), JSON.stringify(joined1.config));
   send(p1, { type: 'ready' });
 
@@ -114,6 +119,7 @@ async function main() {
   send(p2, { type: 'join', nickname: 'Bruno', playerId: 'smoke-p2', mode: 'join' });
   const joined2 = await waitFor(p2, (m) => m.type === 'joined');
   check('P2 entra e recebe joined slot 2', joined2.slot === 2, `slot=${joined2.slot}`);
+  check('quem entra também recebe o código minúsculo no joined', joined2.room === ROOM.toLowerCase(), `room=${joined2.room}`);
   check('quem entra recebe o apelido do criador no joined', joined2.opponent?.nickname === 'Alice', JSON.stringify(joined2.opponent));
   check('quem entra recebe a config do criador no joined', JSON.stringify(joined2.config) === JSON.stringify(ROOM_CONFIG), JSON.stringify(joined2.config));
   const oppJoined = await waitFor(p1, (m) => m.type === 'opponent-joined');
@@ -395,6 +401,40 @@ async function main() {
   const woRes = await waitFor(pWo2, (m) => m.type === 'round-result');
   check('saída no meio da corrida dá W.O. ao outro', woRes.reason === 'walkover' && woRes.winnerSlot === 2, JSON.stringify(woRes));
   pWo2.ws.close();
+
+  // 25. Item 2 — resultado do W.O.: o vencedor NUNCA é marcado DNF
+  // (o modal mostrava "desistiu" nas duas linhas porque o tempo do
+  // vencedor também é null). O perdedor por DNF aparece em dnfSlots
+  // quando o round termina por 'finish'.
+  check(
+    'W.O.: vencedor não está em dnfSlots',
+    Array.isArray(woRes.dnfSlots) && !woRes.dnfSlots.includes(woRes.winnerSlot),
+    `dnfSlots=${JSON.stringify(woRes.dnfSlots)} winnerSlot=${woRes.winnerSlot}`,
+  );
+  const DNF_ROOM = Array.from({ length: 4 }, () =>
+    'ABCDEFGHJKMNPQRSTUVWXYZ'[Math.floor(Math.random() * 23)],
+  ).join('');
+  const pDnf1 = await connect(DNF_ROOM, 'P-DNF1');
+  send(pDnf1, { type: 'join', nickname: 'Uma', playerId: 'smoke-pdnf1', mode: 'create', config: ROOM_CONFIG, visibility: 'private' });
+  await waitFor(pDnf1, (m) => m.type === 'joined');
+  const pDnf2 = await connect(DNF_ROOM, 'P-DNF2');
+  send(pDnf2, { type: 'join', nickname: 'Vic', playerId: 'smoke-pdnf2', mode: 'join' });
+  await waitFor(pDnf2, (m) => m.type === 'joined');
+  send(pDnf1, { type: 'ready' });
+  send(pDnf2, { type: 'ready' });
+  const cdDnf = await waitFor(pDnf1, (m) => m.type === 'countdown');
+  await sleep(Math.max(0, cdDnf.startsAt - Date.now()) + 200); // fase racing
+  send(pDnf1, { type: 'finish', timeMs: null, dnf: true }); // P1 desiste (vidas zeradas)
+  send(pDnf2, { type: 'finish', timeMs: 55000 });
+  const dnfRes = await waitFor(pDnf2, (m) => m.type === 'round-result');
+  check(
+    'finish com DNF: só o desistente está em dnfSlots',
+    dnfRes.reason === 'finish' && dnfRes.winnerSlot === 2 && dnfRes.times[1] === null && dnfRes.times[2] === 55000
+      && Array.isArray(dnfRes.dnfSlots) && dnfRes.dnfSlots.includes(1) && !dnfRes.dnfSlots.includes(2),
+    JSON.stringify(dnfRes),
+  );
+  pDnf1.ws.close();
+  pDnf2.ws.close();
 
   console.log(failures === 0 ? '\nSMOKE OK — todos os testes passaram.' : `\nSMOKE FALHOU — ${failures} falha(s).`);
   process.exit(failures === 0 ? 0 : 1);

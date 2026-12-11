@@ -28,8 +28,12 @@ Cliente → servidor:
 
 Servidor → clientes: `hello`, `joined { slot, opponent, phase, startsAt }`,
 `opponent-joined`, `countdown { startsAt }`, `snapshot` (do oponente),
-`opponent-finished`, `round-result { winnerSlot, times, reason }`,
+`opponent-finished`, `round-result { winnerSlot, times, reason, dnfSlots }`,
 `opponent-left`, `error { room-full, room-not-found, room-exists }`.
+`dnfSlots` lista quem realmente desistiu (DNF): o vencedor por W.O.
+nunca está lá — o modal de resultado mostra "desistiu" só para quem
+está em `dnfSlots` (ou, no W.O., para o perdedor); o vencedor sem tempo
+mostra "—".
 
 ### Navegador de salas — lista pública
 

@@ -256,7 +256,9 @@ export class OnlineRaceClient {
     visibility?: RoomVisibility,
   ) {
     this.host = host;
-    this.roomCode = roomCode;
+    // Exibição sempre em maiúsculas (é como o código é gerado); a
+    // conexão usa normalizeRoomCode (minúsculas), então a caixa não muda a sala.
+    this.roomCode = roomCode.toUpperCase();
     this.nickname = nickname;
     this.playerId = playerId;
     this.mode = mode;
