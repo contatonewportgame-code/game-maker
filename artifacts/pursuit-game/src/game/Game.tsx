@@ -37,8 +37,6 @@ import standingTireUrl from '@assets/pneu_1776643651883.png';
 import rollingTireUrl from '@assets/pneu2_1776643651884.png';
 import kongVaultStartUrl from '@assets/kong_vault_start_nobg.png';
 import kongVaultAirUrl from '@assets/kong_vault_air_nobg.png';
-import brickTextureUrl from '/brick_texture.png';
-import balconyUrl from '/balcony.png';
 import {
   CANVAS_W, CANVAS_H, GROUND_Y, PLAYER_W, PLAYER_H, DRONE_W, DRONE_H,
   PLAYER_MAX_HEALTH, SHOOT_COOLDOWN, BULLET_SPEED, CAMERA_LEAD_X, COLORS,
@@ -803,6 +801,11 @@ export default function Game() {
   // Config da sala online (a do criador): aplicada nas refs da corrida
   // quando o segundo jogador entra, e usada na largada de cada round.
   const onlineRoomConfigRef = useRef<OnlineRoomConfig>({ ...DEFAULT_ONLINE_RACE_CONFIG });
+  // Config local de corrida do jogador (a do submenu), guardada ao entrar
+  // numa sala e devolvida ao sair: a config da sala vale só para aquela
+  // sala — sem isso, entrar numa sala sobrescrevia a config local do
+  // jogador (o submenu passava a mostrar a config da sala depois do join).
+  const savedLocalRaceConfigRef = useRef<OnlineRoomConfig | null>(null);
   // Placar da série online (vitórias minhas e do oponente). Sobrevive ao
   // resetGame de cada round; zera quando a série acaba (vitória/derrota).
   const onlineSeriesWinsRef = useRef({ me: 0, opponent: 0 });
@@ -1110,8 +1113,6 @@ export default function Game() {
   const kongVaultStartImgRef = useRef<HTMLImageElement | null>(null);
   const kongVaultAirImgRef = useRef<HTMLImageElement | null>(null);
   const fireEscapeFloorImgRef = useRef<HTMLImageElement | null>(null);
-  const brickTextureImgRef = useRef<HTMLImageElement | null>(null);
-  const balconyImgRef = useRef<HTMLImageElement | null>(null);
   const carroImgRef = useRef<HTMLImageElement | null>(null);
   const standingTireImgRef = useRef<HTMLImageElement | null>(null);
   const rollingTireImgRef = useRef<HTMLImageElement | null>(null);
@@ -1361,8 +1362,11 @@ export default function Game() {
     | { mode: 'result'; roomCode: string; opponentNickname: string | null; winner: 'me' | 'opponent'; myTime: number | null; opponentTime: number | null; myDnf: boolean; opponentDnf: boolean; reason: 'finish' | 'walkover'; seriesScore?: { me: number; opponent: number } };
   const [onlinePanel, setOnlinePanel] = useState<OnlinePanelState | null>(null);
   // Config mostrada no painel online (a do criador ao abrir o lobby; a da
-  // sala quando o segundo jogador entra).
-  const [onlineConfig, setOnlineConfig] = useState<OnlineRoomConfig>({ ...DEFAULT_ONLINE_RACE_CONFIG });
+  // sala quando o segundo jogador entra). null = ainda não se sabe a config
+  // da sala (ex.: entrando com código, antes do 'joined' chegar) — nesse
+  // caso o cabeçalho não mostra nenhuma config, em vez de mostrar a config
+  // local do jogador como se fosse a da sala.
+  const [onlineConfig, setOnlineConfig] = useState<OnlineRoomConfig | null>(null);
   const onlineConfigLabel = (config: OnlineRoomConfig) =>
     `Melhor de ${config.rounds} • Drone: ${config.droneEnabled ? 'sim' : 'não'} • Checkpoints: ${config.checkpointsEnabled ? 'sim' : 'não'}`;
   // Aviso fino durante a corrida (ex.: oponente terminou, conexão caiu).
@@ -1783,6 +1787,19 @@ export default function Game() {
     };
   }, [makeInitialState, clearKeys]);
 
+  // Devolve a config local de corrida do jogador (a do submenu), guardada
+  // ao entrar numa sala online (ver connectOnlineRoom). Idempotente: sem
+  // snapshot guardado, não faz nada. A config da sala vale só para aquela
+  // sala — ao sair, o submenu volta a mostrar a config do jogador.
+  const restoreLocalRaceConfig = useCallback(() => {
+    const saved = savedLocalRaceConfigRef.current;
+    if (!saved) return;
+    raceRoundTargetRef.current = saved.rounds;
+    raceDroneEnabledRef.current = saved.droneEnabled;
+    raceCheckpointsEnabledRef.current = saved.checkpointsEnabled;
+    savedLocalRaceConfigRef.current = null;
+  }, []);
+
   const resetToMenu = useCallback(() => {
     const editorTestSnapshot = editorTestSnapshotRef.current;
     const stablePlatforms = editorTestSnapshot ?? runtimeLevelSnapshotRef.current ?? platformsRef.current;
@@ -1826,8 +1843,9 @@ export default function Game() {
     onlinePanelOpenRef.current = false;
     setOnlinePanel(null);
     setOnlineNotice(null);
+    restoreLocalRaceConfig();
     gsRef.current = { ...makeInitialState('story'), gamePhase: 'menu' };
-  }, [makeInitialState, clearKeys]);
+  }, [makeInitialState, clearKeys, restoreLocalRaceConfig]);
 
   // ── Corrida 1v1 ao vivo — handlers e fluxo da sala ─────────────────────
   // O servidor é o árbitro: largada (startsAt), resultado e W.O. vêm dele.
@@ -1857,7 +1875,8 @@ export default function Game() {
     onlinePanelOpenRef.current = false;
     setOnlinePanel(null);
     setOnlineNotice(null);
-  }, []);
+    restoreLocalRaceConfig();
+  }, [restoreLocalRaceConfig]);
 
   const openOnlineLobby = useCallback(() => {
     raceMenuOpenRef.current = false;
@@ -2047,13 +2066,13 @@ export default function Game() {
     onJoined: (payload: JoinedPayload) => {
       onlineSlotRef.current = payload.slot;
       if (payload.opponent) onlineOpponentNicknameRef.current = payload.opponent.nickname;
-      // Config da sala (a do criador): quem entra aplica ela nas refs da
-      // corrida, para a largada usar drone/checkpoints/voltas certos.
+      // Config da sala (a do criador): quem entra guarda ela para a
+      // largada usar drone/checkpoints/voltas certos (handleOnlineCountdown
+      // aplica nas refs da corrida). NÃO sobrescreve as refs da corrida
+      // aqui: elas são a config LOCAL do jogador (a do submenu) — sem
+      // isso, entrar numa sala trocava a config local dele pela da sala.
       const config = normalizeRoomConfig(payload.config);
       onlineRoomConfigRef.current = config;
-      raceDroneEnabledRef.current = config.droneEnabled;
-      raceCheckpointsEnabledRef.current = config.checkpointsEnabled;
-      raceRoundTargetRef.current = config.rounds;
       setOnlineConfig(config);
       // Reconexão: o servidor reenvia 'joined' com a fase ATUAL da sala
       // (o PartySocket reconecta sozinho quando a conexão cai, ex.: aba
@@ -2070,6 +2089,24 @@ export default function Game() {
       // - 'racing': reanexo no meio da corrida — não toca na UI, a
       //   corrida continua de onde estava.
       if (payload.phase === 'waiting') {
+        // Sala resetada por baixo de nós: o socket caiu, a sala esvaziou
+        // e o servidor esqueceu a partida — o reconnect virou uma sala
+        // nova em 'waiting'. Numa sessão que já saiu da espera (corrida
+        // em andamento ou resultado já processado), isso não é uma sala
+        // nova: não trocar o painel por uma espera que nunca vem. Sai da
+        // sala resetada (fecha o socket, sem heartbeat) e mantém o painel
+        // atual (o resultado, se houver). O servidor novo reanexa a sala
+        // original em vez de resetar (tombstone), então este caminho só
+        // existe com Worker antigo — defesa em profundidade.
+        if (onlineActiveRef.current || onlineProcessedResultKeyRef.current !== null) {
+          try { onlineClientRef.current?.close(); } catch { /* ignore */ }
+          onlineClientRef.current = null;
+          return;
+        }
+        // O servidor diz que não há oponente: confia nele, em vez de
+        // mostrar o apelido guardado (obsoleto) — era isso que fazia a
+        // espera travada dizer "Oponente: <quem já saiu>".
+        if (!payload.opponent) onlineOpponentNicknameRef.current = null;
         onlinePanelOpenRef.current = true;
         setOnlinePanel({
           mode: 'waiting',
@@ -2077,7 +2114,7 @@ export default function Game() {
           // o servidor devolve minúsculas, e sem isso a aba de quem entra
           // mostrava "sala puqg" enquanto a do criador mostrava "sala PUQG".
           roomCode: payload.room.toUpperCase(),
-          opponentNickname: payload.opponent?.nickname ?? onlineOpponentNicknameRef.current,
+          opponentNickname: payload.opponent?.nickname ?? null,
           rematch: false,
           error: null,
           isPublic: onlineRoomPublicRef.current,
@@ -2199,7 +2236,14 @@ export default function Game() {
     },
   }), [handleOnlineCountdown, handleOnlineRoundResult, refreshRoomList]);
 
-  const connectOnlineRoom = useCallback((mode: 'create' | 'join', roomCode: string, visibility: RoomVisibility = 'private') => {
+  // knownConfig: a config da sala quando já se conhece (join pela lista —
+  // o card mostra a config da sala). Sem ela, a config só aparece no
+  // 'joined'; até lá o cabeçalho não mostra nenhuma config (em vez de
+  // mostrar a config local do jogador como se fosse a da sala).
+  // Guarda a config local de corrida do jogador (a do submenu) antes de
+  // qualquer troca: a config da sala vale só para aquela sala, e ao sair
+  // a local é devolvida (ver restoreLocalRaceConfig).
+  const connectOnlineRoom = useCallback((mode: 'create' | 'join', roomCode: string, visibility: RoomVisibility = 'private', knownConfig?: OnlineRoomConfig) => {
     const nickname = rankingNickname.trim();
     // O código é exibido sempre em maiúsculas (é como ele é gerado);
     // a conexão normaliza para minúsculas, então a caixa não muda a sala.
@@ -2211,6 +2255,13 @@ export default function Game() {
     if (!isOnlineConfigured()) {
       setOnlinePanel({ mode: 'lobby', roomCode: displayRoomCode, error: 'Servidor online ainda não configurado. O 1v1 só funciona depois do deploy do Worker na Cloudflare.' });
       return;
+    }
+    if (savedLocalRaceConfigRef.current === null) {
+      savedLocalRaceConfigRef.current = {
+        rounds: raceRoundTargetRef.current,
+        droneEnabled: raceDroneEnabledRef.current,
+        checkpointsEnabled: raceCheckpointsEnabledRef.current,
+      };
     }
     if (onlineClientRef.current) {
       try { onlineClientRef.current.close(); } catch { /* ignore */ }
@@ -2225,17 +2276,20 @@ export default function Game() {
     onlinePanelOpenRef.current = true;
     setOnlinePanel({ mode: 'waiting', roomCode: displayRoomCode, opponentNickname: null, rematch: false, error: null, isPublic: visibility === 'public' });
     // Quem cria manda a config da sala junto (a do painel de corrida);
-    // quem entra não manda nada e recebe a do criador no 'joined'.
+    // quem entra não manda nada e recebe a do criador no 'joined' — ou
+    // já conhece pela lista (knownConfig) e mostra ela desde já.
     const roomConfig: OnlineRoomConfig | null = mode === 'create'
       ? {
           rounds: raceRoundTargetRef.current,
           droneEnabled: raceDroneEnabledRef.current,
           checkpointsEnabled: raceCheckpointsEnabledRef.current,
         }
-      : null;
+      : knownConfig ?? null;
     if (roomConfig) {
       onlineRoomConfigRef.current = roomConfig;
       setOnlineConfig(roomConfig);
+    } else {
+      setOnlineConfig(null);
     }
     const client = new OnlineRaceClient(
       getMultiplayerHost(),
@@ -2318,11 +2372,17 @@ export default function Game() {
     onlineListJoinRoomRef.current = room;
     onlineListJoinRetryRef.current = () => joinListedRoom(room, true);
     onlineJoinFromListRef.current = true;
-    connectOnlineRoom('join', room.room, 'public');
+    // Passa a config da sala: o modal de espera (se aparecer) mostra a
+    // config dela, não a config local de quem entra.
+    connectOnlineRoom('join', room.room, 'public', room.config);
   }, [connectOnlineRoom]);
 
   const startOnlineRematch = useCallback(() => {
-    onlineClientRef.current?.sendRematch();
+    // Sem cliente (ex.: sala resetada após W.O. e socket fechado pela
+    // guarda do 'joined'): não troca o painel para uma espera de revanche
+    // que ninguém vai responder — fica no painel atual.
+    if (!onlineClientRef.current) return;
+    onlineClientRef.current.sendRematch();
     onlinePanelOpenRef.current = true;
     setOnlinePanel((prev) => ({
       mode: 'waiting',
@@ -2770,13 +2830,6 @@ export default function Game() {
     };
     feFloorImg.src = fireEscapeFloorUrl;
 
-    const brickImg = new Image();
-    brickImg.src = brickTextureUrl;
-    brickTextureImgRef.current = brickImg;
-
-    const balconyImg = new Image();
-    balconyImg.src = balconyUrl;
-    balconyImgRef.current = balconyImg;
 
     const carroImg = new Image();
     carroImg.onload = () => {
@@ -7050,7 +7103,7 @@ export default function Game() {
       const _renderPlats = _destroyedRenderSet.size > 0
         ? _rVisPlats.filter(p => !_destroyedRenderSet.has(p))
         : _rVisPlats;
-      drawPlatforms(ctx, _renderPlats, _rCamX, balconyImgRef.current, carroImgRef.current, [], customSpriteImagesRef.current, []);
+      drawPlatforms(ctx, _renderPlats, _rCamX, null, carroImgRef.current, [], customSpriteImagesRef.current, []);
 
       // ── Restaura posições e desenha ghost transparente ──
       if (_isDragGhost && _ghostEntries.length > 0) {
@@ -7062,7 +7115,7 @@ export default function Game() {
         const _isSnapped = editorSnapAxesRef.current.worldX !== null || editorSnapAxesRef.current.worldY !== null;
         ctx.save();
         ctx.globalAlpha = _isSnapped ? 0.82 : 0.42;
-        drawPlatforms(ctx, _ghostPlats, gs.camera.x, balconyImgRef.current, carroImgRef.current, [], customSpriteImagesRef.current, []);
+        drawPlatforms(ctx, _ghostPlats, gs.camera.x, null, carroImgRef.current, [], customSpriteImagesRef.current, []);
         ctx.restore();
         ctx.save();
         ctx.setLineDash(_isSnapped ? [] : [5, 4]);
@@ -8299,9 +8352,11 @@ export default function Game() {
                 style={{ background: 'none', border: 'none', color: 'rgba(232,200,122,0.7)', cursor: 'pointer', fontSize: 16, lineHeight: 1 }}
               >✕</button>
             </div>
-            <div style={{ color: 'rgba(200,176,144,0.8)', fontSize: 11 }}>
-              {onlineConfigLabel(onlineConfig)}
-            </div>
+            {onlineConfig !== null && (
+              <div style={{ color: 'rgba(200,176,144,0.8)', fontSize: 11 }}>
+                {onlineConfigLabel(onlineConfig)}
+              </div>
+            )}
 
             {onlinePanel.mode === 'lobby' && (
               <>
@@ -8413,7 +8468,7 @@ export default function Game() {
                   A sala é pública ou privada?
                 </div>
                 <div style={{ color: 'rgba(200,176,144,0.8)', fontSize: 11, textAlign: 'center' }}>
-                  {onlineConfigLabel(onlineConfig)}
+                  {onlineConfig !== null ? onlineConfigLabel(onlineConfig) : ' '}
                 </div>
                 <button
                   onClick={() => createOnlineRoom('public')}
@@ -8606,7 +8661,7 @@ export default function Game() {
                         ? 'Aguardando o oponente aceitar a revanche…'
                         : 'Aguardando o oponente entrar na sala…'}
                 </div>
-                {onlinePanel.seriesScore && onlineConfig.rounds > 1 && (
+                {onlinePanel.seriesScore && onlineConfig !== null && onlineConfig.rounds > 1 && (
                   <div style={{ color: '#e8c87a', fontSize: 13, textAlign: 'center', fontWeight: 'bold' }}>
                     Placar da série: Você {onlinePanel.seriesScore.me} × {onlinePanel.seriesScore.opponent} {onlinePanel.opponentNickname ?? 'Oponente'}
                   </div>
@@ -8653,7 +8708,7 @@ export default function Game() {
                           : '—'}
                     </span>
                   </div>
-                  {onlinePanel.seriesScore && onlineConfig.rounds > 1 && (
+                  {onlinePanel.seriesScore && onlineConfig !== null && onlineConfig.rounds > 1 && (
                     <div style={{ display: 'flex', justifyContent: 'space-between', color: '#e8c87a', fontWeight: 'bold', borderTop: '1px solid rgba(200,160,75,0.4)', paddingTop: 4 }}>
                       <span>Placar da série</span>
                       <span>Você {onlinePanel.seriesScore.me} × {onlinePanel.seriesScore.opponent} {onlinePanel.opponentNickname ?? 'Oponente'}</span>

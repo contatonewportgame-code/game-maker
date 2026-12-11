@@ -85,12 +85,28 @@ interface RoomState {
   /** Visibilidade da sala: pública aparece na lista (/rooms); privada só
    *  com código. Definida pelo criador; sem ela, privada (seguro). */
   visibility: RoomVisibility;
+  /** Jogadores que saíram (socket fechado) e ainda podem voltar: o
+   *  registro completo deles (vaga, apelido, finish/dnf) fica guardado
+   *  para reanexar se o mesmo playerId voltar. Sem isso, quando a sala
+   *  esvaziava o estado era apagado e o reconnect virava uma sala nova
+   *  em 'waiting' — o cliente trocava o painel de resultado por uma
+   *  espera que nunca vem e o heartbeat re-listava a sala fantasma. */
+  departed: PlayerInfo[];
+  /** Quando a sala esvaziou (players.length === 0). null = sala com
+   *  jogador. Usado para expirar o registro guardado (ver
+   *  TOMBSTONE_TTL_MS). */
+  emptiedAt: number | null;
 }
+
+/** Quanto tempo uma sala vazia fica guardada para reanexo (10 min, igual
+ *  ao TTL do lobby): passou disso, o registro expira e a sala some de
+ *  vez — um criador novo recomeça do zero e um join dá room-not-found. */
+const TOMBSTONE_TTL_MS = 10 * 60 * 1000;
 
 const STORAGE_KEY = 'room';
 
 function freshState(): RoomState {
-  return { phase: 'waiting', players: [], startsAt: null, firstFinishAt: null, lastResult: null, config: { ...DEFAULT_ONLINE_RACE_CONFIG }, visibility: 'private' };
+  return { phase: 'waiting', players: [], startsAt: null, firstFinishAt: null, lastResult: null, config: { ...DEFAULT_ONLINE_RACE_CONFIG }, visibility: 'private', departed: [], emptiedAt: null };
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -117,13 +133,36 @@ export class RaceRoom extends Server<Env> {
   async onStart(): Promise<void> {
     const saved = await this.ctx.storage.get<RoomState>(STORAGE_KEY);
     this.state = saved ?? freshState();
+    // Defesa contra estado salvo pela versão anterior (sem os campos
+    // do reanexo): sem eles, o primeiro acesso a `departed` quebraria.
+    if (!Array.isArray(this.state.departed)) this.state.departed = [];
+    if (typeof this.state.emptiedAt !== 'number' && this.state.emptiedAt !== null) this.state.emptiedAt = null;
+    // Registro guardado expirado (sala vazia há mais que o prazo):
+    // limpa, para não reanexar ninguém a uma partida antiga.
+    if (this.state.players.length === 0 && this.state.emptiedAt !== null && Date.now() - this.state.emptiedAt > TOMBSTONE_TTL_MS) {
+      this.state = freshState();
+      await this.ctx.storage.delete(STORAGE_KEY);
+    }
   }
 
   private async save(): Promise<void> {
     if (this.state.players.length === 0) {
-      await this.ctx.storage.delete(STORAGE_KEY);
-      this.state = freshState();
+      // Sala vazia: NÃO apaga o estado de imediato — guarda a fase, o
+      // resultado, a config e os jogadores que saíram (tombstone), para
+      // o mesmo playerId reanexar se o socket voltar logo depois (queda
+      // de conexão depois do W.O., por ex.). Sem isso, o reconnect
+      // criava uma sala nova em 'waiting' e o cliente trocava o painel
+      // de resultado por uma espera fantasma que re-listava a sala.
+      const now = Date.now();
+      if (this.state.emptiedAt === null) this.state.emptiedAt = now;
+      if (now - this.state.emptiedAt > TOMBSTONE_TTL_MS) {
+        await this.ctx.storage.delete(STORAGE_KEY);
+        this.state = freshState();
+      } else {
+        await this.ctx.storage.put(STORAGE_KEY, this.state);
+      }
     } else {
+      this.state.emptiedAt = null;
       await this.ctx.storage.put(STORAGE_KEY, this.state);
     }
     // Avisa o lobby do novo estado (fire-and-forget, sem travar o jogo:
@@ -259,6 +298,12 @@ export class RaceRoom extends Server<Env> {
         this.send(sender, { type: 'error', code: 'bad-join', message: 'Apelido inválido.' });
         return;
       }
+      // Sala esvaziada há mais que o prazo: o registro guardado expirou
+      // — trata como sala nova (um criador recomeça do zero; um join dá
+      // room-not-found, como antes).
+      if (this.state.players.length === 0 && this.state.emptiedAt !== null && Date.now() - this.state.emptiedAt > TOMBSTONE_TTL_MS) {
+        this.state = freshState();
+      }
       // Reanexo: mesmo playerId reconectando (PartySocket reconecta
       // sozinho quando a rede cai) volta para a mesma vaga.
       const existing = this.state.players.find((p) => p.playerId === playerId);
@@ -291,6 +336,46 @@ export class RaceRoom extends Server<Env> {
         }
         return;
       }
+      // Reanexo depois de a sala ter esvaziado: o jogador saiu (socket
+      // fechado) e voltou com o mesmo playerId — devolve a vaga, a fase
+      // e o resultado da sala, em vez de criar uma sala nova em
+      // 'waiting'. Sem isso, depois do W.O. o vencedor reconectava numa
+      // sala nova vazia e o cliente trocava o painel de resultado por
+      // uma espera que nunca vem (e o heartbeat re-listava a sala).
+      // Só vale se a vaga original ainda estiver livre; se outro jogador
+      // já ocupou ela, cai no fluxo normal abaixo (room-full se cheia).
+      const departed = this.state.departed.find((p) => p.playerId === playerId);
+      if (departed && !this.state.players.some((p) => p.slot === departed.slot)) {
+        const player: PlayerInfo = { ...departed, connectionId: sender.id };
+        this.state.departed = this.state.departed.filter((p) => p.playerId !== playerId);
+        this.state.players.push(player);
+        await this.save();
+        this.send(sender, {
+          type: 'joined',
+          slot: player.slot,
+          room: this.name,
+          opponent: this.otherPlayer(player)
+            ? {
+                nickname: this.otherPlayer(player)!.nickname,
+                slot: this.otherPlayer(player)!.slot,
+              }
+            : null,
+          phase: this.state.phase,
+          startsAt: this.state.startsAt,
+          youFinished: player.finishMs !== null || player.dnf,
+          lastResult: this.state.lastResult,
+          config: this.state.config,
+        });
+        const otherConn = this.otherConnection(player);
+        if (otherConn) {
+          this.send(otherConn, {
+            type: 'opponent-joined',
+            nickname: player.nickname,
+            slot: player.slot,
+          });
+        }
+        return;
+      }
       if (this.state.players.length >= 2) {
         this.send(sender, { type: 'error', code: 'room-full', message: 'A sala já tem 2 jogadores.' });
         return;
@@ -302,6 +387,11 @@ export class RaceRoom extends Server<Env> {
       if (mode === 'create' && this.state.players.length > 0) {
         this.send(sender, { type: 'error', code: 'room-exists', message: 'Já existe uma sala com esse código.' });
         return;
+      }
+      // Novo criador numa sala vazia (com ou sem registro guardado de
+      // outro jogador): a sala anterior acabou — recomeça do zero.
+      if (mode === 'create' && this.state.players.length === 0) {
+        this.state = freshState();
       }
       // Quem cria define a config da sala (Melhor de 1/2/3, drone,
       // checkpoints) e a visibilidade (pública vai para a lista, privada
@@ -420,6 +510,14 @@ export class RaceRoom extends Server<Env> {
     const idx = this.state.players.findIndex((p) => p.connectionId === conn.id);
     if (idx === -1) return;
     const [leaver] = this.state.players.splice(idx, 1);
+    // Guarda o registro de quem saiu (vaga, apelido, finish/dnf) para
+    // reanexar se o mesmo playerId voltar: sem isso, quando a sala
+    // esvaziava o estado era apagado e o reconnect virava uma sala nova
+    // em 'waiting' (o bug do avanço sozinho pós-W.O.).
+    this.state.departed = [
+      ...this.state.departed.filter((p) => p.playerId !== leaver.playerId),
+      leaver,
+    ];
     const remaining = this.state.players[0];
 
     if (this.state.phase === 'racing' || this.state.phase === 'countdown') {

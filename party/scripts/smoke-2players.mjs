@@ -27,6 +27,10 @@
  * 'finished' não recria (e remove) o registro; heartbeat 'waiting'
  * recria o de sala genuinamente esperando; reconnect pós-W.O. recebe
  * 'joined' com phase 'finished' + lastResult; entre rounds a sala não
+ * volta para a lista. Tombstone: sala esvaziada (socket do vencedor
+ * cai depois do W.O.) guarda fase/resultado/config e o mesmo playerId
+ * reanexa — join de estranho dá room-not-found sem apagar o registro,
+ * criador novo recomeça do zero; reconnect na espera reanexa e a sala
  * volta para a lista. Botões do menu (canvas), erro preservado e retry
  * do join pela lista, e a restauração do painel no reanexo só são
  * verificáveis no navegador — não estão aqui.
@@ -573,6 +577,104 @@ async function main() {
   );
   pRr1.ws.close();
   pRr2.ws.close();
+
+  // 31. Tombstone — sala esvaziada depois do W.O. NÃO vira sala nova em
+  // 'waiting' no reconnect: o vencedor fecha o socket (queda de rede
+  // ~1 min depois do W.O.), a sala esvazia e o estado é guardado; ao
+  // voltar com o mesmo playerId ele reanexa à mesma vaga/fase/resultado
+  // e config — em vez de cair numa sala nova vazia que trocava o painel
+  // de resultado por uma espera que nunca vem e re-listava a sala.
+  const TOMB_ROOM = Array.from({ length: 4 }, () =>
+    'ABCDEFGHJKMNPQRSTUVWXYZ'[Math.floor(Math.random() * 23)],
+  ).join('');
+  const pT1 = await connect(TOMB_ROOM, 'P-T1');
+  send(pT1, { type: 'join', nickname: 'Celia', playerId: 'smoke-pt1', mode: 'create', config: ROOM_CONFIG, visibility: 'public' });
+  await waitFor(pT1, (m) => m.type === 'joined');
+  const pT2 = await connect(TOMB_ROOM, 'P-T2');
+  send(pT2, { type: 'join', nickname: 'Dino', playerId: 'smoke-pt2', mode: 'join' });
+  await waitFor(pT2, (m) => m.type === 'joined');
+  send(pT1, { type: 'ready' });
+  send(pT2, { type: 'ready' });
+  const cdT = await waitFor(pT1, (m) => m.type === 'countdown');
+  await sleep(Math.max(0, cdT.startsAt - Date.now()) + 200); // fase racing
+  send(pT2, { type: 'finish', timeMs: null, dnf: true }); // o que o ESC manda
+  pT2.ws.close();
+  const tRes = await waitFor(pT1, (m) => m.type === 'round-result');
+  check('W.O. da sala tombstone decidido', tRes.reason === 'walkover' && tRes.winnerSlot === 1, JSON.stringify(tRes));
+  await sleep(1000); // dá tempo do room-event do fim chegar ao lobby
+  const listT0 = await listRooms();
+  check('sala tombstone fora da lista após o W.O.', !listT0.rooms.some((r) => r.room === TOMB_ROOM.toLowerCase()), listT0.rooms.map((r) => r.room).join(','));
+  pT1.ws.close(); // a sala esvazia (queda do vencedor depois do W.O.)
+  await sleep(500);
+  // Join de estranho numa sala vazia com registro guardado: room-not-found
+  // e o registro NÃO é apagado (a dona ainda pode voltar).
+  const pTx = await connect(TOMB_ROOM, 'P-TX');
+  send(pTx, { type: 'join', nickname: 'Fabi', playerId: 'smoke-ptx', mode: 'join' });
+  const errTx = await waitFor(pTx, (m) => m.type === 'error');
+  check('join de estranho na sala vazia dá room-not-found', errTx.code === 'room-not-found', JSON.stringify(errTx));
+  pTx.ws.close();
+  // A dona volta com o mesmo playerId: reanexa à sala original.
+  const pT1b = await connect(TOMB_ROOM, 'P-T1B');
+  send(pT1b, { type: 'join', nickname: 'Celia', playerId: 'smoke-pt1', mode: 'create', config: ROOM_CONFIG, visibility: 'public' });
+  const reT = await waitFor(pT1b, (m) => m.type === 'joined');
+  check(
+    'reconnect pós-W.O. com sala vazia reanexa (finished + lastResult)',
+    reT.phase === 'finished' && reT.lastResult?.reason === 'walkover' && reT.lastResult?.winnerSlot === 1 && reT.slot === 1 && reT.opponent === null,
+    JSON.stringify({ phase: reT.phase, slot: reT.slot, opponent: reT.opponent, lastResult: reT.lastResult }),
+  );
+  check(
+    'reanexo mantém a config da sala (não a padrão)',
+    JSON.stringify(reT.config) === JSON.stringify(ROOM_CONFIG),
+    JSON.stringify(reT.config),
+  );
+  await sleep(1000);
+  const listT1 = await listRooms();
+  check('sala reanexada em finished continua fora da lista', !listT1.rooms.some((r) => r.room === TOMB_ROOM.toLowerCase()), listT1.rooms.map((r) => r.room).join(','));
+  // Criador NOVO (outro playerId) no mesmo código recomeça do zero.
+  pT1b.ws.close();
+  await sleep(500);
+  const pT1c = await connect(TOMB_ROOM, 'P-T1C');
+  send(pT1c, { type: 'join', nickname: 'Eva', playerId: 'smoke-pt1c', mode: 'create', config: ROOM_CONFIG, visibility: 'public' });
+  const freshT = await waitFor(pT1c, (m) => m.type === 'joined');
+  check(
+    'criador novo no código recomeça sala nova em waiting',
+    freshT.phase === 'waiting' && freshT.slot === 1 && freshT.lastResult === null,
+    JSON.stringify({ phase: freshT.phase, slot: freshT.slot, lastResult: freshT.lastResult }),
+  );
+  pT1c.ws.close();
+
+  // 32. Tombstone na espera — criador que cai na espera reanexa à mesma
+  // sala/config, e a sala volta para a lista (ele está esperando de novo).
+  const WAIT2_ROOM = Array.from({ length: 4 }, () =>
+    'ABCDEFGHJKMNPQRSTUVWXYZ'[Math.floor(Math.random() * 23)],
+  ).join('');
+  const pW1 = await connect(WAIT2_ROOM, 'P-W1');
+  send(pW1, { type: 'join', nickname: 'Gabi', playerId: 'smoke-pw1', mode: 'create', config: ROOM_CONFIG, visibility: 'public' });
+  await waitFor(pW1, (m) => m.type === 'joined');
+  await sleep(1000);
+  const listW0 = await listRooms();
+  check('sala esperando (tombstone) aparece na lista', listW0.rooms.some((r) => r.room === WAIT2_ROOM.toLowerCase()), listW0.rooms.map((r) => r.room).join(','));
+  pW1.ws.close(); // criador cai na espera — sala esvazia
+  await sleep(1000);
+  const listW1 = await listRooms();
+  check('sala esvaziada na espera some da lista', !listW1.rooms.some((r) => r.room === WAIT2_ROOM.toLowerCase()), listW1.rooms.map((r) => r.room).join(','));
+  const pW1b = await connect(WAIT2_ROOM, 'P-W1B');
+  send(pW1b, { type: 'join', nickname: 'Gabi', playerId: 'smoke-pw1', mode: 'create', config: ROOM_CONFIG, visibility: 'public' });
+  const reW = await waitFor(pW1b, (m) => m.type === 'joined');
+  check(
+    'reconnect na espera reanexa à mesma sala/config',
+    reW.phase === 'waiting' && reW.slot === 1 && JSON.stringify(reW.config) === JSON.stringify(ROOM_CONFIG),
+    JSON.stringify({ phase: reW.phase, slot: reW.slot, config: reW.config }),
+  );
+  await sleep(1000);
+  const listW2 = await listRooms();
+  const listedW = listW2.rooms.find((r) => r.room === WAIT2_ROOM.toLowerCase());
+  check(
+    'sala reanexada na espera volta para a lista',
+    !!listedW && listedW.hostNickname === 'Gabi',
+    JSON.stringify(listedW ?? listW2.rooms.map((r) => r.room)),
+  );
+  pW1b.ws.close();
 
   console.log(failures === 0 ? '\nSMOKE OK — todos os testes passaram.' : `\nSMOKE FALHOU — ${failures} falha(s).`);
   process.exit(failures === 0 ? 0 : 1);

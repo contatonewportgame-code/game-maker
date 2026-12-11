@@ -41,6 +41,19 @@ fase — 'waiting' volta para a espera, 'finished' restaura o resultado
 (sem recontar a série), 'countdown' larga a contagem com o `startsAt`
 do servidor, 'racing' não toca em nada. Sem isso, um reconnect depois
 do W.O. fingia uma largada que nunca vem.
+Sala esvaziada (tombstone): quando o último jogador sai, o estado NÃO
+é apagado na hora — fase, resultado, config e os jogadores que saíram
+ficam guardados por 10 min. Quem volta com o mesmo `playerId` reanexa
+à mesma vaga/fase/resultado (sem isso, depois do W.O. o vencedor
+reconectava numa sala nova em 'waiting' e o cliente trocava o painel
+de resultado por uma espera que nunca vem, com o heartbeat
+re-listando a sala). Um `join` de outro jogador numa sala vazia dá
+`room-not-found` sem apagar o registro; um criador novo (outro
+`playerId`) recomeça a sala do zero. Passados 10 min vazia, o registro
+expira. O cliente também tem uma guarda: um `joined` em 'waiting'
+chegando numa sessão que já saiu da espera (corrida em andamento ou
+resultado já processado) é sala resetada — o socket é fechado e o
+painel atual é mantido.
 
 ### Navegador de salas — lista pública
 

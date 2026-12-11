@@ -26,12 +26,12 @@ function _getHurtCtx(w: number, h: number): CanvasRenderingContext2D | null {
   return _hurtCtx;
 }
 
-// Sprite sheet regions in the 1024x1024 source image
+// Sprite sheet regions in the 256x256 source image (pixel art, /4 do original 1024x1024)
 // Three characters: idle (front) | run (side) | jump (crouched)
 const SPRITE_REGIONS = {
-  idle: { sx: 28,  sy: 95, sw: 272, sh: 720 },
-  run:  { sx: 345, sy: 75, sw: 308, sh: 770 },
-  jump: { sx: 683, sy: 50, sw: 328, sh: 760 },
+  idle: { sx: 7,   sy: 24, sw: 68, sh: 180 },
+  run:  { sx: 86,  sy: 19, sw: 77, sh: 193 },
+  jump: { sx: 171, sy: 13, sw: 82, sh: 190 },
 };
 
 // Display heights — each animation has its own height so they all
@@ -41,9 +41,9 @@ const RUN_DISPLAY_H    = 160;   // run sheet
 const JUMP_DISPLAY_H   = 125;   // jump/fall sprite display height
 
 const SPRITE_DISPLAY_W: Record<string, number> = {
-  idle: Math.round(SPRITE_DISPLAY_H * (272 / 720)),
-  run:  Math.round(RUN_DISPLAY_H    * (308 / 770)),
-  jump: Math.round(JUMP_DISPLAY_H   * (328 / 760)),
+  idle: Math.round(SPRITE_DISPLAY_H * (68 / 180)),
+  run:  Math.round(RUN_DISPLAY_H    * (77 / 193)),
+  jump: Math.round(JUMP_DISPLAY_H   * (82 / 190)),
 };
 
 // Standalone idle sprite: 108×135px, facing right in action stance
@@ -53,13 +53,13 @@ const IDLE_SPRITE = {
   displayW: Math.round(SPRITE_DISPLAY_H * (108 / 135)),
 };
 
-// Run animation sheet: 851×315px, 4 frames side by side
+// Run animation sheet: 212×79px, 4 frames side by side (pixel art, /4 do original 851×315)
 const RUN_SHEET = {
   frameCount: 4,
-  frameW: 213,   // 851 / 4 ≈ 213px per frame
-  frameH: 315,
+  frameW: 53,   // 212 / 4 = 53px per frame
+  frameH: 79,
   displayH: RUN_DISPLAY_H,
-  displayW: Math.round(RUN_DISPLAY_H * (213 / 315)),
+  displayW: Math.round(RUN_DISPLAY_H * (53 / 79)),
 };
 
 // --- Background & Buildings ---
@@ -3278,24 +3278,25 @@ export const PLAYER_POSE_LABELS: Record<PlayerPoseKey, string> = {
   kongVaultAir: 'KONG VAULT (AR)',
 };
 
-// Jump animation sheet: 851×300px, 2 frames side by side (1px black separator at center)
-// Frame 0 (left):  character going up   — sx=0,   w=425
-// Frame 1 (right): character falling    — sx=426,  w=425
+// Jump animation sheet: 212×75px, 2 frames side by side (pixel art, /4 do original 851×300;
+// o separador de 1px do original foi removido na conversao — frames colados, 106px cada)
+// Frame 0 (left):  character going up   — sx=0,   w=106
+// Frame 1 (right): character falling    — sx=106,  w=106
 const JUMP_SHEET = {
   frameCount: 2,
-  frameW: 425,          // each frame width (skip 1px separator)
-  frameH: 300,
+  frameW: 106,          // each frame width
+  frameH: 75,
   displayH: JUMP_DISPLAY_H,
   get displayW() { return Math.round(this.displayH * (this.frameW / this.frameH)); },
-  // source X for each frame (manually offsets to skip the separator between frames)
-  frameSrcX: [0, 426] as const,
+  // source X for each frame
+  frameSrcX: [0, 106] as const,
 };
 
-// Roll spritesheet: 851×300, 4 frames side by side
+// Roll spritesheet: 212×75, 4 frames side by side (pixel art, /4 do original 851×300)
 const ROLL_SHEET = {
   frameCount: 4,
-  frameW: Math.round(851 / 4),  // ~213px per frame
-  frameH: 300,
+  frameW: 53,  // 212 / 4 = 53px per frame
+  frameH: 75,
   displayH: 175,                 // display height — compact/crouched
   get displayW() { return Math.round(this.displayH * (this.frameW / this.frameH)); },
 };
@@ -4608,7 +4609,7 @@ export function drawDogs(
   // The sprite sheet has 3 frames side by side, with label text at the bottom.
   // Asymmetric inset removes bleed from the previous frame on the left side.
   const rawFrameW = Math.floor(imgW / 3);
-  const leftInset = 18;
+  const leftInset = 5;  // pixel art: 18 / 4 (folha do cao agora 213px de largura)
   const frameW = rawFrameW - leftInset;
   const srcH = Math.floor(imgH * 0.78);
 
@@ -4722,7 +4723,7 @@ export function drawBystanders(
     const frameW = Math.floor(imgW / 3);   // 3 frames lado a lado
     const frameH = imgH;
 
-    // Sprites 1+2: 851x315px, 3 frames (frameW=283, frameH=315).
+    // Sprites 1+2: 213x79px, 3 frames (frameW=71, frameH=79) — pixel art, /4 do original 851x315.
     // Sprite 1 (marrom): caixa sit ocupa ~88% do frame → offset 47.
     // Sprite 2 (verde): caixa sit ligeiramente acima do fundo → offset 36.
     // Sprites 3+4 (senhor/mulher): sem pose sentado — offset fixo 26 em todos os estados.
