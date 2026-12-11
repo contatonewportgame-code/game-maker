@@ -1346,6 +1346,17 @@ export default function Game() {
     setRankingPanel(null);
   };
 
+  // ESC fecha o ranking igual ao X — em qualquer tela (menu, vitória)
+  // e mesmo com o campo de apelido focado.
+  useEffect(() => {
+    if (!rankingPanel) return;
+    const onEsc = (e: KeyboardEvent) => {
+      if (e.code === 'Escape') closeRankingPanel();
+    };
+    window.addEventListener('keydown', onEsc);
+    return () => window.removeEventListener('keydown', onEsc);
+  }, [rankingPanel]);
+
   const submitRankingTime = async () => {
     if (rankingPanel?.mode !== 'submit') return;
     const nickname = rankingNickname.trim();
@@ -8948,13 +8959,13 @@ export default function Game() {
               overflowY: 'auto',
             }}
           >
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-              <span style={{ color: '#e8c87a', fontWeight: 'bold', fontSize: 15, letterSpacing: 1 }}>
+            <div style={{ position: 'relative', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+              <span style={{ color: '#e8c87a', fontWeight: 'bold', fontSize: 15, letterSpacing: 1, textAlign: 'center' }}>
                 {rankingPanel.mode === 'submit' ? '🏆 VOCÊ VENCEU!' : '🏆 RANKING ONLINE'}
               </span>
               <button
                 onClick={closeRankingPanel}
-                style={{ background: 'none', border: 'none', color: 'rgba(232,200,122,0.7)', cursor: 'pointer', fontSize: 16, lineHeight: 1 }}
+                style={{ position: 'absolute', right: 0, background: 'none', border: 'none', color: 'rgba(232,200,122,0.7)', cursor: 'pointer', fontSize: 16, lineHeight: 1 }}
               >✕</button>
             </div>
 
@@ -9019,7 +9030,7 @@ export default function Game() {
               </>
             ) : (
               <>
-                <div style={{ display: 'flex', gap: 6 }}>
+                <div style={{ display: 'flex', gap: 6, justifyContent: 'center' }}>
                   <button
                     onClick={() => setRankingTab('story')}
                     style={rankingCategoryBtn(rankingTab === 'story')}
@@ -9145,6 +9156,21 @@ export default function Game() {
                 )}
               </>
             )}
+            <button
+              onClick={closeRankingPanel}
+              style={{
+                background: '#ffcd5a',
+                border: 'none',
+                borderRadius: 6,
+                color: '#171008',
+                fontFamily: 'monospace',
+                fontSize: 14,
+                fontWeight: 'bold',
+                letterSpacing: 1,
+                padding: '11px 0',
+                cursor: 'pointer',
+              }}
+            >OK</button>
           </div>
         </div>
       )}
