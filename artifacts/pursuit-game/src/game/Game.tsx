@@ -787,6 +787,8 @@ export default function Game() {
   const raceReplayArmedRef = useRef(false);
   const raceTictacSnapDoneRef = useRef(false);
   const raceMenuOpenRef = useRef(false);
+  // Qual corrida a tela de pré-configuração está preparando.
+  const raceMenuModeRef = useRef<'cpu' | 'online'>('cpu');
   const raceFocusRef = useRef(0);
   // ── Corrida 1v1 ao vivo (Cloudflare PartyServer) ───────────────────────
   // racePlayerRef vira o oponente remoto quando onlineActiveRef está ligado:
@@ -2433,6 +2435,7 @@ export default function Game() {
       return;
     }
     closeOnlinePanel();
+    raceMenuModeRef.current = 'online';
     raceMenuOpenRef.current = true;
   }, [closeOnlinePanel, leaveOnline, onlinePanel]);
 
@@ -3988,20 +3991,20 @@ export default function Game() {
         const rect = canvas.getBoundingClientRect();
         const mx = (e.clientX - rect.left) * (CANVAS_W / rect.width);
         const my = (e.clientY - rect.top) * (CANVAS_H / rect.height);
-        const { storyBtnX, storyBtnY, storyBtnW, storyBtnH, chapterBtnX, chapterBtnY, chapterBtnW, chapterBtnH, raceBtnX, raceBtnY, raceBtnW, raceBtnH, trainBtnX, trainBtnY, trainBtnW, trainBtnH, optBtnX, optBtnY, optBtnW, optBtnH, gearCx, gearCy, gearR, muteBtnX, muteBtnY, muteBtnW, muteBtnH } = getMenuHitAreas();
+        const { storyBtnX, storyBtnY, storyBtnW, storyBtnH, chapterBtnX, chapterBtnY, chapterBtnW, chapterBtnH, raceBtnX, raceBtnY, raceBtnW, raceBtnH, onlineBtnX, onlineBtnY, onlineBtnW, onlineBtnH, trainBtnX, trainBtnY, trainBtnW, trainBtnH, optBtnX, optBtnY, optBtnW, optBtnH, gearCx, gearCy, gearR, muteBtnX, muteBtnY, muteBtnW, muteBtnH } = getMenuHitAreas();
         if (raceMenuOpenRef.current) {
           // O item clicado é o que está sob o mouse — não o item com
           // foco do teclado. Antes o clique só olhava a linha do item
           // focado: clicar em ONLINE 1V1 (ou na seta de VITÓRIAS) com
           // outro item focado não fazia nada (ou mexia no item errado).
-          // Geometria igual à do desenho (render.ts): 5 linhas de 46 px,
+          // Geometria igual à do desenho (render.ts): 4 linhas de 46 px,
           // a primeira em CANVAS_H/2 - 38, cada uma num retângulo de
           // 340 px de largura (cx ± 170) por 32 px de altura (y-20..y+12).
           const raceFirstRowY = CANVAS_H / 2 - 38;
           const raceCx = CANVAS_W / 2;
           const clickedIdx = Math.floor((my - (raceFirstRowY - 20)) / 46);
           const clickedRow =
-            clickedIdx >= 0 && clickedIdx < 5 &&
+            clickedIdx >= 0 && clickedIdx < 4 &&
             my <= raceFirstRowY + clickedIdx * 46 + 12 &&
             mx >= raceCx - 170 && mx <= raceCx + 170
               ? clickedIdx
@@ -4014,12 +4017,12 @@ export default function Game() {
               raceCheckpointsEnabledRef.current = !raceCheckpointsEnabledRef.current;
             } else if (clickedRow === 2) {
               raceRoundTargetRef.current = (raceRoundTargetRef.current % 3 + 1) as 1 | 2 | 3;
-            } else if (clickedRow === 3) {
+            } else if (raceMenuModeRef.current === 'online') {
+              // ABRIR LOBBY — criar sala / entrar com código.
+              openOnlineLobby();
+            } else {
               raceMenuOpenRef.current = false;
               resetGame('race');
-            } else {
-              // ONLINE 1V1 — abre o lobby (criar sala / entrar com código).
-              openOnlineLobby();
             }
           }
           return;
@@ -4045,6 +4048,13 @@ export default function Game() {
           return;
         }
         if (mx >= raceBtnX && mx <= raceBtnX + raceBtnW && my >= raceBtnY && my <= raceBtnY + raceBtnH) {
+          raceMenuModeRef.current = 'cpu';
+          raceMenuOpenRef.current = true;
+          raceFocusRef.current = 0;
+          return;
+        }
+        if (mx >= onlineBtnX && mx <= onlineBtnX + onlineBtnW && my >= onlineBtnY && my <= onlineBtnY + onlineBtnH) {
+          raceMenuModeRef.current = 'online';
           raceMenuOpenRef.current = true;
           raceFocusRef.current = 0;
           return;
@@ -5279,29 +5289,31 @@ export default function Game() {
             raceLeftJustPressed.current = false;
             raceRightJustPressed.current = false;
           } else if (pauseUpJustPressed.current) {
-            raceFocusRef.current = (raceFocusRef.current - 1 + 5) % 5;
+            raceFocusRef.current = (raceFocusRef.current - 1 + 4) % 4;
             pauseUpJustPressed.current = false;
           } else if (pauseDownJustPressed.current) {
-            raceFocusRef.current = (raceFocusRef.current + 1) % 5;
+            raceFocusRef.current = (raceFocusRef.current + 1) % 4;
             pauseDownJustPressed.current = false;
           } else if (escJustPressed.current) {
             raceMenuOpenRef.current = false;
             escJustPressed.current = false;
           } else if (spaceJustPressed.current || enterJustPressed.current) {
             if (raceFocusRef.current === 3) {
-              raceMenuOpenRef.current = false;
-              resetGame('race');
-            } else if (raceFocusRef.current === 4) {
-              openOnlineLobby();
+              if (raceMenuModeRef.current === 'online') {
+                openOnlineLobby();
+              } else {
+                raceMenuOpenRef.current = false;
+                resetGame('race');
+              }
             }
             spaceJustPressed.current = false;
             enterJustPressed.current = false;
           }
         } else if (pauseUpJustPressed.current) {
-          menuFocusRef.current = (menuFocusRef.current - 1 + 5) % 5;
+          menuFocusRef.current = (menuFocusRef.current - 1 + 6) % 6;
           pauseUpJustPressed.current = false;
         } else if (pauseDownJustPressed.current) {
-          menuFocusRef.current = (menuFocusRef.current + 1) % 5;
+          menuFocusRef.current = (menuFocusRef.current + 1) % 6;
           pauseDownJustPressed.current = false;
         } else if (trainingJustPressed.current) {
           trainingJustPressed.current = false;
@@ -5358,11 +5370,16 @@ export default function Game() {
             gs.gamePhase = 'editor';
           }
         } else if (spaceJustPressed.current || enterJustPressed.current) {
-          if (menuFocusRef.current === 4) {
+          if (menuFocusRef.current === 5) {
             showOptionsRef.current = true;
-          } else if (menuFocusRef.current === 3) {
+          } else if (menuFocusRef.current === 4) {
             trainingJustPressed.current = true;
+          } else if (menuFocusRef.current === 3) {
+            raceMenuModeRef.current = 'online';
+            raceMenuOpenRef.current = true;
+            raceFocusRef.current = 0;
           } else if (menuFocusRef.current === 2) {
+            raceMenuModeRef.current = 'cpu';
             raceMenuOpenRef.current = true;
             raceFocusRef.current = 0;
           } else if (menuFocusRef.current === 1) {
@@ -7525,6 +7542,7 @@ export default function Game() {
           raceDroneEnabledRef.current,
           raceCheckpointsEnabledRef.current,
           raceRoundTargetRef.current,
+          raceMenuModeRef.current,
         );
         if (showOptionsRef.current) drawOptionsScreen(ctx);
       }

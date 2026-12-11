@@ -5020,9 +5020,9 @@ export function drawControls(ctx: CanvasRenderingContext2D): void {
 
 // --- Screens ---
 
-// Altura do painel do menu — 300 para os 5 itens.
+// Altura do painel do menu — 338 para os 6 itens.
 // Usada por getMenuHitAreas (posição do botão mute) e por drawMenuScreen.
-const MENU_PANEL_H = 300;
+const MENU_PANEL_H = 338;
 
 export function getMenuHitAreas() {
   const cx = CANVAS_W / 2;
@@ -5030,33 +5030,37 @@ export function getMenuHitAreas() {
   const storyBtnW = 200;
   const storyBtnH = 40;
   const storyBtnX = cx - storyBtnW / 2;
-  const storyBtnY = cy - 48;
+  const storyBtnY = cy - 84;
   const chapterBtnW = 200;
   const chapterBtnH = 34;
   const chapterBtnX = cx - chapterBtnW / 2;
-  const chapterBtnY = cy - 4;
+  const chapterBtnY = cy - 40;
   const raceBtnW = 200;
   const raceBtnH = 34;
   const raceBtnX = cx - raceBtnW / 2;
-  const raceBtnY = cy + 34;
+  const raceBtnY = cy - 2;
+  const onlineBtnW = 200;
+  const onlineBtnH = 34;
+  const onlineBtnX = cx - onlineBtnW / 2;
+  const onlineBtnY = cy + 36;
   // Botões com a mesma largura (200) — antes treino tinha 170 e opções 140.
   const trainBtnW = 200;
   const trainBtnH = 34;
   const trainBtnX = cx - trainBtnW / 2;
-  const trainBtnY = cy + 72;
+  const trainBtnY = cy + 74;
   const optBtnW = 200;
   const optBtnH = 28;
   const optBtnX = cx - optBtnW / 2;
-  const optBtnY = cy + 110;
+  const optBtnY = cy + 112;
   const gearCx = cx + 210 - 22;
-  const gearCy = cy - 138 + 22;
+  const gearCy = cy - MENU_PANEL_H / 2 + 22;
   const gearR = 16;
   // Botão mute — canto inferior-esquerdo do painel
   const muteBtnX = cx - 210 + 8;
-  const muteBtnY = cy - 138 + MENU_PANEL_H - 28;
+  const muteBtnY = cy - MENU_PANEL_H / 2 + MENU_PANEL_H - 28;
   const muteBtnW = 76;
   const muteBtnH = 20;
-  return { storyBtnX, storyBtnY, storyBtnW, storyBtnH, chapterBtnX, chapterBtnY, chapterBtnW, chapterBtnH, raceBtnX, raceBtnY, raceBtnW, raceBtnH, trainBtnX, trainBtnY, trainBtnW, trainBtnH, optBtnX, optBtnY, optBtnW, optBtnH, gearCx, gearCy, gearR, muteBtnX, muteBtnY, muteBtnW, muteBtnH };
+  return { storyBtnX, storyBtnY, storyBtnW, storyBtnH, chapterBtnX, chapterBtnY, chapterBtnW, chapterBtnH, raceBtnX, raceBtnY, raceBtnW, raceBtnH, onlineBtnX, onlineBtnY, onlineBtnW, onlineBtnH, trainBtnX, trainBtnY, trainBtnW, trainBtnH, optBtnX, optBtnY, optBtnW, optBtnH, gearCx, gearCy, gearR, muteBtnX, muteBtnY, muteBtnW, muteBtnH };
 }
 
 export function drawMenuScreen(
@@ -5068,11 +5072,12 @@ export function drawMenuScreen(
   raceDroneEnabled = true,
   raceCheckpointsEnabled = true,
   raceRoundTarget: 1 | 2 | 3 = 1,
+  raceMenuMode: 'cpu' | 'online' = 'cpu',
 ): void {
   const cx = CANVAS_W / 2;
   const cy = CANVAS_H / 2;
   const panelX = cx - 210;
-  const panelY = cy - 138;
+  const panelY = cy - MENU_PANEL_H / 2;
   const panelW = 420;
   const panelH = MENU_PANEL_H;
 
@@ -5102,7 +5107,7 @@ export function drawMenuScreen(
   ctx.strokeRect(panelX + 4, panelY + 4, panelW - 8, panelH - 8);
 
   // Gear icon — top-right corner of panel (editor de fase)
-  const { gearCx, gearCy, gearR, storyBtnX, storyBtnY, storyBtnW, storyBtnH, chapterBtnX, chapterBtnY, chapterBtnW, chapterBtnH, raceBtnX, raceBtnY, raceBtnW, raceBtnH, trainBtnX, trainBtnY, trainBtnW, trainBtnH, optBtnX, optBtnY, optBtnW, optBtnH } = getMenuHitAreas();
+  const { gearCx, gearCy, gearR, storyBtnX, storyBtnY, storyBtnW, storyBtnH, chapterBtnX, chapterBtnY, chapterBtnW, chapterBtnH, raceBtnX, raceBtnY, raceBtnW, raceBtnH, onlineBtnX, onlineBtnY, onlineBtnW, onlineBtnH, trainBtnX, trainBtnY, trainBtnW, trainBtnH, optBtnX, optBtnY, optBtnW, optBtnH } = getMenuHitAreas();
   ctx.fillStyle = 'rgba(55,50,85,0.85)';
   ctx.beginPath();
   ctx.arc(gearCx, gearCy, gearR, 0, Math.PI * 2);
@@ -5121,15 +5126,15 @@ export function drawMenuScreen(
   ctx.shadowBlur = 14;
   ctx.fillStyle = '#d8d5e8';
   ctx.font = 'bold 26px monospace';
-  ctx.fillText('O PREÇO DA ORDEM', cx, cy - 78);
+  ctx.fillText('O PREÇO DA ORDEM', cx, panelY + 42);
   ctx.restore();
 
   // Divider below title
   ctx.strokeStyle = 'rgba(80,75,110,0.4)';
   ctx.lineWidth = 1;
   ctx.beginPath();
-  ctx.moveTo(cx - 160, cy - 58);
-  ctx.lineTo(cx + 160, cy - 58);
+  ctx.moveTo(cx - 160, panelY + 62);
+  ctx.lineTo(cx + 160, panelY + 62);
   ctx.stroke();
 
   // ── Cores compartilhadas: TODOS os botões em amarelo forte; o focado
@@ -5200,20 +5205,33 @@ export function drawMenuScreen(
   ctx.font = '9px monospace';
   ctx.fillText('ESPAÇO', cx, chapterBtnY + 29);
 
-  // CORRIDA button (focus 2)
+  // CORRIDA CONTRA CPU button (focus 2)
   const raceFocused = menuFocus === 2;
   ctx.fillStyle = raceFocused ? FOCUSED_BG : UNFOCUSED_BG;
   ctx.fillRect(raceBtnX, raceBtnY, raceBtnW, raceBtnH);
   strokeButtonRect(raceBtnX, raceBtnY, raceBtnW, raceBtnH, raceFocused, FOCUSED_BORDER);
   ctx.fillStyle = raceFocused ? FOCUSED_TEXT : UNFOCUSED_TEXT;
   ctx.font = raceFocused ? 'bold 14px monospace' : '14px monospace';
-  ctx.fillText('CORRIDA', cx, raceBtnY + 18);
+  ctx.fillText('CORRIDA CONTRA CPU', cx, raceBtnY + 18);
   ctx.fillStyle = raceFocused ? FOCUSED_SUB : UNFOCUSED_SUB;
   ctx.font = '9px monospace';
   ctx.fillText('ESPAÇO', cx, raceBtnY + 29);
 
-  // SALA DE TREINO button (focus 3)
-  const trainFocused = menuFocus === 3;
+  // CORRIDA ONLINE 1X1 button (focus 3) — na tela principal, sem
+  // ficar escondido dentro do submenu de corrida
+  const onlineFocused = menuFocus === 3;
+  ctx.fillStyle = onlineFocused ? FOCUSED_BG : UNFOCUSED_BG;
+  ctx.fillRect(onlineBtnX, onlineBtnY, onlineBtnW, onlineBtnH);
+  strokeButtonRect(onlineBtnX, onlineBtnY, onlineBtnW, onlineBtnH, onlineFocused, FOCUSED_BORDER);
+  ctx.fillStyle = onlineFocused ? FOCUSED_TEXT : UNFOCUSED_TEXT;
+  ctx.font = onlineFocused ? 'bold 14px monospace' : '14px monospace';
+  ctx.fillText('CORRIDA ONLINE 1X1', cx, onlineBtnY + 18);
+  ctx.fillStyle = onlineFocused ? FOCUSED_SUB : UNFOCUSED_SUB;
+  ctx.font = '9px monospace';
+  ctx.fillText('ESPAÇO', cx, onlineBtnY + 29);
+
+  // SALA DE TREINO button (focus 4)
+  const trainFocused = menuFocus === 4;
   ctx.fillStyle = trainFocused ? FOCUSED_BG : UNFOCUSED_BG;
   ctx.fillRect(trainBtnX, trainBtnY, trainBtnW, trainBtnH);
   strokeButtonRect(trainBtnX, trainBtnY, trainBtnW, trainBtnH, trainFocused, FOCUSED_BORDER);
@@ -5224,8 +5242,8 @@ export function drawMenuScreen(
   ctx.font = '9px monospace';
   ctx.fillText('T', cx, trainBtnY + 30);
 
-  // OPÇÕES button (focus 4)
-  const optFocused = menuFocus === 4;
+  // OPÇÕES button (focus 5)
+  const optFocused = menuFocus === 5;
   ctx.fillStyle = optFocused ? FOCUSED_BG : UNFOCUSED_BG;
   ctx.fillRect(optBtnX, optBtnY, optBtnW, optBtnH);
   strokeButtonRect(optBtnX, optBtnY, optBtnW, optBtnH, optFocused, FOCUSED_BORDER);
@@ -5271,13 +5289,12 @@ export function drawMenuScreen(
     ctx.fillStyle = 'rgba(255,190,70,0.95)';
     ctx.font = 'bold 18px monospace';
     ctx.textAlign = 'center';
-    ctx.fillText('MODO CORRIDA', cx, cy - 76);
+    ctx.fillText(raceMenuMode === 'online' ? 'CORRIDA ONLINE 1X1' : 'CORRIDA CONTRA CPU', cx, cy - 76);
     const items = [
       { label: 'DRONE:', value: raceDroneEnabled ? 'SIM' : 'NÃO', configurable: true },
       { label: 'CHECKPOINTS:', value: raceCheckpointsEnabled ? 'SIM' : 'NÃO', configurable: true },
       { label: 'VITÓRIAS P/ VENCER:', value: String(raceRoundTarget), configurable: true },
-      { label: 'INICIAR', value: '', configurable: false },
-      { label: 'ONLINE 1V1', value: '', configurable: false },
+      { label: raceMenuMode === 'online' ? 'ABRIR LOBBY' : 'INICIAR', value: '', configurable: false },
     ];
     items.forEach((label, index) => {
       const y = cy - 38 + index * 46;
