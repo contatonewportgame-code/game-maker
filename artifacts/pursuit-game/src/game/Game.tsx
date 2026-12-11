@@ -3227,7 +3227,13 @@ export default function Game() {
       const t = e.target as HTMLElement | null;
       return !!t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable);
     };
-    const kd = (e: KeyboardEvent) => { if (isTypingInField(e)) return; initAudio(); onKey(e, true); };
+    const kd = (e: KeyboardEvent) => {
+      // Escape atravessa mesmo digitando num campo (apelido/código):
+      // é a tecla de voltar/fechar o painel.
+      if (isTypingInField(e) && e.code !== 'Escape') return;
+      if (e.code === 'Escape' && isTypingInField(e)) (e.target as HTMLElement).blur();
+      initAudio(); onKey(e, true);
+    };
     const ku = (e: KeyboardEvent) => { if (isTypingInField(e)) return; onKey(e, false); };
     window.addEventListener('keydown', kd);
     window.addEventListener('keyup', ku);
@@ -5214,7 +5220,7 @@ export default function Game() {
       // --- Update ---
       if (gs.gamePhase === 'menu') {
         // Lobby online aberto sobre o menu: nenhuma tecla do menu age por
-        // trás dele. Escape fecha o lobby e volta ao submenu de corrida
+        // trás dele. Escape fecha o lobby e volta ao menu principal
         // (e sai da sala, se já entrou).
         if (onlinePanelOpenRef.current) {
           if (escJustPressed.current) closeOnlinePanelBackToRace();
