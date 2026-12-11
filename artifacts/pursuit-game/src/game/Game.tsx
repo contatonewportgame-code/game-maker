@@ -8219,29 +8219,6 @@ export default function Game() {
         </div>
       )}
 
-      {/* Botão fixo HISTÓRICO — abre painel de versões salvas (oculto na sala de treino) */}
-      <button
-        onClick={openHistory}
-        title="Histórico de versões salvas (level-patch.json)"
-        style={{
-          position: 'absolute',
-          left: 12,
-          bottom: 12,
-          display: gsRef.current?.gamePhase === 'training' ? 'none' : undefined,
-          background: 'rgba(20,30,50,0.85)',
-          color: 'rgba(180,210,255,0.9)',
-          border: '1px solid rgba(120,160,220,0.5)',
-          borderRadius: 4,
-          padding: '5px 10px',
-          fontSize: 11,
-          fontFamily: 'monospace',
-          cursor: 'pointer',
-          zIndex: 50,
-        }}
-      >
-        ⟲ HISTÓRICO
-      </button>
-
       {/* Painel do histórico de versões */}
       {showHistory && (
         <div
