@@ -1,6 +1,6 @@
 import type { Platform } from './types';
 import { GROUND_Y, CANVAS_H, CANVAS_W } from './constants';
-import abandonedCarSpriteUrl from '@assets/carro_abandonado_pixelart_1776652992846.png';
+import abandonedCarSpriteUrl from '@assets/carro_abandonado_pixelart_1776652992846.webp';
 
 const GH = 30;
 const CAN_W = 90;
@@ -370,7 +370,7 @@ export function generateLevel(): Platform[] {
       { x: 322, y: 204, w: 132, h: 71 },
       { x: 45, y: 208, w: 132, h: 72 },
     ],
-    customSpriteName: 'carro_abandonado_pixelart_1776652992846.png',
+    customSpriteName: 'carro_abandonado_pixelart_1776652992846.webp',
     customSpriteDataUrl: abandonedCarSpriteUrl,
     vaultTrigger: true,
     vaultFrontOnly: true, // kong vault só pela frente; pulo do topo é livre

@@ -12,31 +12,31 @@ import {
 } from './multiplayer';
 import { CAPITULO_1_TEXTO } from './capitulo1';
 import type { GameState, Keys, Player, Drone, Platform, Bystander } from './types';
-import spriteUrl from '/horacio_transparent.png';
-import runSheetUrl from '/run_sheet_transparent.png';
-import idleUrl from '/idle_transparent.png';
-import rollSheetUrl from '/roll_sheet.png';
-import jumpSheetUrl from '/jump_sheet.png';
-import diveJumpSheetUrl from '/dive_jump_sheet.png';
-import wallRunSheetUrl from '@assets/Wall_Run_1776005817769.png';
-import mortalSheetUrl from '@assets/mortal_1776009939272.png';
-import subidaSheetUrl from '@assets/subida_1776012458574.png';
-import sideFlipSheetUrl from '@assets/SIDE_FLIP_1776053462942.png';
-import ladderClimbUrl from '@assets/image_1776998047300.png';
-import ladderDescendUrl from '@assets/image_1776998292447.png';
-import fireEscapeFloorUrl from '@assets/image_1776998525637.png';
+import spriteUrl from '/horacio_transparent.webp';
+import runSheetUrl from '/run_sheet_transparent.webp';
+import idleUrl from '/idle_transparent.webp';
+import rollSheetUrl from '/roll_sheet.webp';
+import jumpSheetUrl from '/jump_sheet.webp';
+import diveJumpSheetUrl from '/dive_jump_sheet.webp';
+import wallRunSheetUrl from '@assets/Wall_Run_1776005817769.webp';
+import mortalSheetUrl from '@assets/mortal_1776009939272.webp';
+import subidaSheetUrl from '@assets/subida_1776012458574.webp';
+import sideFlipSheetUrl from '@assets/SIDE_FLIP_1776053462942.webp';
+import ladderClimbUrl from '@assets/image_1776998047300.webp';
+import ladderDescendUrl from '@assets/image_1776998292447.webp';
+import fireEscapeFloorUrl from '@assets/image_1776998525637.webp';
 import dogGrowlUrl from '@assets/GRUNIDO_1782588705391.mp3';
-import dogSheetUrl from '@assets/DOG_1776795245228.png';
-import dogIdleUrl from '@assets/image_1776737992484.png';
-import bystander1Url from '@assets/1b_1777223906240.png';
-import bystander2Url from '@assets/2b_1777223906243.png';
-import bystander3Url from '@assets/image_1778075246986.png';
-import bystander4Url from '@assets/mulher_1778075255529.png';
-import npcHitUrl from '@assets/image_1778079852355.png';
-import standingTireUrl from '@assets/pneu_1776643651883.png';
-import rollingTireUrl from '@assets/pneu2_1776643651884.png';
-import kongVaultStartUrl from '@assets/kong_vault_start_nobg.png';
-import kongVaultAirUrl from '@assets/kong_vault_air_nobg.png';
+import dogSheetUrl from '@assets/DOG_1776795245228.webp';
+import dogIdleUrl from '@assets/image_1776737992484.webp';
+import bystander1Url from '@assets/1b_1777223906240.webp';
+import bystander2Url from '@assets/2b_1777223906243.webp';
+import bystander3Url from '@assets/image_1778075246986.webp';
+import bystander4Url from '@assets/mulher_1778075255529.webp';
+import npcHitUrl from '@assets/image_1778079852355.webp';
+import standingTireUrl from '@assets/pneu_1776643651883.webp';
+import rollingTireUrl from '@assets/pneu2_1776643651884.webp';
+import kongVaultStartUrl from '@assets/kong_vault_start_nobg.webp';
+import kongVaultAirUrl from '@assets/kong_vault_air_nobg.webp';
 import {
   CANVAS_W, CANVAS_H, GROUND_Y, PLAYER_W, PLAYER_H, DRONE_W, DRONE_H,
   PLAYER_MAX_HEALTH, SHOOT_COOLDOWN, BULLET_SPEED, CAMERA_LEAD_X, COLORS,
@@ -2840,7 +2840,7 @@ export default function Game() {
         stripped.onload = () => { carroImgRef.current = stripped; };
       }
     };
-    carroImg.src = '/carro.png';
+    carroImg.src = '/carro.webp';
 
     const standingTireImg = new Image();
     standingTireImg.onload = () => {
@@ -4152,7 +4152,7 @@ export default function Game() {
           else if (_selPlat?.type === 'obstacle') category = 'obstacle';
           else if (
             _selPlat?.type === 'car' ||
-            (_selPlat?.type === 'sprite' && _selPlat?.customSpriteName === 'carro_abandonado_pixelart_1776652992846.png')
+            (_selPlat?.type === 'sprite' && _selPlat?.customSpriteName === 'carro_abandonado_pixelart_1776652992846.webp')
           ) category = 'car';
           else if (editorAttachedSpriteSelectedRef.current !== null) category = 'horacio';
           if (category) {
@@ -7482,7 +7482,7 @@ export default function Game() {
             _sfxCat = { vol: sfxCategoryVolumesRef.current['obstacle'] ?? 0.5, label: 'LATÃO' };
           } else if (
             _sPl?.type === 'car' ||
-            (_sPl?.type === 'sprite' && _sPl?.customSpriteName === 'carro_abandonado_pixelart_1776652992846.png')
+            (_sPl?.type === 'sprite' && _sPl?.customSpriteName === 'carro_abandonado_pixelart_1776652992846.webp')
           ) {
             _sfxCat = { vol: sfxCategoryVolumesRef.current['car'] ?? 1, label: 'CARRO' };
           } else if (editorAttachedSpriteSelectedRef.current !== null) {

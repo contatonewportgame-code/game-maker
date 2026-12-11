@@ -26,12 +26,12 @@ function _getHurtCtx(w: number, h: number): CanvasRenderingContext2D | null {
   return _hurtCtx;
 }
 
-// Sprite sheet regions in the 256x256 source image (pixel art, /4 do original 1024x1024)
+// Sprite sheet regions in the 512x512 source image (meio-termo WebP, metade do original 1024x1024)
 // Three characters: idle (front) | run (side) | jump (crouched)
 const SPRITE_REGIONS = {
-  idle: { sx: 7,   sy: 24, sw: 68, sh: 180 },
-  run:  { sx: 86,  sy: 19, sw: 77, sh: 193 },
-  jump: { sx: 171, sy: 13, sw: 82, sh: 190 },
+  idle: { sx: 14,  sy: 48, sw: 136, sh: 360 },
+  run:  { sx: 172, sy: 38, sw: 154, sh: 386 },
+  jump: { sx: 342, sy: 26, sw: 164, sh: 380 },
 };
 
 // Display heights — each animation has its own height so they all
@@ -41,9 +41,9 @@ const RUN_DISPLAY_H    = 160;   // run sheet
 const JUMP_DISPLAY_H   = 125;   // jump/fall sprite display height
 
 const SPRITE_DISPLAY_W: Record<string, number> = {
-  idle: Math.round(SPRITE_DISPLAY_H * (68 / 180)),
-  run:  Math.round(RUN_DISPLAY_H    * (77 / 193)),
-  jump: Math.round(JUMP_DISPLAY_H   * (82 / 190)),
+  idle: Math.round(SPRITE_DISPLAY_H * (136 / 360)),
+  run:  Math.round(RUN_DISPLAY_H    * (154 / 386)),
+  jump: Math.round(JUMP_DISPLAY_H   * (164 / 380)),
 };
 
 // Standalone idle sprite: 108×135px, facing right in action stance
@@ -53,13 +53,13 @@ const IDLE_SPRITE = {
   displayW: Math.round(SPRITE_DISPLAY_H * (108 / 135)),
 };
 
-// Run animation sheet: 212×79px, 4 frames side by side (pixel art, /4 do original 851×315)
+// Run animation sheet: 424×158px, 4 frames side by side (meio-termo WebP, metade do original 851×315)
 const RUN_SHEET = {
   frameCount: 4,
-  frameW: 53,   // 212 / 4 = 53px per frame
-  frameH: 79,
+  frameW: 106,   // 424 / 4 = 106px per frame
+  frameH: 158,
   displayH: RUN_DISPLAY_H,
-  displayW: Math.round(RUN_DISPLAY_H * (53 / 79)),
+  displayW: Math.round(RUN_DISPLAY_H * (106 / 158)),
 };
 
 // --- Background & Buildings ---
@@ -2169,7 +2169,7 @@ export function drawFlyingTires(
     ctx.rotate(t.angle);
 
     if (rollingTireImg && rollingTireImg.complete && rollingTireImg.naturalWidth > 0) {
-      ctx.imageSmoothingEnabled = false;
+      ctx.imageSmoothingEnabled = true;
       ctx.drawImage(rollingTireImg, -r, -r, r * 2, r * 2);
       ctx.imageSmoothingEnabled = true;
       ctx.restore();
@@ -2260,7 +2260,7 @@ export function drawPlatforms(
         const srcW = img.naturalWidth * ((plat.w - cropLeft - cropRight) / plat.w);
         const srcH = img.naturalHeight * ((plat.h - cropTop - cropBottom) / plat.h);
         ctx.globalAlpha = 1;
-        ctx.imageSmoothingEnabled = false;
+        ctx.imageSmoothingEnabled = true;
         ctx.drawImage(img, srcX, srcY, srcW, srcH, sx + cropLeft, plat.y + cropTop, plat.w - cropLeft - cropRight, plat.h - cropTop - cropBottom);
         ctx.imageSmoothingEnabled = true;
       } else {
@@ -2355,7 +2355,7 @@ export function drawPlatforms(
         // Sombra no chão
         ctx.fillStyle = 'rgba(0,0,0,0.38)';
         ctx.fillRect(x + w * 0.05, y + h * 0.96, w * 0.90, h * 0.04);
-        ctx.imageSmoothingEnabled = false;
+        ctx.imageSmoothingEnabled = true;
         ctx.drawImage(carroImg, sx0, sy0, sw0, sh0, dx0, dy0, dw0, dh0);
         ctx.imageSmoothingEnabled = true;
         restorePlatformRotation();
@@ -3169,7 +3169,7 @@ export function drawTireHideouts(
     ctx.fillRect(sx + plat.w * 0.08, plat.y + plat.h - 8, plat.w * 0.84, 10);
 
     if (standingTireImg && standingTireImg.complete && standingTireImg.naturalWidth > 0) {
-      ctx.imageSmoothingEnabled = false;
+      ctx.imageSmoothingEnabled = true;
       ctx.drawImage(standingTireImg, sx, plat.y, plat.w, plat.h);
       ctx.imageSmoothingEnabled = true;
       if (hasRotation) ctx.restore();
@@ -3278,25 +3278,25 @@ export const PLAYER_POSE_LABELS: Record<PlayerPoseKey, string> = {
   kongVaultAir: 'KONG VAULT (AR)',
 };
 
-// Jump animation sheet: 212×75px, 2 frames side by side (pixel art, /4 do original 851×300;
-// o separador de 1px do original foi removido na conversao — frames colados, 106px cada)
-// Frame 0 (left):  character going up   — sx=0,   w=106
-// Frame 1 (right): character falling    — sx=106,  w=106
+// Jump animation sheet: 424×150px, 2 frames side by side (meio-termo WebP, metade do original 851×300;
+// o separador de 1px do original foi removido na conversao — frames colados, 212px cada)
+// Frame 0 (left):  character going up   — sx=0,   w=212
+// Frame 1 (right): character falling    — sx=212,  w=212
 const JUMP_SHEET = {
   frameCount: 2,
-  frameW: 106,          // each frame width
-  frameH: 75,
+  frameW: 212,          // each frame width
+  frameH: 150,
   displayH: JUMP_DISPLAY_H,
   get displayW() { return Math.round(this.displayH * (this.frameW / this.frameH)); },
   // source X for each frame
-  frameSrcX: [0, 106] as const,
+  frameSrcX: [0, 212] as const,
 };
 
-// Roll spritesheet: 212×75, 4 frames side by side (pixel art, /4 do original 851×300)
+// Roll spritesheet: 424×150, 4 frames side by side (meio-termo WebP, metade do original 851×300)
 const ROLL_SHEET = {
   frameCount: 4,
-  frameW: 53,  // 212 / 4 = 53px per frame
-  frameH: 75,
+  frameW: 106,  // 424 / 4 = 106px per frame
+  frameH: 150,
   displayH: 175,                 // display height — compact/crouched
   get displayW() { return Math.round(this.displayH * (this.frameW / this.frameH)); },
 };
@@ -4009,18 +4009,18 @@ export function drawHoracioSpriteInfo(
   const isClimbing  = p.state === 'climb';
   const climbingUp  = isClimbing && p.vy <= 0;
   const rows: SpriteRow[] = [
-    { label: 'estático',      file: 'horacio_transparent.png',        active: p.state === 'idle' && Math.abs(p.vx) < 0.5 },
-    { label: 'idle animado',  file: 'idle_transparent.png',           active: p.state === 'idle' && Math.abs(p.vx) < 0.5 },
-    { label: 'corrida',       file: 'run_sheet_transparent.png',      active: p.state === 'run' },
-    { label: 'rolamento',     file: 'roll_sheet.png',                 active: p.state === 'roll' },
-    { label: 'pulo / queda',  file: 'jump_sheet.png',                 active: p.state === 'jump' || p.state === 'fall' },
-    { label: 'dive jump',     file: 'dive_jump_sheet.png',            active: p.isDivejumping },
-    { label: 'wall run',      file: 'Wall_Run_1776005817769.png',     active: p.state === 'wallrun' },
-    { label: 'wall flip',     file: 'mortal_1776009939272.png',       active: p.state === 'wallflip' },
-    { label: 'subida parede', file: 'subida_1776012458574.png',       active: p.state === 'wallclimb' },
-    { label: 'side flip',     file: 'SIDE_FLIP_1776053462942.png',    active: p.state === 'sideflip' },
-    { label: 'escada sobe',   file: 'image_1776998047300.png',        active: isClimbing && climbingUp },
-    { label: 'escada desce',  file: 'image_1776998292447.png',        active: isClimbing && !climbingUp },
+    { label: 'estático',      file: 'horacio_transparent.webp',        active: p.state === 'idle' && Math.abs(p.vx) < 0.5 },
+    { label: 'idle animado',  file: 'idle_transparent.webp',           active: p.state === 'idle' && Math.abs(p.vx) < 0.5 },
+    { label: 'corrida',       file: 'run_sheet_transparent.webp',      active: p.state === 'run' },
+    { label: 'rolamento',     file: 'roll_sheet.webp',                 active: p.state === 'roll' },
+    { label: 'pulo / queda',  file: 'jump_sheet.webp',                 active: p.state === 'jump' || p.state === 'fall' },
+    { label: 'dive jump',     file: 'dive_jump_sheet.webp',            active: p.isDivejumping },
+    { label: 'wall run',      file: 'Wall_Run_1776005817769.webp',     active: p.state === 'wallrun' },
+    { label: 'wall flip',     file: 'mortal_1776009939272.webp',       active: p.state === 'wallflip' },
+    { label: 'subida parede', file: 'subida_1776012458574.webp',       active: p.state === 'wallclimb' },
+    { label: 'side flip',     file: 'SIDE_FLIP_1776053462942.webp',    active: p.state === 'sideflip' },
+    { label: 'escada sobe',   file: 'image_1776998047300.webp',        active: isClimbing && climbingUp },
+    { label: 'escada desce',  file: 'image_1776998292447.webp',        active: isClimbing && !climbingUp },
   ];
 
   const activeRow = rows.find(r => r.active) ?? rows[0];
@@ -4609,7 +4609,7 @@ export function drawDogs(
   // The sprite sheet has 3 frames side by side, with label text at the bottom.
   // Asymmetric inset removes bleed from the previous frame on the left side.
   const rawFrameW = Math.floor(imgW / 3);
-  const leftInset = 5;  // pixel art: 18 / 4 (folha do cao agora 213px de largura)
+  const leftInset = 10;  // meio-termo WebP: 18 / 2 (folha do cao agora 426px de largura)
   const frameW = rawFrameW - leftInset;
   const srcH = Math.floor(imgH * 0.78);
 
@@ -4723,7 +4723,7 @@ export function drawBystanders(
     const frameW = Math.floor(imgW / 3);   // 3 frames lado a lado
     const frameH = imgH;
 
-    // Sprites 1+2: 213x79px, 3 frames (frameW=71, frameH=79) — pixel art, /4 do original 851x315.
+    // Sprites 1+2: 426x158px, 3 frames (frameW=142, frameH=158) — meio-termo WebP, metade do original 851x315.
     // Sprite 1 (marrom): caixa sit ocupa ~88% do frame → offset 47.
     // Sprite 2 (verde): caixa sit ligeiramente acima do fundo → offset 36.
     // Sprites 3+4 (senhor/mulher): sem pose sentado — offset fixo 26 em todos os estados.

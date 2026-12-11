@@ -31,8 +31,8 @@ export const SIDEFLIP_BOOST = -3.5; // small upward impulse on double-jump to co
 
 export const DIVEJUMP_SPEED = 14;
 export const DIVEJUMP_JUMP_FORCE = -9.5;
-export const DIVE_FRAME_W = 71;  // pixel art: 213 / 3 (era 284, do original 851×300)
-export const DIVE_FRAME_H = 75;  // pixel art: 300 / 4 (era 300)
+export const DIVE_FRAME_W = 142;  // meio-termo WebP: folha 426×150 (metade do original 851×300)
+export const DIVE_FRAME_H = 150;
 export const DIVE_DISPLAY_H = 240;
 
 // Energia de mergulho — gasta ~1/3 por mergulho (permite 3 seguidos), recarrega com o tempo

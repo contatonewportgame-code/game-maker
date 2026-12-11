@@ -2222,7 +2222,7 @@ export function updateBullets(
           onObstacleHit?.(plat.sfxVolume ?? 1);
         } else if (
           plat.type === 'car' ||
-          (plat.type === 'sprite' && plat.customSpriteName === 'carro_abandonado_pixelart_1776652992846.png')
+          (plat.type === 'sprite' && plat.customSpriteName === 'carro_abandonado_pixelart_1776652992846.webp')
         ) {
           spawnCarSparks(particles, b.x, b.y);
           onCarHit?.(plat.sfxVolume ?? 1);
