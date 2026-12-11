@@ -4830,10 +4830,10 @@ export function drawHUD(
   const p = gs.player;
   const score = Math.floor(p.distanceTraveled / 10);
 
-  // ── Painel de sangue/vidas ──────────────────────────────────────────
+  // ── Painel de vidas/HP ──────────────────────────────────────────
   // Cartão escuro arredondado com fio dourado (mesma linguagem do menu e
   // do botão RANKING), segmentos com gradiente + brilho e slots vazios
-  // discretos. Sangue crítico (1 ponto) pulsa para chamar atenção.
+  // discretos. Vida crítica (1 ponto) pulsa para chamar atenção.
   const PX = 10, PY = 10, PW = 252, PH = 78;
   const panelGrad = ctx.createLinearGradient(0, PY, 0, PY + PH);
   panelGrad.addColorStop(0, 'rgba(24,20,28,0.90)');
@@ -4891,8 +4891,8 @@ export function drawHUD(
   ctx.textBaseline = 'middle';
   ctx.font = 'bold 9px monospace';
   ctx.fillStyle = 'rgba(216,208,200,0.75)';
-  ctx.fillText('SANGUE', PX + 14, PY + 18);
-  ctx.fillText('VIDAS', PX + 14, PY + 38);
+  ctx.fillText('VIDAS', PX + 14, PY + 18);
+  ctx.fillText('HP', PX + 14, PY + 38);
 
   const bloodPulse = p.health <= 1
     ? 0.55 + 0.45 * Math.abs(Math.sin(gs.time * 0.008))
