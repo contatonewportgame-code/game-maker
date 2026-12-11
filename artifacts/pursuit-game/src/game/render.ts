@@ -7052,63 +7052,151 @@ export function drawGameOverScreen(ctx: CanvasRenderingContext2D, score: number,
   ctx.textAlign = 'left';
 }
 
+// Geometria dos botões da pausa (desenho e clique/toque compartilham)
+export function getPauseHitAreas() {
+  const cx = CANVAS_W / 2;
+  const cy = CANVAS_H / 2;
+  return {
+    continueBtn: { x: cx - 150, y: cy - 6, w: 300, h: 44 },
+    menuBtn: { x: cx - 150, y: cy + 50, w: 300, h: 44 },
+  };
+}
+
 export function drawPauseScreen(ctx: CanvasRenderingContext2D, selection: number): void {
-  ctx.fillStyle = 'rgba(0,0,0,0.62)';
+  ctx.fillStyle = 'rgba(4,6,16,0.66)';
   ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
 
   const cx = CANVAS_W / 2;
   const cy = CANVAS_H / 2;
+  const panelX = cx - 210;
+  const panelY = cy - 128;
+  const panelW = 420;
+  const panelH = 256;
 
-  // Panel
-  ctx.fillStyle = 'rgba(18,15,30,0.97)';
-  ctx.fillRect(cx - 200, cy - 110, 400, 230);
-  ctx.strokeStyle = 'rgba(100,90,140,0.8)';
+  // Painel — mesmo cartão da tela inicial: gradiente azul-marinho,
+  // sombra, moldura dourada e fio de luz no topo.
+  ctx.save();
+  ctx.shadowColor = 'rgba(0,0,0,0.75)';
+  ctx.shadowBlur = 42;
+  ctx.shadowOffsetY = 10;
+  const panelGrad = ctx.createLinearGradient(0, panelY, 0, panelY + panelH);
+  panelGrad.addColorStop(0, 'rgba(17,22,42,0.96)');
+  panelGrad.addColorStop(1, 'rgba(9,11,24,0.97)');
+  ctx.beginPath();
+  ctx.roundRect(panelX, panelY, panelW, panelH, 14);
+  ctx.fillStyle = panelGrad;
+  ctx.fill();
+  ctx.restore();
+  ctx.beginPath();
+  ctx.roundRect(panelX, panelY, panelW, panelH, 14);
+  ctx.strokeStyle = 'rgba(200,160,75,0.55)';
   ctx.lineWidth = 1;
-  ctx.strokeRect(cx - 200, cy - 110, 400, 230);
-
-  // Top accent
-  ctx.fillStyle = 'rgba(255,200,60,0.7)';
-  ctx.fillRect(cx - 200, cy - 110, 400, 3);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(panelX + 16, panelY + 1.5);
+  ctx.lineTo(panelX + panelW - 16, panelY + 1.5);
+  ctx.strokeStyle = 'rgba(180,210,255,0.28)';
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.roundRect(panelX + 5, panelY + 5, panelW - 10, panelH - 10, 10);
+  ctx.strokeStyle = 'rgba(200,160,75,0.22)';
+  ctx.stroke();
 
   ctx.textAlign = 'center';
 
-  ctx.fillStyle = 'rgba(255,200,60,0.9)';
-  ctx.font = 'bold 22px monospace';
-  ctx.fillText('⏸  PAUSADO', cx, cy - 68);
-
-  ctx.strokeStyle = 'rgba(80,75,110,0.4)';
-  ctx.lineWidth = 1;
+  // Olho de vigilância pulsante + título em gradiente, como no menu
+  const now = performance.now();
+  const eyePulse = 0.6 + 0.4 * Math.sin(now * 0.005);
+  const eyeG = ctx.createRadialGradient(cx, panelY + 22, 0, cx, panelY + 22, 15);
+  eyeG.addColorStop(0, `rgba(255,60,50,${0.55 * eyePulse})`);
+  eyeG.addColorStop(1, 'rgba(255,60,50,0)');
+  ctx.fillStyle = eyeG;
   ctx.beginPath();
-  ctx.moveTo(cx - 150, cy - 48);
-  ctx.lineTo(cx + 150, cy - 48);
+  ctx.arc(cx, panelY + 22, 15, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#ff4a3d';
+  ctx.beginPath();
+  ctx.arc(cx, panelY + 22, 3, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.save();
+  ctx.shadowColor = 'rgba(90,160,255,0.65)';
+  ctx.shadowBlur = 16;
+  const titleGrad = ctx.createLinearGradient(0, panelY + 34, 0, panelY + 64);
+  titleGrad.addColorStop(0, '#ffffff');
+  titleGrad.addColorStop(0.55, '#cfe4ff');
+  titleGrad.addColorStop(1, '#7fb2ff');
+  ctx.fillStyle = titleGrad;
+  ctx.font = 'bold 27px monospace';
+  ctx.fillText('⏸ PAUSADO', cx, panelY + 62);
+  ctx.restore();
+
+  // Linha vermelha desvanecendo sob o título
+  const lineGrad = ctx.createLinearGradient(cx - 165, 0, cx + 165, 0);
+  lineGrad.addColorStop(0, 'rgba(255,70,60,0)');
+  lineGrad.addColorStop(0.5, 'rgba(255,70,60,0.75)');
+  lineGrad.addColorStop(1, 'rgba(255,70,60,0)');
+  ctx.strokeStyle = lineGrad;
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(cx - 165, panelY + 76);
+  ctx.lineTo(cx + 165, panelY + 76);
   ctx.stroke();
 
-  ctx.fillStyle = 'rgba(180,175,210,0.6)';
-  ctx.font = '11px monospace';
-  ctx.fillText('↑ ↓ NAVEGAR  |  ENTER / ESPAÇO CONFIRMAR  |  ESC CONTINUAR', cx, cy - 26);
+  ctx.fillStyle = 'rgba(200,224,255,0.65)';
+  ctx.font = '10px monospace';
+  ctx.fillText('↑ ↓ NAVEGAR  |  ENTER / ESPAÇO CONFIRMAR  |  ESC CONTINUAR', cx, panelY + 96);
 
-  // Option 0 — Continuar
-  const opt0Selected = selection === 0;
-  ctx.fillStyle = opt0Selected ? 'rgba(18,12,36,0.95)' : 'transparent';
-  if (opt0Selected) ctx.fillRect(cx - 160, cy - 8, 320, 38);
-  ctx.strokeStyle = opt0Selected ? 'rgba(0,200,255,0.7)' : 'transparent';
-  ctx.lineWidth = 1;
-  if (opt0Selected) ctx.strokeRect(cx - 160, cy - 8, 320, 38);
-
-  ctx.fillStyle = opt0Selected ? 'rgba(0,220,255,1)' : 'rgba(160,155,200,0.65)';
-  ctx.font = opt0Selected ? 'bold 16px monospace' : '15px monospace';
-  ctx.fillText(opt0Selected ? '▶  CONTINUAR' : '   CONTINUAR', cx, cy + 20);
-
-  // Option 1 — Menu inicial
-  const opt1Selected = selection === 1;
-  ctx.fillStyle = opt1Selected ? 'rgba(18,12,36,0.95)' : 'transparent';
-  if (opt1Selected) ctx.fillRect(cx - 160, cy + 44, 320, 38);
-  ctx.strokeStyle = opt1Selected ? 'rgba(255,100,100,0.7)' : 'transparent';
-  if (opt1Selected) ctx.strokeRect(cx - 160, cy + 44, 320, 38);
-
-  ctx.fillStyle = opt1Selected ? 'rgba(255,130,130,1)' : 'rgba(160,155,200,0.65)';
-  ctx.font = opt1Selected ? 'bold 16px monospace' : '15px monospace';
-  ctx.fillText(opt1Selected ? '▶  MENU INICIAL' : '   MENU INICIAL', cx, cy + 72);
+  // Botões azuis com gradiente e brilho de vidro, iguais aos do menu
+  const { continueBtn, menuBtn } = getPauseHitAreas();
+  const drawBtn = (b: { x: number; y: number; w: number; h: number }, label: string, focused: boolean) => {
+    const g = ctx.createLinearGradient(0, b.y, 0, b.y + b.h);
+    if (focused) {
+      g.addColorStop(0, '#5db2ff');
+      g.addColorStop(0.5, '#2f7de1');
+      g.addColorStop(1, '#1d5fc0');
+    } else {
+      g.addColorStop(0, '#2c5ea8');
+      g.addColorStop(0.5, '#21497f');
+      g.addColorStop(1, '#18365f');
+    }
+    ctx.beginPath();
+    ctx.roundRect(b.x, b.y, b.w, b.h, 7);
+    ctx.fillStyle = g;
+    ctx.fill();
+    ctx.beginPath();
+    ctx.roundRect(b.x + 2, b.y + 2, b.w - 4, b.h / 2 - 2, 5);
+    ctx.fillStyle = focused ? 'rgba(255,255,255,0.20)' : 'rgba(255,255,255,0.10)';
+    ctx.fill();
+    if (focused) {
+      ctx.save();
+      ctx.shadowColor = 'rgba(125,211,252,1.0)';
+      ctx.shadowBlur = 14;
+      ctx.strokeStyle = 'rgba(125,211,252,1.0)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(b.x, b.y, b.w, b.h, 7);
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = '#ffffff';
+      ctx.font = '12px monospace';
+      ctx.textAlign = 'left';
+      ctx.fillText('▶', b.x + 14, b.y + b.h / 2 + 4);
+      ctx.restore();
+      ctx.textAlign = 'center';
+    } else {
+      ctx.strokeStyle = 'rgba(125,180,255,0.45)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.roundRect(b.x, b.y, b.w, b.h, 7);
+      ctx.stroke();
+    }
+    ctx.fillStyle = focused ? '#ffffff' : '#eaf3ff';
+    ctx.font = focused ? 'bold 16px monospace' : '16px monospace';
+    ctx.fillText(label, cx, b.y + b.h / 2 + 6);
+  };
+  drawBtn(continueBtn, 'CONTINUAR', selection === 0);
+  drawBtn(menuBtn, 'MENU INICIAL', selection === 1);
 
   ctx.textAlign = 'left';
 }

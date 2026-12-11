@@ -66,7 +66,7 @@ import {
   drawSky, drawBuildings, drawAlleyDetails, drawJunkyardBackdrop, drawFireEscapeBuilding, drawFireEscapeFloors, drawGround, drawRiver, drawPotholes, drawShantyVillage, drawStaircase, drawStaircaseBuildingWall, drawHouseAfterStaircase, drawBlockingWall,
   drawStreetBuildings, drawPlatforms, drawFlyingTires, drawTireHideouts,
   drawStartingBackWall, drawPlayer, drawDrone, drawBullets, drawParticles,
-  drawHUD, drawControls, drawMenuScreen, drawGameOverScreen, drawPauseScreen, getMenuHitAreas,
+  drawHUD, drawControls, drawMenuScreen, drawGameOverScreen, drawPauseScreen, getMenuHitAreas, getPauseHitAreas,
   drawEditorUI, getMusicVolumeSliderRect, getSfxCategoryVolumeSliderRect, drawDogs, drawBystanders, drawVictoryScreen, drawRaceDefeatScreen, drawEndingBuilding,
   drawOptionsScreen, drawTrainingRoom, drawPlayerPoseEditorHandles, drawHoracioSpriteInfo, drawBystanderInfo, getBystanderPanelLayout,
   getHoracioVolumePanelLayout, drawHoracioVolumePanel,
@@ -4048,6 +4048,23 @@ export default function Game() {
     const onCanvasMouseDown = (e: MouseEvent) => {
       const gs = gsRef.current;
       if (!gs) return;
+
+        // Clique/toque nos botões da pausa
+      if (gs.gamePhase === 'paused' && e.button === 0) {
+        const canvas = canvasRef.current;
+        if (!canvas) return;
+        const rect = canvas.getBoundingClientRect();
+        const mx = (e.clientX - rect.left) * (CANVAS_W / rect.width);
+        const my = (e.clientY - rect.top) * (CANVAS_H / rect.height);
+        const { continueBtn, menuBtn } = getPauseHitAreas();
+        const hit = (b: { x: number; y: number; w: number; h: number }) =>
+          mx >= b.x && mx <= b.x + b.w && my >= b.y && my <= b.y + b.h;
+        if (hit(continueBtn) || hit(menuBtn)) {
+          pauseSelection.current = hit(menuBtn) ? 1 : 0;
+          enterJustPressed.current = true;
+        }
+        return;
+      }
 
         // Cliques no menu inicial (incluindo o submenu de corrida)
       if (gs.gamePhase === 'menu' && e.button === 0 && !showOptionsRef.current && !rankingPanelOpenRef.current && !onlinePanelOpenRef.current) {
@@ -9184,7 +9201,16 @@ export default function Game() {
       )}
 
       {/* Mobile controls — overlay absolutely positioned */}
-      <MobileControls keysRef={keysRef} spaceJustPressed={spaceJustPressed} />
+      <MobileControls
+        keysRef={keysRef}
+        spaceJustPressed={spaceJustPressed}
+        inMenu={inMenu}
+        onPausePress={() => {
+          // No online não pausa (congelaria o relógio local); fora dele,
+          // o botão faz o mesmo papel do ESC: pausa e retoma.
+          if (!onlineActiveRef.current) escJustPressed.current = true;
+        }}
+      />
     </div>
   );
 }
@@ -9192,9 +9218,13 @@ export default function Game() {
 function MobileControls({
   keysRef,
   spaceJustPressed,
+  inMenu,
+  onPausePress,
 }: {
   keysRef: React.MutableRefObject<Keys>;
   spaceJustPressed: React.MutableRefObject<boolean>;
+  inMenu: boolean;
+  onPausePress: () => void;
 }) {
   const [isTouch] = useState(() => isTouchDevice());
   const [isPortrait, setIsPortrait] = useState(() => window.innerHeight > window.innerWidth);
@@ -9326,6 +9356,36 @@ function MobileControls({
           pointerEvents: 'none',
         }} />
       </div>
+
+      {/* ── Botão PAUSA — acima do PULAR, um pouco menor ── */}
+      {!inMenu && (
+      <div
+        style={{
+          position: 'fixed',
+          bottom: 'calc(16vh + 106px)',
+          right: (TOUCH_RIGHT_W - 64) / 2,
+          width: 64, height: 64,
+          borderRadius: '50%',
+          background: 'rgba(18,35,80,0.80)',
+          border: '2px solid rgba(70,110,210,0.65)',
+          color: '#90aee0',
+          fontSize: 20,
+          fontFamily: 'monospace',
+          fontWeight: 'bold',
+          touchAction: 'none',
+          userSelect: 'none',
+          WebkitUserSelect: 'none',
+          display: 'flex', alignItems: 'center', justifyContent: 'center',
+          zIndex: 200,
+          cursor: 'pointer',
+          WebkitTapHighlightColor: 'transparent',
+        }}
+        onPointerDown={(e) => {
+          e.preventDefault();
+          onPausePress();
+        }}
+      >❚❚</div>
+      )}
 
       {/* ── Botão PULAR ── */}
       <div
