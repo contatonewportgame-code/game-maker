@@ -7,7 +7,7 @@ import {
   PLAYER_W, PLAYER_H, PLAYER_ROLL_H, DRONE_W, DRONE_H,
   DIVE_FRAME_W, DIVE_FRAME_H, DIVE_DISPLAY_H,
   WALLCLIMB_DURATION, WALLFLIP_DURATION,
-  DIVE_ENERGY_MAX, DIVE_ENERGY_COST,
+  DIVE_ENERGY_MAX, DIVE_ENERGY_COST, PLAYER_LIVES,
 } from './constants';
 import { getPlatformCollisionRects } from './collision';
 
@@ -4830,43 +4830,98 @@ export function drawHUD(
   const p = gs.player;
   const score = Math.floor(p.distanceTraveled / 10);
 
-  // Panel background
-  ctx.fillStyle = COLORS.uiPanel;
-  ctx.fillRect(10, 10, 240, 66);
-  ctx.strokeStyle = 'rgba(80,75,110,0.8)';
+  // ── Painel de sangue/vidas ──────────────────────────────────────────
+  // Cartão escuro arredondado com fio dourado (mesma linguagem do menu e
+  // do botão RANKING), segmentos com gradiente + brilho e slots vazios
+  // discretos. Sangue crítico (1 ponto) pulsa para chamar atenção.
+  const PX = 10, PY = 10, PW = 252, PH = 78;
+  const panelGrad = ctx.createLinearGradient(0, PY, 0, PY + PH);
+  panelGrad.addColorStop(0, 'rgba(24,20,28,0.90)');
+  panelGrad.addColorStop(1, 'rgba(10,9,14,0.90)');
+  ctx.beginPath();
+  ctx.roundRect(PX, PY, PW, PH, 8);
+  ctx.fillStyle = panelGrad;
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(200,160,75,0.45)';
   ctx.lineWidth = 1;
-  ctx.strokeRect(10, 10, 240, 66);
+  ctx.stroke();
+  // fio de luz no topo interno
+  ctx.beginPath();
+  ctx.moveTo(PX + 8, PY + 1.5);
+  ctx.lineTo(PX + PW - 8, PY + 1.5);
+  ctx.strokeStyle = 'rgba(255,255,255,0.10)';
+  ctx.stroke();
 
-  // Health
-  ctx.fillStyle = COLORS.uiText;
-  ctx.font = '11px monospace';
-  ctx.fillText('HP', 20, 28);
+  const SEG_X = PX + 64, SEG_W = 30, SEG_H = 13, SEG_GAP = 5;
+  const drawSegments = (
+    y: number, total: number, filled: number,
+    top: string, bottom: string, border: string, alpha = 1,
+  ) => {
+    for (let i = 0; i < total; i++) {
+      const x = SEG_X + i * (SEG_W + SEG_GAP);
+      ctx.beginPath();
+      ctx.roundRect(x, y, SEG_W, SEG_H, 3);
+      if (i < filled) {
+        const g = ctx.createLinearGradient(0, y, 0, y + SEG_H);
+        g.addColorStop(0, top);
+        g.addColorStop(1, bottom);
+        ctx.globalAlpha = alpha;
+        ctx.fillStyle = g;
+        ctx.fill();
+        ctx.globalAlpha = 1;
+        ctx.strokeStyle = border;
+        ctx.lineWidth = 1;
+        ctx.stroke();
+        // brilho superior (vidro)
+        ctx.beginPath();
+        ctx.roundRect(x + 1.5, y + 1.5, SEG_W - 3, SEG_H / 2 - 1.5, 2);
+        ctx.fillStyle = 'rgba(255,255,255,0.22)';
+        ctx.fill();
+      } else {
+        ctx.fillStyle = 'rgba(255,255,255,0.05)';
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(255,255,255,0.10)';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+      }
+    }
+  };
 
-  for (let i = 0; i < p.maxHealth; i++) {
-    ctx.fillStyle = i < p.health ? COLORS.healthFull : COLORS.healthEmpty;
-    ctx.fillRect(40 + i * 22, 16, 16, 14);
-    ctx.strokeStyle = 'rgba(255,255,255,0.1)';
-    ctx.lineWidth = 1;
-    ctx.strokeRect(40 + i * 22, 16, 16, 14);
-  }
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.font = 'bold 9px monospace';
+  ctx.fillStyle = 'rgba(216,208,200,0.75)';
+  ctx.fillText('SANGUE', PX + 14, PY + 18);
+  ctx.fillText('VIDAS', PX + 14, PY + 38);
 
-  // Lives
-  const lives = gs.lives ?? 3;
-  ctx.fillStyle = COLORS.uiText;
-  ctx.font = '11px monospace';
-  ctx.fillText('VIDAS', 20, 46);
-  for (let i = 0; i < 3; i++) {
-    ctx.fillStyle = i < lives ? 'rgba(0,220,255,0.85)' : 'rgba(60,55,80,0.7)';
-    ctx.fillRect(70 + i * 22, 34, 14, 14);
-    ctx.strokeStyle = i < lives ? 'rgba(0,200,255,0.5)' : 'rgba(80,75,110,0.3)';
-    ctx.lineWidth = 1;
-    ctx.strokeRect(70 + i * 22, 34, 14, 14);
-  }
+  const bloodPulse = p.health <= 1
+    ? 0.55 + 0.45 * Math.abs(Math.sin(gs.time * 0.008))
+    : 1;
+  drawSegments(PY + 11, p.maxHealth, p.health,
+    '#ff6a55', '#a80f1d', 'rgba(255,130,115,0.55)', bloodPulse);
+  drawSegments(PY + 31, PLAYER_LIVES, gs.lives ?? PLAYER_LIVES,
+    '#5ee9ff', '#0d74b8', 'rgba(110,225,255,0.55)');
 
-  // Score + world X (for level editing reference)
+  // divisor
+  ctx.beginPath();
+  ctx.moveTo(PX + 14, PY + 54);
+  ctx.lineTo(PX + PW - 14, PY + 54);
+  ctx.strokeStyle = 'rgba(255,255,255,0.08)';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+
+  // Distância + X do mundo (referência de edição)
+  ctx.font = 'bold 9px monospace';
+  ctx.fillStyle = 'rgba(216,208,200,0.55)';
+  ctx.fillText('DIST', PX + 14, PY + 66);
+  ctx.font = 'bold 14px monospace';
   ctx.fillStyle = COLORS.uiTextBright;
-  ctx.font = 'bold 13px monospace';
-  ctx.fillText(`DIST: ${score}m  X:${Math.floor(p.x)}`, 20, 66);
+  ctx.fillText(`${score}m`, PX + 46, PY + 66);
+  ctx.font = '10px monospace';
+  ctx.fillStyle = 'rgba(216,208,200,0.45)';
+  ctx.textAlign = 'right';
+  ctx.fillText(`X:${Math.floor(p.x)}`, PX + PW - 14, PY + 66);
+  ctx.textAlign = 'left';
 
   // Distance progress bar
   ctx.fillStyle = 'rgba(40,35,60,0.8)';

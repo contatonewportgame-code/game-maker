@@ -53,6 +53,7 @@ export const DRONE_W = 64;
 export const DRONE_H = 38;
 
 export const PLAYER_MAX_HEALTH = 5;
+export const PLAYER_LIVES = 4;
 export const HIT_INVINCIBILITY = 1600;
 export const HIT_STUN_DURATION = 320;
 

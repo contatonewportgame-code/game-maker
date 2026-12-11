@@ -39,7 +39,7 @@ import kongVaultStartUrl from '@assets/kong_vault_start_nobg.webp';
 import kongVaultAirUrl from '@assets/kong_vault_air_nobg.webp';
 import {
   CANVAS_W, CANVAS_H, GROUND_Y, PLAYER_W, PLAYER_H, DRONE_W, DRONE_H,
-  PLAYER_MAX_HEALTH, SHOOT_COOLDOWN, BULLET_SPEED, CAMERA_LEAD_X, COLORS,
+  PLAYER_MAX_HEALTH, PLAYER_LIVES, SHOOT_COOLDOWN, BULLET_SPEED, CAMERA_LEAD_X, COLORS,
   DIVE_ENERGY_MAX, PLAYER_SPEED, setCanvasW,
 } from './constants';
 import { generateLevel, generateBuildings, generateWallTestLevel, generateTrainingLevel, markRaceStoryPhysicsBoxes, FIRE_ESCAPES } from './level';
@@ -1700,7 +1700,7 @@ export default function Game() {
     secondCheckpointGiven: false,
     storyCheckpointX: 0,
     villageScreamTimer: 0,
-    lives: 3,
+    lives: PLAYER_LIVES,
     droneAlert: null,
     droneIntroduced: false,
     victoryTimer: 0,
@@ -6493,7 +6493,7 @@ export default function Game() {
             gsRef.current = newState;
           } else if (gs.gameMode === 'race') {
             // ── Modo corrida: consome vida, rival segue correndo ──────────
-            gs.lives = (gs.lives ?? 3) - 1;
+            gs.lives = (gs.lives ?? PLAYER_LIVES) - 1;
             if (gs.lives <= 0) {
               // Sem vidas no online = desistência: o servidor dá a vitória
               // ao oponente (o resultado chega em onRoundResult).
@@ -6545,7 +6545,7 @@ export default function Game() {
             }
           } else {
             // ── Modo história: consome uma vida ──────────────────────────
-            gs.lives = (gs.lives ?? 3) - 1;
+            gs.lives = (gs.lives ?? PLAYER_LIVES) - 1;
 
             if (gs.lives <= 0) {
               // Sem vidas → Game Over
