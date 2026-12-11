@@ -5452,6 +5452,12 @@ export function drawMenuScreen(
   ctx.font = 'italic bold 11px monospace';
   ctx.fillText('de Cristiano Mariano — Newportgame', cx, panelY + panelH - 13);
 
+  // Aviso de direitos — canto inferior esquerdo
+  ctx.textAlign = 'left';
+  ctx.fillStyle = 'rgba(200,190,170,0.55)';
+  ctx.font = '8px monospace';
+  ctx.fillText(`© ${new Date().getFullYear()} Cristiano Mariano — Newportgame. Todos os direitos reservados.`, 10, CANVAS_H - 8);
+
   // Créditos musicais — obrigatório CC BY 4.0
   ctx.textAlign = 'right';
   ctx.fillStyle = 'rgba(100,95,130,0.5)';

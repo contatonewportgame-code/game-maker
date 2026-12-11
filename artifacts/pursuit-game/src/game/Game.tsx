@@ -9002,7 +9002,7 @@ export default function Game() {
                   style={{ background: 'none', border: 'none', color: 'rgba(232,200,122,0.8)', fontFamily: 'monospace', fontSize: 12, cursor: 'pointer' }}
                 >Ver ranking sem enviar →</button>
                 <div style={{ color: 'rgba(200,176,144,0.55)', fontSize: 11, textAlign: 'center' }}>
-                  Sem login — só o apelido aparece no ranking.
+                  Sem login — seu apelido e seu tempo ficam públicos no ranking.
                 </div>
               </>
             ) : (
