@@ -787,8 +787,6 @@ export default function Game() {
   const raceReplayArmedRef = useRef(false);
   const raceTictacSnapDoneRef = useRef(false);
   const raceMenuOpenRef = useRef(false);
-  // Qual corrida a tela de pré-configuração está preparando.
-  const raceMenuModeRef = useRef<'cpu' | 'online'>('cpu');
   const raceFocusRef = useRef(0);
   // ── Corrida 1v1 ao vivo (Cloudflare PartyServer) ───────────────────────
   // racePlayerRef vira o oponente remoto quando onlineActiveRef está ligado:
@@ -1373,6 +1371,12 @@ export default function Game() {
   // caso o cabeçalho não mostra nenhuma config, em vez de mostrar a config
   // local do jogador como se fosse a da sala.
   const [onlineConfig, setOnlineConfig] = useState<OnlineRoomConfig | null>(null);
+  // Espelho React da config de corrida p/ os controles da seção
+  // "CRIE SUA SALA" do painel online (a fonte continua nos refs, que a
+  // tela da CPU e a criação da sala leem).
+  const [raceConfigUi, setRaceConfigUi] = useState<{ drone: boolean; checkpoints: boolean; rounds: 1 | 2 | 3 }>(
+    { drone: true, checkpoints: true, rounds: 1 },
+  );
   const onlineConfigLabel = (config: OnlineRoomConfig) =>
     `Melhor de ${config.rounds} • Drone: ${config.droneEnabled ? 'sim' : 'não'} • Checkpoints: ${config.checkpointsEnabled ? 'sim' : 'não'}`;
   // Aviso fino durante a corrida (ex.: oponente terminou, conexão caiu).
@@ -1886,6 +1890,11 @@ export default function Game() {
 
   const openOnlineLobby = useCallback(() => {
     raceMenuOpenRef.current = false;
+    setRaceConfigUi({
+      drone: raceDroneEnabledRef.current,
+      checkpoints: raceCheckpointsEnabledRef.current,
+      rounds: raceRoundTargetRef.current,
+    });
     onlinePanelOpenRef.current = true;
     setOnlineNotice(null);
     // O lobby mostra a config atual do painel de corrida — é ela que vai
@@ -2435,8 +2444,6 @@ export default function Game() {
       return;
     }
     closeOnlinePanel();
-    raceMenuModeRef.current = 'online';
-    raceMenuOpenRef.current = true;
   }, [closeOnlinePanel, leaveOnline, onlinePanel]);
 
   // Navegador de salas: enquanto eu sou o criador de uma sala PÚBLICA
@@ -4017,9 +4024,6 @@ export default function Game() {
               raceCheckpointsEnabledRef.current = !raceCheckpointsEnabledRef.current;
             } else if (clickedRow === 2) {
               raceRoundTargetRef.current = (raceRoundTargetRef.current % 3 + 1) as 1 | 2 | 3;
-            } else if (raceMenuModeRef.current === 'online') {
-              // ABRIR LOBBY — criar sala / entrar com código.
-              openOnlineLobby();
             } else {
               raceMenuOpenRef.current = false;
               resetGame('race');
@@ -4048,15 +4052,12 @@ export default function Game() {
           return;
         }
         if (mx >= raceBtnX && mx <= raceBtnX + raceBtnW && my >= raceBtnY && my <= raceBtnY + raceBtnH) {
-          raceMenuModeRef.current = 'cpu';
           raceMenuOpenRef.current = true;
           raceFocusRef.current = 0;
           return;
         }
         if (mx >= onlineBtnX && mx <= onlineBtnX + onlineBtnW && my >= onlineBtnY && my <= onlineBtnY + onlineBtnH) {
-          raceMenuModeRef.current = 'online';
-          raceMenuOpenRef.current = true;
-          raceFocusRef.current = 0;
+          openOnlineLobby();
           return;
         }
         if (mx >= trainBtnX && mx <= trainBtnX + trainBtnW && my >= trainBtnY && my <= trainBtnY + trainBtnH) {
@@ -5299,12 +5300,8 @@ export default function Game() {
             escJustPressed.current = false;
           } else if (spaceJustPressed.current || enterJustPressed.current) {
             if (raceFocusRef.current === 3) {
-              if (raceMenuModeRef.current === 'online') {
-                openOnlineLobby();
-              } else {
-                raceMenuOpenRef.current = false;
-                resetGame('race');
-              }
+              raceMenuOpenRef.current = false;
+              resetGame('race');
             }
             spaceJustPressed.current = false;
             enterJustPressed.current = false;
@@ -5375,11 +5372,8 @@ export default function Game() {
           } else if (menuFocusRef.current === 4) {
             trainingJustPressed.current = true;
           } else if (menuFocusRef.current === 3) {
-            raceMenuModeRef.current = 'online';
-            raceMenuOpenRef.current = true;
-            raceFocusRef.current = 0;
+            openOnlineLobby();
           } else if (menuFocusRef.current === 2) {
-            raceMenuModeRef.current = 'cpu';
             raceMenuOpenRef.current = true;
             raceFocusRef.current = 0;
           } else if (menuFocusRef.current === 1) {
@@ -7542,7 +7536,6 @@ export default function Game() {
           raceDroneEnabledRef.current,
           raceCheckpointsEnabledRef.current,
           raceRoundTargetRef.current,
-          raceMenuModeRef.current,
         );
         if (showOptionsRef.current) drawOptionsScreen(ctx);
       }
@@ -8417,6 +8410,8 @@ export default function Game() {
               borderRadius: 8,
               padding: '18px 20px',
               width: Math.min(cssW - 40, 440),
+              maxHeight: 'calc(100% - 24px)',
+              overflowY: 'auto',
               display: 'flex',
               flexDirection: 'column',
               gap: 12,
@@ -8432,7 +8427,7 @@ export default function Game() {
                 style={{ background: 'none', border: 'none', color: 'rgba(232,200,122,0.7)', cursor: 'pointer', fontSize: 16, lineHeight: 1 }}
               >✕</button>
             </div>
-            {onlineConfig !== null && (
+            {onlineConfig !== null && onlinePanel.mode !== 'lobby' && (
               <div style={{ color: 'rgba(200,176,144,0.8)', fontSize: 11 }}>
                 {onlineConfigLabel(onlineConfig)}
               </div>
@@ -8440,6 +8435,7 @@ export default function Game() {
 
             {onlinePanel.mode === 'lobby' && (
               <>
+                {/* Apelido — vale para os três caminhos */}
                 <input
                   autoFocus
                   value={rankingNickname}
@@ -8457,47 +8453,84 @@ export default function Game() {
                     outline: 'none',
                   }}
                 />
-                <button
-                  onClick={() => openVisibilityChoice()}
-                  style={{
-                    background: '#c89b4b',
-                    border: 'none',
-                    borderRadius: 6,
-                    color: '#171008',
-                    fontFamily: 'monospace',
-                    fontSize: 14,
-                    fontWeight: 'bold',
-                    letterSpacing: 1,
-                    padding: '11px 0',
-                    cursor: 'pointer',
-                  }}
-                >CRIAR SALA</button>
-                <div style={{ color: 'rgba(200,176,144,0.55)', fontSize: 11, textAlign: 'center' }}>
-                  Crie uma sala com a configuração acima: pública (vai para a lista) ou privada (só com código).
-                </div>
+
+                {/* 1) JOGAR AGORA — caminho rápido, no topo */}
                 <button
                   onClick={() => openRoomList()}
                   style={{
-                    background: '#c89b4b',
+                    background: '#ffcd5a',
                     border: 'none',
                     borderRadius: 6,
                     color: '#171008',
                     fontFamily: 'monospace',
-                    fontSize: 14,
+                    fontSize: 17,
                     fontWeight: 'bold',
                     letterSpacing: 1,
-                    padding: '11px 0',
+                    padding: '14px 0',
+                    cursor: 'pointer',
+                    boxShadow: '0 0 18px rgba(255,205,90,0.35)',
+                  }}
+                >🎲 JOGAR AGORA</button>
+                <div style={{ color: 'rgba(200,176,144,0.55)', fontSize: 11, textAlign: 'center', marginTop: -6 }}>
+                  Entre numa sala pública que já está esperando jogador.
+                </div>
+
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: 'rgba(200,176,144,0.45)', fontSize: 11 }}>
+                  <span style={{ flex: 1, borderTop: '1px solid rgba(200,160,75,0.25)' }} />
+                  <span>ou crie a sua sala</span>
+                  <span style={{ flex: 1, borderTop: '1px solid rgba(200,160,75,0.25)' }} />
+                </div>
+
+                {/* 2) CRIE SUA SALA — configurações + criar */}
+                {([
+                  { label: 'DRONE', value: raceConfigUi.drone ? 'SIM' : 'NÃO',
+                    toggle: () => { const v = !raceConfigUi.drone; raceDroneEnabledRef.current = v; setRaceConfigUi(c => ({ ...c, drone: v })); } },
+                  { label: 'CHECKPOINTS', value: raceConfigUi.checkpoints ? 'SIM' : 'NÃO',
+                    toggle: () => { const v = !raceConfigUi.checkpoints; raceCheckpointsEnabledRef.current = v; setRaceConfigUi(c => ({ ...c, checkpoints: v })); } },
+                  { label: 'VITÓRIAS P/ VENCER', value: String(raceConfigUi.rounds),
+                    toggle: () => { const v = (raceConfigUi.rounds % 3 + 1) as 1 | 2 | 3; raceRoundTargetRef.current = v; setRaceConfigUi(c => ({ ...c, rounds: v })); } },
+                ] as const).map((row) => (
+                  <button
+                    key={row.label}
+                    onClick={row.toggle}
+                    style={{
+                      background: '#c89b4b',
+                      border: '1px solid rgba(23,16,8,0.35)',
+                      borderRadius: 6,
+                      color: '#171008',
+                      fontFamily: 'monospace',
+                      fontSize: 13,
+                      padding: '9px 0',
+                      cursor: 'pointer',
+                    }}
+                  >{row.label}:&nbsp;&nbsp;◀&nbsp; <b>{row.value}</b> &nbsp;▶</button>
+                ))}
+                <button
+                  onClick={() => openVisibilityChoice()}
+                  style={{
+                    background: '#ffcd5a',
+                    border: 'none',
+                    borderRadius: 6,
+                    color: '#171008',
+                    fontFamily: 'monospace',
+                    fontSize: 15,
+                    fontWeight: 'bold',
+                    letterSpacing: 1,
+                    padding: '12px 0',
                     cursor: 'pointer',
                   }}
-                >JOGAR AGORA</button>
-                <div style={{ color: 'rgba(200,176,144,0.55)', fontSize: 11, textAlign: 'center' }}>
-                  Ver as salas públicas esperando jogador.
+                >CRIAR SALA</button>
+                <div style={{ color: 'rgba(200,176,144,0.55)', fontSize: 11, textAlign: 'center', marginTop: -6 }}>
+                  Pública (vai para a lista) ou privada (só com código) — você escolhe ao criar.
                 </div>
+
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: 'rgba(200,176,144,0.45)', fontSize: 11 }}>
-                  <span style={{ flex: 1, borderTop: '1px solid rgba(200,160,75,0.3)' }} />
-                  <span>ou jogue com código</span>
-                  <span style={{ flex: 1, borderTop: '1px solid rgba(200,160,75,0.3)' }} />
+                  <span style={{ flex: 1, borderTop: '1px solid rgba(200,160,75,0.25)' }} />
+                  <span>ou jogue no privado</span>
+                  <span style={{ flex: 1, borderTop: '1px solid rgba(200,160,75,0.25)' }} />
                 </div>
+
+                {/* 3) JOGAR NO PRIVADO — código de 4 letras */}
                 <div style={{ display: 'flex', gap: 8 }}>
                   <input
                     value={onlinePanel.roomCode}
@@ -8534,10 +8567,10 @@ export default function Game() {
                       flex: 1,
                       cursor: onlinePanel.roomCode.length === 4 ? 'pointer' : 'default',
                     }}
-                  >ENTRAR NA SALA</button>
+                  >ENTRAR COM CÓDIGO</button>
                 </div>
-                <div style={{ color: 'rgba(200,176,144,0.55)', fontSize: 11, textAlign: 'center' }}>
-                  Com código você joga com uma pessoa específica: crie uma sala e passe o código de 4 letras para o seu oponente.
+                <div style={{ color: 'rgba(200,176,144,0.55)', fontSize: 11, textAlign: 'center', marginTop: -6 }}>
+                  Recebeu um código de 4 letras? Digite para entrar direto na sala do seu oponente.
                 </div>
               </>
             )}

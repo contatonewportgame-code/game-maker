@@ -5072,7 +5072,6 @@ export function drawMenuScreen(
   raceDroneEnabled = true,
   raceCheckpointsEnabled = true,
   raceRoundTarget: 1 | 2 | 3 = 1,
-  raceMenuMode: 'cpu' | 'online' = 'cpu',
 ): void {
   const cx = CANVAS_W / 2;
   const cy = CANVAS_H / 2;
@@ -5289,12 +5288,12 @@ export function drawMenuScreen(
     ctx.fillStyle = 'rgba(255,190,70,0.95)';
     ctx.font = 'bold 18px monospace';
     ctx.textAlign = 'center';
-    ctx.fillText(raceMenuMode === 'online' ? 'CORRIDA ONLINE 1X1' : 'CORRIDA CONTRA CPU', cx, cy - 76);
+    ctx.fillText('CORRIDA CONTRA CPU', cx, cy - 76);
     const items = [
       { label: 'DRONE:', value: raceDroneEnabled ? 'SIM' : 'NÃO', configurable: true },
       { label: 'CHECKPOINTS:', value: raceCheckpointsEnabled ? 'SIM' : 'NÃO', configurable: true },
       { label: 'VITÓRIAS P/ VENCER:', value: String(raceRoundTarget), configurable: true },
-      { label: raceMenuMode === 'online' ? 'ABRIR LOBBY' : 'INICIAR', value: '', configurable: false },
+      { label: 'INICIAR', value: '', configurable: false },
     ];
     items.forEach((label, index) => {
       const y = cy - 38 + index * 46;
