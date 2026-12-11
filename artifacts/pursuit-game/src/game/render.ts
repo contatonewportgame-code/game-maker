@@ -5038,11 +5038,11 @@ export function getMenuHitAreas() {
   const raceBtnW = 200;
   const raceBtnH = 34;
   const raceBtnX = cx - raceBtnW / 2;
-  const raceBtnY = cy - 2;
+  const raceBtnY = cy + 36;
   const onlineBtnW = 200;
   const onlineBtnH = 34;
   const onlineBtnX = cx - onlineBtnW / 2;
-  const onlineBtnY = cy + 36;
+  const onlineBtnY = cy - 2;
   // Botões com a mesma largura (200) — antes treino tinha 170 e opções 140.
   const trainBtnW = 200;
   const trainBtnH = 34;
@@ -5204,8 +5204,8 @@ export function drawMenuScreen(
   ctx.font = '9px monospace';
   ctx.fillText('ESPAÇO', cx, chapterBtnY + 29);
 
-  // CORRIDA CONTRA CPU button (focus 2)
-  const raceFocused = menuFocus === 2;
+  // CORRIDA CONTRA CPU button (focus 3)
+  const raceFocused = menuFocus === 3;
   ctx.fillStyle = raceFocused ? FOCUSED_BG : UNFOCUSED_BG;
   ctx.fillRect(raceBtnX, raceBtnY, raceBtnW, raceBtnH);
   strokeButtonRect(raceBtnX, raceBtnY, raceBtnW, raceBtnH, raceFocused, FOCUSED_BORDER);
@@ -5216,9 +5216,9 @@ export function drawMenuScreen(
   ctx.font = '9px monospace';
   ctx.fillText('ESPAÇO', cx, raceBtnY + 29);
 
-  // CORRIDA ONLINE 1X1 button (focus 3) — na tela principal, sem
-  // ficar escondido dentro do submenu de corrida
-  const onlineFocused = menuFocus === 3;
+  // CORRIDA ONLINE 1X1 button (focus 2) — na tela principal, acima da
+  // corrida contra CPU, sem ficar escondido em submenu
+  const onlineFocused = menuFocus === 2;
   ctx.fillStyle = onlineFocused ? FOCUSED_BG : UNFOCUSED_BG;
   ctx.fillRect(onlineBtnX, onlineBtnY, onlineBtnW, onlineBtnH);
   strokeButtonRect(onlineBtnX, onlineBtnY, onlineBtnW, onlineBtnH, onlineFocused, FOCUSED_BORDER);

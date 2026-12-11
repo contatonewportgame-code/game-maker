@@ -5371,9 +5371,9 @@ export default function Game() {
             showOptionsRef.current = true;
           } else if (menuFocusRef.current === 4) {
             trainingJustPressed.current = true;
-          } else if (menuFocusRef.current === 3) {
-            openOnlineLobby();
           } else if (menuFocusRef.current === 2) {
+            openOnlineLobby();
+          } else if (menuFocusRef.current === 3) {
             raceMenuOpenRef.current = true;
             raceFocusRef.current = 0;
           } else if (menuFocusRef.current === 1) {
@@ -8475,7 +8475,7 @@ export default function Game() {
                   Entre numa sala pública que já está esperando jogador.
                 </div>
 
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: '#e8c87a', fontSize: 12, fontWeight: 'bold', letterSpacing: 1, textTransform: 'uppercase' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: '#e8c87a', fontSize: 15, fontWeight: 'bold', letterSpacing: 1, textTransform: 'uppercase' }}>
                   <span style={{ flex: 1, borderTop: '1px solid rgba(200,160,75,0.55)' }} />
                   <span>ou crie a sua sala</span>
                   <span style={{ flex: 1, borderTop: '1px solid rgba(200,160,75,0.55)' }} />
@@ -8524,7 +8524,7 @@ export default function Game() {
                   Pública (vai para a lista) ou privada (só com código) — você escolhe ao criar.
                 </div>
 
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: '#e8c87a', fontSize: 12, fontWeight: 'bold', letterSpacing: 1, textTransform: 'uppercase' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: '#e8c87a', fontSize: 15, fontWeight: 'bold', letterSpacing: 1, textTransform: 'uppercase' }}>
                   <span style={{ flex: 1, borderTop: '1px solid rgba(200,160,75,0.55)' }} />
                   <span>ou jogue com código</span>
                   <span style={{ flex: 1, borderTop: '1px solid rgba(200,160,75,0.55)' }} />
