@@ -722,16 +722,34 @@ const isTouchDevice = () => 'ontouchstart' in window || navigator.maxTouchPoints
 // Largura lógica do canvas conforme a proporção da área do jogo
 // (altura lógica fixa em 500). Clamp 700–1200: abaixo de 700 o menu não
 // cabe; acima de 1200 a câmera mostraria uma faixa absurda do cenário.
+// Celular na horizontal vira um "mini game": faixas laterais reservadas
+// para o direcional (esquerda) e o botão PULAR (direita), fora da tela
+// do jogo. A tela fica mais estreita que no PC (teto 800), com moderação.
+const TOUCH_SIDE_W = 160;
+function getGameArea() {
+  if (isTouchDevice() && window.innerWidth > window.innerHeight) {
+    return {
+      w: Math.max(320, window.innerWidth - TOUCH_SIDE_W * 2),
+      h: window.innerHeight,
+      touch: true,
+    };
+  }
+  return { w: window.innerWidth, h: window.innerHeight - CONTROLS_H, touch: false };
+}
+
 function computeLogicalW() {
-  const reserve = isTouchDevice() ? 0 : CONTROLS_H;
-  const areaH = Math.max(1, window.innerHeight - reserve);
-  return Math.min(1200, Math.max(700, Math.round(CANVAS_H * window.innerWidth / areaH)));
+  const area = getGameArea();
+  const areaH = Math.max(1, area.h);
+  const w = Math.round(CANVAS_H * area.w / areaH);
+  return area.touch
+    ? Math.min(800, Math.max(640, w))
+    : Math.min(1200, Math.max(700, w));
 }
 
 function getScale() {
-  const scaleX = window.innerWidth / CANVAS_W;
-  const reserve = isTouchDevice() ? 0 : CONTROLS_H;
-  const scaleY = (window.innerHeight - reserve) / CANVAS_H;
+  const area = getGameArea();
+  const scaleX = area.w / CANVAS_W;
+  const scaleY = area.h / CANVAS_H;
   // Sem teto de 1x: em telas grandes o jogo cresce até caber na janela.
   // Com a largura lógica adaptada, a escala preenche a área exatamente
   // dentro do clamp — sem barras pretas e sem distorção.
@@ -9231,13 +9249,24 @@ function MobileControls({
 
   return (
     <>
+      {/* Faixas laterais do "mini game" — fora da tela do jogo */}
+      <div style={{
+        position: 'fixed', left: 0, top: 0, bottom: 0, width: TOUCH_SIDE_W,
+        background: 'linear-gradient(90deg, #14100c, #1d1712)',
+        borderRight: '1px solid rgba(200,160,75,0.25)', zIndex: 150,
+      }} />
+      <div style={{
+        position: 'fixed', right: 0, top: 0, bottom: 0, width: TOUCH_SIDE_W,
+        background: 'linear-gradient(270deg, #14100c, #1d1712)',
+        borderLeft: '1px solid rgba(200,160,75,0.25)', zIndex: 150,
+      }} />
       {/* ── Virtual Joystick ── */}
       <div
         ref={joystickRef}
         style={{
           position: 'fixed',
-          bottom: 32,
-          left: 60,
+          bottom: '16vh',
+          left: (TOUCH_SIDE_W - BASE) / 2,
           width: BASE, height: BASE,
           borderRadius: '50%',
           background: 'rgba(18,13,8,0.68)',
@@ -9295,8 +9324,8 @@ function MobileControls({
       <div
         style={{
           position: 'fixed',
-          bottom: 32,
-          right: 32,
+          bottom: '16vh',
+          right: (TOUCH_SIDE_W - 88) / 2,
           width: 88, height: 88,
           borderRadius: '50%',
           background: 'rgba(18,35,80,0.80)',
