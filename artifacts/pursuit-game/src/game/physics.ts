@@ -1763,6 +1763,33 @@ export function updateDrone(
     ty = targetY;
   }
 
+  // Muro sólido entre o drone e o alvo (12100/21700): manobra de passar
+  // por cima em duas fases, na velocidade normal — primeiro sobe reto
+  // deste lado até limpar o topo, depois atravessa. Sem isto, a
+  // repulsão da parede equilibrava com a perseguição e o drone ficava
+  // agarrado atrás do muro, oscilando sem subir.
+  let overflyWall: Platform | null = null;
+  if (!playerNearFireEscape && !playerVeryHigh) {
+    const dCx = drone.x + DRONE_W / 2;
+    for (const p of dronePlatforms) {
+      if (!isDroneSolid(p)) continue;
+      const wallBetween =
+        (dCx < p.x && targetX > p.x + p.w) ||
+        (dCx > p.x + p.w && targetX < p.x);
+      if (!wallBetween) continue;
+      overflyWall = p;
+      const goingRight = targetX > dCx;
+      const aboveTop = drone.y + DRONE_H <= p.y - 4;
+      ty = p.y - DRONE_H - 14;
+      tx = aboveTop
+        ? (goingRight ? p.x + p.w + DRONE_W + 10 : p.x - DRONE_W - 10)
+        : (goingRight
+            ? Math.min(drone.x, p.x - DRONE_W - 16)
+            : Math.max(drone.x, p.x + p.w + 16));
+      break;
+    }
+  }
+
   // Se o waypoint está acima do canvas (ty < 0), o drone está em manobra de overfly
   const isOverflying = ty < 0;
 
@@ -1817,7 +1844,8 @@ export function updateDrone(
   }
 
   // Obstacle repulsion (fine-grained — prevents grazing/sticking to surfaces)
-  if (dronePlatforms.length > 0) {
+  // Na manobra de passar por cima do muro, a repulsão é o que agarra.
+  if (dronePlatforms.length > 0 && !overflyWall) {
     const { fx, fy } = droneRepulsion(drone, dronePlatforms);
     drone.vx += fx;
     drone.vy += fy;

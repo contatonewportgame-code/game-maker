@@ -7782,6 +7782,7 @@ export default function Game() {
     reader.readAsDataURL(file);
   }, []);
 
+  const touchLandscape = isTouchDevice() && window.innerWidth > window.innerHeight;
   const cssW = Math.floor(canvasW * scale);
   const cssH = Math.floor(CANVAS_H * scale);
   // Hi-DPI: backing store no tamanho CSS × dpr (dpr limitado a 2 para não
@@ -7867,7 +7868,22 @@ export default function Game() {
             startBeat();
           }
         }}
-        style={{
+        style={touchLandscape ? {
+          position: 'fixed',
+          bottom: 'calc(16vh + 134px)',
+          left: (TOUCH_LEFT_W - 40) / 2,
+          zIndex: 210,
+          width: 40,
+          height: 32,
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          background: 'rgba(0,0,0,0.65)',
+          border: `1px solid ${menuMutedUi ? 'rgba(220,100,100,0.8)' : 'rgba(200,160,75,0.8)'}`,
+          borderRadius: 4,
+          cursor: 'pointer',
+          padding: 0,
+        } : {
           position: 'absolute',
           top: 12,
           left: 12,
@@ -7884,7 +7900,7 @@ export default function Game() {
           padding: 0,
         }}
       >
-        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <svg width={touchLandscape ? 18 : 22} height={touchLandscape ? 18 : 22} viewBox="0 0 24 24" fill="none" aria-hidden="true">
           <path d="M4 9v6h4l5 4V5L8 9H4z" fill={menuMutedUi ? '#e6786e' : '#e8c87a'} />
           {menuMutedUi ? (
             <path d="M16 9l6 6M22 9l-6 6" stroke="#e6786e" strokeWidth="2" strokeLinecap="round" />
@@ -7901,7 +7917,24 @@ export default function Game() {
       {inMenu && (
       <button
         onClick={() => openRankingBoardForCurrentSettings()}
-        style={{
+        style={touchLandscape ? {
+          position: 'fixed',
+          bottom: 'calc(16vh + 134px)',
+          right: (TOUCH_RIGHT_W - 40) / 2,
+          zIndex: 210,
+          width: 40,
+          height: 32,
+          background: 'rgba(0,0,0,0.65)',
+          border: '1px solid rgba(200,160,75,0.8)',
+          borderRadius: 4,
+          color: '#e8c87a',
+          fontSize: 16,
+          padding: 0,
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          cursor: 'pointer',
+        } : {
           position: 'absolute',
           top: 12,
           right: 12,
@@ -7920,7 +7953,7 @@ export default function Game() {
           alignItems: 'center',
           cursor: 'pointer',
         }}
-      >🏆 RANKING</button>
+      >{touchLandscape ? '🏆' : '🏆 RANKING'}</button>
       )}
       {import.meta.env.DEV && clickCoords && (
         <div
