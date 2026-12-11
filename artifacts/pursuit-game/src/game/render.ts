@@ -5133,43 +5133,67 @@ export function drawMenuScreen(
       }
     }
   };
-  drawSkyline(0.004, CANVAS_H - 26, 120, 300, 'rgba(24,30,58,0.85)', 0.35, 1);
-  drawSkyline(0.011, CANVAS_H - 8, 70, 210, 'rgba(12,15,32,0.95)', 0.5, 7);
+  // Posição atual de um prédio de uma camada (mesma conta do
+  // drawSkyline) — para prender os holofotes nos telhados e eles
+  // passarem junto com os prédios, em vez de parecerem luzes voando.
+  const buildingTop = (
+    speed: number, baseY: number, minH: number, maxH: number,
+    seed: number, idx: number,
+  ) => {
+    let total = 0;
+    let cum = 0;
+    let w = 0;
+    for (let i = 0; i < 24; i++) {
+      const bw = 46 + rand(i, seed) * 54;
+      if (i === idx) { cum = total; w = bw; }
+      total += bw;
+    }
+    let x = -((now * speed) % total) + cum;
+    if (x + w < 0) x += total;
+    const h = minH + rand(idx, seed + 1) * (maxH - minH);
+    return { x: x + w / 2, y: baseY - h + 4 };
+  };
 
-  // Holofotes vasculhando o céu (feixes translúcidos em 'lighter')
+  drawSkyline(0.004, CANVAS_H - 26, 120, 300, 'rgba(24,30,58,0.85)', 0.35, 1);
+
+  // Holofotes nos telhados da camada distante, vasculhando o céu.
+  // Desenhados antes da camada da frente: a fonte fica atrás dos
+  // prédios próximos e o feixe nasce de trás deles.
   ctx.save();
   ctx.globalCompositeOperation = 'lighter';
   const beams = [
-    { ox: CANVAS_W * 0.14, oy: CANVAS_H - 120, phase: 0, speed: 0.00016, amp: 0.55 },
-    { ox: CANVAS_W * 0.86, oy: CANVAS_H - 150, phase: 2.4, speed: 0.00013, amp: 0.5 },
-    { ox: CANVAS_W * 0.55, oy: CANVAS_H - 96, phase: 4.2, speed: 0.00019, amp: 0.42 },
+    { ...buildingTop(0.004, CANVAS_H - 26, 120, 300, 1, 3), phase: 0, speed: 0.00016, amp: 0.55 },
+    { ...buildingTop(0.004, CANVAS_H - 26, 120, 300, 1, 11), phase: 2.4, speed: 0.00013, amp: 0.5 },
+    { ...buildingTop(0.004, CANVAS_H - 26, 120, 300, 1, 18), phase: 4.2, speed: 0.00019, amp: 0.42 },
   ];
   for (const b of beams) {
     const ang = -Math.PI / 2 + Math.sin(now * b.speed + b.phase) * b.amp;
     const len = CANVAS_H * 1.05;
-    const ex = b.ox + Math.cos(ang) * len;
-    const ey = b.oy + Math.sin(ang) * len;
+    const ex = b.x + Math.cos(ang) * len;
+    const ey = b.y + Math.sin(ang) * len;
     const spread = 0.085;
-    const g = ctx.createLinearGradient(b.ox, b.oy, ex, ey);
+    const g = ctx.createLinearGradient(b.x, b.y, ex, ey);
     g.addColorStop(0, 'rgba(200,225,255,0.16)');
     g.addColorStop(1, 'rgba(200,225,255,0)');
     ctx.fillStyle = g;
     ctx.beginPath();
-    ctx.moveTo(b.ox, b.oy);
-    ctx.lineTo(b.ox + Math.cos(ang - spread) * len, b.oy + Math.sin(ang - spread) * len);
-    ctx.lineTo(b.ox + Math.cos(ang + spread) * len, b.oy + Math.sin(ang + spread) * len);
+    ctx.moveTo(b.x, b.y);
+    ctx.lineTo(b.x + Math.cos(ang - spread) * len, b.y + Math.sin(ang - spread) * len);
+    ctx.lineTo(b.x + Math.cos(ang + spread) * len, b.y + Math.sin(ang + spread) * len);
     ctx.closePath();
     ctx.fill();
-    // fonte do feixe
-    const rg = ctx.createRadialGradient(b.ox, b.oy, 0, b.ox, b.oy, 26);
-    rg.addColorStop(0, 'rgba(220,238,255,0.5)');
+    // fonte do feixe, no telhado
+    const rg = ctx.createRadialGradient(b.x, b.y, 0, b.x, b.y, 22);
+    rg.addColorStop(0, 'rgba(220,238,255,0.45)');
     rg.addColorStop(1, 'rgba(220,238,255,0)');
     ctx.fillStyle = rg;
     ctx.beginPath();
-    ctx.arc(b.ox, b.oy, 26, 0, Math.PI * 2);
+    ctx.arc(b.x, b.y, 22, 0, Math.PI * 2);
     ctx.fill();
   }
   ctx.restore();
+
+  drawSkyline(0.011, CANVAS_H - 8, 70, 210, 'rgba(12,15,32,0.95)', 0.5, 7);
 
   // Drones cruzando de vez em quando (olho vermelho piscando)
   const drawMenuDrone = (cycleMs: number, offset: number, yBase: number, dir: 1 | -1, scale: number) => {
@@ -5460,7 +5484,7 @@ export function drawMenuScreen(
   // Footer — author credit inside panel
   ctx.fillStyle = 'rgba(232,200,122,0.85)';
   ctx.font = 'italic bold 11px monospace';
-  ctx.fillText('de Cristiano Mariano — Newportgame', cx + 34, panelY + panelH - 13);
+  ctx.fillText('de Cristiano Mariano — Newportgame', cx, panelY + panelH - 13);
 
   // Créditos musicais — obrigatório CC BY 4.0
   ctx.textAlign = 'right';
