@@ -1274,6 +1274,8 @@ export default function Game() {
     () => localStorage.getItem('pursuit_menu_muted') === '1',
   );
   const inMenuRef = useRef(true);
+  const [phaseUi, setPhaseUi] = useState('menu');
+  const phaseUiRef = useRef('menu');
   // Tempo vencido ainda não enviado — sobrevive ao fechamento do painel.
   const [rankingPending, setRankingPending] = useState<{ timeMs: number; config: RankingRaceConfig } | null>(null);
   const [rankingNickname, setRankingNickname] = useState<string>(() => {
@@ -7030,6 +7032,10 @@ export default function Game() {
         inMenuRef.current = _inMenu;
         setInMenu(_inMenu);
       }
+      if (gs.gamePhase !== phaseUiRef.current) {
+        phaseUiRef.current = gs.gamePhase;
+        setPhaseUi(gs.gamePhase);
+      }
 
       // --- Render ---
       ctx.save();
@@ -9205,6 +9211,11 @@ export default function Game() {
         keysRef={keysRef}
         spaceJustPressed={spaceJustPressed}
         inMenu={inMenu}
+        phase={phaseUi}
+        navUpRef={pauseUpJustPressed}
+        navDownRef={pauseDownJustPressed}
+        navLeftRef={raceLeftJustPressed}
+        navRightRef={raceRightJustPressed}
         onPausePress={() => {
           // No online não pausa (congelaria o relógio local); fora dele,
           // o botão faz o mesmo papel do ESC: pausa e retoma.
@@ -9219,11 +9230,21 @@ function MobileControls({
   keysRef,
   spaceJustPressed,
   inMenu,
+  phase,
+  navUpRef,
+  navDownRef,
+  navLeftRef,
+  navRightRef,
   onPausePress,
 }: {
   keysRef: React.MutableRefObject<Keys>;
   spaceJustPressed: React.MutableRefObject<boolean>;
   inMenu: boolean;
+  phase: string;
+  navUpRef: React.MutableRefObject<boolean>;
+  navDownRef: React.MutableRefObject<boolean>;
+  navLeftRef: React.MutableRefObject<boolean>;
+  navRightRef: React.MutableRefObject<boolean>;
   onPausePress: () => void;
 }) {
   const [isTouch] = useState(() => isTouchDevice());
@@ -9231,6 +9252,26 @@ function MobileControls({
   const joystickRef = useRef<HTMLDivElement>(null);
   const [knob, setKnob] = useState({ x: 0, y: 0 });
   const joystickPointer = useRef<number | null>(null);
+  const joyDirRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
+  const phaseRef = useRef(phase);
+  phaseRef.current = phase;
+
+  // Nos menus (inicial, pausa, pré-corrida), empurrar o direcional
+  // navega como as setas do teclado — com repetição se segurar.
+  useEffect(() => {
+    if (!isTouch) return;
+    const fire = () => {
+      const ph = phaseRef.current;
+      if (ph !== 'menu' && ph !== 'paused') return;
+      const d = joyDirRef.current;
+      if (d.y < 0) navUpRef.current = true;
+      else if (d.y > 0) navDownRef.current = true;
+      if (d.x < 0) navLeftRef.current = true;
+      else if (d.x > 0) navRightRef.current = true;
+    };
+    const id = setInterval(fire, 240);
+    return () => clearInterval(id);
+  }, [isTouch, navUpRef, navDownRef, navLeftRef, navRightRef]);
 
   useEffect(() => {
     const check = () => setIsPortrait(window.innerHeight > window.innerWidth);
@@ -9277,6 +9318,7 @@ function MobileControls({
 
   const releaseJoystick = () => {
     joystickPointer.current = null;
+    joyDirRef.current = { x: 0, y: 0 };
     setKnob({ x: 0, y: 0 });
     keysRef.current.left = false;
     keysRef.current.right = false;
@@ -9335,6 +9377,19 @@ function MobileControls({
           keysRef.current.right = nx >  THRESH;
           keysRef.current.up    = ny < -THRESH;
           keysRef.current.down  = ny >  THRESH;
+          const dir = {
+            x: nx < -THRESH ? -1 : nx > THRESH ? 1 : 0,
+            y: ny < -THRESH ? -1 : ny > THRESH ? 1 : 0,
+          };
+          const prev = joyDirRef.current;
+          joyDirRef.current = dir;
+          const ph = phaseRef.current;
+          if (ph === 'menu' || ph === 'paused') {
+            if (dir.y < 0 && prev.y >= 0) navUpRef.current = true;
+            if (dir.y > 0 && prev.y <= 0) navDownRef.current = true;
+            if (dir.x < 0 && prev.x >= 0) navLeftRef.current = true;
+            if (dir.x > 0 && prev.x <= 0) navRightRef.current = true;
+          }
         }}
         onPointerUp={(e) => { if (joystickPointer.current === e.pointerId) releaseJoystick(); }}
         onPointerCancel={(e) => { if (joystickPointer.current === e.pointerId) releaseJoystick(); }}
@@ -9398,10 +9453,10 @@ function MobileControls({
           background: 'rgba(18,35,80,0.80)',
           border: '2px solid rgba(70,110,210,0.65)',
           color: '#90aee0',
-          fontSize: 13,
+          fontSize: phase === 'playing' || phase === 'training' || phase === 'editor' ? 13 : 10,
           fontFamily: 'monospace',
           fontWeight: 'bold',
-          letterSpacing: 1,
+          letterSpacing: phase === 'playing' || phase === 'training' || phase === 'editor' ? 1 : 0,
           touchAction: 'none',
           userSelect: 'none',
           WebkitUserSelect: 'none',
@@ -9418,7 +9473,7 @@ function MobileControls({
         }}
         onPointerUp={(e) => { e.preventDefault(); keysRef.current.space = false; }}
         onPointerCancel={(e) => { e.preventDefault(); keysRef.current.space = false; }}
-      >PULAR</div>
+      >{phase === 'playing' || phase === 'training' || phase === 'editor' ? 'PULAR' : 'SELECIONAR'}</div>
     </>
   );
 }
