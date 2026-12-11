@@ -285,6 +285,12 @@ function clonePlatformSnapshot(snapshot: Platform[]): Platform[] {
 
 const CONTROLS_H = 68; // px reserved below canvas for mobile buttons
 const RACE_RIVAL_START_X = 140; // uma passada à frente do jogador (x=100)
+// Deslocamento VISUAL do rival online: os dois jogadores nascem no
+// mesmo x (≈100) e o rival ficava exatamente atrás do jogador local na
+// largada. Ele é desenhado uma passada à frente — só no visual. A
+// posição real dele não muda, então física, drone, seta de distância e
+// placar não são afetados.
+const ONLINE_RIVAL_DRAW_OFFSET_X = 40;
 const RACE_LEADER_SWITCH_MARGIN = 48;
 const EDITOR_DELETED_PLATFORMS_STORAGE_KEY = 'pursuit-deleted-platforms-v1';
 const EDITOR_CUSTOM_SPRITES_STORAGE_KEY = 'pursuit-custom-sprites-v1';
@@ -2263,7 +2269,7 @@ export default function Game() {
       const roomCode = onlinePanel.roomCode;
       const config = onlineRoomConfigRef.current;
       roomHeartbeatRef.current = setInterval(() => {
-        void requestQuickPlay(getMultiplayerHost(), config, { heartbeatRoom: roomCode }).catch(() => { /* sem lobby — a sala segue valendo */ });
+        void requestQuickPlay(getMultiplayerHost(), config, { heartbeatRoom: roomCode, nickname: rankingNickname.trim() }).catch(() => { /* sem lobby — a sala segue valendo */ });
       }, 45_000);
     }
     return () => {
@@ -3797,16 +3803,31 @@ export default function Game() {
         const my = (e.clientY - rect.top) * (CANVAS_H / rect.height);
         const { storyBtnX, storyBtnY, storyBtnW, storyBtnH, chapterBtnX, chapterBtnY, chapterBtnW, chapterBtnH, raceBtnX, raceBtnY, raceBtnW, raceBtnH, trainBtnX, trainBtnY, trainBtnW, trainBtnH, optBtnX, optBtnY, optBtnW, optBtnH, gearCx, gearCy, gearR, muteBtnX, muteBtnY, muteBtnW, muteBtnH } = getMenuHitAreas();
         if (raceMenuOpenRef.current) {
-          const raceItemY = CANVAS_H / 2 - 38 + raceFocusRef.current * 46;
-          const clickedRaceItem = my >= raceItemY - 20 && my <= raceItemY + 12;
-          if (clickedRaceItem) {
-            if (raceFocusRef.current === 0) {
+          // O item clicado é o que está sob o mouse — não o item com
+          // foco do teclado. Antes o clique só olhava a linha do item
+          // focado: clicar em ONLINE 1V1 (ou na seta de VITÓRIAS) com
+          // outro item focado não fazia nada (ou mexia no item errado).
+          // Geometria igual à do desenho (render.ts): 5 linhas de 46 px,
+          // a primeira em CANVAS_H/2 - 38, cada uma num retângulo de
+          // 340 px de largura (cx ± 170) por 32 px de altura (y-20..y+12).
+          const raceFirstRowY = CANVAS_H / 2 - 38;
+          const raceCx = CANVAS_W / 2;
+          const clickedIdx = Math.floor((my - (raceFirstRowY - 20)) / 46);
+          const clickedRow =
+            clickedIdx >= 0 && clickedIdx < 5 &&
+            my <= raceFirstRowY + clickedIdx * 46 + 12 &&
+            mx >= raceCx - 170 && mx <= raceCx + 170
+              ? clickedIdx
+              : -1;
+          if (clickedRow >= 0) {
+            raceFocusRef.current = clickedRow;
+            if (clickedRow === 0) {
               raceDroneEnabledRef.current = !raceDroneEnabledRef.current;
-            } else if (raceFocusRef.current === 1) {
+            } else if (clickedRow === 1) {
               raceCheckpointsEnabledRef.current = !raceCheckpointsEnabledRef.current;
-            } else if (raceFocusRef.current === 2) {
+            } else if (clickedRow === 2) {
               raceRoundTargetRef.current = (raceRoundTargetRef.current % 3 + 1) as 1 | 2 | 3;
-            } else if (raceFocusRef.current === 3) {
+            } else if (clickedRow === 3) {
               raceMenuOpenRef.current = false;
               resetGame('race');
             } else {
@@ -5411,6 +5432,12 @@ export default function Game() {
       } else if (gs.gamePhase === 'race-countdown') {
         // Congela todas as teclas durante a contagem regressiva
         clearKeys();
+        if (escJustPressed.current) {
+          escJustPressed.current = false;
+          // No online, Esc sai da corrida antes da largada (desistência
+          // — o outro recebe W.O.); no solo, continua ignorado.
+          if (onlineActiveRef.current) leaveOnline();
+        }
         gs.raceCountdownTimer -= dt;
         if (gs.raceCountdownTimer <= 0) {
           gs.raceCountdownTimer = 0;
@@ -5431,10 +5458,12 @@ export default function Game() {
           gs.bullets = [];
         } else if (escJustPressed.current) {
           escJustPressed.current = false;
-          // No online, Esc não pausa: pausar congelaria o relógio local e
-          // o tempo enviado ao servidor ficaria menor que o real. Esc é
-          // simplesmente ignorado durante a corrida online.
-          if (!onlineActiveRef.current) {
+          // No online, Esc não pausa (pausar congelaria o relógio local
+          // e o tempo enviado ao servidor ficaria menor que o real):
+          // Esc SAI da corrida — desistência, o outro recebe W.O.
+          if (onlineActiveRef.current) {
+            leaveOnline();
+          } else {
             pauseSelection.current = 0;
             pauseDownJustPressed.current = false;
             pauseUpJustPressed.current = false;
@@ -7062,9 +7091,17 @@ export default function Game() {
       // para restaurar a cor de pele natural.
       if (gs.gameMode === 'race' && racePlayerRef.current) {
         const _rival = racePlayerRef.current as Player;
-        const _rsx = _rival.x - gs.camera.x;
-        if (_rsx > -_rival.w - 20 && _rsx < CANVAS_W + 20) {
-          const _rivalGs = { ...gs, player: _rival } as GameState;
+        // ONLINE: o rival é desenhado uma passada à frente da posição
+        // real dele (ver ONLINE_RIVAL_DRAW_OFFSET_X) — senão, na
+        // largada, os dois nascem no mesmo x e o rival fica escondido
+        // atrás do jogador local. A seta de distância e a lógica do
+        // drone usam a posição real, sem o deslocamento.
+        const _rivalDraw = onlineActiveRef.current
+          ? { ..._rival, x: _rival.x + ONLINE_RIVAL_DRAW_OFFSET_X }
+          : _rival;
+        const _rsx = _rivalDraw.x - gs.camera.x;
+        if (_rsx > -_rivalDraw.w - 20 && _rsx < CANVAS_W + 20) {
+          const _rivalGs = { ...gs, player: _rivalDraw } as GameState;
           const _drawRival = () => drawPlayer(ctx, _rivalGs,
             spriteImgRef.current, runSheetImgRef.current, idleImgRef.current,
             rollSheetImgRef.current, jumpSheetImgRef.current, diveSheetImgRef.current,
@@ -7438,6 +7475,10 @@ export default function Game() {
           flexShrink: 0,
         }}
         onClick={(e) => {
+          // Depuração (copiar coordenadas do clique + tooltip): só em
+          // desenvolvimento. No build publicado, qualquer clique no
+          // menu mostrava o tooltip "x:… y:… ✓ copiado" por cima do jogo.
+          if (!import.meta.env.DEV) return;
           const gs = gsRef.current;
           if (!gs) return;
           if (gs.gamePhase === 'editor') return;
@@ -7476,7 +7517,7 @@ export default function Game() {
           cursor: 'pointer',
         }}
       >🏆 RANKING</button>
-      {clickCoords && (
+      {import.meta.env.DEV && clickCoords && (
         <div
           style={{
             position: 'fixed',

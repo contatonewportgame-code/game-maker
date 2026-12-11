@@ -11,10 +11,16 @@
  * finish dos dois e resultado. Também testa sala cheia (3º jogador),
  * o matchmaking (POST /matchmake: mesma config cai na mesma sala,
  * 3º jogador ganha sala diferente, config diferente cria a própria,
- * caixa do código não muda a sala, heartbeat e exclude) e o navegador
+ * caixa do código não muda a sala, heartbeat e exclude), o navegador
  * de salas (GET /rooms: pública aparece na lista com anfitrião e
  * config, privada não aparece, entrar pelo card larga o countdown,
- * sala cheia e sala de anfitrião que saiu somem da lista).
+ * sala cheia e sala de anfitrião que saiu somem da lista) e as
+ * correções dos bugs do teste de 2 abas: /matchmake 'create' não
+ * pré-registra sala fantasma, heartbeat recria registro perdido,
+ * quem entra recebe o apelido do criador no joined, e saída no meio
+ * da corrida (DNF + fechar o socket, o que o ESC faz) dá W.O. ao outro.
+ * Cliques do mouse no menu, tooltip de debug e deslocamento visual do
+ * rival na largada só são verificáveis no navegador — não estão aqui.
  *
  * HOST e PORT podem ser sobrescritos por env: SMOKE_HOST, SMOKE_PORT.
  */
@@ -108,6 +114,7 @@ async function main() {
   send(p2, { type: 'join', nickname: 'Bruno', playerId: 'smoke-p2', mode: 'join' });
   const joined2 = await waitFor(p2, (m) => m.type === 'joined');
   check('P2 entra e recebe joined slot 2', joined2.slot === 2, `slot=${joined2.slot}`);
+  check('quem entra recebe o apelido do criador no joined', joined2.opponent?.nickname === 'Alice', JSON.stringify(joined2.opponent));
   check('quem entra recebe a config do criador no joined', JSON.stringify(joined2.config) === JSON.stringify(ROOM_CONFIG), JSON.stringify(joined2.config));
   const oppJoined = await waitFor(p1, (m) => m.type === 'opponent-joined');
   check('P1 é avisado que o oponente entrou', oppJoined.nickname === 'Bruno', `nickname=${oppJoined.nickname}`);
@@ -192,7 +199,13 @@ async function main() {
       // 'private' do servidor apagaria o registro do lobby.
       send(client, { type: 'join', nickname: label, playerId, mode: mm.mode, ...(mm.mode === 'create' ? { config, visibility: 'public' } : {}) });
       const first = await waitFor(client, (m) => m.type === 'joined' || m.type === 'error');
-      if (first.type === 'joined') return { client, joined: first, mm };
+      if (first.type === 'joined') {
+        // O registro no lobby só existe depois do room-event do join
+        // (o /matchmake não pré-registra mais): espera ele chegar
+        // antes de outro jogador pedir matchmaking ou lista.
+        await sleep(1000);
+        return { client, joined: first, mm };
+      }
       client.ws.close();
       exclude.push(mm.room);
     }
@@ -331,6 +344,58 @@ async function main() {
   p5.client.ws.close();
   p6.client.ws.close();
   p8.client.ws.close();
+
+  // 22. Bug 1 — /matchmake 'create' NÃO pré-registra a sala no lobby:
+  // sem ninguém conectado, a sala não pode aparecer na lista (antes
+  // ela aparecia como fantasma "Sala de Oponente" por até 10 min).
+  // Exclui as salas já listadas para garantir um código novo mesmo com
+  // registros de execuções anteriores do smoke.
+  const GHOST_CONFIG = { rounds: 3, droneEnabled: false, checkpointsEnabled: false };
+  const listBefore = await listRooms();
+  const mmGhost = await matchmake(GHOST_CONFIG, { exclude: listBefore.rooms.map((r) => r.room) });
+  check('matchmake create devolve sala sem pré-registrar', mmGhost.status === 200 && mmGhost.mode === 'create', JSON.stringify(mmGhost));
+  const listGhost1 = await listRooms();
+  check(
+    'sala do matchmake sem jogador NÃO aparece na lista',
+    !listGhost1.rooms.some((r) => r.room === mmGhost.room),
+    listGhost1.rooms.map((r) => r.room).join(','),
+  );
+
+  // 23. Bug 1 — heartbeat recria o registro perdido: o criador está
+  // vivo e esperando, então a sala passa a aparecer na lista com o
+  // apelido do heartbeat. (O registro fica no lobby local até o TTL;
+  // a config é única neste smoke, então não atrapalha outras seções.)
+  const hbGhost = await matchmake(GHOST_CONFIG, { heartbeatRoom: mmGhost.room, nickname: 'Vera' });
+  check('heartbeat recria o registro da sala esperando', hbGhost.status === 200 && hbGhost.room === mmGhost.room && hbGhost.mode === 'create', JSON.stringify(hbGhost));
+  const listGhost2 = await listRooms();
+  const listedGhost = listGhost2.rooms.find((r) => r.room === mmGhost.room);
+  check(
+    'sala recriada pelo heartbeat aparece na lista com anfitrião',
+    !!listedGhost && listedGhost.hostNickname === 'Vera' && JSON.stringify(listedGhost.config) === JSON.stringify(GHOST_CONFIG),
+    JSON.stringify(listedGhost ?? listGhost2.rooms.map((r) => r.room)),
+  );
+
+  // 24. Bug 4 — sair no meio da corrida online (o que o ESC faz): o
+  // cliente manda finish com dnf e fecha o socket; o outro recebe W.O.
+  const WO_ROOM = Array.from({ length: 4 }, () =>
+    'ABCDEFGHJKMNPQRSTUVWXYZ'[Math.floor(Math.random() * 23)],
+  ).join('');
+  const pWo1 = await connect(WO_ROOM, 'P-WO1');
+  send(pWo1, { type: 'join', nickname: 'Sara', playerId: 'smoke-pwo1', mode: 'create', config: ROOM_CONFIG, visibility: 'private' });
+  await waitFor(pWo1, (m) => m.type === 'joined');
+  const pWo2 = await connect(WO_ROOM, 'P-WO2');
+  send(pWo2, { type: 'join', nickname: 'Tomas', playerId: 'smoke-pwo2', mode: 'join' });
+  await waitFor(pWo2, (m) => m.type === 'joined');
+  send(pWo1, { type: 'ready' });
+  send(pWo2, { type: 'ready' });
+  const cdWo = await waitFor(pWo1, (m) => m.type === 'countdown');
+  await sleep(Math.max(0, cdWo.startsAt - Date.now()) + 200); // fase racing
+  send(pWo1, { type: 'finish', timeMs: null, dnf: true }); // o que o ESC manda
+  pWo1.ws.close(); // e fecha o socket
+  const woRes = await waitFor(pWo2, (m) => m.type === 'round-result');
+  check('saída no meio da corrida dá W.O. ao outro', woRes.reason === 'walkover' && woRes.winnerSlot === 2, JSON.stringify(woRes));
+  pWo2.ws.close();
+
   console.log(failures === 0 ? '\nSMOKE OK — todos os testes passaram.' : `\nSMOKE FALHOU — ${failures} falha(s).`);
   process.exit(failures === 0 ? 0 : 1);
 }

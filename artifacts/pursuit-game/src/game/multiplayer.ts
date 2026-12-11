@@ -182,12 +182,15 @@ export function normalizeRoomCode(code: string): string {
  * a minha config. Devolve o código interno da sala (invisível no jogo)
  * e se eu crio ela (sou o 1º) ou entro nela (sou o 2º). `exclude` lista
  * salas que já tentei e falharam (cheia / não encontrada); `heartbeatRoom`
- * só renova o registro da sala que eu criei e ainda estou esperando.
+ * só renova (ou recria, se perdido) o registro da sala que eu criei e
+ * ainda estou esperando — nesse caso `nickname` vira o anfitrião da
+ * lista. O /matchmake 'create' NÃO registra a sala no lobby: ela só
+ * entra na lista quando eu realmente conectar nela.
  */
 export async function requestQuickPlay(
   host: string,
   config: OnlineRoomConfig,
-  opts?: { exclude?: string[]; heartbeatRoom?: string },
+  opts?: { exclude?: string[]; heartbeatRoom?: string; nickname?: string },
 ): Promise<{ room: string; mode: 'create' | 'join'; config: OnlineRoomConfig }> {
   const protocol = host.startsWith('localhost') || host.startsWith('127.0.0.1') ? 'http' : 'https';
   const res = await fetch(`${protocol}://${host}/matchmake`, {
@@ -197,6 +200,7 @@ export async function requestQuickPlay(
       config,
       ...(opts?.exclude && opts.exclude.length > 0 ? { exclude: opts.exclude } : {}),
       ...(opts?.heartbeatRoom ? { heartbeatRoom: opts.heartbeatRoom } : {}),
+      ...(opts?.nickname ? { nickname: opts.nickname } : {}),
     }),
   });
   if (!res.ok) throw new Error(`matchmake ${res.status}`);

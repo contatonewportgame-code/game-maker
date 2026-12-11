@@ -108,8 +108,10 @@ export interface MatchmakeRequest {
   config: OnlineRoomConfig;
   /** Salas que já tentei e falharam (cheia / não encontrada): pular elas. */
   exclude?: string[];
-  /** Sou o criador de uma sala esperando e ainda estou lá: só renova o
-   *  registro dela, sem criar outra nem me colocar em outra sala. */
+  /** Sou o criador de uma sala esperando e ainda estou lá: renova o
+   *  registro dela (e recria, se ele se perdeu — com a config e o
+   *  apelido deste request), sem criar outra nem me colocar em outra
+   *  sala. */
   heartbeatRoom?: string;
   /** Apelido de quem pede (vira o anfitrião se criar sala pública). */
   nickname?: string;

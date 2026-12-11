@@ -53,15 +53,20 @@ expiram sozinhas.
 O lobby (Durable Object `Lobby`, 1 singleton) guarda só as salas
 PÚBLICAS com 1 jogador esperando, com a config de cada uma. O jogador
 cai na sala livre mais antiga com a MESMA config (Melhor de N, drone,
-checkpoints); se não houver, o lobby cria uma sala nova invisível e o
-jogador espera nela. A sala avisa o lobby (POST /room-event) quando
-enche, sai da espera ou esvazia; entradas com mais de 10 min expiram
-sozinhas; o criador esperando renova o registro com `heartbeatRoom` a
-cada ~45 s. Se a sala devolvida falhar (cheia / não encontrada), o
-cliente tenta o matchmaking de novo com a sala em `exclude`. A UI nova
-usa o navegador de salas (`GET /rooms`); o /matchmake fica para o
-heartbeat e compatibilidade. O fluxo por código continua existindo como
-opção no painel do jogo.
+checkpoints); se não houver, o lobby devolve um código novo — SEM
+registrar: a sala só entra no lobby quando o criador realmente
+conectar nela (o room-event do join registra), senão ela apareceria
+na lista como fantasma sem ninguém dentro. A sala avisa o lobby
+(POST /room-event) quando enche, sai da espera ou esvazia; entradas
+com mais de 10 min expiram sozinhas; o criador esperando renova o
+registro com `heartbeatRoom` a cada ~45 s (e o heartbeat recria o
+registro se ele se perdeu, com a config e o apelido do request). Se a
+sala devolvida falhar (cheia / não encontrada), o cliente tenta o
+matchmaking de novo com a sala em `exclude`. A UI nova usa o navegador
+de salas (`GET /rooms`); o /matchmake fica para o heartbeat e
+compatibilidade. O fluxo por código continua existindo como opção no
+painel do jogo. Quem entra recebe o apelido do criador no `joined`
+(`opponent`), então a barra superior mostra `vs <apelido>` dos dois lados.
 
 Regras do servidor: largada quando os 2 estão prontos (`startsAt` =
 agora + 4 s); vencedor = menor `timeMs` quando os dois terminam;

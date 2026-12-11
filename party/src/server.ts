@@ -323,11 +323,15 @@ export class RaceRoom extends Server<Env> {
       };
       this.state.players.push(player);
       await this.save();
+      // Quem entra numa sala que já tem o criador precisa saber quem
+      // ele é: sem isso, a aba de quem entra mostra "vs oponente"
+      // genérico na largada (o 'joined' vinha sempre com opponent null).
+      const other = this.otherPlayer(player);
       this.send(sender, {
         type: 'joined',
         slot,
         room: this.name,
-        opponent: null,
+        opponent: other ? { nickname: other.nickname, slot: other.slot } : null,
         phase: this.state.phase,
         startsAt: this.state.startsAt,
         youFinished: false,
@@ -548,8 +552,11 @@ export class Lobby extends DurableObject<Env> {
     const now = Date.now();
     let entries = this.purgeStale(await this.load(), now);
 
-    // Heartbeat do criador esperando: só renova um registro que já
-    // existe — nunca recria uma sala que já encheu ou esvaziou.
+    // Heartbeat do criador esperando: renova o registro da sala. Se o
+    // registro sumiu (ex.: o room-event do join se perdeu), recria ele
+    // com a config e o apelido do heartbeat — o criador está vivo e
+    // esperando, então a sala existe de verdade. Sem isso, uma sala
+    // pública criada nunca apareceria na lista.
     if (typeof req.heartbeatRoom === 'string' && req.heartbeatRoom.trim() !== '') {
       const room = normalizeRoomCode(req.heartbeatRoom);
       const entry = entries.find((e) => e.room === room);
@@ -558,7 +565,10 @@ export class Lobby extends DurableObject<Env> {
         await this.save(entries);
         return this.json({ room, mode: 'create', config: entry.config } satisfies MatchmakeResponse);
       }
-      return this.json({ error: 'room-gone' }, 404);
+      const hostNickname = typeof req.nickname === 'string' ? req.nickname.trim().slice(0, 20) : '';
+      entries.push({ room, visibility: 'public', hostNickname, config, createdAt: now });
+      await this.save(entries);
+      return this.json({ room, mode: 'create', config } satisfies MatchmakeResponse);
     }
 
     // Sala livre mais antiga com a MESMA config (e que eu ainda não
@@ -570,17 +580,18 @@ export class Lobby extends DurableObject<Env> {
       return this.json({ room: match.room, mode: 'join', config: match.config } satisfies MatchmakeResponse);
     }
 
-    // Nenhuma sala livre com essa config: cria uma invisível e registra.
-    // Salas do matchmaking são públicas (aparecem na lista /rooms).
+    // Nenhuma sala livre com essa config: devolve um código novo, SEM
+    // registrar no lobby. O registro só acontece quando o criador
+    // realmente ENTRAR na sala (o room-event do join registra ela):
+    // registrar antes criava sala fantasma na lista — um código sem
+    // ninguém dentro, que ninguém consegue entrar (join em sala vazia
+    // dá room-not-found) e que só sumia depois do TTL de 10 min.
     let room = '';
     for (let attempt = 0; attempt < 20 && room === ''; attempt++) {
       const candidate = normalizeRoomCode(generateRoomCode());
       if (!entries.some((e) => e.room === candidate)) room = candidate;
     }
     if (room === '') return this.json({ error: 'no-room' }, 503);
-    const hostNickname = typeof req.nickname === 'string' ? req.nickname.trim().slice(0, 20) : '';
-    entries.push({ room, visibility: 'public', hostNickname, config, createdAt: now });
-    await this.save(entries);
     return this.json({ room, mode: 'create', config } satisfies MatchmakeResponse);
   }
 
