@@ -1225,6 +1225,10 @@ export default function Game() {
     | { mode: 'submit'; timeMs: number; config: RankingRaceConfig }
     | { mode: 'board'; config: RankingRaceConfig };
   const [rankingPanel, setRankingPanel] = useState<RankingPanelState | null>(null);
+  // Botão RANKING só na tela inicial: espelha gs.gamePhase === 'menu'
+  // (o loop sincroniza quando muda; o ref evita setState a cada frame).
+  const [inMenu, setInMenu] = useState(true);
+  const inMenuRef = useRef(true);
   // Tempo vencido ainda não enviado — sobrevive ao fechamento do painel.
   const [rankingPending, setRankingPending] = useState<{ timeMs: number; config: RankingRaceConfig } | null>(null);
   const [rankingNickname, setRankingNickname] = useState<string>(() => {
@@ -6948,6 +6952,11 @@ export default function Game() {
 
       const gs = gsRef.current!;
       if (!gs) { animRef.current = requestAnimationFrame(loop); return; }
+      const _inMenu = gs.gamePhase === 'menu';
+      if (_inMenu !== inMenuRef.current) {
+        inMenuRef.current = _inMenu;
+        setInMenu(_inMenu);
+      }
 
       // --- Render ---
       ctx.save();
@@ -7737,7 +7746,8 @@ export default function Game() {
           clickCoordsTimerRef.current = setTimeout(() => setClickCoords(null), 4000);
         }}
       />
-      {/* Botão RANKING — canto superior direito, por cima da tela do jogo */}
+      {/* Botão RANKING — canto superior direito, só na tela inicial */}
+      {inMenu && (
       <button
         onClick={() => openRankingBoardForCurrentSettings()}
         style={{
@@ -7757,6 +7767,7 @@ export default function Game() {
           cursor: 'pointer',
         }}
       >🏆 RANKING</button>
+      )}
       {import.meta.env.DEV && clickCoords && (
         <div
           style={{
