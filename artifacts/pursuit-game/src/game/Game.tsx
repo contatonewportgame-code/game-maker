@@ -6037,6 +6037,28 @@ export default function Game() {
               health: gs.player.health,
               checkpointX: gs.storyCheckpointX,
               t: Math.round(gs.time),
+              // Pose: sem isto o rival via o rolamento com o sprite errado
+              // (agachado pequeno) — o drawPlayer usa estas flags/timers.
+              isRolling: gs.player.isRolling,
+              autoRoll: gs.player.autoRoll,
+              rollTimer: Math.round(gs.player.rollTimer),
+              landingCrouch: gs.player.landingCrouch,
+              isCrouching: gs.player.isCrouching,
+              isSideFlipping: gs.player.isSideFlipping,
+              sideFlipTimer: Math.round(gs.player.sideFlipTimer),
+              wallFlipTimer: Math.round(gs.player.wallFlipTimer),
+              touchingLadder: gs.player.touchingLadder,
+              isWallRunning: gs.player.isWallRunning,
+              wallSide: gs.player.wallSide,
+              isWallClimbUp: gs.player.isWallClimbUp,
+              isWallHanging: gs.player.isWallHanging,
+              wallClimbTimer: Math.round(gs.player.wallClimbTimer),
+              wallClimbAdjustedDuration: Math.round(gs.player.wallClimbAdjustedDuration),
+              wallX: Math.round(gs.player.wallX),
+              wallTopY: Math.round(gs.player.wallTopY),
+              kongVaultPhase: gs.player.kongVaultPhase,
+              kongVaultIsObstacle: gs.player.kongVaultIsObstacle,
+              animFrame: gs.player.animFrame,
             });
           }
           // O oponente já terminou e eu não terminei em 90 s: desisto, para

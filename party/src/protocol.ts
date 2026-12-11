@@ -175,6 +175,29 @@ export interface RaceSnapshot {
   health: number;
   checkpointX: number;
   t: number;
+  // Pose (opcional, compatível com cliente antigo): o servidor só repassa
+  // o snapshot; quem desenha o rival usa estas flags/timers para escolher
+  // o sprite (rolamento, side flip, escada, kong vault etc.).
+  isRolling?: boolean;
+  autoRoll?: boolean;
+  rollTimer?: number;
+  landingCrouch?: boolean;
+  isCrouching?: boolean;
+  isSideFlipping?: boolean;
+  sideFlipTimer?: number;
+  wallFlipTimer?: number;
+  touchingLadder?: boolean;
+  isWallRunning?: boolean;
+  wallSide?: 'left' | 'right' | null;
+  isWallClimbUp?: boolean;
+  isWallHanging?: boolean;
+  wallClimbTimer?: number;
+  wallClimbAdjustedDuration?: number;
+  wallX?: number;
+  wallTopY?: number;
+  kongVaultPhase?: 'start' | 'air' | null;
+  kongVaultIsObstacle?: boolean;
+  animFrame?: number;
 }
 
 export type ClientMessage =

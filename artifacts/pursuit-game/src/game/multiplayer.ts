@@ -111,6 +111,30 @@ export interface RaceSnapshot {
   checkpointX: number;
   /** Relógio da corrida do remetente (ms desde a largada). */
   t: number;
+  // Pose — sem estes campos o rival rolando aparecia com o sprite errado
+  // (agachado pequeno): o drawPlayer decide o rolamento por
+  // autoRoll/isRolling/rollTimer, não pelo state. Opcionais para
+  // compatibilidade com cliente antigo (advanceRemotePlayer deriva do state).
+  isRolling?: boolean;
+  autoRoll?: boolean;
+  rollTimer?: number;
+  landingCrouch?: boolean;
+  isCrouching?: boolean;
+  isSideFlipping?: boolean;
+  sideFlipTimer?: number;
+  wallFlipTimer?: number;
+  touchingLadder?: boolean;
+  isWallRunning?: boolean;
+  wallSide?: 'left' | 'right' | null;
+  isWallClimbUp?: boolean;
+  isWallHanging?: boolean;
+  wallClimbTimer?: number;
+  wallClimbAdjustedDuration?: number;
+  wallX?: number;
+  wallTopY?: number;
+  kongVaultPhase?: 'start' | 'air' | null;
+  kongVaultIsObstacle?: boolean;
+  animFrame?: number;
 }
 
 export interface RoundResultPayload {
@@ -479,6 +503,7 @@ export class OpponentInterpolator {
  * a posição vem da rede, a física roda no computador do oponente.
  */
 export function advanceRemotePlayer(player: Player, snap: RaceSnapshot, dt: number): void {
+  const prevState = player.state;
   player.x = snap.x;
   player.y = snap.y;
   player.vx = snap.vx;
@@ -487,8 +512,62 @@ export function advanceRemotePlayer(player: Player, snap: RaceSnapshot, dt: numb
   player.onGround = snap.onGround;
   player.state = snap.state;
   player.health = snap.health;
-  // Animação de corrida: mesmo avanço que updatePlayer faz (80 ms/frame).
-  if (player.state === 'run' && player.onGround) {
+  // Pose: o drawPlayer decide vários sprites por flags/timers, não pelo
+  // state sozinho. Sem sincronizar, o rival rolando caía no sprite
+  // agachado pequeno (região 'jump' do atlas) em vez da folha de rolamento.
+  // Cliente antigo não manda os campos: deriva do state e anima o timer
+  // localmente (durações iguais às do physics: rolamento 300, side flip
+  // 640, wall flip 520).
+  player.isRolling = snap.isRolling ?? snap.state === 'roll';
+  player.autoRoll = snap.autoRoll ?? snap.state === 'roll';
+  if (typeof snap.rollTimer === 'number') {
+    player.rollTimer = snap.rollTimer;
+  } else if (snap.state === 'roll') {
+    player.rollTimer = prevState === 'roll'
+      ? (player.rollTimer - dt <= 0 ? 300 : player.rollTimer - dt)
+      : 300;
+  } else {
+    player.rollTimer = 0;
+  }
+  player.landingCrouch = snap.landingCrouch ?? false;
+  player.isCrouching = snap.isCrouching ?? false;
+  player.isSideFlipping = snap.isSideFlipping ?? snap.state === 'sideflip';
+  if (typeof snap.sideFlipTimer === 'number') {
+    player.sideFlipTimer = snap.sideFlipTimer;
+  } else if (player.isSideFlipping) {
+    player.sideFlipTimer = prevState === 'sideflip'
+      ? Math.max(0, player.sideFlipTimer - dt)
+      : 640;
+  } else {
+    player.sideFlipTimer = 0;
+  }
+  if (typeof snap.wallFlipTimer === 'number') {
+    player.wallFlipTimer = snap.wallFlipTimer;
+  } else if (snap.state === 'wallflip') {
+    player.wallFlipTimer = prevState === 'wallflip'
+      ? Math.max(0, player.wallFlipTimer - dt)
+      : 520;
+  } else {
+    player.wallFlipTimer = 0;
+  }
+  player.touchingLadder = snap.touchingLadder ?? snap.state === 'climb';
+  player.isWallRunning = snap.isWallRunning ?? snap.state === 'wallrun';
+  if (snap.wallSide !== undefined) player.wallSide = snap.wallSide;
+  player.isWallClimbUp = snap.isWallClimbUp ?? snap.state === 'wallclimb';
+  player.isWallHanging = snap.isWallHanging ?? false;
+  if (typeof snap.wallClimbTimer === 'number') player.wallClimbTimer = snap.wallClimbTimer;
+  if (typeof snap.wallClimbAdjustedDuration === 'number') {
+    player.wallClimbAdjustedDuration = snap.wallClimbAdjustedDuration;
+  }
+  if (typeof snap.wallX === 'number') player.wallX = snap.wallX;
+  if (typeof snap.wallTopY === 'number') player.wallTopY = snap.wallTopY;
+  player.kongVaultPhase = snap.kongVaultPhase ?? null;
+  player.kongVaultIsObstacle = snap.kongVaultIsObstacle ?? false;
+  // Animação: frame do remetente quando vem; senão mesmo avanço que
+  // updatePlayer faz (80 ms/frame) na corrida e no wall run.
+  if (typeof snap.animFrame === 'number') {
+    player.animFrame = snap.animFrame;
+  } else if ((player.state === 'run' && player.onGround) || player.state === 'wallrun') {
     player.animTimer += dt;
     if (player.animTimer > 80) {
       player.animTimer = 0;
