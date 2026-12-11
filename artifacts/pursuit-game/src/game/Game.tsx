@@ -9048,36 +9048,42 @@ export default function Game() {
                     Modo História — vale só o tempo, quem chega primeiro.
                   </div>
                 ) : (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                    <span style={{ color: 'rgba(200,176,144,0.7)', fontSize: 11, width: 78 }}>Melhor de</span>
-                    {([1, 2, 3] as const).map(n => (
-                      <button
-                        key={n}
-                        onClick={() => setRankingPanel({ mode: 'board', config: { ...rankingPanel.config, rounds: n } })}
-                        style={rankingCategoryBtn(rankingPanel.config.rounds === n)}
-                      >{n}</button>
-                    ))}
+                <div style={{ display: 'flex', alignItems: 'stretch' }}>
+                  <div style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 5 }}>
+                    <span style={{ color: 'rgba(200,176,144,0.7)', fontSize: 11 }}>Melhor de</span>
+                    <div style={{ display: 'flex', gap: 4 }}>
+                      {([1, 2, 3] as const).map(n => (
+                        <button
+                          key={n}
+                          onClick={() => setRankingPanel({ mode: 'board', config: { ...rankingPanel.config, rounds: n } })}
+                          style={rankingCategoryBtn(rankingPanel.config.rounds === n)}
+                        >{n}</button>
+                      ))}
+                    </div>
                   </div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                    <span style={{ color: 'rgba(200,176,144,0.7)', fontSize: 11, width: 78 }}>Drone</span>
-                    {([true, false] as const).map(v => (
-                      <button
-                        key={String(v)}
-                        onClick={() => setRankingPanel({ mode: 'board', config: { ...rankingPanel.config, droneEnabled: v } })}
-                        style={rankingCategoryBtn(rankingPanel.config.droneEnabled === v)}
-                      >{v ? 'sim' : 'não'}</button>
-                    ))}
+                  <div style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 5, borderLeft: '1px solid rgba(200,160,75,0.35)' }}>
+                    <span style={{ color: 'rgba(200,176,144,0.7)', fontSize: 11 }}>Drone</span>
+                    <div style={{ display: 'flex', gap: 4 }}>
+                      {([true, false] as const).map(v => (
+                        <button
+                          key={String(v)}
+                          onClick={() => setRankingPanel({ mode: 'board', config: { ...rankingPanel.config, droneEnabled: v } })}
+                          style={rankingCategoryBtn(rankingPanel.config.droneEnabled === v)}
+                        >{v ? 'sim' : 'não'}</button>
+                      ))}
+                    </div>
                   </div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                    <span style={{ color: 'rgba(200,176,144,0.7)', fontSize: 11, width: 78 }}>Checkpoints</span>
-                    {([true, false] as const).map(v => (
-                      <button
-                        key={String(v)}
-                        onClick={() => setRankingPanel({ mode: 'board', config: { ...rankingPanel.config, checkpointsEnabled: v } })}
-                        style={rankingCategoryBtn(rankingPanel.config.checkpointsEnabled === v)}
-                      >{v ? 'sim' : 'não'}</button>
-                    ))}
+                  <div style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 5, borderLeft: '1px solid rgba(200,160,75,0.35)' }}>
+                    <span style={{ color: 'rgba(200,176,144,0.7)', fontSize: 11 }}>Checkpoints</span>
+                    <div style={{ display: 'flex', gap: 4 }}>
+                      {([true, false] as const).map(v => (
+                        <button
+                          key={String(v)}
+                          onClick={() => setRankingPanel({ mode: 'board', config: { ...rankingPanel.config, checkpointsEnabled: v } })}
+                          style={rankingCategoryBtn(rankingPanel.config.checkpointsEnabled === v)}
+                        >{v ? 'sim' : 'não'}</button>
+                      ))}
+                    </div>
                   </div>
                 </div>
                 )}
