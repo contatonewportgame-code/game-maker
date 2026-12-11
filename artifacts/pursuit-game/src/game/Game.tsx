@@ -66,7 +66,7 @@ import {
   drawSky, drawBuildings, drawAlleyDetails, drawJunkyardBackdrop, drawFireEscapeBuilding, drawFireEscapeFloors, drawGround, drawRiver, drawPotholes, drawShantyVillage, drawStaircase, drawStaircaseBuildingWall, drawHouseAfterStaircase, drawBlockingWall,
   drawStreetBuildings, drawPlatforms, drawFlyingTires, drawTireHideouts,
   drawStartingBackWall, drawPlayer, drawDrone, drawBullets, drawParticles,
-  drawHUD, drawControls, drawMenuScreen, drawGameOverScreen, drawPauseScreen, getMenuHitAreas, getPauseHitAreas,
+  drawHUD, drawControls, drawMenuScreen, drawGameOverScreen, drawPauseScreen, getMenuHitAreas, getPauseHitAreas, getOptionsHitAreas,
   drawEditorUI, getMusicVolumeSliderRect, getSfxCategoryVolumeSliderRect, drawDogs, drawBystanders, drawVictoryScreen, drawRaceDefeatScreen, drawEndingBuilding,
   drawOptionsScreen, drawTrainingRoom, drawPlayerPoseEditorHandles, drawHoracioSpriteInfo, drawBystanderInfo, getBystanderPanelLayout,
   getHoracioVolumePanelLayout, drawHoracioVolumePanel,
@@ -1276,6 +1276,8 @@ export default function Game() {
   const inMenuRef = useRef(true);
   const [phaseUi, setPhaseUi] = useState('menu');
   const phaseUiRef = useRef('menu');
+  const [submenuOpen, setSubmenuOpen] = useState(false);
+  const submenuOpenRef = useRef(false);
   // Tempo vencido ainda não enviado — sobrevive ao fechamento do painel.
   const [rankingPending, setRankingPending] = useState<{ timeMs: number; config: RankingRaceConfig } | null>(null);
   const [rankingNickname, setRankingNickname] = useState<string>(() => {
@@ -4050,6 +4052,20 @@ export default function Game() {
     const onCanvasMouseDown = (e: MouseEvent) => {
       const gs = gsRef.current;
       if (!gs) return;
+
+        // Clique/toque no VOLTAR das opções
+      if (gs.gamePhase === 'menu' && showOptionsRef.current && e.button === 0) {
+        const canvas = canvasRef.current;
+        if (!canvas) return;
+        const rect = canvas.getBoundingClientRect();
+        const mx = (e.clientX - rect.left) * (CANVAS_W / rect.width);
+        const my = (e.clientY - rect.top) * (CANVAS_H / rect.height);
+        const { backBtn } = getOptionsHitAreas();
+        if (mx >= backBtn.x && mx <= backBtn.x + backBtn.w && my >= backBtn.y && my <= backBtn.y + backBtn.h) {
+          escJustPressed.current = true;
+        }
+        return;
+      }
 
         // Clique/toque nos botões da pausa
       if (gs.gamePhase === 'paused' && e.button === 0) {
@@ -7036,6 +7052,11 @@ export default function Game() {
         phaseUiRef.current = gs.gamePhase;
         setPhaseUi(gs.gamePhase);
       }
+      const _submenu = raceMenuOpenRef.current || showOptionsRef.current || onlinePanelOpenRef.current;
+      if (_submenu !== submenuOpenRef.current) {
+        submenuOpenRef.current = _submenu;
+        setSubmenuOpen(_submenu);
+      }
 
       // --- Render ---
       ctx.save();
@@ -9212,14 +9233,18 @@ export default function Game() {
         spaceJustPressed={spaceJustPressed}
         inMenu={inMenu}
         phase={phaseUi}
+        submenuOpen={submenuOpen}
         navUpRef={pauseUpJustPressed}
         navDownRef={pauseDownJustPressed}
         navLeftRef={raceLeftJustPressed}
         navRightRef={raceRightJustPressed}
         onPausePress={() => {
-          // No online não pausa (congelaria o relógio local); fora dele,
-          // o botão faz o mesmo papel do ESC: pausa e retoma.
-          if (!onlineActiveRef.current) escJustPressed.current = true;
+          // Num submenu (corrida CPU, opções, online) o botão é VOLTAR.
+          // Na gameplay faz o papel do ESC: pausa e retoma — exceto no
+          // online, onde pausar congelaria o relógio local.
+          if (submenuOpenRef.current || !onlineActiveRef.current) {
+            escJustPressed.current = true;
+          }
         }}
       />
     </div>
@@ -9231,6 +9256,7 @@ function MobileControls({
   spaceJustPressed,
   inMenu,
   phase,
+  submenuOpen,
   navUpRef,
   navDownRef,
   navLeftRef,
@@ -9241,6 +9267,7 @@ function MobileControls({
   spaceJustPressed: React.MutableRefObject<boolean>;
   inMenu: boolean;
   phase: string;
+  submenuOpen: boolean;
   navUpRef: React.MutableRefObject<boolean>;
   navDownRef: React.MutableRefObject<boolean>;
   navLeftRef: React.MutableRefObject<boolean>;
@@ -9412,8 +9439,8 @@ function MobileControls({
         }} />
       </div>
 
-      {/* ── Botão PAUSA — acima do PULAR, um pouco menor ── */}
-      {!inMenu && (
+      {/* ── Botão PAUSA/VOLTAR — acima do PULAR, um pouco menor ── */}
+      {(!inMenu || submenuOpen) && (
       <div
         style={{
           position: 'fixed',
@@ -9439,7 +9466,7 @@ function MobileControls({
           e.preventDefault();
           onPausePress();
         }}
-      >❚❚</div>
+      >{submenuOpen ? '←' : '❚❚'}</div>
       )}
 
       {/* ── Botão PULAR ── */}

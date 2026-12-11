@@ -5528,89 +5528,132 @@ export function drawMenuScreen(
   ctx.textAlign = 'left';
 }
 
-export function drawOptionsScreen(ctx: CanvasRenderingContext2D): void {
+// Geometria do botão VOLTAR das opções (desenho e clique compartilham)
+export function getOptionsHitAreas() {
   const cx = CANVAS_W / 2;
   const cy = CANVAS_H / 2;
+  return { backBtn: { x: cx - 150, y: cy + 62, w: 300, h: 44 } };
+}
 
-  // Dark overlay
-  ctx.fillStyle = 'rgba(0,0,0,0.90)';
+export function drawOptionsScreen(ctx: CanvasRenderingContext2D): void {
+  ctx.fillStyle = 'rgba(4,6,16,0.78)';
   ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
 
-  // Panel background
-  const panelH = 240;
-  const panelY = cy - 120;
-  ctx.fillStyle = 'rgba(18,15,30,0.98)';
-  ctx.fillRect(cx - 230, panelY, 460, panelH);
-  ctx.strokeStyle = 'rgba(100,90,140,0.8)';
+  const cx = CANVAS_W / 2;
+  const cy = CANVAS_H / 2;
+  const panelX = cx - 230;
+  const panelY = cy - 140;
+  const panelW = 460;
+  const panelH = 280;
+
+  // Painel — mesmo cartão da tela inicial e da pausa
+  ctx.save();
+  ctx.shadowColor = 'rgba(0,0,0,0.75)';
+  ctx.shadowBlur = 42;
+  ctx.shadowOffsetY = 10;
+  const panelGrad = ctx.createLinearGradient(0, panelY, 0, panelY + panelH);
+  panelGrad.addColorStop(0, 'rgba(17,22,42,0.96)');
+  panelGrad.addColorStop(1, 'rgba(9,11,24,0.97)');
+  ctx.beginPath();
+  ctx.roundRect(panelX, panelY, panelW, panelH, 14);
+  ctx.fillStyle = panelGrad;
+  ctx.fill();
+  ctx.restore();
+  ctx.beginPath();
+  ctx.roundRect(panelX, panelY, panelW, panelH, 14);
+  ctx.strokeStyle = 'rgba(200,160,75,0.55)';
   ctx.lineWidth = 1;
-  ctx.strokeRect(cx - 230, panelY, 460, panelH);
-  // Red accent top
-  ctx.fillStyle = 'rgba(255,60,60,0.65)';
-  ctx.fillRect(cx - 230, panelY, 460, 3);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(panelX + 16, panelY + 1.5);
+  ctx.lineTo(panelX + panelW - 16, panelY + 1.5);
+  ctx.strokeStyle = 'rgba(180,210,255,0.28)';
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.roundRect(panelX + 5, panelY + 5, panelW - 10, panelH - 10, 10);
+  ctx.strokeStyle = 'rgba(200,160,75,0.22)';
+  ctx.stroke();
 
   ctx.textAlign = 'center';
 
-  // Title
-  ctx.fillStyle = 'rgba(200,195,230,0.9)';
-  ctx.font = 'bold 15px monospace';
-  ctx.fillText('OPÇÕES', cx, panelY + 28);
-
-  // Divider
-  ctx.strokeStyle = 'rgba(80,75,110,0.4)';
-  ctx.lineWidth = 1;
+  // Olho pulsante + título em gradiente
+  const now = performance.now();
+  const eyePulse = 0.6 + 0.4 * Math.sin(now * 0.005);
+  const eyeG = ctx.createRadialGradient(cx, panelY + 22, 0, cx, panelY + 22, 15);
+  eyeG.addColorStop(0, `rgba(255,60,50,${0.55 * eyePulse})`);
+  eyeG.addColorStop(1, 'rgba(255,60,50,0)');
+  ctx.fillStyle = eyeG;
   ctx.beginPath();
-  ctx.moveTo(cx - 180, panelY + 40);
-  ctx.lineTo(cx + 180, panelY + 40);
+  ctx.arc(cx, panelY + 22, 15, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#ff4a3d';
+  ctx.beginPath();
+  ctx.arc(cx, panelY + 22, 3, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.save();
+  ctx.shadowColor = 'rgba(90,160,255,0.65)';
+  ctx.shadowBlur = 16;
+  const titleGrad = ctx.createLinearGradient(0, panelY + 34, 0, panelY + 64);
+  titleGrad.addColorStop(0, '#ffffff');
+  titleGrad.addColorStop(0.55, '#cfe4ff');
+  titleGrad.addColorStop(1, '#7fb2ff');
+  ctx.fillStyle = titleGrad;
+  ctx.font = 'bold 27px monospace';
+  ctx.fillText('OPÇÕES', cx, panelY + 62);
+  ctx.restore();
+
+  const lineGrad = ctx.createLinearGradient(cx - 165, 0, cx + 165, 0);
+  lineGrad.addColorStop(0, 'rgba(255,70,60,0)');
+  lineGrad.addColorStop(0.5, 'rgba(255,70,60,0.75)');
+  lineGrad.addColorStop(1, 'rgba(255,70,60,0)');
+  ctx.strokeStyle = lineGrad;
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(cx - 165, panelY + 76);
+  ctx.lineTo(cx + 165, panelY + 76);
   ctx.stroke();
 
-  // Section label — CONTROLES
-  ctx.fillStyle = 'rgba(150,145,175,0.65)';
-  ctx.font = '9px monospace';
-  ctx.fillText('CONTROLES', cx, panelY + 60);
+  ctx.fillStyle = 'rgba(232,200,122,0.85)';
+  ctx.font = 'bold 10px monospace';
+  ctx.fillText('C O N T R O L E S', cx, panelY + 100);
 
-  ctx.fillStyle = 'rgba(160,155,185,0.75)';
-  ctx.font = '11px monospace';
-  ctx.fillText('← →  CORRER   |   ESPAÇO / ↑  PULAR', cx, panelY + 82);
-  ctx.fillText('SHIFT / Z  ROLAR   |   ↓ + ESPAÇO (correndo)  MERGULHO', cx, panelY + 100);
-  ctx.fillText('PULE SUBINDO + PAREDE  =  CORRIDA NA PAREDE', cx, panelY + 118);
+  ctx.fillStyle = 'rgba(219,240,255,0.9)';
+  ctx.font = '12px monospace';
+  ctx.fillText('← →  CORRER   |   ESPAÇO / ↑  PULAR', cx, panelY + 126);
+  ctx.fillText('SHIFT / Z  ROLAR   |   ↓ + ESPAÇO (correndo)  MERGULHO', cx, panelY + 148);
+  ctx.fillText('PULE SUBINDO + PAREDE  =  CORRIDA NA PAREDE', cx, panelY + 170);
 
-  // Divider
-  ctx.strokeStyle = 'rgba(80,75,110,0.3)';
+  // Botão VOLTAR azul, como os do menu (focado: é a única opção)
+  const { backBtn } = getOptionsHitAreas();
+  const g = ctx.createLinearGradient(0, backBtn.y, 0, backBtn.y + backBtn.h);
+  g.addColorStop(0, '#5db2ff');
+  g.addColorStop(0.5, '#2f7de1');
+  g.addColorStop(1, '#1d5fc0');
   ctx.beginPath();
-  ctx.moveTo(cx - 180, panelY + 136);
-  ctx.lineTo(cx + 180, panelY + 136);
-  ctx.stroke();
-
-  // Navigation hint
-  ctx.fillStyle = 'rgba(110,105,140,0.65)';
-  ctx.font = '9px monospace';
-  ctx.fillText('ESPAÇO / ESC — FECHAR', cx, panelY + 156);
-
-  // Divider before training button
-  ctx.strokeStyle = 'rgba(80,75,110,0.3)';
+  ctx.roundRect(backBtn.x, backBtn.y, backBtn.w, backBtn.h, 7);
+  ctx.fillStyle = g;
+  ctx.fill();
   ctx.beginPath();
-  ctx.moveTo(cx - 180, panelY + 170);
-  ctx.lineTo(cx + 180, panelY + 170);
+  ctx.roundRect(backBtn.x + 2, backBtn.y + 2, backBtn.w - 4, backBtn.h / 2 - 2, 5);
+  ctx.fillStyle = 'rgba(255,255,255,0.20)';
+  ctx.fill();
+  ctx.save();
+  ctx.shadowColor = 'rgba(125,211,252,1.0)';
+  ctx.shadowBlur = 14;
+  ctx.strokeStyle = 'rgba(125,211,252,1.0)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.roundRect(backBtn.x, backBtn.y, backBtn.w, backBtn.h, 7);
   ctx.stroke();
+  ctx.restore();
+  ctx.fillStyle = '#ffffff';
+  ctx.font = 'bold 16px monospace';
+  ctx.fillText('←  VOLTAR', cx, backBtn.y + backBtn.h / 2 + 6);
 
-  // Training room button
-  const btnY = panelY + 185;
-  const btnH = 32;
-  ctx.fillStyle = 'rgba(70,55,110,0.75)';
-  ctx.fillRect(cx - 140, btnY, 280, btnH);
-  ctx.strokeStyle = 'rgba(140,120,200,0.6)';
-  ctx.lineWidth = 1;
-  ctx.strokeRect(cx - 140, btnY, 280, btnH);
-  // Left accent bar
-  ctx.fillStyle = 'rgba(160,120,255,0.8)';
-  ctx.fillRect(cx - 140, btnY, 3, btnH);
-
-  ctx.fillStyle = 'rgba(210,195,255,0.95)';
-  ctx.font = 'bold 12px monospace';
-  ctx.fillText('[ T ]  SALA DE TREINO', cx, btnY + 13);
-  ctx.fillStyle = 'rgba(150,140,185,0.65)';
+  ctx.fillStyle = 'rgba(200,224,255,0.55)';
   ctx.font = '9px monospace';
-  ctx.fillText('pratique os movimentos livremente', cx, btnY + 26);
+  ctx.fillText('ESPAÇO / ESC — FECHAR', cx, panelY + panelH - 14);
 
   ctx.textAlign = 'left';
 }
