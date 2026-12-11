@@ -8471,14 +8471,14 @@ export default function Game() {
                     boxShadow: '0 0 18px rgba(255,205,90,0.35)',
                   }}
                 >🎲 JOGAR AGORA</button>
-                <div style={{ color: 'rgba(200,176,144,0.55)', fontSize: 11, textAlign: 'center', marginTop: -6 }}>
+                <div style={{ color: 'rgba(240,214,150,0.95)', fontSize: 12, fontWeight: 'bold', textAlign: 'center', marginTop: -6 }}>
                   Entre numa sala pública que já está esperando jogador.
                 </div>
 
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: 'rgba(200,176,144,0.45)', fontSize: 11 }}>
-                  <span style={{ flex: 1, borderTop: '1px solid rgba(200,160,75,0.25)' }} />
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: '#e8c87a', fontSize: 12, fontWeight: 'bold', letterSpacing: 1, textTransform: 'uppercase' }}>
+                  <span style={{ flex: 1, borderTop: '1px solid rgba(200,160,75,0.55)' }} />
                   <span>ou crie a sua sala</span>
-                  <span style={{ flex: 1, borderTop: '1px solid rgba(200,160,75,0.25)' }} />
+                  <span style={{ flex: 1, borderTop: '1px solid rgba(200,160,75,0.55)' }} />
                 </div>
 
                 {/* 2) CRIE SUA SALA — configurações + criar */}
@@ -8520,14 +8520,14 @@ export default function Game() {
                     cursor: 'pointer',
                   }}
                 >CRIAR SALA</button>
-                <div style={{ color: 'rgba(200,176,144,0.55)', fontSize: 11, textAlign: 'center', marginTop: -6 }}>
+                <div style={{ color: 'rgba(240,214,150,0.95)', fontSize: 12, fontWeight: 'bold', textAlign: 'center', marginTop: -6 }}>
                   Pública (vai para a lista) ou privada (só com código) — você escolhe ao criar.
                 </div>
 
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: 'rgba(200,176,144,0.45)', fontSize: 11 }}>
-                  <span style={{ flex: 1, borderTop: '1px solid rgba(200,160,75,0.25)' }} />
-                  <span>ou jogue no privado</span>
-                  <span style={{ flex: 1, borderTop: '1px solid rgba(200,160,75,0.25)' }} />
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: '#e8c87a', fontSize: 12, fontWeight: 'bold', letterSpacing: 1, textTransform: 'uppercase' }}>
+                  <span style={{ flex: 1, borderTop: '1px solid rgba(200,160,75,0.55)' }} />
+                  <span>ou jogue com código</span>
+                  <span style={{ flex: 1, borderTop: '1px solid rgba(200,160,75,0.55)' }} />
                 </div>
 
                 {/* 3) JOGAR NO PRIVADO — código de 4 letras */}
@@ -8569,7 +8569,7 @@ export default function Game() {
                     }}
                   >ENTRAR COM CÓDIGO</button>
                 </div>
-                <div style={{ color: 'rgba(200,176,144,0.55)', fontSize: 11, textAlign: 'center', marginTop: -6 }}>
+                <div style={{ color: 'rgba(240,214,150,0.95)', fontSize: 12, fontWeight: 'bold', textAlign: 'center', marginTop: -6 }}>
                   Recebeu um código de 4 letras? Digite para entrar direto na sala do seu oponente.
                 </div>
               </>
