@@ -5052,18 +5052,12 @@ export function getMenuHitAreas() {
   const optBtnH = 28;
   const optBtnX = cx - optBtnW / 2;
   const optBtnY = cy + 112;
-  // Botão de som — só o ícone, fora do painel, canto superior esquerdo
-  const muteBtnX = 16;
-  const muteBtnY = 16;
-  const muteBtnW = 42;
-  const muteBtnH = 42;
-  return { storyBtnX, storyBtnY, storyBtnW, storyBtnH, chapterBtnX, chapterBtnY, chapterBtnW, chapterBtnH, raceBtnX, raceBtnY, raceBtnW, raceBtnH, onlineBtnX, onlineBtnY, onlineBtnW, onlineBtnH, trainBtnX, trainBtnY, trainBtnW, trainBtnH, optBtnX, optBtnY, optBtnW, optBtnH, muteBtnX, muteBtnY, muteBtnW, muteBtnH };
+  return { storyBtnX, storyBtnY, storyBtnW, storyBtnH, chapterBtnX, chapterBtnY, chapterBtnW, chapterBtnH, raceBtnX, raceBtnY, raceBtnW, raceBtnH, onlineBtnX, onlineBtnY, onlineBtnW, onlineBtnH, trainBtnX, trainBtnY, trainBtnW, trainBtnH, optBtnX, optBtnY, optBtnW, optBtnH };
 }
 
 export function drawMenuScreen(
   ctx: CanvasRenderingContext2D,
   menuFocus = 0,
-  menuMuted = false,
   raceMenuOpen = false,
   raceFocus = 0,
   raceDroneEnabled = true,
@@ -5452,55 +5446,6 @@ export function drawMenuScreen(
   ctx.fillStyle = optFocused ? FOCUSED_SUB : UNFOCUSED_SUB;
   ctx.font = '9px monospace';
   ctx.fillText('O', cx, optBtnY + 26);
-
-  // Botão de som — só o ícone da caixa de som, fora do painel,
-  // no canto superior esquerdo da tela (tecla M também alterna)
-  const { muteBtnX, muteBtnY, muteBtnW, muteBtnH } = getMenuHitAreas();
-  const mcx = muteBtnX + muteBtnW / 2;
-  const mcy = muteBtnY + muteBtnH / 2;
-  ctx.beginPath();
-  ctx.arc(mcx, mcy, muteBtnW / 2, 0, Math.PI * 2);
-  ctx.fillStyle = 'rgba(10,14,28,0.72)';
-  ctx.fill();
-  ctx.strokeStyle = menuMuted ? 'rgba(220,100,100,0.65)' : 'rgba(125,180,255,0.55)';
-  ctx.lineWidth = 1;
-  ctx.stroke();
-  const iconColor = menuMuted ? 'rgba(230,120,110,0.95)' : 'rgba(190,220,255,0.95)';
-  // caixa de som: corpo + cone
-  ctx.fillStyle = iconColor;
-  ctx.beginPath();
-  ctx.moveTo(mcx - 10, mcy - 4);
-  ctx.lineTo(mcx - 5, mcy - 4);
-  ctx.lineTo(mcx + 3, mcy - 10);
-  ctx.lineTo(mcx + 3, mcy + 10);
-  ctx.lineTo(mcx - 5, mcy + 4);
-  ctx.lineTo(mcx - 10, mcy + 4);
-  ctx.closePath();
-  ctx.fill();
-  if (menuMuted) {
-    // X do mudo
-    ctx.strokeStyle = iconColor;
-    ctx.lineWidth = 2.2;
-    ctx.lineCap = 'round';
-    ctx.beginPath();
-    ctx.moveTo(mcx + 7, mcy - 5);
-    ctx.lineTo(mcx + 14, mcy + 5);
-    ctx.moveTo(mcx + 14, mcy - 5);
-    ctx.lineTo(mcx + 7, mcy + 5);
-    ctx.stroke();
-    ctx.lineCap = 'butt';
-  } else {
-    // ondas sonoras
-    ctx.strokeStyle = iconColor;
-    ctx.lineWidth = 2;
-    ctx.lineCap = 'round';
-    for (const r of [6, 10]) {
-      ctx.beginPath();
-      ctx.arc(mcx + 3, mcy, r, -0.85, 0.85);
-      ctx.stroke();
-    }
-    ctx.lineCap = 'butt';
-  }
 
   // Footer — author credit inside panel
   ctx.fillStyle = 'rgba(232,200,122,0.85)';

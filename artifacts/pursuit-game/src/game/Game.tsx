@@ -1144,6 +1144,27 @@ export default function Game() {
   // Pré-carrega o beat no mount — fetch HTTP não precisa de user gesture
   useEffect(() => { preloadBeat(); preloadScreams(); preloadBystanderScreams(); preloadTireHit(); preloadBoxHit(); preloadMetalHit(); preloadCarHit(); preloadGritoBuraco(); preloadBrilho(); }, []);
 
+  // Música do menu já ao abrir/atualizar a página (se não estiver mudo).
+  // O navegador pode bloquear o áudio antes de qualquer interação; nesse
+  // caso o primeiro clique/tecla em qualquer lugar retoma o contexto e
+  // inicia a trilha — sem precisar desativar e ativar o ícone.
+  useEffect(() => {
+    const tryStartMenuMusic = () => {
+      if (menuMutedRef.current) return;
+      if (gsRef.current && gsRef.current.gamePhase !== 'menu') return;
+      initAudio();
+      setMusicType('chiptune');
+      startBeat();
+    };
+    tryStartMenuMusic();
+    window.addEventListener('pointerdown', tryStartMenuMusic);
+    window.addEventListener('keydown', tryStartMenuMusic);
+    return () => {
+      window.removeEventListener('pointerdown', tryStartMenuMusic);
+      window.removeEventListener('keydown', tryStartMenuMusic);
+    };
+  }, []);
+
   // Pré-carrega o player-recording.json no mount para o piloto automático do ghost.
   // Armazenado em ghostAutoReplayDataRef (separado de ghostReplayFramesRef) para
   // NÃO interferir no recording manual do usuário (tecla R) nem no G sem recording.
@@ -1228,6 +1249,9 @@ export default function Game() {
   // Botão RANKING só na tela inicial: espelha gs.gamePhase === 'menu'
   // (o loop sincroniza quando muda; o ref evita setState a cada frame).
   const [inMenu, setInMenu] = useState(true);
+  const [menuMutedUi, setMenuMutedUi] = useState<boolean>(
+    () => localStorage.getItem('pursuit_menu_muted') === '1',
+  );
   const inMenuRef = useRef(true);
   // Tempo vencido ainda não enviado — sobrevive ao fechamento do painel.
   const [rankingPending, setRankingPending] = useState<{ timeMs: number; config: RankingRaceConfig } | null>(null);
@@ -2960,6 +2984,7 @@ export default function Game() {
       // Tecla M — toggle mute da música do menu
       if (down && e.code === 'KeyM' && gsRef.current?.gamePhase === 'menu') {
         menuMutedRef.current = !menuMutedRef.current;
+        setMenuMutedUi(menuMutedRef.current);
         try { localStorage.setItem('pursuit_menu_muted', menuMutedRef.current ? '1' : '0'); } catch (_) {}
         if (menuMutedRef.current) {
           stopBeat();
@@ -4004,7 +4029,7 @@ export default function Game() {
         const rect = canvas.getBoundingClientRect();
         const mx = (e.clientX - rect.left) * (CANVAS_W / rect.width);
         const my = (e.clientY - rect.top) * (CANVAS_H / rect.height);
-        const { storyBtnX, storyBtnY, storyBtnW, storyBtnH, chapterBtnX, chapterBtnY, chapterBtnW, chapterBtnH, raceBtnX, raceBtnY, raceBtnW, raceBtnH, onlineBtnX, onlineBtnY, onlineBtnW, onlineBtnH, trainBtnX, trainBtnY, trainBtnW, trainBtnH, optBtnX, optBtnY, optBtnW, optBtnH, muteBtnX, muteBtnY, muteBtnW, muteBtnH } = getMenuHitAreas();
+        const { storyBtnX, storyBtnY, storyBtnW, storyBtnH, chapterBtnX, chapterBtnY, chapterBtnW, chapterBtnH, raceBtnX, raceBtnY, raceBtnW, raceBtnH, onlineBtnX, onlineBtnY, onlineBtnW, onlineBtnH, trainBtnX, trainBtnY, trainBtnW, trainBtnH, optBtnX, optBtnY, optBtnW, optBtnH } = getMenuHitAreas();
         if (raceMenuOpenRef.current) {
           // O item clicado é o que está sob o mouse — não o item com
           // foco do teclado. Antes o clique só olhava a linha do item
@@ -4034,18 +4059,6 @@ export default function Game() {
               raceMenuOpenRef.current = false;
               resetGame('race');
             }
-          }
-          return;
-        }
-        // Clique no botão mute
-        if (mx >= muteBtnX && mx <= muteBtnX + muteBtnW && my >= muteBtnY && my <= muteBtnY + muteBtnH) {
-          menuMutedRef.current = !menuMutedRef.current;
-          try { localStorage.setItem('pursuit_menu_muted', menuMutedRef.current ? '1' : '0'); } catch (_) {}
-          if (menuMutedRef.current) {
-            stopBeat();
-          } else {
-            setMusicType('chiptune');
-            startBeat();
           }
           return;
         }
@@ -7530,7 +7543,6 @@ export default function Game() {
         drawMenuScreen(
           ctx,
           menuFocusRef.current,
-          menuMutedRef.current,
           raceMenuOpenRef.current,
           raceFocusRef.current,
           raceDroneEnabledRef.current,
@@ -7757,6 +7769,53 @@ export default function Game() {
           clickCoordsTimerRef.current = setTimeout(() => setClickCoords(null), 4000);
         }}
       />
+      {/* Botão de som — só o ícone, canto superior esquerdo, alinhado
+          e simétrico ao RANKING (mesmo top e mesma altura) */}
+      {inMenu && (
+      <button
+        aria-label={menuMutedUi ? 'Ativar som' : 'Desativar som'}
+        onClick={() => {
+          menuMutedRef.current = !menuMutedRef.current;
+          setMenuMutedUi(menuMutedRef.current);
+          try { localStorage.setItem('pursuit_menu_muted', menuMutedRef.current ? '1' : '0'); } catch (_) {}
+          if (menuMutedRef.current) {
+            stopBeat();
+          } else {
+            initAudio();
+            setMusicType('chiptune');
+            startBeat();
+          }
+        }}
+        style={{
+          position: 'absolute',
+          top: 12,
+          left: 12,
+          zIndex: 50,
+          width: 46,
+          height: 36,
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          background: 'rgba(0,0,0,0.65)',
+          border: `1px solid ${menuMutedUi ? 'rgba(220,100,100,0.8)' : 'rgba(200,160,75,0.8)'}`,
+          borderRadius: 4,
+          cursor: 'pointer',
+          padding: 0,
+        }}
+      >
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <path d="M4 9v6h4l5 4V5L8 9H4z" fill={menuMutedUi ? '#e6786e' : '#e8c87a'} />
+          {menuMutedUi ? (
+            <path d="M16 9l6 6M22 9l-6 6" stroke="#e6786e" strokeWidth="2" strokeLinecap="round" />
+          ) : (
+            <>
+              <path d="M16.5 8.5a5 5 0 0 1 0 7" stroke="#e8c87a" strokeWidth="2" strokeLinecap="round" />
+              <path d="M19 6a8.5 8.5 0 0 1 0 12" stroke="#e8c87a" strokeWidth="2" strokeLinecap="round" />
+            </>
+          )}
+        </svg>
+      </button>
+      )}
       {/* Botão RANKING — canto superior direito, só na tela inicial */}
       {inMenu && (
       <button
@@ -7774,7 +7833,10 @@ export default function Game() {
           fontWeight: 'bold',
           fontSize: 13,
           letterSpacing: 1,
-          padding: '8px 14px',
+          padding: '0 14px',
+          height: 36,
+          display: 'flex',
+          alignItems: 'center',
           cursor: 'pointer',
         }}
       >🏆 RANKING</button>
