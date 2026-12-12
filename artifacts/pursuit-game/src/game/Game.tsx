@@ -718,7 +718,12 @@ function stripEditorSpriteBackground(src: HTMLImageElement): HTMLImageElement {
   return out;
 }
 
-const isTouchDevice = () => 'ontouchstart' in window || navigator.maxTouchPoints > 0;
+// Só é "celular" se o ponteiro principal for o dedo (coarse). Notebook
+// com tela touch tem maxTouchPoints > 0 mas ponteiro principal é o
+// mouse (fine) — antes ele entrava no modo celular com direcionais.
+const isTouchDevice = () =>
+  typeof window !== 'undefined' &&
+  window.matchMedia?.('(pointer: coarse)').matches === true;
 
 // Largura lógica do canvas conforme a proporção da área do jogo
 // (altura lógica fixa em 500). Clamp 700–1200: abaixo de 700 o menu não
@@ -7537,8 +7542,16 @@ export default function Game() {
         // largada, os dois nascem no mesmo x e o rival fica escondido
         // atrás do jogador local. A seta de distância e a lógica do
         // drone usam a posição real, sem o deslocamento.
-        const _rivalDraw = onlineActiveRef.current
-          ? { ..._rival, x: _rival.x + ONLINE_RIVAL_DRAW_OFFSET_X }
+        // O deslocamento só vale quando os dois estão praticamente no
+        // mesmo lugar (largada) e some conforme se afastam — antes era
+        // fixo e o rival aparecia sempre 40px à direita do real, ex.:
+        // fora do centro da escada na tela do outro.
+        const _rivalGap = Math.abs(_rival.x - gs.player.x);
+        const _rivalOffset = onlineActiveRef.current
+          ? ONLINE_RIVAL_DRAW_OFFSET_X * Math.max(0, 1 - _rivalGap / 120)
+          : 0;
+        const _rivalDraw = _rivalOffset > 0.5
+          ? { ..._rival, x: _rival.x + _rivalOffset }
           : _rival;
         const _rsx = _rivalDraw.x - gs.camera.x;
         if (_rsx > -_rivalDraw.w - 20 && _rsx < CANVAS_W + 20) {
