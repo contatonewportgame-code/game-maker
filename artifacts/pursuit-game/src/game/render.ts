@@ -5884,9 +5884,11 @@ export function drawOptionsScreen(ctx: CanvasRenderingContext2D, droneSkin = 0, 
     ctx.fillText('C O N T R O L E S', cx, panelY + 100);
     ctx.fillStyle = 'rgba(219,240,255,0.9)';
     ctx.font = '12px monospace';
-    ctx.fillText('← →  CORRER   |   ESPAÇO / ↑  PULAR', cx, panelY + 126);
-    ctx.fillText('SHIFT / Z  ROLAR   |   ↓ + ESPAÇO (correndo)  MERGULHO', cx, panelY + 148);
-    ctx.fillText('PULE SUBINDO + PAREDE  =  CORRIDA NA PAREDE', cx, panelY + 170);
+    // Mesmos nomes e comandos dos balões da sala de treino
+    ctx.fillText('←→ CORRER  |  ESPAÇO  PULO  |  ESPAÇO + ESPAÇO  SIDE FLIP', cx, panelY + 122);
+    ctx.fillText('→ + ↓  ROLAMENTO  |  ↓ + ESPAÇO  DIVE ROLL / KONG VAULT', cx, panelY + 142);
+    ctx.fillText('→ + ESPAÇO  WALL RUN  |  ↑ ↓  USAR ESCADA', cx, panelY + 162);
+    ctx.fillText('encoste no obstáculo + pulo  MONKEY', cx, panelY + 182);
     blueBtn(getOptionsHitAreas().dronesBtn, 'DRONES', true);
   } else {
     const { dronePrev, droneNext, droneBackBtn, droneOkBtn } = getOptionsHitAreas();
