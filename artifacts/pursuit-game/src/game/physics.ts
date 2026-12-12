@@ -1771,14 +1771,29 @@ export function updateDrone(
   let overflyWall: Platform | null = null;
   if (!playerNearFireEscape && !playerVeryHigh) {
     const dCx = drone.x + DRONE_W / 2;
+    // Compara com o JOGADOR, não com o alvo (que fica 140px atrás dele):
+    // logo depois do muro o alvo ainda está do lado de cá e a manobra
+    // não disparava — o drone ficava agarrado tentando alcançar um
+    // ponto dentro/atrás da parede.
+    const pCx = player.x + player.w / 2;
     for (const p of dronePlatforms) {
       if (!isDroneSolid(p)) continue;
+      // Também conta como travessia estar sobre o topo do muro a caminho
+      // do jogador: sem isto, ao cruzar o centro da parede a manobra
+      // desligava, o alvo (atrás do jogador, do lado de cá) puxava o
+      // drone de volta e ele ficava bobando sobre o muro.
+      const crossingTop =
+        drone.y + DRONE_H <= p.y + 6 &&
+        dCx > p.x - DRONE_W && dCx < p.x + p.w + DRONE_W &&
+        ((pCx > p.x + p.w && dCx < p.x + p.w + DRONE_W / 2) ||
+         (pCx < p.x && dCx > p.x - DRONE_W / 2));
       const wallBetween =
-        (dCx < p.x && targetX > p.x + p.w) ||
-        (dCx > p.x + p.w && targetX < p.x);
+        (dCx < p.x && pCx > p.x + p.w) ||
+        (dCx > p.x + p.w && pCx < p.x) ||
+        crossingTop;
       if (!wallBetween) continue;
       overflyWall = p;
-      const goingRight = targetX > dCx;
+      const goingRight = pCx > dCx;
       const aboveTop = drone.y + DRONE_H <= p.y - 4;
       ty = p.y - DRONE_H - 14;
       tx = aboveTop
