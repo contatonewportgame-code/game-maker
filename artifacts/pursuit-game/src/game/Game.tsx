@@ -968,7 +968,7 @@ export default function Game() {
   };
   const optionsFocusRef = useRef(0);
   const previewPlayingRef = useRef<'phase' | 'menu' | null>(null);
-  const musicFocusRowRef = useRef<'phase' | 'menu'>('phase');
+  const musicFocusRowRef = useRef<'phase' | 'menu' | 'ok' | 'back'>('phase');
   const victoryFocusRef = useRef(0);
   const togglePreview = (row: 'phase' | 'menu') => {
     if (previewPlayingRef.current === row) {
@@ -4249,8 +4249,8 @@ export default function Game() {
           else if (hitBtn(areas.musicMenuPlay)) togglePreview('menu');
           else if (hitBtn(areas.musicPhasePrev) || hitBtn(areas.musicPhaseNext)) cyclePhaseMusic();
           else if (hitBtn(areas.musicMenuPrev) || hitBtn(areas.musicMenuNext)) cycleMenuMusic();
-          else if (hitBtn(areas.droneOkBtn)) confirmMusic();
-          else if (hitBtn(areas.droneBackBtn)) discardMusic();
+          else if (hitBtn(areas.musicOkBtn)) confirmMusic();
+          else if (hitBtn(areas.musicBackBtn)) discardMusic();
         } else if (hitBtn(areas.dronesBtn)) {
           pendingDroneSkinRef.current = droneSkinRef.current;
           optionsViewRef.current = 'drones';
@@ -5546,21 +5546,31 @@ export default function Game() {
             }
           }
           if (optionsViewRef.current === 'music') {
-            // ↑/↓ só move o foco entre as linhas; ←/→ muda a música da linha focada
-            if (pauseUpJustPressed.current || pauseDownJustPressed.current) {
-              musicFocusRowRef.current = musicFocusRowRef.current === 'phase' ? 'menu' : 'phase';
-              pauseUpJustPressed.current = false;
+            const order = ['phase', 'menu', 'ok', 'back'] as const;
+            const idx = order.indexOf(musicFocusRowRef.current);
+            if (pauseDownJustPressed.current) {
+              musicFocusRowRef.current = order[(idx + 1) % order.length];
               pauseDownJustPressed.current = false;
+            }
+            if (pauseUpJustPressed.current) {
+              musicFocusRowRef.current = order[(idx + order.length - 1) % order.length];
+              pauseUpJustPressed.current = false;
             }
             if (raceLeftJustPressed.current || raceRightJustPressed.current) {
               if (musicFocusRowRef.current === 'phase') cyclePhaseMusic();
-              else cycleMenuMusic();
+              else if (musicFocusRowRef.current === 'menu') cycleMenuMusic();
               raceLeftJustPressed.current = false;
               raceRightJustPressed.current = false;
             }
-            if (enterJustPressed.current || spaceJustPressed.current) { confirmMusic(); enterJustPressed.current = false; spaceJustPressed.current = false; }
+            if (spaceJustPressed.current || enterJustPressed.current) {
+              if (musicFocusRowRef.current === 'phase') togglePreview('phase');
+              else if (musicFocusRowRef.current === 'menu') togglePreview('menu');
+              else if (musicFocusRowRef.current === 'ok') confirmMusic();
+              else discardMusic();
+              spaceJustPressed.current = false;
+              enterJustPressed.current = false;
+            }
             if (escJustPressed.current) { discardMusic(); escJustPressed.current = false; }
-            spaceJustPressed.current = false;
           }
           if (trainingJustPressed.current) {
             // Entra na sala de treino

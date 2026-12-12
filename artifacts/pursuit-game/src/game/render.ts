@@ -5662,7 +5662,7 @@ export function drawMenuScreen(
   ctx.fillText('SALA DE TREINO', cx, trainBtnY + 19);
   ctx.fillStyle = trainFocused ? FOCUSED_SUB : UNFOCUSED_SUB;
   ctx.font = '9px monospace';
-  ctx.fillText('T', cx, trainBtnY + 30);
+  ctx.fillText('ESPAÇO', cx, trainBtnY + 30);
 
   // OPÇÕES button (focus 5)
   const optFocused = menuFocus === 5;
@@ -5673,7 +5673,7 @@ export function drawMenuScreen(
   ctx.fillText('OPÇÕES', cx, optBtnY + 16);
   ctx.fillStyle = optFocused ? FOCUSED_SUB : UNFOCUSED_SUB;
   ctx.font = '9px monospace';
-  ctx.fillText('O', cx, optBtnY + 26);
+  ctx.fillText('ESPAÇO', cx, optBtnY + 26);
 
   // Footer — author credit inside panel
   ctx.fillStyle = 'rgba(232,200,122,0.85)';
@@ -5768,12 +5768,14 @@ export function getOptionsHitAreas() {
     droneNext: { x: cx + 126, y: cy - 30, w: 44, h: 44 },
     droneBackBtn: { x: cx - 122, y: cy + 118, w: 118, h: 34 },
     droneOkBtn: { x: cx + 4, y: cy + 118, w: 118, h: 34 },
-    musicPhasePlay: { x: cx + 115, y: cy - 62, w: 40, h: 40 },
-    musicMenuPlay: { x: cx + 115, y: cy + 28, w: 40, h: 40 },
-    musicPhasePrev: { x: cx - 175, y: cy - 62, w: 40, h: 40 },
-    musicPhaseNext: { x: cx + 65, y: cy - 62, w: 40, h: 40 },
-    musicMenuPrev: { x: cx - 175, y: cy + 28, w: 40, h: 40 },
-    musicMenuNext: { x: cx + 65, y: cy + 28, w: 40, h: 40 },
+    musicOkBtn: { x: cx - 120, y: cy + 92, w: 240, h: 34 },
+    musicBackBtn: { x: cx - 120, y: cy + 134, w: 240, h: 34 },
+    musicPhasePlay: { x: cx + 125, y: cy - 62, w: 40, h: 40 },
+    musicMenuPlay: { x: cx + 125, y: cy + 28, w: 40, h: 40 },
+    musicPhasePrev: { x: cx - 165, y: cy - 62, w: 40, h: 40 },
+    musicPhaseNext: { x: cx + 75, y: cy - 62, w: 40, h: 40 },
+    musicMenuPrev: { x: cx - 165, y: cy + 28, w: 40, h: 40 },
+    musicMenuNext: { x: cx + 75, y: cy + 28, w: 40, h: 40 },
   };
 }
 
@@ -5785,7 +5787,7 @@ export function drawOptionsScreen(
   musicMenu = 'INTROPORTGAME',
   optionsFocus = 0,
   previewPlaying: 'phase' | 'menu' | null = null,
-  musicFocusRow: 'phase' | 'menu' = 'phase',
+  musicFocusRow: 'phase' | 'menu' | 'ok' | 'back' = 'phase',
 ): void {
   ctx.fillStyle = 'rgba(4,6,16,0.78)';
   ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
@@ -5936,7 +5938,7 @@ export function drawOptionsScreen(
     };
     if (musicFocusRow === 'phase') {
       ctx.beginPath();
-      ctx.roundRect(cx - 190, panelY + 92, 380, 76, 10);
+      ctx.roundRect(cx - 180, panelY + 92, 360, 76, 10);
       ctx.strokeStyle = 'rgba(125,211,252,0.85)';
       ctx.lineWidth = 1.5;
       ctx.stroke();
@@ -5950,10 +5952,10 @@ export function drawOptionsScreen(
     arrow(areas.musicPhaseNext, '▶');
     ctx.fillStyle = 'rgba(219,240,255,0.95)';
     ctx.font = 'bold 15px monospace';
-    ctx.fillText(musicPhase, cx - 35, panelY + 152);
+    ctx.fillText(musicPhase, cx - 25, panelY + 152);
     if (musicFocusRow === 'menu') {
       ctx.beginPath();
-      ctx.roundRect(cx - 190, panelY + 182, 380, 76, 10);
+      ctx.roundRect(cx - 180, panelY + 182, 360, 76, 10);
       ctx.strokeStyle = 'rgba(125,211,252,0.85)';
       ctx.lineWidth = 1.5;
       ctx.stroke();
@@ -5967,7 +5969,7 @@ export function drawOptionsScreen(
     arrow(areas.musicMenuNext, '▶');
     ctx.fillStyle = 'rgba(219,240,255,0.95)';
     ctx.font = 'bold 15px monospace';
-    ctx.fillText(musicMenu, cx - 35, panelY + 242);
+    ctx.fillText(musicMenu, cx - 25, panelY + 242);
     const playBtn = (btn: { x: number; y: number; w: number; h: number }, playing: boolean) => {
       const bx = btn.x + btn.w / 2;
       const by = btn.y + btn.h / 2;
@@ -5998,9 +6000,9 @@ export function drawOptionsScreen(
     playBtn(areas.musicMenuPlay, previewPlaying === 'menu');
     ctx.fillStyle = 'rgba(200,224,255,0.6)';
     ctx.font = '10px monospace';
-    ctx.fillText('▶ ouve a prévia · OK confirma · VOLTAR descarta', cx, panelY + 272);
-    blueBtn(areas.droneBackBtn, '←  VOLTAR', false);
-    blueBtn(areas.droneOkBtn, 'OK', true);
+    ctx.fillText('ESPAÇO = ▶/❚❚ prévia · ←→ muda · ↑↓ navega', cx, panelY + 272);
+    blueBtn(areas.musicOkBtn, 'OK', musicFocusRow === 'ok');
+    blueBtn(areas.musicBackBtn, '←  VOLTAR', musicFocusRow === 'back');
   } else {
     const { dronePrev, droneNext, droneBackBtn, droneOkBtn } = getOptionsHitAreas();
     for (const [btn, glyph] of [[dronePrev, '◀'], [droneNext, '▶']] as const) {
