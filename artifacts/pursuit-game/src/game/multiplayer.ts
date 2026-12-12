@@ -135,6 +135,7 @@ export interface RaceSnapshot {
   kongVaultPhase?: 'start' | 'air' | null;
   kongVaultIsObstacle?: boolean;
   animFrame?: number;
+  invincible?: boolean;
 }
 
 export interface RoundResultPayload {
@@ -561,6 +562,17 @@ export function advanceRemotePlayer(player: Player, snap: RaceSnapshot, dt: numb
   }
   if (typeof snap.wallX === 'number') player.wallX = snap.wallX;
   if (typeof snap.wallTopY === 'number') player.wallTopY = snap.wallTopY;
+  // Invencibilidade do rival: vem do remetente e, se o cliente for
+  // antigo, o timer local garante o fim do piscar (antes o drone local
+  // marcava o rival como invencível e ninguém descontava o timer —
+  // piscava verde para sempre depois do primeiro dano).
+  if (typeof snap.invincible === 'boolean') {
+    player.invincible = snap.invincible;
+    if (snap.invincible && player.invincibleTimer <= 0) player.invincibleTimer = 1200;
+  } else if (player.invincible) {
+    player.invincibleTimer -= dt;
+    if (player.invincibleTimer <= 0) player.invincible = false;
+  }
   player.kongVaultPhase = snap.kongVaultPhase ?? null;
   player.kongVaultIsObstacle = snap.kongVaultIsObstacle ?? false;
   // Animação: frame do remetente quando vem; senão mesmo avanço que

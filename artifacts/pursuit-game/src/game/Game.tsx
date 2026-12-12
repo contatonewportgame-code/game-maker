@@ -1303,6 +1303,8 @@ export default function Game() {
   const runTokenRef = useRef<string | null>(null);
   const runTokenRequestedRef = useRef(false);
   const nextSplitRef = useRef(0);
+  const splitQueueRef = useRef<number[]>([]);
+  const splitSendingRef = useRef(false);
   const SPLIT_POINTS = [5000, 10000, 15000, 20000, 25000, 30000, 34000];
   const rankingPanelOpenRef = useRef(false);
 
@@ -1869,6 +1871,8 @@ export default function Game() {
     runTokenRequestedRef.current = false;
     runTokenRef.current = null;
     nextSplitRef.current = 0;
+    splitQueueRef.current = [];
+    splitSendingRef.current = false;
     rankingPanelOpenRef.current = false;
     setRankingPanel(null);
     setRankingPending(null);
@@ -1909,6 +1913,8 @@ export default function Game() {
     runTokenRequestedRef.current = false;
     runTokenRef.current = null;
     nextSplitRef.current = 0;
+    splitQueueRef.current = [];
+    splitSendingRef.current = false;
     rankingPanelOpenRef.current = false;
     setRankingPanel(null);
     setRankingPending(null);
@@ -5815,17 +5821,46 @@ export default function Game() {
           const cfg = gs.gameMode === 'story'
             ? { rounds: 1, droneEnabled: true, checkpointsEnabled: true }
             : { rounds: gs.raceRoundTarget, droneEnabled: gs.raceDroneEnabled, checkpointsEnabled: gs.raceCheckpointsEnabled };
-          fetch('/api/race-runs/start', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(cfg),
-          }).then(r => r.ok ? r.json() : null)
-            .then(d => { runTokenRef.current = d?.token ?? null; })
-            .catch(() => { runTokenRef.current = null; });
+          const requestRunToken = (attempt: number) => {
+            fetch('/api/race-runs/start', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(cfg),
+            }).then(r => r.ok ? r.json() : null)
+              .then(d => {
+                if (d?.token) {
+                  runTokenRef.current = d.token;
+                  // splits cruzados antes do token chegar entram agora
+                  if (splitQueueRef.current.length > 0) {
+                    const head = splitQueueRef.current[0];
+                    fetch('/api/race-runs/checkpoint', {
+                      method: 'POST',
+                      headers: { 'Content-Type': 'application/json' },
+                      body: JSON.stringify({ runToken: runTokenRef.current, splitIndex: head }),
+                    }).then(r => r.ok ? r.json() : null)
+                      .then(dd => {
+                        if (dd?.token) {
+                          runTokenRef.current = dd.token;
+                          splitQueueRef.current.shift();
+                        }
+                      }).catch(() => { /* proximo cruzamento re-tenta a fila */ });
+                  }
+                  return;
+                }
+                throw new Error('no_token');
+              })
+              .catch(() => {
+                // Falha de rede não pode custar o ranking: repete com
+                // espera crescente enquanto a corrida estiver valendo.
+                if (attempt < 8 && runTokenRequestedRef.current && !runTokenRef.current) {
+                  setTimeout(() => requestRunToken(attempt + 1), Math.min(8000, 1000 * 2 ** attempt));
+                }
+              });
+          };
+          requestRunToken(0);
         }
         // Nível 2: avisa o servidor ao cruzar cada ponto de conferência
         if (
-          runTokenRef.current &&
           !editorTestModeRef.current &&
           nextSplitRef.current < SPLIT_POINTS.length &&
           gs.player.x >= SPLIT_POINTS[nextSplitRef.current]
@@ -5833,13 +5868,36 @@ export default function Game() {
           const splitIndex = nextSplitRef.current;
           nextSplitRef.current = splitIndex + 1;
           if (nextSplitRef.current >= SPLIT_POINTS.length) nextSplitRef.current = 0;
-          fetch('/api/race-runs/checkpoint', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ runToken: runTokenRef.current, splitIndex }),
-          }).then(r => r.ok ? r.json() : null)
-            .then(d => { if (d?.token) runTokenRef.current = d.token; })
-            .catch(() => { /* rede falhou: token anterior continua valendo */ });
+          // Fila em ordem com repetição: uma falha de rede num aviso
+          // não pode fazer os seguintes chegarem fora de ordem e
+          // derrubar um tempo legítimo. Só avança com a confirmação.
+          splitQueueRef.current.push(splitIndex);
+          const drainSplitQueue = (attempt: number) => {
+            if (splitSendingRef.current && attempt === 0) return;
+            const head = splitQueueRef.current[0];
+            if (head === undefined || !runTokenRef.current) { splitSendingRef.current = false; return; }
+            splitSendingRef.current = true;
+            fetch('/api/race-runs/checkpoint', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ runToken: runTokenRef.current, splitIndex: head }),
+            }).then(r => r.ok ? r.json() : null)
+              .then(d => {
+                if (!d?.token) throw new Error('split_failed');
+                runTokenRef.current = d.token;
+                splitQueueRef.current.shift();
+                splitSendingRef.current = false;
+                drainSplitQueue(0);
+              })
+              .catch(() => {
+                if (attempt < 10) {
+                  setTimeout(() => drainSplitQueue(attempt + 1), Math.min(8000, 1000 * 2 ** attempt));
+                } else {
+                  splitSendingRef.current = false;
+                }
+              });
+          };
+          drainSplitQueue(0);
         }
         if (editorSpawnJustPressed.current && editorTestModeRef.current) {
           // Ctrl pressionado durante teste do editor: volta pro editor onde o jogador está
@@ -6272,6 +6330,7 @@ export default function Game() {
               kongVaultPhase: gs.player.kongVaultPhase,
               kongVaultIsObstacle: gs.player.kongVaultIsObstacle,
               animFrame: gs.player.animFrame,
+              invincible: gs.player.invincible,
             });
           }
           // O oponente já terminou e eu não terminei em 90 s: desisto, para
