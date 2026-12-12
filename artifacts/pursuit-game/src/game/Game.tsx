@@ -2012,6 +2012,14 @@ export default function Game() {
     resetGame('race');
     const gs0 = gsRef.current;
     if (gs0) {
+      // Largada um atrás do outro, de verdade e igual nas duas telas:
+      // quem criou a sala (slot 1) larga na frente (x=140), o convidado
+      // (slot 2) atrás (x=80) — e fica assim, sem se mexer sozinho.
+      const mySlot = onlineSlotRef.current ?? 1;
+      gs0.player.x = mySlot === 1 ? 140 : 80;
+      if (racePlayerRef.current) {
+        racePlayerRef.current.x = mySlot === 1 ? 80 : 140;
+      }
       gs0.raceRoundTarget = config.rounds;
       gs0.racePlayerWins = seriesWins.me;
       gs0.raceRivalWins = seriesWins.opponent;
@@ -7565,7 +7573,11 @@ export default function Game() {
           // verde gritante do filtro antigo.
           // Captura o geom retornado para saber onde o sprite foi realmente desenhado.
           ctx.save();
-          ctx.filter = 'hue-rotate(-28deg) saturate(0.9) brightness(0.92)';
+          // Convidado/rival com tonalidade de destaque (azul-violeta
+          // vivo + brilho) para nunca confundir com o Horácio local.
+          ctx.filter = 'hue-rotate(165deg) saturate(2.2) brightness(1.12)';
+          ctx.shadowColor = 'rgba(80,160,255,0.85)';
+          ctx.shadowBlur = 12;
           const _geom = _drawRival();
           ctx.restore();
 
