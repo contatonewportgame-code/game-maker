@@ -225,7 +225,7 @@ function feFloorRight(platX: number, floorH: number, platforms?: ReadonlyArray<F
   if (platforms) {
     const floorY = GROUND_Y - floorH;
     for (const p of platforms) {
-      if (p.isFireEscapeFloor && p.y === floorY && p.x >= platX - 10 && p.x < platX + 900) {
+      if (p.isFireEscapeFloor && p.y === floorY && p.x >= platX - 10 && p.x < platX + FE_PLAT_W_RENDER) {
         right = Math.max(right, p.x + p.w);
       }
     }
