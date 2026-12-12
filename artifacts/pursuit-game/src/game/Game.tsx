@@ -925,7 +925,7 @@ export default function Game() {
   // Timer de passada do Horácio — inicia cheio para o 1º passo disparar imediatamente
   const playerStepTimerRef = useRef(650);
   const menuFocusRef = useRef<number>(0);
-  const menuMutedRef = useRef<boolean>(localStorage.getItem('pursuit_menu_muted') === '1');
+  const menuMutedRef = useRef<boolean>(false); // sempre ligado ao abrir/recarregar
   // Músicas escolhidas em OPÇÕES → MÚSICA (guardadas no navegador)
   const phaseMusicRef = useRef<'original' | 'pixel'>(
     localStorage.getItem('pursuit_phase_music') === 'pixel' ? 'pixel' : 'original',
@@ -1383,7 +1383,7 @@ export default function Game() {
   // (o loop sincroniza quando muda; o ref evita setState a cada frame).
   const [inMenu, setInMenu] = useState(true);
   const [menuMutedUi, setMenuMutedUi] = useState<boolean>(
-    () => localStorage.getItem('pursuit_menu_muted') === '1',
+    () => false, // sempre ligado ao abrir/recarregar
   );
   const inMenuRef = useRef(true);
   const [phaseUi, setPhaseUi] = useState('menu');
