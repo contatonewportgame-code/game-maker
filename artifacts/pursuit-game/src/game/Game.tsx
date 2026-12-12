@@ -67,7 +67,7 @@ import {
   drawStreetBuildings, drawPlatforms, drawFlyingTires, drawTireHideouts,
   drawStartingBackWall, drawPlayer, drawDrone, drawBullets, drawParticles,
   drawHUD, drawControls, drawMenuScreen, drawGameOverScreen, drawPauseScreen, getMenuHitAreas, getPauseHitAreas, getOptionsHitAreas, getGameOverHitAreas,
-  drawEditorUI, getMusicVolumeSliderRect, getSfxCategoryVolumeSliderRect, drawDogs, drawBystanders, drawVictoryScreen, drawRaceDefeatScreen, drawEndingBuilding,
+  drawEditorUI, getMusicVolumeSliderRect, getSfxCategoryVolumeSliderRect, drawDogs, drawBystanders, drawVictoryScreen, getVictoryHitAreas, drawRaceDefeatScreen, drawEndingBuilding,
   drawOptionsScreen, getGuestTintedImage, drawTrainingRoom, drawPlayerPoseEditorHandles, drawHoracioSpriteInfo, drawBystanderInfo, getBystanderPanelLayout,
   getHoracioVolumePanelLayout, drawHoracioVolumePanel,
   computeKongVaultGeom,
@@ -969,6 +969,7 @@ export default function Game() {
   const optionsFocusRef = useRef(0);
   const previewPlayingRef = useRef<'phase' | 'menu' | null>(null);
   const musicFocusRowRef = useRef<'phase' | 'menu'>('phase');
+  const victoryFocusRef = useRef(0);
   const togglePreview = (row: 'phase' | 'menu') => {
     if (previewPlayingRef.current === row) {
       previewPlayingRef.current = null;
@@ -4201,6 +4202,20 @@ export default function Game() {
       if (!gs) return;
 
         // Clique/toque no MENU INICIAL da tela de capturado
+      if (gs.gamePhase === 'victory' && e.button === 0) {
+        const canvas = canvasRef.current;
+        if (!canvas) return;
+        const rect = canvas.getBoundingClientRect();
+        const mx = (e.clientX - rect.left) * (CANVAS_W / rect.width);
+        const my = (e.clientY - rect.top) * (CANVAS_H / rect.height);
+        const areas = getVictoryHitAreas();
+        const hit = (b: { x: number; y: number; w: number; h: number }) =>
+          mx >= b.x && mx <= b.x + b.w && my >= b.y && my <= b.y + b.h;
+        if (hit(areas.againBtn)) { victoryFocusRef.current = 0; spaceJustPressed.current = true; }
+        else if (hit(areas.menuBtn)) { victoryFocusRef.current = 1; spaceJustPressed.current = true; }
+        return;
+      }
+
       if (gs.gamePhase === 'gameover' && e.button === 0) {
         const canvas = canvasRef.current;
         if (!canvas) return;
@@ -7352,13 +7367,32 @@ export default function Game() {
                next.gamePhase = 'playing';
                next.raceCountdownTimer = 0;
             }
-          } else if (spaceJustPressed.current && !onlinePanelOpenRef.current) {
-            resetGame('race');
+          } else if ((spaceJustPressed.current || enterJustPressed.current) && !onlinePanelOpenRef.current) {
+            if (victoryFocusRef.current === 1) {
+              stopBeat();
+              stopDogAmbient();
+              resetToMenu();
+            } else {
+              resetGame('race');
+            }
             spaceJustPressed.current = false;
+            enterJustPressed.current = false;
           }
-        } else if (gs.victoryTimer <= 0 && spaceJustPressed.current && !onlinePanelOpenRef.current) {
-          resetGame(gs.gameMode);
+        } else if (gs.victoryTimer <= 0 && (spaceJustPressed.current || enterJustPressed.current) && !onlinePanelOpenRef.current) {
+          if (victoryFocusRef.current === 1) {
+            stopBeat();
+            stopDogAmbient();
+            resetToMenu();
+          } else {
+            resetGame(gs.gameMode);
+          }
           spaceJustPressed.current = false;
+          enterJustPressed.current = false;
+        }
+        if (pauseUpJustPressed.current || pauseDownJustPressed.current) {
+          victoryFocusRef.current = victoryFocusRef.current === 0 ? 1 : 0;
+          pauseUpJustPressed.current = false;
+          pauseDownJustPressed.current = false;
         }
         spaceJustPressed.current = false;
         editorSpawnJustPressed.current = false;
@@ -8007,7 +8041,7 @@ export default function Game() {
           if (raceWasLost) {
             drawRaceDefeatScreen(ctx, gs.player.distanceTraveled, gs.time);
           } else {
-            drawVictoryScreen(ctx, gs.player.distanceTraveled, gs.time, gs.gameMode === 'race');
+            drawVictoryScreen(ctx, gs.player.distanceTraveled, gs.time, gs.gameMode === 'race', victoryFocusRef.current);
           }
         }
       }

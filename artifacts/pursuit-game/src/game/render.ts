@@ -7326,11 +7326,21 @@ export function drawEditorUI(
   }
 }
 
+export function getVictoryHitAreas() {
+  const cx = CANVAS_W / 2;
+  const cy = CANVAS_H / 2;
+  return {
+    againBtn: { x: cx - 120, y: cy + 92, w: 240, h: 34 },
+    menuBtn: { x: cx - 120, y: cy + 134, w: 240, h: 34 },
+  };
+}
+
 export function drawVictoryScreen(
   ctx: CanvasRenderingContext2D,
   score: number,
   time: number,
   isRaceVictory = false,
+  focus = 0,
 ): void {
   ctx.fillStyle = 'rgba(4,6,16,0.82)';
   ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
@@ -7338,7 +7348,7 @@ export function drawVictoryScreen(
   const cx = CANVAS_W / 2;
   const cy = CANVAS_H / 2;
   const panelW = 460;
-  const panelH = 340;
+  const panelH = 384;
   const panelX = cx - panelW / 2;
   const panelY = cy - panelH / 2;
 
@@ -7435,35 +7445,49 @@ export function drawVictoryScreen(
     });
   }
 
-  // Botão azul no padrão do menu
-  const btnW = 240;
-  const btnH = 34;
-  const btnX = cx - btnW / 2;
-  const btnY = panelY + panelH - 56;
-  const g = ctx.createLinearGradient(0, btnY, 0, btnY + btnH);
-  g.addColorStop(0, '#5db2ff');
-  g.addColorStop(0.5, '#2f7de1');
-  g.addColorStop(1, '#1d5fc0');
-  ctx.beginPath();
-  ctx.roundRect(btnX, btnY, btnW, btnH, 7);
-  ctx.fillStyle = g;
-  ctx.fill();
-  ctx.beginPath();
-  ctx.roundRect(btnX + 2, btnY + 2, btnW - 4, btnH / 2 - 2, 5);
-  ctx.fillStyle = 'rgba(255,255,255,0.20)';
-  ctx.fill();
-  ctx.save();
-  ctx.shadowColor = 'rgba(125,211,252,1.0)';
-  ctx.shadowBlur = 14;
-  ctx.strokeStyle = 'rgba(125,211,252,1.0)';
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.roundRect(btnX, btnY, btnW, btnH, 7);
-  ctx.stroke();
-  ctx.restore();
-  ctx.fillStyle = '#ffffff';
-  ctx.font = 'bold 13px monospace';
-  ctx.fillText('ESPAÇO — CORRER DE NOVO', cx, btnY + btnH / 2 + 5);
+  // Botões no padrão do menu: selecionado claro, outro escuro
+  const { againBtn, menuBtn } = getVictoryHitAreas();
+  const victoryBtn = (b: { x: number; y: number; w: number; h: number }, label: string, focused: boolean) => {
+    const g = ctx.createLinearGradient(0, b.y, 0, b.y + b.h);
+    if (focused) {
+      g.addColorStop(0, '#5db2ff');
+      g.addColorStop(0.5, '#2f7de1');
+      g.addColorStop(1, '#1d5fc0');
+    } else {
+      g.addColorStop(0, '#2c5ea8');
+      g.addColorStop(0.5, '#21497f');
+      g.addColorStop(1, '#18365f');
+    }
+    ctx.beginPath();
+    ctx.roundRect(b.x, b.y, b.w, b.h, 7);
+    ctx.fillStyle = g;
+    ctx.fill();
+    ctx.beginPath();
+    ctx.roundRect(b.x + 2, b.y + 2, b.w - 4, b.h / 2 - 2, 5);
+    ctx.fillStyle = focused ? 'rgba(255,255,255,0.20)' : 'rgba(255,255,255,0.10)';
+    ctx.fill();
+    if (focused) {
+      ctx.save();
+      ctx.shadowColor = 'rgba(125,211,252,1.0)';
+      ctx.shadowBlur = 14;
+      ctx.strokeStyle = 'rgba(125,211,252,1.0)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(b.x, b.y, b.w, b.h, 7);
+      ctx.stroke();
+      ctx.restore();
+      ctx.fillStyle = '#ffffff';
+      ctx.font = '12px monospace';
+      ctx.textAlign = 'left';
+      ctx.fillText('▶', b.x + 12, b.y + b.h / 2 + 4);
+      ctx.textAlign = 'center';
+    }
+    ctx.fillStyle = focused ? '#ffffff' : '#eaf3ff';
+    ctx.font = 'bold 13px monospace';
+    ctx.fillText(label, b.x + b.w / 2, b.y + b.h / 2 + 5);
+  };
+  victoryBtn(againBtn, 'CORRER DE NOVO', focus === 0);
+  victoryBtn(menuBtn, 'MENU INICIAL', focus === 1);
 
   ctx.textAlign = 'left';
 }

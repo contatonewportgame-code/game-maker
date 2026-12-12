@@ -1228,6 +1228,8 @@ export async function preloadBeat(): Promise<void> {
   _getNoiseShort();
   _getNoiseLong();
   _ensureMP3(); // background — elimina latência ao trocar para MP3 depois
+  _ensureMP3(INTROPORTGAME_URL);
+  _ensureMP3(PIXEL_PURSUIT_URL);
 }
 
 export async function startBeat() {
