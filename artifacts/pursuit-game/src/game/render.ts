@@ -617,25 +617,57 @@ export function drawBuildings(ctx: CanvasRenderingContext2D, buildings: Building
 
     const sy = b.y;
 
-    // Building body
-    const bodyColor = b.layer === 'far' ? COLORS.buildingFar1 : b.layer === 'mid' ? COLORS.buildingMid1 : COLORS.buildingNear;
-    ctx.fillStyle = bodyColor;
+    // ── Torre cyberpunk: silhueta escura azulada, neon contido nas bordas ──
+    const neonPalette = ['0,220,255', '255,45,120', '170,80,255', '0,255,190', '255,170,0'];
+    const neon = neonPalette[Math.abs(Math.floor(b.x / 90)) % neonPalette.length];
+    const bodyGrad = ctx.createLinearGradient(sx, sy, sx + b.w, sy);
+    if (b.layer === 'far') {
+      bodyGrad.addColorStop(0, '#141126'); bodyGrad.addColorStop(1, '#0d0b1c');
+    } else if (b.layer === 'mid') {
+      bodyGrad.addColorStop(0, '#1a1533'); bodyGrad.addColorStop(1, '#100d24');
+    } else {
+      bodyGrad.addColorStop(0, '#211a40'); bodyGrad.addColorStop(1, '#140f2c');
+    }
+    ctx.fillStyle = bodyGrad;
     ctx.fillRect(sx, sy, b.w, b.h);
 
-    // Edge highlight (left side)
-    ctx.fillStyle = b.layer === 'far' ? 'rgba(255,255,255,0.02)' : 'rgba(255,255,255,0.03)';
-    ctx.fillRect(sx, sy, 2, b.h);
+    // Linhas horizontais de andar (bem discretas)
+    ctx.fillStyle = 'rgba(120,140,255,0.05)';
+    for (let fy = sy + 26; fy < sy + b.h; fy += 26) {
+      ctx.fillRect(sx + 3, fy, b.w - 6, 1);
+    }
 
-    // Windows
+    // Neon na borda esquerda + topo (só camadas mid/near, brilho contido)
+    if (b.layer !== 'far') {
+      ctx.save();
+      ctx.shadowColor = `rgba(${neon},0.85)`;
+      ctx.shadowBlur = 7;
+      ctx.fillStyle = `rgba(${neon},0.5)`;
+      ctx.fillRect(sx, sy, 2, b.h);
+      ctx.fillRect(sx, sy, b.w, 2);
+      ctx.restore();
+      // Faixa neon vertical ocasional no meio da torre
+      if (Math.abs(Math.floor(b.x / 140)) % 3 === 0) {
+        ctx.fillStyle = `rgba(${neon},0.16)`;
+        ctx.fillRect(sx + b.w * 0.62, sy + 8, 3, b.h - 16);
+      }
+    } else {
+      ctx.fillStyle = 'rgba(140,160,255,0.10)';
+      ctx.fillRect(sx, sy, 2, b.h);
+    }
+
+    // Janelas: grade fria, algumas acesas em ciano/âmbar/rosa
     for (const w of b.windows) {
       const wSize = b.layer === 'far' ? 6 : 8;
-      ctx.fillStyle = COLORS.windowDark;
+      ctx.fillStyle = 'rgba(30,38,70,0.9)';
       ctx.fillRect(sx + w.cx - wSize / 2, sy + w.cy - wSize / 2, wSize, wSize);
       if (w.lit) {
-        ctx.fillStyle = w.color;
+        const winColors = ['140,230,255', '255,200,110', '255,140,190', '170,255,220'];
+        const wc = winColors[Math.abs(Math.floor((b.x + w.cx * 3 + w.cy) / 37)) % winColors.length];
+        ctx.fillStyle = `rgba(${wc},0.85)`;
         ctx.fillRect(sx + w.cx - wSize / 2, sy + w.cy - wSize / 2, wSize, wSize);
         if (b.layer === 'mid') {
-          drawWindowGlow(ctx, sx, sy, w.cx, w.cy, w.color, wSize);
+          drawWindowGlow(ctx, sx, sy, w.cx, w.cy, `rgba(${wc},0.5)`, wSize);
         }
       }
     }
