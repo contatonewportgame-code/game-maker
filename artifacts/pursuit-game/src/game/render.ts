@@ -10,6 +10,7 @@ import {
   DIVE_ENERGY_MAX, DIVE_ENERGY_COST, PLAYER_LIVES,
 } from './constants';
 import { getPlatformCollisionRects } from './collision';
+import { t as tr } from './lang';
 
 // ── Offscreen canvas reutilizável para o efeito de hurt (recorte por sprite) ──
 let _hurtCanvas: HTMLCanvasElement | null = null;
@@ -1050,10 +1051,10 @@ export function drawStartingBackWall(ctx: CanvasRenderingContext2D, camX: number
   ctx.shadowBlur = 10;
   ctx.font = 'bold 16px monospace';
   ctx.textAlign = 'center';
-  ctx.fillText('SEM SAÍDA', gateX + 60, wallY + 82);
+  ctx.fillText(tr('SEM SAÍDA'), gateX + 60, wallY + 82);
   ctx.fillStyle = 'rgba(255,120,80,0.72)';
   ctx.font = 'bold 11px monospace';
-  ctx.fillText('CORREDOR FECHADO', gateX + 60, wallY + 104);
+  ctx.fillText(tr('CORREDOR FECHADO'), gateX + 60, wallY + 104);
   ctx.restore();
   ctx.textAlign = 'left';
 
@@ -2336,7 +2337,7 @@ export function drawPlatforms(
       ctx.fillStyle = 'rgba(50,100,50,0.5)';
       ctx.font = 'bold 10px monospace';
       ctx.textAlign = 'center';
-      ctx.fillText('♻', x + w / 2, y + h - 10);
+      ctx.fillText(tr('♻'), x + w / 2, y + h - 10);
       ctx.textAlign = 'left';
 
       restorePlatformRotation();
@@ -3004,7 +3005,7 @@ export function drawPlatforms(
         ctx.fillStyle = '#c8c090';
         ctx.font = 'bold 5px monospace';
         ctx.textAlign = 'center';
-        ctx.fillText('ARCO', labelX + labelW / 2, panY + 7);
+        ctx.fillText(tr('ARCO'), labelX + labelW / 2, panY + 7);
         ctx.textAlign = 'left';
 
         // Pés de fixação
@@ -4027,7 +4028,7 @@ export function drawHoracioSpriteInfo(
   ctx.font      = 'bold 9px monospace';
   ctx.textAlign = 'center';
   ctx.fillStyle = isSelected ? 'rgba(80,255,160,1)' : 'rgba(80,255,160,0.7)';
-  ctx.fillText('HORÁCIO', sx + PLAYER_W / 2, sy - 7);
+  ctx.fillText(tr('HORÁCIO'), sx + PLAYER_W / 2, sy - 7);
 
   // Seta indicadora do sprite ativo (mesmo sem seleção, quando hover)
   if (!isSelected) {
@@ -4062,7 +4063,7 @@ export function drawHoracioSpriteInfo(
   ctx.fillStyle  = 'rgba(80,255,160,1)';
   ctx.font       = 'bold 10px monospace';
   ctx.textAlign  = 'left';
-  ctx.fillText('◙ HORÁCIO — sprites de animação', panelX + PAD, panelY + PAD + 9);
+  ctx.fillText(tr('◙ HORÁCIO — sprites de animação'), panelX + PAD, panelY + PAD + 9);
 
   // Banner do sprite ativo (em destaque amarelo)
   const bannerY = panelY + PAD + HEADER_H;
@@ -4074,7 +4075,7 @@ export function drawHoracioSpriteInfo(
   ctx.fillStyle  = 'rgba(255,230,80,1)';
   ctx.font       = 'bold 10px monospace';
   ctx.textAlign  = 'left';
-  ctx.fillText('▶ ATIVO:', panelX + PAD + 4, bannerY + 8);
+  ctx.fillText(tr('▶ ATIVO:'), panelX + PAD + 4, bannerY + 8);
   ctx.fillStyle  = 'rgba(255,255,200,1)';
   ctx.font       = '9px monospace';
   ctx.fillText(activeRow.file, panelX + PAD + 56, bannerY + 8);
@@ -4110,7 +4111,7 @@ export function drawHoracioSpriteInfo(
     // Seta para ativo
     if (row.active) {
       ctx.fillStyle = 'rgba(255,220,60,1)';
-      ctx.fillText('◀', panelX + panelW - PAD - 8, rowY + 10);
+      ctx.fillText(tr('◀'), panelX + panelW - PAD - 8, rowY + 10);
     }
   });
 
@@ -4119,7 +4120,7 @@ export function drawHoracioSpriteInfo(
   ctx.fillStyle  = 'rgba(80,255,160,0.4)';
   ctx.font       = '8px monospace';
   ctx.textAlign  = 'center';
-  ctx.fillText('cole o nome do arquivo ativo no chat para referenciar este sprite', panelX + panelW / 2, footerY);
+  ctx.fillText(tr('cole o nome do arquivo ativo no chat para referenciar este sprite'), panelX + panelW / 2, footerY);
 
   ctx.restore();
 }
@@ -4162,7 +4163,7 @@ export function drawHoracioVolumePanel(
   ctx.textAlign = 'left';
   ctx.fillStyle = 'rgba(80,255,160,1)';
   ctx.font = 'bold 10px monospace';
-  ctx.fillText('◙ HORÁCIO — respiração', panelX + 8, panelY + 14);
+  ctx.fillText(tr('◙ HORÁCIO — respiração'), panelX + 8, panelY + 14);
   // Label de volume
   const v = Math.min(1, Math.max(0, vol));
   ctx.font = 'bold 9px monospace';
@@ -4272,7 +4273,7 @@ export function drawBystanderInfo(
       ctx.fillText(`estado: ${b.state}   sprite: ${b.spriteId}`, panelX + 8, panelY + 42);
       ctx.fillStyle = 'rgba(255,180,100,0.5)';
       ctx.font = '8px monospace';
-      ctx.fillText('clique fora para desselecionar', panelX + 8, panelY + 52);
+      ctx.fillText(tr('clique fora para desselecionar'), panelX + 8, panelY + 52);
 
       // Slider de volume individual do NPC
       const vol = b.sfxVolume ?? 1;
@@ -4388,7 +4389,7 @@ export function drawPlayerPoseEditorHandles(
     ctx.font = `bold ${mhs - 2}px monospace`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('✛', mhx, mhy);
+    ctx.fillText(tr('✛'), mhx, mhy);
     ctx.textBaseline = 'alphabetic';
     ctx.textAlign = 'left';
     const resetBtnX = anchorX - 26;
@@ -4403,7 +4404,7 @@ export function drawPlayerPoseEditorHandles(
     ctx.fillStyle = `rgba(${color},0.9)`;
     ctx.font = 'bold 9px monospace';
     ctx.textAlign = 'center';
-    ctx.fillText('↺ RESET', anchorX, resetBtnY + 11);
+    ctx.fillText(tr('↺ RESET'), anchorX, resetBtnY + 11);
     ctx.textAlign = 'left';
 
     const flipBtnX = anchorX + 30;
@@ -4417,7 +4418,7 @@ export function drawPlayerPoseEditorHandles(
     ctx.fillStyle = `rgba(${color},0.9)`;
     ctx.font = 'bold 9px monospace';
     ctx.textAlign = 'center';
-    ctx.fillText('↔', flipBtnX + 20, flipBtnY + 11);
+    ctx.fillText(tr('↔'), flipBtnX + 20, flipBtnY + 11);
     ctx.textAlign = 'left';
   }
   ctx.restore();
@@ -5074,8 +5075,8 @@ export function drawHUD(
   ctx.textBaseline = 'middle';
   ctx.font = 'bold 9px monospace';
   ctx.fillStyle = 'rgba(216,208,200,0.75)';
-  ctx.fillText('HP', PX + 14, PY + 18);
-  ctx.fillText('VIDAS', PX + 14, PY + 38);
+  ctx.fillText(tr('HP'), PX + 14, PY + 18);
+  ctx.fillText(tr('VIDAS'), PX + 14, PY + 38);
 
   const bloodPulse = p.health <= 1
     ? 0.55 + 0.45 * Math.abs(Math.sin(gs.time * 0.008))
@@ -5096,7 +5097,7 @@ export function drawHUD(
   // Distância + X do mundo (referência de edição)
   ctx.font = 'bold 9px monospace';
   ctx.fillStyle = 'rgba(216,208,200,0.55)';
-  ctx.fillText('DIST', PX + 14, PY + 66);
+  ctx.fillText(tr('DIST'), PX + 14, PY + 66);
   ctx.font = 'bold 14px monospace';
   ctx.fillStyle = COLORS.uiTextBright;
   ctx.fillText(`${score}m`, PX + 46, PY + 66);
@@ -5124,7 +5125,7 @@ export function drawHUD(
     ctx.font = '10px monospace';
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
-    ctx.fillText('RUN', CANVAS_W - 207, 20);
+    ctx.fillText(tr('RUN'), CANVAS_W - 207, 20);
     ctx.textAlign = 'right';
     ctx.fillText(`${Math.floor(phasePct * 100)}%`, CANVAS_W - 14, 20);
     ctx.textAlign = 'left';
@@ -5148,7 +5149,7 @@ export function drawHUD(
   ctx.font = '10px monospace';
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
-  ctx.fillText('DIVE ROLL', CANVAS_W - 207, diveBarY + 10);
+  ctx.fillText(tr('DIVE ROLL'), CANVAS_W - 207, diveBarY + 10);
   ctx.textBaseline = 'alphabetic';
 
   // Topo: no online, uma linha só — sala de quem criou, nomes dos
@@ -5171,7 +5172,7 @@ export function drawHUD(
     ctx.stroke();
     ctx.fillStyle = '#cfeeff';
     ctx.textAlign = 'center';
-    ctx.fillText(label, CANVAS_W / 2, 25);
+    ctx.fillText(tr(label), CANVAS_W / 2, 25);
     ctx.textAlign = 'left';
   } else {
     ctx.fillStyle = COLORS.uiPanel;
@@ -5204,7 +5205,7 @@ export function drawHUD(
     ctx.fillStyle = 'rgba(0,200,255,0.82)';
     ctx.font = 'bold 11px monospace';
     ctx.textAlign = 'center';
-    ctx.fillText('ÁREA DE TESTE: PULE NA SUBIDA PARA CORRER NA PAREDE', CANVAS_W / 2, CANVAS_H - 20);
+    ctx.fillText(tr('ÁREA DE TESTE: PULE NA SUBIDA PARA CORRER NA PAREDE'), CANVAS_W / 2, CANVAS_H - 20);
     ctx.textAlign = 'left';
   }
 
@@ -5214,7 +5215,7 @@ export function drawHUD(
     ctx.fillStyle = `rgba(255,40,40,${alpha})`;
     ctx.font = 'bold 11px monospace';
     ctx.textAlign = 'center';
-    ctx.fillText('! DRONE PRÓXIMO !', CANVAS_W / 2, CANVAS_H - 20);
+    ctx.fillText(tr('! DRONE PRÓXIMO !'), CANVAS_W / 2, CANVAS_H - 20);
     ctx.textAlign = 'left';
   }
 }
@@ -5227,10 +5228,10 @@ export function drawControls(ctx: CanvasRenderingContext2D): void {
   ctx.strokeRect(10, CANVAS_H - 70, 340, 60);
   ctx.fillStyle = COLORS.uiText;
   ctx.font = '10px monospace';
-  ctx.fillText('←→ CORRER  |  ESPAÇO/↑ PULAR  |  PULO SUBINDO + PAREDE = CORRIDA NA PAREDE', 18, CANVAS_H - 52);
-  ctx.fillText('SHIFT/Z ROLAR  |  ↓+ESPAÇO (correndo) MERGULHO', 18, CANVAS_H - 37);
+  ctx.fillText(tr('←→ CORRER  |  ESPAÇO/↑ PULAR  |  PULO SUBINDO + PAREDE = CORRIDA NA PAREDE'), 18, CANVAS_H - 52);
+  ctx.fillText(tr('SHIFT/Z ROLAR  |  ↓+ESPAÇO (correndo) MERGULHO'), 18, CANVAS_H - 37);
   ctx.fillStyle = 'rgba(150,140,180,0.6)';
-  ctx.fillText('[controles]', 18, CANVAS_H - 22);
+  ctx.fillText(tr('[controles]'), 18, CANVAS_H - 22);
 }
 
 // --- Screens ---
@@ -5464,7 +5465,7 @@ export function drawMenuScreen(
   ctx.textAlign = 'left';
   ctx.fillStyle = 'rgba(120,130,180,0.28)';
   ctx.font = 'bold 52px monospace';
-  ctx.fillText('BRAVUNA', 14, CANVAS_H - 16);
+  ctx.fillText(tr('BRAVUNA'), 14, CANVAS_H - 16);
 
   // Painel principal — cartão arredondado com gradiente e sombra
   ctx.save();
@@ -5520,7 +5521,7 @@ export function drawMenuScreen(
   titleGrad.addColorStop(1, '#7fb2ff');
   ctx.fillStyle = titleGrad;
   ctx.font = 'bold 29px monospace';
-  ctx.fillText('O PREÇO DA ORDEM', cx, panelY + 50);
+  ctx.fillText(tr('O PREÇO DA ORDEM'), cx, panelY + 50);
   ctx.restore();
 
   // Linha sob o título: vermelha no centro, desvanecendo nas pontas
@@ -5583,7 +5584,7 @@ export function drawMenuScreen(
       ctx.fillStyle = '#ffffff';
       ctx.font = '12px monospace';
       ctx.textAlign = 'left';
-      ctx.fillText('▶', x + 12, y + h / 2 + 4);
+      ctx.fillText(tr('▶'), x + 12, y + h / 2 + 4);
       ctx.restore();
       ctx.textAlign = 'center';
     } else {
@@ -5601,10 +5602,10 @@ export function drawMenuScreen(
   strokeButtonRect(storyBtnX, storyBtnY, storyBtnW, storyBtnH, storyFocused, FOCUSED_BORDER);
   ctx.fillStyle = storyFocused ? FOCUSED_TEXT : UNFOCUSED_TEXT;
   ctx.font = storyFocused ? 'bold 16px monospace' : '16px monospace';
-  ctx.fillText('MODO HISTÓRIA', cx, storyBtnY + 22);
+  ctx.fillText(tr('MODO HISTÓRIA'), cx, storyBtnY + 22);
   ctx.fillStyle = storyFocused ? FOCUSED_SUB : UNFOCUSED_SUB;
   ctx.font = '9px monospace';
-  ctx.fillText('ESPAÇO', cx, storyBtnY + 34);
+  ctx.fillText(tr('ESPAÇO'), cx, storyBtnY + 34);
 
   // LER CAPÍTULO 1 button (focus 1) — segundo botão do menu
   const chapterFocused = menuFocus === 1;
@@ -5612,10 +5613,10 @@ export function drawMenuScreen(
   strokeButtonRect(chapterBtnX, chapterBtnY, chapterBtnW, chapterBtnH, chapterFocused, FOCUSED_BORDER);
   ctx.fillStyle = chapterFocused ? FOCUSED_TEXT : UNFOCUSED_TEXT;
   ctx.font = chapterFocused ? 'bold 14px monospace' : '14px monospace';
-  ctx.fillText('LER CAPÍTULO 1', cx, chapterBtnY + 18);
+  ctx.fillText(tr('LER CAPÍTULO 1'), cx, chapterBtnY + 18);
   ctx.fillStyle = chapterFocused ? FOCUSED_SUB : UNFOCUSED_SUB;
   ctx.font = '9px monospace';
-  ctx.fillText('ESPAÇO', cx, chapterBtnY + 29);
+  ctx.fillText(tr('ESPAÇO'), cx, chapterBtnY + 29);
 
   // CORRIDA CONTRA CPU button (focus 3)
   const raceFocused = menuFocus === 3;
@@ -5623,10 +5624,10 @@ export function drawMenuScreen(
   strokeButtonRect(raceBtnX, raceBtnY, raceBtnW, raceBtnH, raceFocused, FOCUSED_BORDER);
   ctx.fillStyle = raceFocused ? FOCUSED_TEXT : UNFOCUSED_TEXT;
   ctx.font = raceFocused ? 'bold 14px monospace' : '14px monospace';
-  ctx.fillText('CORRIDA CONTRA CPU', cx, raceBtnY + 18);
+  ctx.fillText(tr('CORRIDA CONTRA CPU'), cx, raceBtnY + 18);
   ctx.fillStyle = raceFocused ? FOCUSED_SUB : UNFOCUSED_SUB;
   ctx.font = '9px monospace';
-  ctx.fillText('ESPAÇO', cx, raceBtnY + 29);
+  ctx.fillText(tr('ESPAÇO'), cx, raceBtnY + 29);
 
   // CORRIDA ONLINE 1X1 button (focus 2) — na tela principal, acima da
   // corrida contra CPU, sem ficar escondido em submenu
@@ -5635,10 +5636,10 @@ export function drawMenuScreen(
   strokeButtonRect(onlineBtnX, onlineBtnY, onlineBtnW, onlineBtnH, onlineFocused, FOCUSED_BORDER);
   ctx.fillStyle = onlineFocused ? FOCUSED_TEXT : UNFOCUSED_TEXT;
   ctx.font = onlineFocused ? 'bold 14px monospace' : '14px monospace';
-  ctx.fillText('CORRIDA ONLINE 1X1', cx, onlineBtnY + 18);
+  ctx.fillText(tr('CORRIDA ONLINE 1X1'), cx, onlineBtnY + 18);
   ctx.fillStyle = onlineFocused ? FOCUSED_SUB : UNFOCUSED_SUB;
   ctx.font = '9px monospace';
-  ctx.fillText('ESPAÇO', cx, onlineBtnY + 29);
+  ctx.fillText(tr('ESPAÇO'), cx, onlineBtnY + 29);
 
   // SALA DE TREINO button (focus 4)
   const trainFocused = menuFocus === 4;
@@ -5646,10 +5647,10 @@ export function drawMenuScreen(
   strokeButtonRect(trainBtnX, trainBtnY, trainBtnW, trainBtnH, trainFocused, FOCUSED_BORDER);
   ctx.fillStyle = trainFocused ? FOCUSED_TEXT : UNFOCUSED_TEXT;
   ctx.font = trainFocused ? 'bold 14px monospace' : '14px monospace';
-  ctx.fillText('SALA DE TREINO', cx, trainBtnY + 19);
+  ctx.fillText(tr('SALA DE TREINO'), cx, trainBtnY + 19);
   ctx.fillStyle = trainFocused ? FOCUSED_SUB : UNFOCUSED_SUB;
   ctx.font = '9px monospace';
-  ctx.fillText('ESPAÇO', cx, trainBtnY + 30);
+  ctx.fillText(tr('ESPAÇO'), cx, trainBtnY + 30);
 
   // OPÇÕES button (focus 5)
   const optFocused = menuFocus === 5;
@@ -5657,15 +5658,15 @@ export function drawMenuScreen(
   strokeButtonRect(optBtnX, optBtnY, optBtnW, optBtnH, optFocused, FOCUSED_BORDER);
   ctx.fillStyle = optFocused ? FOCUSED_TEXT : UNFOCUSED_TEXT;
   ctx.font = optFocused ? 'bold 14px monospace' : '14px monospace';
-  ctx.fillText('OPÇÕES', cx, optBtnY + 16);
+  ctx.fillText(tr('OPÇÕES'), cx, optBtnY + 16);
   ctx.fillStyle = optFocused ? FOCUSED_SUB : UNFOCUSED_SUB;
   ctx.font = '9px monospace';
-  ctx.fillText('ESPAÇO', cx, optBtnY + 26);
+  ctx.fillText(tr('ESPAÇO'), cx, optBtnY + 26);
 
   // Footer — author credit inside panel
   ctx.fillStyle = 'rgba(232,200,122,0.85)';
   ctx.font = 'italic bold 11px monospace';
-  ctx.fillText('de Cristiano Mariano — Newportgame', cx, panelY + panelH - 13);
+  ctx.fillText(tr('de Cristiano Mariano — Newportgame'), cx, panelY + panelH - 13);
 
   // Aviso de direitos — canto inferior esquerdo
   ctx.textAlign = 'left';
@@ -5677,8 +5678,8 @@ export function drawMenuScreen(
   ctx.textAlign = 'right';
   ctx.fillStyle = 'rgba(100,95,130,0.5)';
   ctx.font = '8px monospace';
-  ctx.fillText('Música: "Aggressor" Kevin MacLeod (incompetech.com)', CANVAS_W - 10, CANVAS_H - 18);
-  ctx.fillText('Licensed under Creative Commons: By Attribution 4.0 — creativecommons.org/licenses/by/4.0/', CANVAS_W - 10, CANVAS_H - 8);
+  ctx.fillText(tr('Música: "Aggressor" Kevin MacLeod (incompetech.com)'), CANVAS_W - 10, CANVAS_H - 18);
+  ctx.fillText(tr('Licensed under Creative Commons: By Attribution 4.0 — creativecommons.org/licenses/by/4.0/'), CANVAS_W - 10, CANVAS_H - 8);
 
   if (raceMenuOpen) {
     ctx.save();
@@ -5691,7 +5692,7 @@ export function drawMenuScreen(
     ctx.fillStyle = 'rgba(255,190,70,0.95)';
     ctx.font = 'bold 18px monospace';
     ctx.textAlign = 'center';
-    ctx.fillText('CORRIDA CONTRA CPU', cx, cy - 76);
+    ctx.fillText(tr('CORRIDA CONTRA CPU'), cx, cy - 76);
     const items = [
       { label: 'DRONE:', value: raceDroneEnabled ? 'SIM' : 'NÃO', configurable: true },
       { label: 'CHECKPOINTS:', value: raceCheckpointsEnabled ? 'SIM' : 'NÃO', configurable: true },
@@ -5719,7 +5720,7 @@ export function drawMenuScreen(
         ctx.fillStyle = 'rgba(255,205,90,1)';
         ctx.font = '11px monospace';
         ctx.textAlign = 'left';
-        ctx.fillText('▶', cx - 158, y + 4);
+        ctx.fillText(tr('▶'), cx - 158, y + 4);
         ctx.restore();
       } else {
         ctx.strokeStyle = 'rgba(23,16,8,0.35)';
@@ -5729,14 +5730,14 @@ export function drawMenuScreen(
       ctx.fillStyle = '#171008';
       ctx.font = focused ? 'bold 13px monospace' : '13px monospace';
       if (label.configurable) {
-        ctx.fillText(`${label.label}   ◀  ${label.value}  ▶`, cx, y + 1);
+        ctx.fillText(`${tr(label.label)}   ◀  ${tr(label.value)}  ▶`, cx, y + 1);
       } else {
-        ctx.fillText(label.label, cx, y + 1);
+        ctx.fillText(tr(label.label), cx, y + 1);
       }
     });
     ctx.fillStyle = 'rgba(150,140,175,0.65)';
     ctx.font = '9px monospace';
-    ctx.fillText('↑ ↓  ESCOLHER   |   ← →  ALTERAR   |   ESPAÇO / ENTER  INICIAR', cx, cy + 172);
+    ctx.fillText(tr('↑ ↓  ESCOLHER   |   ← →  ALTERAR   |   ESPAÇO / ENTER  INICIAR'), cx, cy + 172);
     ctx.restore();
   }
 
@@ -5840,7 +5841,7 @@ export function drawOptionsScreen(
   titleGrad.addColorStop(1, '#7fb2ff');
   ctx.fillStyle = titleGrad;
   ctx.font = 'bold 27px monospace';
-  ctx.fillText(view === 'drones' ? 'DRONES' : view === 'music' ? 'MÚSICA' : 'OPÇÕES', cx, panelY + 62);
+  ctx.fillText(tr(view === 'drones' ? 'DRONES' : view === 'music' ? 'MÚSICA' : 'OPÇÕES'), cx, panelY + 62);
   ctx.restore();
 
   const lineGrad = ctx.createLinearGradient(cx - 165, 0, cx + 165, 0);
@@ -5886,12 +5887,12 @@ export function drawOptionsScreen(
     }
     ctx.fillStyle = focused ? '#ffffff' : '#eaf3ff';
     ctx.font = 'bold 14px monospace';
-    ctx.fillText(label, b.x + b.w / 2, b.y + b.h / 2 + 5);
+    ctx.fillText(tr(label), b.x + b.w / 2, b.y + b.h / 2 + 5);
     if (focused) {
       ctx.fillStyle = '#ffffff';
       ctx.font = '12px monospace';
       ctx.textAlign = 'left';
-      ctx.fillText('▶', b.x + 12, b.y + b.h / 2 + 4);
+      ctx.fillText(tr('▶'), b.x + 12, b.y + b.h / 2 + 4);
       ctx.textAlign = 'center';
     }
   };
@@ -5899,16 +5900,16 @@ export function drawOptionsScreen(
   if (view === 'main') {
     ctx.fillStyle = 'rgba(232,200,122,0.85)';
     ctx.font = 'bold 10px monospace';
-    ctx.fillText('C O N T R O L E S', cx, panelY + 100);
+    ctx.fillText(tr('C O N T R O L E S'), cx, panelY + 100);
     ctx.fillStyle = 'rgba(219,240,255,0.9)';
     ctx.font = '12px monospace';
     // Mesmos nomes e comandos dos balões da sala de treino
-    ctx.fillText('←→ = CORRER  |  ESPAÇO = PULO  |  ESPAÇO + ESPAÇO = SIDE FLIP', cx, panelY + 122);
-    ctx.fillText('→ + ↓ = ROLAMENTO  |  ↓ + ESPAÇO = DIVE ROLL / KONG VAULT', cx, panelY + 142);
-    ctx.fillText('→ + ESPAÇO = WALL RUN  |  ↑ ↓ = USAR ESCADA', cx, panelY + 162);
-    ctx.fillText('encoste no obstáculo + pulo = MONKEY', cx, panelY + 182);
-    blueBtn(getOptionsHitAreas().dronesBtn, 'DRONES', optionsFocus === 0);
-    blueBtn(getOptionsHitAreas().musicBtn, 'MÚSICA', optionsFocus === 1);
+    ctx.fillText(tr('←→ = CORRER  |  ESPAÇO = PULO  |  ESPAÇO + ESPAÇO = SIDE FLIP'), cx, panelY + 122);
+    ctx.fillText(tr('→ + ↓ = ROLAMENTO  |  ↓ + ESPAÇO = DIVE ROLL / KONG VAULT'), cx, panelY + 142);
+    ctx.fillText(tr('→ + ESPAÇO = WALL RUN  |  ↑ ↓ = USAR ESCADA'), cx, panelY + 162);
+    ctx.fillText(tr('encoste no obstáculo + pulo = MONKEY'), cx, panelY + 182);
+    blueBtn(getOptionsHitAreas().dronesBtn, tr('DRONES'), optionsFocus === 0);
+    blueBtn(getOptionsHitAreas().musicBtn, tr('MÚSICA'), optionsFocus === 1);
   } else if (view === 'music') {
     const areas = getOptionsHitAreas();
     const arrow = (btn: { x: number; y: number; w: number; h: number }, glyph: string) => {
@@ -5934,7 +5935,7 @@ export function drawOptionsScreen(
     }
     ctx.fillStyle = musicFocusRow === 'phase' ? '#ffcd5a' : 'rgba(232,200,122,0.55)';
     ctx.font = 'bold 10px monospace';
-    ctx.fillText('M Ú S I C A   D A   F A S E', cx, panelY + 108);
+    ctx.fillText(tr('M Ú S I C A   D A   F A S E'), cx, panelY + 108);
     arrow(areas.musicPhasePrev, '◀');
     arrow(areas.musicPhaseNext, '▶');
     ctx.fillStyle = 'rgba(219,240,255,0.95)';
@@ -5951,7 +5952,7 @@ export function drawOptionsScreen(
     }
     ctx.fillStyle = musicFocusRow === 'menu' ? '#ffcd5a' : 'rgba(232,200,122,0.55)';
     ctx.font = 'bold 10px monospace';
-    ctx.fillText('M Ú S I C A   D A   T E L A   I N I C I A L', cx, panelY + 198);
+    ctx.fillText(tr('M Ú S I C A   D A   T E L A   I N I C I A L'), cx, panelY + 198);
     arrow(areas.musicMenuPrev, '◀');
     arrow(areas.musicMenuNext, '▶');
     ctx.fillStyle = 'rgba(219,240,255,0.95)';
@@ -5987,9 +5988,9 @@ export function drawOptionsScreen(
     playBtn(areas.musicMenuPlay, previewPlaying === 'menu');
     ctx.fillStyle = 'rgba(200,224,255,0.6)';
     ctx.font = '10px monospace';
-    ctx.fillText('ESPAÇO = ▶/❚❚ prévia · ←→ muda · ↑↓ navega', cx, panelY + 272);
-    blueBtn(areas.musicOkBtn, 'OK', musicFocusRow === 'ok');
-    blueBtn(areas.musicBackBtn, '←  VOLTAR', musicFocusRow === 'back');
+    ctx.fillText(tr('ESPAÇO = ▶/❚❚ prévia · ←→ muda · ↑↓ navega'), cx, panelY + 272);
+    blueBtn(areas.musicOkBtn, tr('OK'), musicFocusRow === 'ok');
+    blueBtn(areas.musicBackBtn, tr('←  VOLTAR'), musicFocusRow === 'back');
   } else {
     const { dronePrev, droneNext, droneBackBtn, droneOkBtn } = getOptionsHitAreas();
     for (const [btn, glyph] of [[dronePrev, '◀'], [droneNext, '▶']] as const) {
@@ -6006,7 +6007,7 @@ export function drawOptionsScreen(
     }
     ctx.fillStyle = 'rgba(219,240,255,0.95)';
     ctx.font = 'bold 15px monospace';
-    ctx.fillText(DRONE_SKINS[droneSkin] ?? DRONE_SKINS[0], cx, panelY + 112);
+    ctx.fillText(tr(DRONE_SKINS[droneSkin] ?? DRONE_SKINS[0]), cx, panelY + 112);
     ctx.save();
     ctx.translate(cx, panelY + 168);
     ctx.scale(1.5, 1.5);
@@ -6029,24 +6030,24 @@ export function drawOptionsScreen(
     ctx.restore();
     ctx.fillStyle = 'rgba(200,224,255,0.6)';
     ctx.font = '10px monospace';
-    ctx.fillText('← →  TROCAR   |   OK CONFIRMA   |   VOLTAR DESCARTA', cx, panelY + 226);
-    blueBtn(droneBackBtn, '←  VOLTAR', false);
-    blueBtn(droneOkBtn, 'OK', true);
+    ctx.fillText(tr('← →  TROCAR   |   OK CONFIRMA   |   VOLTAR DESCARTA'), cx, panelY + 226);
+    blueBtn(droneBackBtn, tr('←  VOLTAR'), false);
+    blueBtn(droneOkBtn, tr('OK'), true);
   }
 
   // Botão VOLTAR azul, como os do menu — só na tela principal das opções
   if (view !== 'main') {
     ctx.fillStyle = 'rgba(200,224,255,0.55)';
     ctx.font = '9px monospace';
-    ctx.fillText('ESC — VOLTAR SEM ESCOLHER', cx, panelY + panelH - 14);
+    ctx.fillText(tr('ESC — VOLTAR SEM ESCOLHER'), cx, panelY + panelH - 14);
     ctx.textAlign = 'left';
     return;
   }
-  blueBtn(getOptionsHitAreas().backBtn, '←  VOLTAR', optionsFocus === 2);
+  blueBtn(getOptionsHitAreas().backBtn, tr('←  VOLTAR'), optionsFocus === 2);
 
   ctx.fillStyle = 'rgba(200,224,255,0.55)';
   ctx.font = '9px monospace';
-  ctx.fillText('ESPAÇO / ESC — FECHAR', cx, panelY + panelH - 14);
+  ctx.fillText(tr('ESPAÇO / ESC — FECHAR'), cx, panelY + panelH - 14);
 
   ctx.textAlign = 'left';
 }
@@ -6167,7 +6168,7 @@ export function drawTrainingRoom(
     // Seta ▼ abaixo da caixa
     ctx.font = '13px monospace';
     ctx.fillStyle = 'rgba(140,120,190,0.6)';
-    ctx.fillText('▼', screenX, by + boxH + 11);
+    ctx.fillText(tr('▼'), screenX, by + boxH + 11);
     ctx.restore();
   };
 
@@ -6185,7 +6186,7 @@ export function drawTrainingRoom(
     ctx.textBaseline = 'middle';
     ctx.font = 'bold 15px monospace';
     ctx.fillStyle = '#ffffff';
-    ctx.fillText('✓', cx, cy + 1);
+    ctx.fillText(tr('✓'), cx, cy + 1);
     ctx.restore();
   };
 
@@ -6285,10 +6286,10 @@ export function drawTrainingRoom(
         ctx.textAlign = 'center';
         ctx.font = 'bold 13px monospace';
         ctx.fillStyle = 'rgba(235,105,120,0.8)';
-        ctx.fillText('FIM DA ÁREA DE TREINO', Math.min(sx + 170, CANVAS_W - 170), Math.max(p.y + 48, camY + 48));
+        ctx.fillText(tr('FIM DA ÁREA DE TREINO'), Math.min(sx + 170, CANVAS_W - 170), Math.max(p.y + 48, camY + 48));
         ctx.font = '9px monospace';
         ctx.fillStyle = 'rgba(190,145,165,0.62)';
-        ctx.fillText('RETORNE AO MENU COM ESC', Math.min(sx + 170, CANVAS_W - 170), Math.max(p.y + 64, camY + 64));
+        ctx.fillText(tr('RETORNE AO MENU COM ESC'), Math.min(sx + 170, CANVAS_W - 170), Math.max(p.y + 64, camY + 64));
         ctx.restore();
       } else {
         // Muro: concreto escuro com bordas iluminadas
@@ -6374,7 +6375,7 @@ export function drawTrainingRoom(
         ctx.textAlign = 'center';
         ctx.font = '8px monospace';
         ctx.fillStyle = 'rgba(130,122,165,0.6)';
-        ctx.fillText('PLATAFORMA', sx + p.w / 2, p.y - 7);
+        ctx.fillText(tr('PLATAFORMA'), sx + p.w / 2, p.y - 7);
         ctx.restore();
       }
 
@@ -6438,7 +6439,7 @@ export function drawTrainingRoom(
       ctx.textAlign = 'center';
       ctx.font = '9px monospace';
       ctx.fillStyle = 'rgba(255,100,80,0.4)';
-      ctx.fillText('▲ ZONA DO DRONE ▲', droneHintX + 100, GROUND_Y - 5);
+      ctx.fillText(tr('▲ ZONA DO DRONE ▲'), droneHintX + 100, GROUND_Y - 5);
       ctx.restore();
       // Balão de dica
       drawHintBalloon(droneHintX, GROUND_Y - 22,
@@ -6660,7 +6661,7 @@ export function drawEditorUI(
         ctx.fillStyle = 'rgba(255,80,220,0.95)';
         ctx.font = 'bold 9px monospace';
         ctx.textAlign = 'center';
-        ctx.fillText('CROP', drawX + drawW / 2, drawY + drawH + 11);
+        ctx.fillText(tr('CROP'), drawX + drawW / 2, drawY + drawH + 11);
         ctx.restore();
       }
 
@@ -6699,7 +6700,7 @@ export function drawEditorUI(
         ctx.fillStyle = '#052436';
         ctx.font = 'bold 10px monospace';
         ctx.textAlign = 'center';
-        ctx.fillText('↻', rhx, rhy + 3);
+        ctx.fillText(tr('↻'), rhx, rhy + 3);
         ctx.textAlign = 'left';
       }
 
@@ -6824,7 +6825,7 @@ export function drawEditorUI(
           ctx.fillStyle = 'rgba(120,220,255,1)';
           ctx.font = 'bold 10px monospace';
           ctx.textAlign = 'center';
-          ctx.fillText('📁 GALERIA', galBtnX + galBtnW / 2, galBtnY + 15);
+          ctx.fillText(tr('📁 GALERIA'), galBtnX + galBtnW / 2, galBtnY + 15);
           ctx.textAlign = 'left';
         }
 
@@ -6866,7 +6867,7 @@ export function drawEditorUI(
         ctx.fillStyle = 'rgba(150,255,180,1)';
         ctx.font = 'bold 11px monospace';
         ctx.textAlign = 'center';
-        ctx.fillText('+ BOX', addBtnX + addBtnW / 2, addBtnY + 15);
+        ctx.fillText(tr('+ BOX'), addBtnX + addBtnW / 2, addBtnY + 15);
         ctx.textAlign = 'left';
 
         const remBtnX = addBtnX;
@@ -6883,7 +6884,7 @@ export function drawEditorUI(
         ctx.fillStyle = 'rgba(255,160,160,1)';
         ctx.font = 'bold 11px monospace';
         ctx.textAlign = 'center';
-        ctx.fillText('− HITBOX', remBtnX + remBtnW / 2, remBtnY + 15);
+        ctx.fillText(tr('− HITBOX'), remBtnX + remBtnW / 2, remBtnY + 15);
         ctx.textAlign = 'left';
 
         const hasSlope = !!(hit.slopeTop);
@@ -6949,7 +6950,7 @@ export function drawEditorUI(
   ctx.textAlign = 'left';
   ctx.fillStyle = 'rgba(255,200,60,0.95)';
   ctx.font = 'bold 13px monospace';
-  ctx.fillText('EDITOR DE FASE', 12, 16);
+  ctx.fillText(tr('EDITOR DE FASE'), 12, 16);
 
   // Botões Desfazer / Refazer
   const undoBtnX = 166, redoBtnX = 224, uploadBtnX = 286, histBtnY = 5, histBtnW = 54, histBtnH = 18;
@@ -6967,7 +6968,7 @@ export function drawEditorUI(
   ctx.fillStyle = canUndo ? 'rgba(160,200,255,1)' : 'rgba(100,100,140,0.55)';
   ctx.font = 'bold 10px monospace';
   ctx.textAlign = 'center';
-  ctx.fillText('↩ DESFAZ', undoBtnX + histBtnW / 2, histBtnY + 12);
+  ctx.fillText(tr('↩ DESFAZ'), undoBtnX + histBtnW / 2, histBtnY + 12);
 
   ctx.fillStyle = canRedo ? 'rgba(40,50,80,0.92)' : 'rgba(25,25,35,0.6)';
   ctx.strokeStyle = canRedo ? 'rgba(120,170,255,0.9)' : 'rgba(80,80,110,0.45)';
@@ -6978,7 +6979,7 @@ export function drawEditorUI(
   ctx.stroke();
   ctx.fillStyle = canRedo ? 'rgba(160,200,255,1)' : 'rgba(100,100,140,0.55)';
   ctx.font = 'bold 10px monospace';
-  ctx.fillText('REFAZ ↪', redoBtnX + histBtnW / 2, histBtnY + 12);
+  ctx.fillText(tr('REFAZ ↪'), redoBtnX + histBtnW / 2, histBtnY + 12);
   ctx.textAlign = 'left';
   ctx.restore();
 
@@ -6993,7 +6994,7 @@ export function drawEditorUI(
   ctx.fillStyle = 'rgba(170,235,255,1)';
   ctx.font = 'bold 10px monospace';
   ctx.textAlign = 'center';
-  ctx.fillText('UPLOAD', uploadBtnX + uploadBtnW / 2, histBtnY + 12);
+  ctx.fillText(tr('UPLOAD'), uploadBtnX + uploadBtnW / 2, histBtnY + 12);
   ctx.restore();
 
   // Botão GALERIA
@@ -7008,7 +7009,7 @@ export function drawEditorUI(
   ctx.fillStyle = 'rgba(220,190,255,1)';
   ctx.font = 'bold 10px monospace';
   ctx.textAlign = 'center';
-  ctx.fillText('🖼 GALERIA', galeriaBtnX + galeriaBtnW / 2, histBtnY + 12);
+  ctx.fillText(tr('🖼 GALERIA'), galeriaBtnX + galeriaBtnW / 2, histBtnY + 12);
   ctx.restore();
 
   // ── Linha 2: barra de checkpoints ──────────────────────────
@@ -7055,7 +7056,7 @@ export function drawEditorUI(
   ctx.fillStyle = 'rgba(150,255,180,1)';
   ctx.font = 'bold 10px monospace';
   ctx.textAlign = 'center';
-  ctx.fillText('+ CP', addCheckpointBtnX + 18, checkpointBtnY + 12);
+  ctx.fillText(tr('+ CP'), addCheckpointBtnX + 18, checkpointBtnY + 12);
   ctx.restore();
 
   const delCheckpointBtnX = addCheckpointBtnX + 40;
@@ -7071,7 +7072,7 @@ export function drawEditorUI(
   ctx.fillStyle = delEnabled ? 'rgba(255,170,180,1)' : 'rgba(160,160,170,0.7)';
   ctx.font = 'bold 10px monospace';
   ctx.textAlign = 'center';
-  ctx.fillText('− CP', delCheckpointBtnX + 18, checkpointBtnY + 12);
+  ctx.fillText(tr('− CP'), delCheckpointBtnX + 18, checkpointBtnY + 12);
   ctx.restore();
 
   // ── Botão SALVAR (compacto, mesmo tamanho do UPLOAD) ────────
@@ -7193,7 +7194,7 @@ export function drawEditorUI(
     ctx.font = 'bold 10px monospace';
     ctx.textAlign = 'left';
     ctx.fillStyle = 'rgba(220,220,255,0.9)';
-    ctx.fillText('🎵 MÚSICA', r.x - 4, r.y + r.h - 5);
+    ctx.fillText(tr('🎵 MÚSICA'), r.x - 4, r.y + r.h - 5);
 
     ctx.fillStyle = 'rgba(20,20,35,0.85)';
     ctx.strokeStyle = 'rgba(120,120,170,0.6)';
@@ -7262,7 +7263,7 @@ export function drawEditorUI(
       ctx.fillText(`${Math.round(Math.min(1, Math.max(0, sfxCategory.vol)) * 100)}%`, r.trackX + r.trackW + 8, r.y + r.h - 5);
     } else {
       ctx.fillStyle = 'rgba(140,140,160,0.45)';
-      ctx.fillText('🔊 SFX', r.x - 4, r.y + r.h - 5);
+      ctx.fillText(tr('🔊 SFX'), r.x - 4, r.y + r.h - 5);
       ctx.fillStyle = 'rgba(20,20,35,0.50)';
       ctx.strokeStyle = 'rgba(120,120,170,0.3)';
       ctx.lineWidth = 1;
@@ -7271,7 +7272,7 @@ export function drawEditorUI(
       ctx.fill();
       ctx.stroke();
       ctx.fillStyle = 'rgba(120,120,140,0.35)';
-      ctx.fillText('selecione objeto', r.trackX + 2, r.y + r.h - 5);
+      ctx.fillText(tr('selecione objeto'), r.trackX + 2, r.y + r.h - 5);
     }
     ctx.restore();
   }
@@ -7388,7 +7389,7 @@ export function drawVictoryScreen(
   titleGrad.addColorStop(1, '#7fb2ff');
   ctx.fillStyle = titleGrad;
   ctx.font = 'bold 34px monospace';
-  ctx.fillText(isRaceVictory ? 'VOCÊ VENCEU' : 'ESCAPOU', cx, panelY + 66);
+  ctx.fillText(tr(isRaceVictory ? 'VOCÊ VENCEU' : 'ESCAPOU'), cx, panelY + 66);
   ctx.restore();
 
   const lineGrad = ctx.createLinearGradient(cx - 165, 0, cx + 165, 0);
@@ -7413,7 +7414,7 @@ export function drawVictoryScreen(
   if (isRaceVictory) {
     ctx.fillStyle = 'rgba(232,200,122,0.9)';
     ctx.font = 'bold 13px monospace';
-    ctx.fillText('RIVAL VENCIDO', cx, panelY + 150);
+    ctx.fillText(tr('RIVAL VENCIDO'), cx, panelY + 150);
   } else {
     // Fecho do capítulo 1: o resgate entre os muros
     ctx.fillStyle = 'rgba(219,240,255,0.88)';
@@ -7468,15 +7469,15 @@ export function drawVictoryScreen(
       ctx.fillStyle = '#ffffff';
       ctx.font = '12px monospace';
       ctx.textAlign = 'left';
-      ctx.fillText('▶', b.x + 12, b.y + b.h / 2 + 4);
+      ctx.fillText(tr('▶'), b.x + 12, b.y + b.h / 2 + 4);
       ctx.textAlign = 'center';
     }
     ctx.fillStyle = focused ? '#ffffff' : '#eaf3ff';
     ctx.font = 'bold 13px monospace';
-    ctx.fillText(label, b.x + b.w / 2, b.y + b.h / 2 + 5);
+    ctx.fillText(tr(label), b.x + b.w / 2, b.y + b.h / 2 + 5);
   };
-  victoryBtn(againBtn, 'CORRER DE NOVO', focus === 0);
-  victoryBtn(menuBtn, 'MENU INICIAL', focus === 1);
+  victoryBtn(againBtn, tr('CORRER DE NOVO'), focus === 0);
+  victoryBtn(menuBtn, tr('MENU INICIAL'), focus === 1);
 
   ctx.textAlign = 'left';
 }
@@ -7500,15 +7501,15 @@ export function drawRaceDefeatScreen(ctx: CanvasRenderingContext2D, score: numbe
 
   ctx.fillStyle = 'rgba(255,95,105,0.62)';
   ctx.font = '9px monospace';
-  ctx.fillText('RESULTADO DA CORRIDA — RIVAL CHEGOU PRIMEIRO', cx, cy - 122);
+  ctx.fillText(tr('RESULTADO DA CORRIDA — RIVAL CHEGOU PRIMEIRO'), cx, cy - 122);
 
   ctx.fillStyle = '#e0525d';
   ctx.font = 'bold 36px monospace';
-  ctx.fillText('VOCÊ PERDEU', cx, cy - 80);
+  ctx.fillText(tr('VOCÊ PERDEU'), cx, cy - 80);
 
   ctx.fillStyle = 'rgba(230,205,215,0.72)';
   ctx.font = '12px monospace';
-  ctx.fillText('O RIVAL ESCAPOU ANTES DE VOCÊ', cx, cy - 48);
+  ctx.fillText(tr('O RIVAL ESCAPOU ANTES DE VOCÊ'), cx, cy - 48);
   ctx.fillText(`DISTÂNCIA: ${Math.floor(score / 10)}m`, cx, cy - 24);
   const secs = Math.floor(time / 1000);
   ctx.fillText(
@@ -7525,13 +7526,13 @@ export function drawRaceDefeatScreen(ctx: CanvasRenderingContext2D, score: numbe
 
   ctx.fillStyle = 'rgba(170,145,165,0.56)';
   ctx.font = 'italic 10px monospace';
-  ctx.fillText('"Desta vez, ele foi mais rápido."', cx, cy + 36);
-  ctx.fillText('"A corrida ainda não acabou."', cx, cy + 54);
+  ctx.fillText(tr('"Desta vez, ele foi mais rápido."'), cx, cy + 36);
+  ctx.fillText(tr('"A corrida ainda não acabou."'), cx, cy + 54);
 
   const blink = Math.floor(Date.now() / 600) % 2 === 0;
   ctx.fillStyle = blink ? 'rgba(240,85,95,0.95)' : 'rgba(240,85,95,0.38)';
   ctx.font = 'bold 13px monospace';
-  ctx.fillText('[ ESPAÇO — CORRER DE NOVO ]', cx, cy + 100);
+  ctx.fillText(tr('[ ESPAÇO — CORRER DE NOVO ]'), cx, cy + 100);
 
   ctx.textAlign = 'left';
 }
@@ -7601,7 +7602,7 @@ export function drawGameOverScreen(ctx: CanvasRenderingContext2D, score: number,
 
   ctx.fillStyle = 'rgba(255,120,110,0.75)';
   ctx.font = '9px monospace';
-  ctx.fillText('PROTOCOLO DE RESISTÊNCIA — ALVO NEUTRALIZADO', cx, panelY + 48);
+  ctx.fillText(tr('PROTOCOLO DE RESISTÊNCIA — ALVO NEUTRALIZADO'), cx, panelY + 48);
 
   ctx.save();
   ctx.shadowColor = 'rgba(255,60,50,0.65)';
@@ -7612,7 +7613,7 @@ export function drawGameOverScreen(ctx: CanvasRenderingContext2D, score: number,
   titleGrad.addColorStop(1, '#d92c1e');
   ctx.fillStyle = titleGrad;
   ctx.font = 'bold 36px monospace';
-  ctx.fillText('CAPTURADO', cx, panelY + 90);
+  ctx.fillText(tr('CAPTURADO'), cx, panelY + 90);
   ctx.restore();
 
   const lineGrad = ctx.createLinearGradient(cx - 165, 0, cx + 165, 0);
@@ -7637,11 +7638,11 @@ export function drawGameOverScreen(ctx: CanvasRenderingContext2D, score: number,
 
   ctx.fillStyle = 'rgba(200,224,255,0.6)';
   ctx.font = 'italic 11px monospace';
-  ctx.fillText('"Se eu sumir agora → quem nota?"', cx, panelY + 180);
-  ctx.fillText('"Se eu gritar → quem escuta?"', cx, panelY + 198);
+  ctx.fillText(tr('"Se eu sumir agora → quem nota?"'), cx, panelY + 180);
+  ctx.fillText(tr('"Se eu gritar → quem escuta?"'), cx, panelY + 198);
   ctx.fillStyle = 'rgba(232,200,122,0.8)';
   ctx.font = '11px monospace';
-  ctx.fillText('— O PREÇO DA ORDEM, Cap. 1', cx, panelY + 220);
+  ctx.fillText(tr('— O PREÇO DA ORDEM, Cap. 1'), cx, panelY + 220);
 
   // Botão MENU INICIAL azul, como os do menu
   const { menuBtn } = getGameOverHitAreas();
@@ -7668,7 +7669,7 @@ export function drawGameOverScreen(ctx: CanvasRenderingContext2D, score: number,
   ctx.restore();
   ctx.fillStyle = '#ffffff';
   ctx.font = 'bold 16px monospace';
-  ctx.fillText('MENU INICIAL', cx, menuBtn.y + menuBtn.h / 2 + 6);
+  ctx.fillText(tr('MENU INICIAL'), cx, menuBtn.y + menuBtn.h / 2 + 6);
 
   ctx.textAlign = 'left';
 }
@@ -7749,7 +7750,7 @@ export function drawPauseScreen(ctx: CanvasRenderingContext2D, selection: number
   titleGrad.addColorStop(1, '#7fb2ff');
   ctx.fillStyle = titleGrad;
   ctx.font = 'bold 27px monospace';
-  ctx.fillText('⏸ PAUSADO', cx, panelY + 62);
+  ctx.fillText(tr('⏸ PAUSADO'), cx, panelY + 62);
   ctx.restore();
 
   // Linha vermelha desvanecendo sob o título
@@ -7766,7 +7767,7 @@ export function drawPauseScreen(ctx: CanvasRenderingContext2D, selection: number
 
   ctx.fillStyle = 'rgba(200,224,255,0.65)';
   ctx.font = '10px monospace';
-  ctx.fillText('↑ ↓ NAVEGAR  |  ENTER / ESPAÇO CONFIRMAR  |  ESC CONTINUAR', cx, panelY + 96);
+  ctx.fillText(tr('↑ ↓ NAVEGAR  |  ENTER / ESPAÇO CONFIRMAR  |  ESC CONTINUAR'), cx, panelY + 96);
 
   // Botões azuis com gradiente e brilho de vidro, iguais aos do menu
   const { continueBtn, menuBtn } = getPauseHitAreas();
@@ -7802,7 +7803,7 @@ export function drawPauseScreen(ctx: CanvasRenderingContext2D, selection: number
       ctx.fillStyle = '#ffffff';
       ctx.font = '12px monospace';
       ctx.textAlign = 'left';
-      ctx.fillText('▶', b.x + 14, b.y + b.h / 2 + 4);
+      ctx.fillText(tr('▶'), b.x + 14, b.y + b.h / 2 + 4);
       ctx.restore();
       ctx.textAlign = 'center';
     } else {
@@ -7814,10 +7815,10 @@ export function drawPauseScreen(ctx: CanvasRenderingContext2D, selection: number
     }
     ctx.fillStyle = focused ? '#ffffff' : '#eaf3ff';
     ctx.font = focused ? 'bold 16px monospace' : '16px monospace';
-    ctx.fillText(label, cx, b.y + b.h / 2 + 6);
+    ctx.fillText(tr(label), cx, b.y + b.h / 2 + 6);
   };
-  drawBtn(continueBtn, 'CONTINUAR', selection === 0);
-  drawBtn(menuBtn, 'MENU INICIAL', selection === 1);
+  drawBtn(continueBtn, tr('CONTINUAR'), selection === 0);
+  drawBtn(menuBtn, tr('MENU INICIAL'), selection === 1);
 
   ctx.textAlign = 'left';
 }
@@ -8119,10 +8120,10 @@ export function drawHouseAfterStaircase(ctx: CanvasRenderingContext2D, camX: num
   ctx.textAlign = 'left';
   ctx.font = 'bold 22px monospace';
   ctx.fillStyle = 'rgba(190,30,18,0.38)';
-  ctx.fillText('BRAVUNA', sx + 55, roofY + 145);
+  ctx.fillText(tr('BRAVUNA'), sx + 55, roofY + 145);
   ctx.font = '13px monospace';
   ctx.fillStyle = 'rgba(210,160,55,0.28)';
-  ctx.fillText('ORDEM', sx + 370, roofY + 210);
+  ctx.fillText(tr('ORDEM'), sx + 370, roofY + 210);
 
   ctx.restore();
 }

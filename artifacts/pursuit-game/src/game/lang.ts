@@ -1,0 +1,128 @@
+// Idioma do jogo: PT (padrão) ou EN, escolhido na tela inicial.
+export type Lang = 'pt' | 'en';
+let current: Lang = (() => {
+  try { return localStorage.getItem('pursuit_lang') === 'en' ? 'en' : 'pt'; }
+  catch { return 'pt'; }
+})();
+export function getLang(): Lang { return current; }
+export function setLang(lang: Lang): void {
+  current = lang;
+  try { localStorage.setItem('pursuit_lang', lang); } catch { /* ignore */ }
+}
+// Traduz uma string PT -> EN pelo dicionário; sem entrada, mantém o original.
+export function t(pt: string): string {
+  if (current === 'pt') return pt;
+  return EN[pt] ?? pt;
+}
+
+const EN: Record<string, string> = {
+  // Menu principal
+  'MODO HISTÓRIA': 'STORY MODE',
+  'LER CAPÍTULO 1': 'READ CHAPTER 1',
+  'CORRIDA ONLINE 1X1': 'ONLINE RACE 1V1',
+  'CORRIDA CONTRA CPU': 'RACE VS CPU',
+  'SALA DE TREINO': 'TRAINING ROOM',
+  'OPÇÕES': 'OPTIONS',
+  'ESPAÇO': 'SPACE',
+  'O PREÇO DA ORDEM': 'THE PRICE OF ORDER',
+  'de Cristiano Mariano — Newportgame': 'by Cristiano Mariano — Newportgame',
+  '↑ ↓  ESCOLHER   |   ← →  ALTERAR   |   ESPAÇO / ENTER  INICIAR': '↑ ↓  CHOOSE   |   ← →  CHANGE   |   SPACE / ENTER  START',
+  // HUD / gameplay
+  'VIDAS': 'LIVES',
+  '! DRONE PRÓXIMO !': '! DRONE NEARBY !',
+  '▲ ZONA DO DRONE ▲': '▲ DRONE ZONE ▲',
+  'CORREDOR FECHADO': 'CORRIDOR CLOSED',
+  'SEM SAÍDA': 'NO WAY OUT',
+  '⏸ PAUSADO': '⏸ PAUSED',
+  '↑ ↓ NAVEGAR  |  ENTER / ESPAÇO CONFIRMAR  |  ESC CONTINUAR': '↑ ↓ NAVIGATE  |  ENTER / SPACE CONFIRM  |  ESC RESUME',
+  // Opções
+  'C O N T R O L E S': 'C O N T R O L S',
+  '←→ = CORRER  |  ESPAÇO = PULO  |  ESPAÇO + ESPAÇO = SIDE FLIP': '←→ = RUN  |  SPACE = JUMP  |  SPACE + SPACE = SIDE FLIP',
+  '→ + ↓ = ROLAMENTO  |  ↓ + ESPAÇO = DIVE ROLL / KONG VAULT': '→ + ↓ = ROLL  |  ↓ + SPACE = DIVE ROLL / KONG VAULT',
+  '→ + ESPAÇO = WALL RUN  |  ↑ ↓ = USAR ESCADA': '→ + SPACE = WALL RUN  |  ↑ ↓ = USE LADDER',
+  'encoste no obstáculo + pulo = MONKEY': 'touch the obstacle + jump = MONKEY',
+  'ESPAÇO / ESC — FECHAR': 'SPACE / ESC — CLOSE',
+  'ESC — VOLTAR SEM ESCOLHER': 'ESC — BACK WITHOUT CHOOSING',
+  '← →  TROCAR   |   OK CONFIRMA   |   VOLTAR DESCARTA': '← →  CHANGE   |   OK CONFIRMS   |   BACK DISCARDS',
+  'M Ú S I C A   D A   F A S E': 'L E V E L   M U S I C',
+  'M Ú S I C A   D A   T E L A   I N I C I A L': 'M A I N   S C R E E N   M U S I C',
+  'ESPAÇO = ▶/❚❚ prévia · ←→ muda · ↑↓ navega': 'SPACE = ▶/❚❚ preview · ←→ change · ↑↓ navigate',
+  // Vitória / derrota
+  'MENU INICIAL': 'MAIN MENU',
+  'RIVAL VENCIDO': 'RIVAL DEFEATED',
+  'VOCÊ PERDEU': 'YOU LOST',
+  'O RIVAL ESCAPOU ANTES DE VOCÊ': 'THE RIVAL ESCAPED BEFORE YOU',
+  'RESULTADO DA CORRIDA — RIVAL CHEGOU PRIMEIRO': 'RACE RESULT — RIVAL FINISHED FIRST',
+  'RETORNE AO MENU COM ESC': 'PRESS ESC TO RETURN TO MENU',
+  '[ ESPAÇO — CORRER DE NOVO ]': '[ SPACE — RUN AGAIN ]',
+  'CAPTURADO': 'CAPTURED',
+  'PROTOCOLO DE RESISTÊNCIA — ALVO NEUTRALIZADO': 'RESISTANCE PROTOCOL — TARGET NEUTRALIZED',
+  '"A corrida ainda não acabou."': '"The race is not over yet."',
+  '"Desta vez, ele foi mais rápido."': '"This time, he was faster."',
+  '"Se eu gritar → quem escuta?"': '"If I scream → who hears?"',
+  '"Se eu sumir agora → quem nota?"': '"If I vanish now → who notices?"',
+  '— O PREÇO DA ORDEM, Cap. 1': '— THE PRICE OF ORDER, Ch. 1',
+  // Treino
+  'FIM DA ÁREA DE TREINO': 'END OF TRAINING AREA',
+  'ÁREA DE TESTE: PULE NA SUBIDA PARA CORRER NA PAREDE': 'TEST AREA: JUMP ON THE RISE TO WALL-RUN',
+  '←→ CORRER  |  ESPAÇO/↑ PULAR  |  PULO SUBINDO + PAREDE = CORRIDA NA PAREDE': '←→ RUN  |  SPACE/↑ JUMP  |  RISING JUMP + WALL = WALL RUN',
+  'SHIFT/Z ROLAR  |  ↓+ESPAÇO (correndo) MERGULHO': 'SHIFT/Z ROLL  |  ↓+SPACE (running) DIVE',
+  'ESCAPOU': 'ESCAPED',
+  'VOCÊ VENCEU': 'YOU WON',
+  'CORRER DE NOVO': 'RUN AGAIN',
+  'CONTINUAR': 'CONTINUE',
+  'INICIAR': 'START',
+  '←  VOLTAR': '←  BACK',
+  'VOLTAR': 'BACK',
+  'MÚSICA': 'MUSIC',
+  'DRONES': 'DRONES',
+  'SOM': 'SOUND',
+  'LIGADO': 'ON',
+  'DESLIGADO': 'OFF',
+  'PULO': 'JUMP',
+  'ROLAMENTO': 'ROLL',
+  'MERGULHO': 'DIVE',
+  'ESCADA': 'LADDER',
+  'CORRIDA NA PAREDE': 'WALL RUN',
+  'SUBIDA DE PAREDE': 'WALL CLIMB',
+  'MORTAL NA PAREDE': 'WALL FLIP',
+  'PULO/QUEDA': 'JUMP/FALL',
+  'AGACHADO': 'CROUCHED',
+  'CORRENDO': 'RUNNING',
+  'PARADO': 'STANDING',
+  'LIBERDADE': 'FREEDOM',
+  'RESISTÊNCIA': 'RESISTANCE',
+  'BRAVUNA MATA': 'BRAVUNA KILLS',
+  'NÃO ESQUEÇA': "DON'T FORGET",
+  'ONDE ESTÃO?': 'WHERE ARE THEY?',
+  'IDENTIFIQUE-SE': 'IDENTIFY YOURSELF',
+  'ESTADO': 'STATE',
+  'ORDEM': 'ORDER',
+  'História': 'Story', 'Corrida': 'Race', 'Melhor de': 'Best of',
+  'CRIAR SALA': 'CREATE ROOM', 'ENTRAR COM CÓDIGO': 'JOIN WITH CODE',
+  'Código da sala': 'Room code', 'PÚBLICA': 'PUBLIC', 'PRIVADA': 'PRIVATE',
+  'SIM': 'YES', 'NÃO': 'NO', 'ATUALIZAR': 'REFRESH', 'FECHAR ✕': 'CLOSE ✕',
+  'Carregando salas…': 'Loading rooms…', 'Carregando...': 'Loading...',
+  'Placar da série': 'Series score', 'REVANCHE': 'REMATCH',
+  'Sair da sala': 'Leave room', 'Sair para o menu': 'Exit to menu',
+  'Seu tempo': 'Your time', 'TENTAR NOVAMENTE': 'TRY AGAIN',
+  'Ver ranking sem enviar →': 'View ranking without submitting →',
+  'Você': 'You', 'Voltar': 'Back', 'RESTAURAR': 'RESTORE',
+  'Vire o celular': 'Rotate your phone',
+  'O jogo funciona na horizontal': 'The game works in landscape',
+  '🏆 VOCÊ VENCEU!': '🏆 YOU WON!', '🏆 RANKING ONLINE': '🏆 ONLINE RANKING',
+  'ENVIANDO…': 'SENDING…', 'ENVIAR PARA O RANKING': 'SUBMIT TO RANKING',
+  'Ativar som': 'Unmute', 'Desativar som': 'Mute',
+  'Digite um apelido para entrar no ranking.': 'Enter a nickname to join the ranking.',
+  'Não foi possível enviar. Verifique a conexão e tente novamente.': 'Could not submit. Check your connection and try again.',
+  'PARTE I — A QUEDA E O REFÚGIO': 'PART I — THE FALL AND THE REFUGE',
+  'CAPÍTULO 1': 'CHAPTER 1', 'Linhas Invisíveis': 'Invisible Lines',
+  'De Cristiano Mariano · Livro 1 — “Sobrevivência”': 'By Cristiano Mariano · Book 1 — “Survival”',
+  'O PREÇO DA ORDEM — CAPÍTULO 1': 'THE PRICE OF ORDER — CHAPTER 1',
+  '— fim do capítulo 1 —': '— end of chapter 1 —',
+  'VITÓRIAS P/ VENCER:': 'WINS TO TAKE IT:',
+  '1 · MILITAR ANGULAR': '1 · ANGULAR MILITARY',
+  '2 · OLHO VOADOR': '2 · FLYING EYE',
+  '3 · POLICIAL': '3 · POLICE',
+  '4 · FURTIVO': '4 · STEALTH',
+};

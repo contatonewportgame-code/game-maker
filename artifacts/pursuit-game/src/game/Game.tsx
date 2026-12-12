@@ -11,6 +11,8 @@ import {
   type JoinedPayload, type OnlineRaceHandlers, type OnlineRoomConfig, type PlayerSlot, type PublicRoom, type RaceSnapshot, type RoomVisibility, type RoundResultPayload,
 } from './multiplayer';
 import { CAPITULO_1_TEXTO } from './capitulo1';
+import { CAPITULO_1_TEXTO_EN } from './capitulo1-en';
+import { getLang, setLang, t } from './lang';
 import type { GameState, Keys, Player, Drone, Platform, Bystander } from './types';
 import spriteUrl from '/horacio_transparent.webp';
 import runSheetUrl from '/run_sheet_transparent.webp';
@@ -1400,6 +1402,7 @@ export default function Game() {
   const [rankingSubmittedRank, setRankingSubmittedRank] = useState<number | null>(null);
   // Leitor do Capítulo 1 do livro "O Preço da Ordem".
   const [chapterOpen, setChapterOpen] = useState(false);
+  const [langUi, setLangUi] = useState(getLang());
   const chapterScrollRef = useRef<HTMLDivElement | null>(null);
   // Rolar o capítulo segurando ↑/↓ (ou W/S)
   useEffect(() => {
@@ -8260,11 +8263,27 @@ export default function Game() {
           clickCoordsTimerRef.current = setTimeout(() => setClickCoords(null), 4000);
         }}
       />
+      {/* Idioma PT | EN — tela inicial, ao lado do som */}
+      {inMenu && (
+        <div style={{ position: 'absolute', top: 14, left: 76, zIndex: 210, display: 'flex', gap: 0, border: '1px solid rgba(200,160,75,0.8)', borderRadius: 8, overflow: 'hidden', fontFamily: 'monospace', fontWeight: 'bold', fontSize: 13 }}>
+          {(['pt', 'en'] as const).map(l => (
+            <button
+              key={l}
+              onClick={() => { setLang(l); setLangUi(l); }}
+              style={{
+                padding: '7px 12px', cursor: 'pointer', border: 'none',
+                background: langUi === l ? 'rgba(200,160,75,0.9)' : 'rgba(10,14,30,0.85)',
+                color: langUi === l ? '#14100a' : '#e8c87a',
+              }}
+            >{l.toUpperCase()}</button>
+          ))}
+        </div>
+      )}
       {/* Botão de som — só o ícone, canto superior esquerdo, alinhado
           e simétrico ao RANKING (mesmo top e mesma altura) */}
       {inMenu && (
       <button
-        aria-label={menuMutedUi ? 'Ativar som' : 'Desativar som'}
+        aria-label={menuMutedUi ? t('Ativar som') : t('Desativar som')}
         onClick={() => {
           menuMutedRef.current = !menuMutedRef.current;
           setMenuMutedUi(menuMutedRef.current);
@@ -8776,7 +8795,7 @@ export default function Game() {
                   fontSize: 11,
                   cursor: 'pointer',
                 }}
-              >FECHAR ✕</button>
+              >{t('FECHAR ✕')}</button>
             </div>
             <div style={{ fontSize: 10, color: 'rgba(160,180,210,0.75)' }}>
               Snapshots criados automaticamente a cada salvamento. Mantém os últimos 30. Restaurar grava o estado atual no histórico antes da troca (rede de segurança).
@@ -8798,7 +8817,7 @@ export default function Game() {
               background: 'rgba(0,0,0,0.3)',
             }}>
               {historyLoading ? (
-                <div style={{ padding: 16, fontSize: 11, color: 'rgba(160,180,210,0.8)' }}>Carregando...</div>
+                <div style={{ padding: 16, fontSize: 11, color: 'rgba(160,180,210,0.8)' }}>{t('Carregando...')}</div>
               ) : historySnapshots.length === 0 ? (
                 <div style={{ padding: 16, fontSize: 11, color: 'rgba(160,180,210,0.8)' }}>
                   Nenhum snapshot ainda. Salve uma fase no editor para começar o histórico.
@@ -8851,7 +8870,7 @@ export default function Game() {
                           marginLeft: 8,
                           flexShrink: 0,
                         }}
-                      >RESTAURAR</button>
+                      >{t('RESTAURAR')}</button>
                     </div>
                   );
                 })
@@ -8901,16 +8920,16 @@ export default function Game() {
             <div ref={chapterScrollRef} style={{ overflowY: 'auto', background: '#000' }}>
               <div style={{ background: '#232323', border: '1px solid rgba(200,160,75,0.3)', borderRadius: 2, width: '680px', maxWidth: 'calc(100% - 24px)', margin: '20px auto', padding: '36px 48px 28px', color: '#ece7db' }}>
               <div style={{ textAlign: 'center', marginBottom: 28 }}>
-                <div style={{ fontSize: 12, letterSpacing: 3, color: '#9a917e', marginBottom: 10 }}>PARTE I — A QUEDA E O REFÚGIO</div>
-                <div style={{ fontSize: 24, fontWeight: 'bold', letterSpacing: 1, color: '#f0ead8' }}>CAPÍTULO 1</div>
-                <div style={{ fontSize: 17, fontStyle: 'italic', color: '#d8d2c2', marginTop: 4 }}>Linhas Invisíveis</div>
-                <div style={{ fontSize: 12, color: '#9a917e', marginTop: 12 }}>De Cristiano Mariano · Livro 1 — “Sobrevivência”</div>
+                <div style={{ fontSize: 12, letterSpacing: 3, color: '#9a917e', marginBottom: 10 }}>{t('PARTE I — A QUEDA E O REFÚGIO')}</div>
+                <div style={{ fontSize: 24, fontWeight: 'bold', letterSpacing: 1, color: '#f0ead8' }}>{t('CAPÍTULO 1')}</div>
+                <div style={{ fontSize: 17, fontStyle: 'italic', color: '#d8d2c2', marginTop: 4 }}>{t('Linhas Invisíveis')}</div>
+                <div style={{ fontSize: 12, color: '#9a917e', marginTop: 12 }}>{t('De Cristiano Mariano · Livro 1 — “Sobrevivência”')}</div>
               </div>
-              {CAPITULO_1_TEXTO.split('\n\n').slice(1).map((para, i) => (
+              {(langUi === 'en' ? CAPITULO_1_TEXTO_EN : CAPITULO_1_TEXTO).split('\n\n').slice(1).map((para, i) => (
                 <p key={i} style={{ fontSize: 16, lineHeight: 1.9, textAlign: 'justify', margin: '0 0 1.1em' }}>
                   {para.split('\n').map((line, li) => {
                     const isDialogue = line.startsWith('— ');
-                    const isDrone = isDialogue && (line.includes('Cidadão em situação irregular') || line.includes('Última advertência') || line.includes('Alvo fugiu'));
+                    const isDrone = isDialogue && (line.includes('Cidadão em situação irregular') || line.includes('Última advertência') || line.includes('Alvo fugiu') || line.includes('Citizen in an irregular situation') || line.includes('Final warning') || line.includes('Target fled'));
                     const lineColor = isDrone ? '#8fd8ff' : isDialogue ? '#e8c87a' : undefined;
                     return (
                       <span key={li}>
@@ -8921,7 +8940,7 @@ export default function Game() {
                   })}
                 </p>
               ))}
-              <div style={{ textAlign: 'center', fontSize: 12, color: '#9a917e', marginTop: 8 }}>— fim do capítulo 1 —</div>
+              <div style={{ textAlign: 'center', fontSize: 12, color: '#9a917e', marginTop: 8 }}>{t('— fim do capítulo 1 —')}</div>
               </div>
             </div>
           </div>
@@ -9081,7 +9100,7 @@ export default function Game() {
                     padding: '12px 0',
                     cursor: 'pointer',
                   }}
-                >CRIAR SALA</button>
+                >{t('CRIAR SALA')}</button>
                 <div style={{ color: 'rgba(240,214,150,0.95)', fontSize: 12, fontWeight: 'bold', textAlign: 'center', marginTop: -6 }}>
                   Pública (vai para a lista) ou privada (só com código) — você escolhe ao criar.
                 </div>
@@ -9129,7 +9148,7 @@ export default function Game() {
                       flex: 1,
                       cursor: onlinePanel.roomCode.length === 4 ? 'pointer' : 'default',
                     }}
-                  >ENTRAR COM CÓDIGO</button>
+                  >{t('ENTRAR COM CÓDIGO')}</button>
                 </div>
                 <div style={{ color: 'rgba(240,214,150,0.95)', fontSize: 12, fontWeight: 'bold', textAlign: 'center', marginTop: -6 }}>
                   Recebeu um código de 4 letras? Digite para entrar direto na sala do seu oponente.
@@ -9159,7 +9178,7 @@ export default function Game() {
                     padding: '11px 0',
                     cursor: 'pointer',
                   }}
-                >PÚBLICA</button>
+                >{t('PÚBLICA')}</button>
                 <div style={{ color: 'rgba(200,176,144,0.55)', fontSize: 11, textAlign: 'center' }}>
                   Aparece na lista de salas esperando jogador.
                 </div>
@@ -9177,14 +9196,14 @@ export default function Game() {
                     padding: '11px 0',
                     cursor: 'pointer',
                   }}
-                >PRIVADA</button>
+                >{t('PRIVADA')}</button>
                 <div style={{ color: 'rgba(200,176,144,0.55)', fontSize: 11, textAlign: 'center' }}>
                   Só entra quem tiver o código de 4 letras.
                 </div>
                 <button
                   onClick={() => openOnlineLobby()}
                   style={{ background: 'none', border: 'none', color: 'rgba(232,200,122,0.8)', fontFamily: 'monospace', fontSize: 12, cursor: 'pointer' }}
-                >Voltar</button>
+                >{t('Voltar')}</button>
               </>
             )}
 
@@ -9194,7 +9213,7 @@ export default function Game() {
                   Salas públicas esperando jogador
                 </div>
                 {onlinePanel.loading && onlinePanel.rooms.length === 0 ? (
-                  <div style={{ color: 'rgba(200,176,144,0.8)', fontSize: 12, textAlign: 'center' }}>Carregando salas…</div>
+                  <div style={{ color: 'rgba(200,176,144,0.8)', fontSize: 12, textAlign: 'center' }}>{t('Carregando salas…')}</div>
                 ) : onlinePanel.rooms.length === 0 ? (
                   <>
                     <div style={{ color: 'rgba(200,176,144,0.8)', fontSize: 12, textAlign: 'center' }}>
@@ -9214,7 +9233,7 @@ export default function Game() {
                         padding: '11px 0',
                         cursor: 'pointer',
                       }}
-                    >CRIAR SALA</button>
+                    >{t('CRIAR SALA')}</button>
                   </>
                 ) : (
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 8, maxHeight: 260, overflowY: 'auto' }}>
@@ -9257,7 +9276,7 @@ export default function Game() {
                       flex: 1,
                       cursor: 'pointer',
                     }}
-                  >ATUALIZAR</button>
+                  >{t('ATUALIZAR')}</button>
                   <button
                     onClick={() => openOnlineLobby()}
                     style={{
@@ -9271,7 +9290,7 @@ export default function Game() {
                       flex: 1,
                       cursor: 'pointer',
                     }}
-                  >VOLTAR</button>
+                  >{t('VOLTAR')}</button>
                 </div>
               </>
             )}
@@ -9298,7 +9317,7 @@ export default function Game() {
                     padding: '11px 0',
                     cursor: 'pointer',
                   }}
-                >SIM</button>
+                >{t('SIM')}</button>
                 <button
                   onClick={() => openRoomList()}
                   style={{
@@ -9313,7 +9332,7 @@ export default function Game() {
                     padding: '11px 0',
                     cursor: 'pointer',
                   }}
-                >NÃO</button>
+                >{t('NÃO')}</button>
               </>
             )}
 
@@ -9321,7 +9340,7 @@ export default function Game() {
               <>
                 {!onlinePanel.isPublic && (
                   <div style={{ textAlign: 'center' }}>
-                    <div style={{ color: '#c8b090', fontSize: 12 }}>Código da sala</div>
+                    <div style={{ color: '#c8b090', fontSize: 12 }}>{t('Código da sala')}</div>
                     <div style={{ color: '#fff', fontSize: 34, fontWeight: 'bold', letterSpacing: 6 }}>
                       {onlinePanel.roomCode}
                     </div>
@@ -9344,7 +9363,7 @@ export default function Game() {
                 <button
                   onClick={() => void leaveOnline()}
                   style={{ background: 'none', border: 'none', color: 'rgba(232,200,122,0.8)', fontFamily: 'monospace', fontSize: 12, cursor: 'pointer' }}
-                >Sair da sala</button>
+                >{t('Sair da sala')}</button>
               </>
             )}
 
@@ -9352,7 +9371,7 @@ export default function Game() {
               <>
                 <div style={{ textAlign: 'center' }}>
                   <div style={{ color: '#fff', fontSize: 22, fontWeight: 'bold' }}>
-                    {onlinePanel.winner === 'me' ? '🏆 VOCÊ VENCEU!' : '😞 O OPONENTE VENCEU'}
+                    {onlinePanel.winner === 'me' ? t('🏆 VOCÊ VENCEU!') : '😞 O OPONENTE VENCEU'}
                   </div>
                   {onlinePanel.reason === 'walkover' && (
                     <div style={{ color: 'rgba(200,176,144,0.8)', fontSize: 12, marginTop: 4 }}>
@@ -9364,7 +9383,7 @@ export default function Game() {
                 </div>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 13 }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', color: '#fff' }}>
-                    <span>Você</span>
+                    <span>{t('Você')}</span>
                     <span style={{ color: '#e8c87a', fontWeight: 'bold' }}>
                       {onlinePanel.myTime !== null
                         ? formatRaceTime(onlinePanel.myTime)
@@ -9385,7 +9404,7 @@ export default function Game() {
                   </div>
                   {onlinePanel.seriesScore && onlineConfig !== null && onlineConfig.rounds > 1 && (
                     <div style={{ display: 'flex', justifyContent: 'space-between', color: '#e8c87a', fontWeight: 'bold', borderTop: '1px solid rgba(200,160,75,0.4)', paddingTop: 4 }}>
-                      <span>Placar da série</span>
+                      <span>{t('Placar da série')}</span>
                       <span>Você {onlinePanel.seriesScore.me} × {onlinePanel.seriesScore.opponent} {onlinePanel.opponentNickname ?? 'Oponente'}</span>
                     </div>
                   )}
@@ -9404,11 +9423,11 @@ export default function Game() {
                     padding: '11px 0',
                     cursor: 'pointer',
                   }}
-                >REVANCHE</button>
+                >{t('REVANCHE')}</button>
                 <button
                   onClick={() => void leaveOnline()}
                   style={{ background: 'none', border: 'none', color: 'rgba(232,200,122,0.8)', fontFamily: 'monospace', fontSize: 12, cursor: 'pointer' }}
-                >Sair para o menu</button>
+                >{t('Sair para o menu')}</button>
               </>
             )}
 
@@ -9450,7 +9469,7 @@ export default function Game() {
           >
             <div style={{ position: 'relative', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
               <span style={{ color: '#e8c87a', fontWeight: 'bold', fontSize: 15, letterSpacing: 1, textAlign: 'center' }}>
-                {rankingPanel.mode === 'submit' ? '🏆 VOCÊ VENCEU!' : '🏆 RANKING ONLINE'}
+                {rankingPanel.mode === 'submit' ? t('🏆 VOCÊ VENCEU!') : t('🏆 RANKING ONLINE')}
               </span>
               <button
                 onClick={closeRankingPanel}
@@ -9461,7 +9480,7 @@ export default function Game() {
             {rankingPanel.mode === 'submit' ? (
               <>
                 <div style={{ textAlign: 'center' }}>
-                  <div style={{ color: '#c8b090', fontSize: 12 }}>Seu tempo</div>
+                  <div style={{ color: '#c8b090', fontSize: 12 }}>{t('Seu tempo')}</div>
                   <div style={{ color: '#fff', fontSize: 34, fontWeight: 'bold', letterSpacing: 1 }}>
                     {formatRaceTime(rankingPanel.timeMs)}
                   </div>
@@ -9505,14 +9524,14 @@ export default function Game() {
                     padding: '11px 0',
                     cursor: rankingSubmitStatus === 'sending' ? 'default' : 'pointer',
                   }}
-                >{rankingSubmitStatus === 'sending' ? 'ENVIANDO…' : 'ENVIAR PARA O RANKING'}</button>
+                >{rankingSubmitStatus === 'sending' ? t('ENVIANDO…') : t('ENVIAR PARA O RANKING')}</button>
                 <button
                   onClick={() => {
                     setRankingTab(isStoryRankingConfig(rankingPanel.config) ? 'story' : 'race');
                     setRankingPanel({ mode: 'board', config: rankingPanel.config });
                   }}
                   style={{ background: 'none', border: 'none', color: 'rgba(232,200,122,0.8)', fontFamily: 'monospace', fontSize: 12, cursor: 'pointer' }}
-                >Ver ranking sem enviar →</button>
+                >{t('Ver ranking sem enviar →')}</button>
                 <div style={{ color: 'rgba(200,176,144,0.55)', fontSize: 11, textAlign: 'center' }}>
                   Sem login — seu apelido e seu tempo ficam públicos no ranking.
                 </div>
@@ -9523,11 +9542,11 @@ export default function Game() {
                   <button
                     onClick={() => setRankingTab('story')}
                     style={rankingCategoryBtn(rankingTab === 'story')}
-                  >História</button>
+                  >{t('História')}</button>
                   <button
                     onClick={() => setRankingTab('race')}
                     style={rankingCategoryBtn(rankingTab === 'race')}
-                  >Corrida</button>
+                  >{t('Corrida')}</button>
                 </div>
                 <div style={{ color: 'rgba(200,176,144,0.8)', fontSize: 11 }}>
                   {describeRaceConfig(rankingTab === 'story' ? STORY_RANKING_CONFIG : rankingPanel.config)}
@@ -9539,7 +9558,7 @@ export default function Game() {
                 ) : (
                 <div style={{ display: 'flex', alignItems: 'stretch' }}>
                   <div style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 5 }}>
-                    <span style={{ color: 'rgba(200,176,144,0.7)', fontSize: 11 }}>Melhor de</span>
+                    <span style={{ color: 'rgba(200,176,144,0.7)', fontSize: 11 }}>{t('Melhor de')}</span>
                     <div style={{ display: 'flex', gap: 4 }}>
                       {([1, 2, 3] as const).map(n => (
                         <button
@@ -9607,7 +9626,7 @@ export default function Game() {
                     <button
                       onClick={() => void leaderboardQuery.refetch()}
                       style={{ background: '#c89b4b', border: 'none', borderRadius: 6, color: '#171008', fontFamily: 'monospace', fontSize: 12, fontWeight: 'bold', padding: '8px 16px', cursor: 'pointer' }}
-                    >TENTAR NOVAMENTE</button>
+                    >{t('TENTAR NOVAMENTE')}</button>
                   </div>
                 ) : (leaderboardQuery.data?.entries.length ?? 0) === 0 ? (
                   <div style={{ color: 'rgba(200,176,144,0.7)', fontSize: 12, textAlign: 'center', padding: '20px 0' }}>
@@ -9775,8 +9794,8 @@ function MobileControls({
         textAlign: 'center', padding: 24,
       }}>
         <div style={{ fontSize: 52, marginBottom: 16 }}>↻</div>
-        <div style={{ fontSize: 20, fontWeight: 'bold', marginBottom: 8 }}>Vire o celular</div>
-        <div style={{ fontSize: 14, opacity: 0.65 }}>O jogo funciona na horizontal</div>
+        <div style={{ fontSize: 20, fontWeight: 'bold', marginBottom: 8 }}>{t('Vire o celular')}</div>
+        <div style={{ fontSize: 14, opacity: 0.65 }}>{t('O jogo funciona na horizontal')}</div>
       </div>
     );
   }
