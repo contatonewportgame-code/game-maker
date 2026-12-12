@@ -4927,24 +4927,49 @@ export function drawHUD(
   ctx.fillText(`X:${Math.floor(p.x)}`, PX + PW - 14, PY + 66);
   ctx.textAlign = 'left';
 
-  // Dive energy bar — same style as RUN, stacked right below it
+  // Medidor da fase — só nas corridas (CPU/online): mostra quanto do
+  // mapa já foi percorrido. No modo história fica o mistério de não
+  // saber quanto falta.
+  const diveBarY = gs.gameMode === 'race' ? 34 : 10;
+  if (gs.gameMode === 'race') {
+    const PHASE_END_X = 35500;
+    const phasePct = Math.max(0, Math.min(1, p.x / PHASE_END_X));
+    ctx.fillStyle = 'rgba(40,35,60,0.8)';
+    ctx.fillRect(CANVAS_W - 210, 10, 200, 20);
+    ctx.fillStyle = 'rgba(0,180,255,0.55)';
+    ctx.fillRect(CANVAS_W - 210, 10, 200 * phasePct, 20);
+    ctx.strokeStyle = 'rgba(0,200,255,0.4)';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(CANVAS_W - 210, 10, 200, 20);
+    ctx.fillStyle = COLORS.uiText;
+    ctx.font = '10px monospace';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('FASE', CANVAS_W - 207, 20);
+    ctx.textAlign = 'right';
+    ctx.fillText(`${Math.floor(phasePct * 100)}%`, CANVAS_W - 14, 20);
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'alphabetic';
+  }
+
+  // Dive energy bar
   ctx.fillStyle = 'rgba(40,35,60,0.8)';
-  ctx.fillRect(CANVAS_W - 210, 10, 200, 20);
+  ctx.fillRect(CANVAS_W - 210, diveBarY, 200, 20);
   const diveEnergyPct = p.diveEnergy / DIVE_ENERGY_MAX;
   const diveFull  = diveEnergyPct >= 0.99;
   const diveReady = p.diveEnergy >= DIVE_ENERGY_COST - 0.5;
   const diveFill   = diveFull  ? 'rgba(60,200,80,0.60)'  : diveReady ? 'rgba(255,200,0,0.60)'  : 'rgba(255,60,60,0.45)';
   const diveStroke = diveFull  ? 'rgba(80,220,100,0.55)' : diveReady ? 'rgba(255,220,0,0.55)'  : 'rgba(255,80,80,0.5)';
   ctx.fillStyle = diveFill;
-  ctx.fillRect(CANVAS_W - 210, 10, 200 * diveEnergyPct, 20);
+  ctx.fillRect(CANVAS_W - 210, diveBarY, 200 * diveEnergyPct, 20);
   ctx.strokeStyle = diveStroke;
   ctx.lineWidth = 1;
-  ctx.strokeRect(CANVAS_W - 210, 10, 200, 20);
+  ctx.strokeRect(CANVAS_W - 210, diveBarY, 200, 20);
   ctx.fillStyle = COLORS.uiText;
   ctx.font = '10px monospace';
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
-  ctx.fillText('DIVE ROLL', CANVAS_W - 207, 20);
+  ctx.fillText('DIVE ROLL', CANVAS_W - 207, diveBarY + 10);
   ctx.textBaseline = 'alphabetic';
 
   // Topo: no online, uma linha só — sala de quem criou, nomes dos

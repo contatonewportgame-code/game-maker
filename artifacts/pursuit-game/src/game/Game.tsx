@@ -7574,8 +7574,6 @@ export default function Game() {
           // Convidado/rival com tonalidade de destaque (azul-violeta
           // vivo + brilho) para nunca confundir com o Horácio local.
           ctx.filter = 'hue-rotate(165deg) saturate(2.2) brightness(1.12)';
-          ctx.shadowColor = 'rgba(80,160,255,0.85)';
-          ctx.shadowBlur = 12;
           const _geom = _drawRival();
           ctx.restore();
 
