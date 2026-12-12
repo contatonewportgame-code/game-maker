@@ -640,15 +640,15 @@ export function drawBuildings(ctx: CanvasRenderingContext2D, buildings: Building
     // Neon na borda esquerda + topo (só camadas mid/near, brilho contido)
     if (b.layer !== 'far') {
       ctx.save();
-      ctx.shadowColor = `rgba(${neon},0.85)`;
-      ctx.shadowBlur = 7;
-      ctx.fillStyle = `rgba(${neon},0.5)`;
+      ctx.shadowColor = `rgba(${neon},0.45)`;
+      ctx.shadowBlur = 4;
+      ctx.fillStyle = `rgba(${neon},0.28)`;
       ctx.fillRect(sx, sy, 2, b.h);
       ctx.fillRect(sx, sy, b.w, 2);
       ctx.restore();
       // Faixa neon vertical ocasional no meio da torre
       if (Math.abs(Math.floor(b.x / 140)) % 3 === 0) {
-        ctx.fillStyle = `rgba(${neon},0.16)`;
+        ctx.fillStyle = `rgba(${neon},0.09)`;
         ctx.fillRect(sx + b.w * 0.62, sy + 8, 3, b.h - 16);
       }
     } else {
@@ -664,10 +664,10 @@ export function drawBuildings(ctx: CanvasRenderingContext2D, buildings: Building
       if (w.lit) {
         const winColors = ['140,230,255', '255,200,110', '255,140,190', '170,255,220'];
         const wc = winColors[Math.abs(Math.floor((b.x + w.cx * 3 + w.cy) / 37)) % winColors.length];
-        ctx.fillStyle = `rgba(${wc},0.85)`;
+        ctx.fillStyle = `rgba(${wc},0.55)`;
         ctx.fillRect(sx + w.cx - wSize / 2, sy + w.cy - wSize / 2, wSize, wSize);
         if (b.layer === 'mid') {
-          drawWindowGlow(ctx, sx, sy, w.cx, w.cy, `rgba(${wc},0.5)`, wSize);
+          drawWindowGlow(ctx, sx, sy, w.cx, w.cy, `rgba(${wc},0.25)`, wSize);
         }
       }
     }
