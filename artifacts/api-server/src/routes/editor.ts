@@ -65,6 +65,26 @@ async function githubRequest(
  * (fine-grained, só Contents do repositório do jogo) fica em
  * GITHUB_EDITOR_TOKEN. Sem essas variáveis a rota responde 503.
  */
+/**
+ * POST /api/editor/verify — confere a senha do editor sem salvar nada.
+ * Usado pela tecla E: o editor só abre em computador onde a senha já
+ * foi digitada e guardada (o do Cristiano); em qualquer outro, o E
+ * pede a senha e só abre se ela conferir aqui.
+ */
+router.post("/editor/verify", (req: Request, res: Response) => {
+  const passwordHash = process.env.EDITOR_PASSWORD_HASH;
+  if (!passwordHash) {
+    res.status(503).json({ error: "editor_not_configured" });
+    return;
+  }
+  const body = req.body as Record<string, unknown> | null;
+  if (!body || typeof body !== "object" || !passwordMatches(body.password, passwordHash)) {
+    res.status(401).json({ error: "invalid_password" });
+    return;
+  }
+  res.json({ ok: true });
+});
+
 router.post("/editor/level-patch", async (req: Request, res: Response) => {
   try {
     const passwordHash = process.env.EDITOR_PASSWORD_HASH;

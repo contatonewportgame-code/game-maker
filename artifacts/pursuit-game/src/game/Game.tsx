@@ -5439,9 +5439,29 @@ export default function Game() {
           showOptionsRef.current = true;
           optionsJustPressed.current = false;
         } else if (editorJustPressed.current) {
-          // Bloqueia entrada no editor enquanto o level-patch.json não terminar
-          // de carregar — entrar antes pode descartar mudanças salvas.
-          if (!levelPatchLoadedRef.current) {
+          // Editor só no computador do Cristiano: sem a senha guardada
+          // neste navegador, o E pede a senha e confere no servidor —
+          // só abre se conferir (e aí guarda, para as próximas vezes).
+          let hasEditorPassword = false;
+          try { hasEditorPassword = !!localStorage.getItem('pursuit_editor_password'); } catch { /* ignore */ }
+          if (!hasEditorPassword) {
+            editorJustPressed.current = false;
+            const typed = window.prompt('Senha do editor:');
+            if (typed) {
+              fetch('/api/editor/verify', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ password: typed }),
+              }).then(r => {
+                if (r.ok) {
+                  try { localStorage.setItem('pursuit_editor_password', typed); } catch { /* ignore */ }
+                  editorJustPressed.current = true;
+                }
+              }).catch(() => { /* sem rede: não abre */ });
+            }
+          } else if (!levelPatchLoadedRef.current) {
+            // Bloqueia entrada no editor enquanto o level-patch.json não terminar
+            // de carregar — entrar antes pode descartar mudanças salvas.
             editorCopiedMsgRef.current = {
               text: '⏳ AGUARDE — carregando fase salva do servidor...',
               until: Date.now() + 1500,
