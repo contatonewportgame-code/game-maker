@@ -1,4 +1,5 @@
 import { Router, type IRouter, type Request, type Response } from "express";
+import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 import { and, asc, count, eq, lt, or } from "drizzle-orm";
 import { db, raceRunsTable } from "@workspace/db";
 import {
@@ -33,6 +34,64 @@ function raceConfigFilter(input: {
  * `zod.int()`. O tempo vem do cliente, então isto é só uma sanidade
  * básica, não uma prova contra trapaça.
  */
+/**
+ * Token de corrida: o servidor anota a hora em que a corrida começa
+ * (POST /race-runs/start) e assina essa anotação. No envio do tempo,
+ * ele confere a assinatura e o relógio dele: o tempo declarado não
+ * pode ser maior que o tempo real decorrido desde a largada — não dá
+ * para forjar um tempo sem esperar ele passar de verdade.
+ * A chave da assinatura é o hash da senha do editor (só no servidor).
+ */
+type RunTokenPayload = {
+  iat: number;
+  rounds: number;
+  droneEnabled: boolean;
+  checkpointsEnabled: boolean;
+  nonce: string;
+};
+
+function signRunToken(payload: RunTokenPayload, key: string): string {
+  const body = Buffer.from(JSON.stringify(payload), "utf8").toString("base64url");
+  const sig = createHmac("sha256", key).update(body).digest("base64url");
+  return `${body}.${sig}`;
+}
+
+function verifyRunToken(token: unknown, key: string): RunTokenPayload | null {
+  if (typeof token !== "string") return null;
+  const [body, sig] = token.split(".");
+  if (!body || !sig) return null;
+  const expected = createHmac("sha256", key).update(body).digest("base64url");
+  const a = Buffer.from(sig, "utf8");
+  const b = Buffer.from(expected, "utf8");
+  if (a.length !== b.length || !timingSafeEqual(a, b)) return null;
+  try {
+    return JSON.parse(Buffer.from(body, "base64url").toString("utf8")) as RunTokenPayload;
+  } catch {
+    return null;
+  }
+}
+
+router.post("/race-runs/start", (req: Request, res: Response) => {
+  const key = process.env.EDITOR_PASSWORD_HASH;
+  const body = req.body as Record<string, unknown> | null;
+  if (!key || !body || typeof body !== "object") {
+    res.json({ token: null });
+    return;
+  }
+  const rounds = body.rounds === 2 || body.rounds === 3 ? body.rounds : 1;
+  const token = signRunToken(
+    {
+      iat: Date.now(),
+      rounds,
+      droneEnabled: body.droneEnabled !== false,
+      checkpointsEnabled: body.checkpointsEnabled !== false,
+      nonce: randomUUID(),
+    },
+    key,
+  );
+  res.json({ token });
+});
+
 router.post("/race-runs", async (req: Request, res: Response) => {
   try {
     const parsed = CreateRaceRunBody.safeParse(req.body);
@@ -57,6 +116,27 @@ router.post("/race-runs", async (req: Request, res: Response) => {
     if (body.timeMs < MIN_TIME_MS_PER_ROUND * body.rounds) {
       res.status(400).json({ error: "invalid_time" });
       return;
+    }
+    // Relógio do servidor: se veio token de largada, ele precisa ser
+    // válido, da mesma configuração, e o tempo declarado precisa caber
+    // no tempo real desde a largada (3s de tolerância de rede) sem
+    // ficar velho demais (envio até 15 min depois do fim).
+    const tokenKey = process.env.EDITOR_PASSWORD_HASH;
+    const rawToken = (req.body as Record<string, unknown>)?.runToken;
+    if (tokenKey && rawToken) {
+      const payload = verifyRunToken(rawToken, tokenKey);
+      const elapsed = payload ? Date.now() - payload.iat : -1;
+      if (
+        !payload ||
+        payload.rounds !== body.rounds ||
+        payload.droneEnabled !== body.droneEnabled ||
+        payload.checkpointsEnabled !== body.checkpointsEnabled ||
+        body.timeMs > elapsed + 3_000 ||
+        elapsed > body.timeMs + 15 * 60_000
+      ) {
+        res.status(400).json({ error: "invalid_run_token" });
+        return;
+      }
     }
 
     const [inserted] = await db

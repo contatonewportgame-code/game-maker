@@ -1290,6 +1290,10 @@ export default function Game() {
   // Leitor do Capítulo 1 do livro "O Preço da Ordem".
   const [chapterOpen, setChapterOpen] = useState(false);
   const rankingShownForSeriesRef = useRef(false);
+  // Token de largada assinado pelo servidor (relógio dele): pedido no
+  // início da corrida/história e enviado junto com o tempo.
+  const runTokenRef = useRef<string | null>(null);
+  const runTokenRequestedRef = useRef(false);
   const rankingPanelOpenRef = useRef(false);
 
   // O modo principal é o História (com drone, só por tempo). A janela do
@@ -1393,15 +1397,20 @@ export default function Game() {
     setRankingSubmitStatus('sending');
     setRankingSubmitError(null);
     try {
-      const run = await createRaceRunMutation.mutateAsync({
-        data: {
+      const resp = await fetch('/api/race-runs', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
           nickname,
           timeMs: rankingPanel.timeMs,
           rounds: rankingPanel.config.rounds,
           droneEnabled: rankingPanel.config.droneEnabled,
           checkpointsEnabled: rankingPanel.config.checkpointsEnabled,
-        },
+          runToken: runTokenRef.current,
+        }),
       });
+      if (!resp.ok) throw new Error('submit_failed');
+      const run = await resp.json() as { rank: number };
       try { localStorage.setItem('pursuit_player_name', nickname); } catch { /* ignore */ }
       setRankingSubmittedRank(run.rank);
       setRankingPending(null);
@@ -1847,6 +1856,8 @@ export default function Game() {
     // Nova série: o painel do ranking (se aberto) fecha e o tempo
     // vencido anterior deixa de valer.
     rankingShownForSeriesRef.current = false;
+    runTokenRequestedRef.current = false;
+    runTokenRef.current = null;
     rankingPanelOpenRef.current = false;
     setRankingPanel(null);
     setRankingPending(null);
@@ -1884,6 +1895,8 @@ export default function Game() {
     stopDogAmbient();
     clearKeys();
     rankingShownForSeriesRef.current = false;
+    runTokenRequestedRef.current = false;
+    runTokenRef.current = null;
     rankingPanelOpenRef.current = false;
     setRankingPanel(null);
     setRankingPending(null);
@@ -5777,6 +5790,21 @@ export default function Game() {
           gs.gamePhase = 'playing';
         }
       } else if (gs.gamePhase === 'playing') {
+        // Largada: pede o token assinado ao servidor (relógio dele)
+        if (!runTokenRequestedRef.current && gs.time < 2000 && !editorTestModeRef.current) {
+          runTokenRequestedRef.current = true;
+          runTokenRef.current = null;
+          const cfg = gs.gameMode === 'story'
+            ? { rounds: 1, droneEnabled: true, checkpointsEnabled: true }
+            : { rounds: gs.raceRoundTarget, droneEnabled: gs.raceDroneEnabled, checkpointsEnabled: gs.raceCheckpointsEnabled };
+          fetch('/api/race-runs/start', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(cfg),
+          }).then(r => r.ok ? r.json() : null)
+            .then(d => { runTokenRef.current = d?.token ?? null; })
+            .catch(() => { runTokenRef.current = null; });
+        }
         if (editorSpawnJustPressed.current && editorTestModeRef.current) {
           // Ctrl pressionado durante teste do editor: volta pro editor onde o jogador está
           editorSpawnJustPressed.current = false;
