@@ -7606,7 +7606,7 @@ export default function Game() {
       }
       drawStaircase(ctx, _rCamX, _rVisPlats);
       drawJunkyardBackdrop(ctx, gs.camera.x);
-      drawFireEscapeBuilding(ctx, gs.camera.x, false);
+      drawFireEscapeBuilding(ctx, gs.camera.x, false, gs.platforms);
       // ── Drag-ghost: temporariamente move originais de volta pra exibição ──
       const _activeDrag = editorDragRef.current;
       const _isDragGhost = gs.gamePhase === 'editor' && _activeDrag?.mode === 'move' && _activeDrag.hasMoved;
@@ -7868,7 +7868,7 @@ export default function Game() {
         }
       }
 
-      drawFireEscapeFloors(ctx, gs.camera.x, fireEscapeFloorImgRef.current);
+      drawFireEscapeFloors(ctx, gs.camera.x, fireEscapeFloorImgRef.current, gs.platforms);
       drawTireHideouts(ctx, _renderPlats, _rCamX, standingTireImgRef.current, []);
       drawEndingBuilding(ctx, gs.camera.x);
       if (

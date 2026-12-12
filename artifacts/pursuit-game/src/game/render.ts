@@ -216,9 +216,31 @@ const FE_BUILDINGS_RENDER = [
   { buildingX: FE_BUILDING_X + 1760,  platX: FE_PLAT_X_RENDER + 1760  },
 ];
 
-export function drawFireEscapeBuilding(ctx: CanvasRenderingContext2D, camX: number, withFloors: boolean = true): void {
+type FEPlatLike = { x: number; y: number; w: number; isFireEscapeFloor?: boolean };
+// Borda direita do piso: o desenho acompanha a hitbox — se o editor
+// esticar a plataforma do andar, o piso e o corrimão esticam junto,
+// pra ninguém andar voando além da grade.
+function feFloorRight(platX: number, floorH: number, platforms?: ReadonlyArray<FEPlatLike>): number {
+  let right = platX + FE_PLAT_W_RENDER;
+  if (platforms) {
+    const floorY = GROUND_Y - floorH;
+    for (const p of platforms) {
+      if (p.isFireEscapeFloor && p.y === floorY && p.x >= platX - 10 && p.x < platX + 900) {
+        right = Math.max(right, p.x + p.w);
+      }
+    }
+  }
+  return right;
+}
+
+export function drawFireEscapeBuilding(
+  ctx: CanvasRenderingContext2D,
+  camX: number,
+  withFloors: boolean = true,
+  platforms?: ReadonlyArray<FEPlatLike>,
+): void {
   for (const fe of FE_BUILDINGS_RENDER) {
-    drawSingleFireEscapeBuilding(ctx, camX, fe.buildingX, fe.platX, withFloors);
+    drawSingleFireEscapeBuilding(ctx, camX, fe.buildingX, fe.platX, withFloors, platforms);
   }
 }
 
@@ -228,6 +250,7 @@ function drawSingleFireEscapeBuilding(
   buildingX: number,
   platX: number,
   withFloors: boolean,
+  platforms?: ReadonlyArray<FEPlatLike>,
 ): void {
   const screenLeft = buildingX - camX;
   if (screenLeft + FE_BUILDING_W < -50 || screenLeft > CANVAS_W + 50) return;
@@ -338,15 +361,16 @@ function drawSingleFireEscapeBuilding(
   FE_FLOORS_Y.forEach((floorH, idx) => {
     const platY = GROUND_Y - floorH;
     const platLeft = platScreenX;
-    const platRight = platScreenX + FE_PLAT_W_RENDER;
+    const platRight = feFloorRight(platX, floorH, platforms) - camX;
+    const platW = platRight - platLeft;
 
     if (withFloors) {
       // Grade metálica do piso
       ctx.fillStyle = METAL_DARK;
-      ctx.fillRect(platLeft - 6, platY, FE_PLAT_W_RENDER + 12, 18);
+      ctx.fillRect(platLeft - 6, platY, platW + 12, 18);
       // Highlight superior (borda iluminada)
       ctx.fillStyle = METAL_HIGHLIGHT;
-      ctx.fillRect(platLeft - 6, platY, FE_PLAT_W_RENDER + 12, 2);
+      ctx.fillRect(platLeft - 6, platY, platW + 12, 2);
       // Textura riscada da grade
       ctx.fillStyle = METAL_MID;
       for (let gx = platLeft; gx < platRight; gx += 4) {
@@ -358,7 +382,7 @@ function drawSingleFireEscapeBuilding(
       }
       // Borda inferior do landing (chapa estrutural)
       ctx.fillStyle = '#1c1c20';
-      ctx.fillRect(platLeft - 8, platY + 18, FE_PLAT_W_RENDER + 16, 6);
+      ctx.fillRect(platLeft - 8, platY + 18, platW + 16, 6);
     }
 
     // Corrimão (guarda-corpo) — 36px de altura
@@ -484,9 +508,10 @@ export function drawFireEscapeFloors(
   ctx: CanvasRenderingContext2D,
   camX: number,
   textureImg: HTMLImageElement | null,
+  platforms?: ReadonlyArray<FEPlatLike>,
 ): void {
   for (const fe of FE_BUILDINGS_RENDER) {
-    drawSingleFireEscapeFloors(ctx, camX, fe.buildingX, fe.platX, textureImg);
+    drawSingleFireEscapeFloors(ctx, camX, fe.buildingX, fe.platX, textureImg, platforms);
   }
 }
 
@@ -496,29 +521,31 @@ function drawSingleFireEscapeFloors(
   buildingX: number,
   platX: number,
   textureImg: HTMLImageElement | null,
+  platforms?: ReadonlyArray<FEPlatLike>,
 ): void {
   const screenLeft = buildingX - camX;
   if (screenLeft + FE_BUILDING_W < -50 || screenLeft > CANVAS_W + 50) return;
 
   const platScreenX = platX - camX;
   const platLeft = platScreenX;
-  const platRight = platScreenX + FE_PLAT_W_RENDER;
   const FLOOR_H = 24;
 
   ctx.save();
   for (const floorH of FE_FLOORS_Y) {
     const platY = GROUND_Y - floorH;
+    const platRight = feFloorRight(platX, floorH, platforms) - camX;
+    const platW = platRight - platLeft;
     if (textureImg && textureImg.complete && textureImg.naturalWidth > 0) {
       ctx.drawImage(
         textureImg,
         0, 0, textureImg.naturalWidth, textureImg.naturalHeight,
-        platLeft - 6, platY - 2, FE_PLAT_W_RENDER + 12, FLOOR_H,
+        platLeft - 6, platY - 2, platW + 12, FLOOR_H,
       );
     } else {
       ctx.fillStyle = '#3a3a3e';
-      ctx.fillRect(platLeft - 6, platY, FE_PLAT_W_RENDER + 12, 18);
+      ctx.fillRect(platLeft - 6, platY, platW + 12, 18);
       ctx.fillStyle = 'rgba(200,200,210,0.55)';
-      ctx.fillRect(platLeft - 6, platY, FE_PLAT_W_RENDER + 12, 2);
+      ctx.fillRect(platLeft - 6, platY, platW + 12, 2);
       ctx.fillStyle = '#5a5a60';
       for (let gx = platLeft; gx < platRight; gx += 4) {
         ctx.fillRect(gx, platY + 4, 1, 12);
@@ -528,7 +555,7 @@ function drawSingleFireEscapeFloors(
         ctx.fillRect(gx, platY + 4, 1, 12);
       }
       ctx.fillStyle = '#1c1c20';
-      ctx.fillRect(platLeft - 8, platY + 18, FE_PLAT_W_RENDER + 16, 6);
+      ctx.fillRect(platLeft - 8, platY + 18, platW + 16, 6);
     }
   }
   ctx.restore();
