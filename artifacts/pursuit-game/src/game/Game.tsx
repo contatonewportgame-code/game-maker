@@ -1294,6 +1294,8 @@ export default function Game() {
   // início da corrida/história e enviado junto com o tempo.
   const runTokenRef = useRef<string | null>(null);
   const runTokenRequestedRef = useRef(false);
+  const nextSplitRef = useRef(0);
+  const SPLIT_POINTS = [5000, 10000, 15000, 20000, 25000, 30000, 34000];
   const rankingPanelOpenRef = useRef(false);
 
   // O modo principal é o História (com drone, só por tempo). A janela do
@@ -1858,6 +1860,7 @@ export default function Game() {
     rankingShownForSeriesRef.current = false;
     runTokenRequestedRef.current = false;
     runTokenRef.current = null;
+    nextSplitRef.current = 0;
     rankingPanelOpenRef.current = false;
     setRankingPanel(null);
     setRankingPending(null);
@@ -1897,6 +1900,7 @@ export default function Game() {
     rankingShownForSeriesRef.current = false;
     runTokenRequestedRef.current = false;
     runTokenRef.current = null;
+    nextSplitRef.current = 0;
     rankingPanelOpenRef.current = false;
     setRankingPanel(null);
     setRankingPending(null);
@@ -5804,6 +5808,24 @@ export default function Game() {
           }).then(r => r.ok ? r.json() : null)
             .then(d => { runTokenRef.current = d?.token ?? null; })
             .catch(() => { runTokenRef.current = null; });
+        }
+        // Nível 2: avisa o servidor ao cruzar cada ponto de conferência
+        if (
+          runTokenRef.current &&
+          !editorTestModeRef.current &&
+          nextSplitRef.current < SPLIT_POINTS.length &&
+          gs.player.x >= SPLIT_POINTS[nextSplitRef.current]
+        ) {
+          const splitIndex = nextSplitRef.current;
+          nextSplitRef.current = splitIndex + 1;
+          if (nextSplitRef.current >= SPLIT_POINTS.length) nextSplitRef.current = 0;
+          fetch('/api/race-runs/checkpoint', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ runToken: runTokenRef.current, splitIndex }),
+          }).then(r => r.ok ? r.json() : null)
+            .then(d => { if (d?.token) runTokenRef.current = d.token; })
+            .catch(() => { /* rede falhou: token anterior continua valendo */ });
         }
         if (editorSpawnJustPressed.current && editorTestModeRef.current) {
           // Ctrl pressionado durante teste do editor: volta pro editor onde o jogador está

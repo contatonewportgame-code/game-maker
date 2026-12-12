@@ -48,7 +48,20 @@ type RunTokenPayload = {
   droneEnabled: boolean;
   checkpointsEnabled: boolean;
   nonce: string;
+  // Nível 2: splits conferidos ao vivo. nextSplit é o próximo ponto
+  // esperado, lastAt quando o anterior foi confirmado pelo servidor,
+  // roundsDone quantas rodadas completaram todos os splits.
+  nextSplit?: number;
+  lastAt?: number;
+  roundsDone?: number;
 };
+
+// Pontos de conferência ao longo da fase (px). O servidor só aceita
+// o próximo da lista, na ordem, e exige um tempo mínimo fisicamente
+// plausível entre um e outro (650 px/s é bem acima da velocidade
+// máxima do Horácio — tolerância generosa para nunca barrar tempo real).
+const SPLIT_POINTS = [5000, 10000, 15000, 20000, 25000, 30000, 34000];
+const MAX_PLAUSIBLE_PX_PER_SEC = 650;
 
 function signRunToken(payload: RunTokenPayload, key: string): string {
   const body = Buffer.from(JSON.stringify(payload), "utf8").toString("base64url");
@@ -86,6 +99,47 @@ router.post("/race-runs/start", (req: Request, res: Response) => {
       droneEnabled: body.droneEnabled !== false,
       checkpointsEnabled: body.checkpointsEnabled !== false,
       nonce: randomUUID(),
+      nextSplit: 0,
+      lastAt: Date.now(),
+      roundsDone: 0,
+    },
+    key,
+  );
+  res.json({ token });
+});
+
+router.post("/race-runs/checkpoint", (req: Request, res: Response) => {
+  const key = process.env.EDITOR_PASSWORD_HASH;
+  const body = req.body as Record<string, unknown> | null;
+  if (!key || !body || typeof body !== "object") {
+    res.status(400).json({ error: "invalid_body" });
+    return;
+  }
+  const payload = verifyRunToken(body.runToken, key);
+  if (!payload) {
+    res.status(400).json({ error: "invalid_run_token" });
+    return;
+  }
+  const splitIndex = typeof body.splitIndex === "number" ? body.splitIndex : -1;
+  const nextSplit = payload.nextSplit ?? 0;
+  if (splitIndex !== nextSplit || splitIndex >= SPLIT_POINTS.length) {
+    res.status(400).json({ error: "unexpected_split" });
+    return;
+  }
+  const now = Date.now();
+  const prevX = splitIndex === 0 ? 0 : SPLIT_POINTS[splitIndex - 1];
+  const minMs = ((SPLIT_POINTS[splitIndex] - prevX) / MAX_PLAUSIBLE_PX_PER_SEC) * 1000;
+  if (now - (payload.lastAt ?? payload.iat) < minMs) {
+    res.status(400).json({ error: "split_too_fast" });
+    return;
+  }
+  const completedRound = splitIndex === SPLIT_POINTS.length - 1;
+  const token = signRunToken(
+    {
+      ...payload,
+      nextSplit: completedRound ? 0 : splitIndex + 1,
+      lastAt: now,
+      roundsDone: (payload.roundsDone ?? 0) + (completedRound ? 1 : 0),
     },
     key,
   );
@@ -123,6 +177,12 @@ router.post("/race-runs", async (req: Request, res: Response) => {
     // ficar velho demais (envio até 15 min depois do fim).
     const tokenKey = process.env.EDITOR_PASSWORD_HASH;
     const rawToken = (req.body as Record<string, unknown>)?.runToken;
+    if (tokenKey && !rawToken) {
+      // Sem token de largada não entra: é ele que prova que a corrida
+      // aconteceu (relógio + splits do servidor).
+      res.status(400).json({ error: "missing_run_token" });
+      return;
+    }
     if (tokenKey && rawToken) {
       const payload = verifyRunToken(rawToken, tokenKey);
       const elapsed = payload ? Date.now() - payload.iat : -1;
@@ -132,7 +192,8 @@ router.post("/race-runs", async (req: Request, res: Response) => {
         payload.droneEnabled !== body.droneEnabled ||
         payload.checkpointsEnabled !== body.checkpointsEnabled ||
         body.timeMs > elapsed + 3_000 ||
-        elapsed > body.timeMs + 15 * 60_000
+        elapsed > body.timeMs + 15 * 60_000 ||
+        (payload.roundsDone ?? 0) < body.rounds
       ) {
         res.status(400).json({ error: "invalid_run_token" });
         return;
