@@ -906,7 +906,7 @@ export default function Game() {
       catch { return 0; }
     })(),
   );
-  const optionsViewRef = useRef<'main' | 'drones'>('main');
+  const optionsViewRef = useRef<'main' | 'drones' | 'music'>('main');
   const pendingDroneSkinRef = useRef(0);
   const cycleDroneSkin = (dir: number) => {
     pendingDroneSkinRef.current = (pendingDroneSkinRef.current + dir + 5) % 5;
@@ -918,7 +918,7 @@ export default function Game() {
   };
   const trainingJustPressed = useRef(false);
   const trainingPlatformsRef = useRef<Platform[]>(generateTrainingLevel());
-  const musicTypeRef = useRef<'chiptune' | 'mp3'>(getMusicType());
+  const musicTypeRef = useRef<ReturnType<typeof getMusicType>>(getMusicType());
   const musicVolumeRef = useRef<number>(getMusicVolume());
   const musicVolumeDragRef = useRef(false);
   const wasPausedRef = useRef(false);
@@ -926,6 +926,45 @@ export default function Game() {
   const playerStepTimerRef = useRef(650);
   const menuFocusRef = useRef<number>(0);
   const menuMutedRef = useRef<boolean>(localStorage.getItem('pursuit_menu_muted') === '1');
+  // Músicas escolhidas em OPÇÕES → MÚSICA (guardadas no navegador)
+  const phaseMusicRef = useRef<'original' | 'pixel'>(
+    localStorage.getItem('pursuit_phase_music') === 'pixel' ? 'pixel' : 'original',
+  );
+  const menuMusicRef = useRef<'intro' | 'original'>(
+    localStorage.getItem('pursuit_menu_music') === 'original' ? 'original' : 'intro',
+  );
+  const pendingPhaseMusicRef = useRef<'original' | 'pixel'>('original');
+  const pendingMenuMusicRef = useRef<'intro' | 'original'>('intro');
+  const menuMusicType = () => (menuMusicRef.current === 'intro' ? 'intro' as const : 'chiptune' as const);
+  const phaseMusicType = () => (phaseMusicRef.current === 'pixel' ? 'pixel' as const : 'mp3' as const);
+  const previewMusic = (t: 'chiptune' | 'mp3' | 'pixel' | 'intro') => {
+    if (menuMutedRef.current) return;
+    stopBeat();
+    setMusicType(t);
+    startBeat();
+  };
+  const cyclePhaseMusic = () => {
+    pendingPhaseMusicRef.current = pendingPhaseMusicRef.current === 'pixel' ? 'original' : 'pixel';
+    previewMusic(pendingPhaseMusicRef.current === 'pixel' ? 'pixel' : 'mp3');
+  };
+  const cycleMenuMusic = () => {
+    pendingMenuMusicRef.current = pendingMenuMusicRef.current === 'intro' ? 'original' : 'intro';
+    previewMusic(pendingMenuMusicRef.current === 'intro' ? 'intro' : 'chiptune');
+  };
+  const confirmMusic = () => {
+    phaseMusicRef.current = pendingPhaseMusicRef.current;
+    menuMusicRef.current = pendingMenuMusicRef.current;
+    try {
+      localStorage.setItem('pursuit_phase_music', phaseMusicRef.current);
+      localStorage.setItem('pursuit_menu_music', menuMusicRef.current);
+    } catch { /* ignore */ }
+    optionsViewRef.current = 'main';
+    previewMusic(menuMusicType());
+  };
+  const discardMusic = () => {
+    optionsViewRef.current = 'main';
+    previewMusic(menuMusicType());
+  };
   const editorRealStoryModeRef = useRef(false);
   const editorRealStoryJustPressed = useRef(false);
   const editorCamXRef = useRef(0);
@@ -1199,7 +1238,7 @@ export default function Game() {
       if (menuMutedRef.current) return;
       if (gsRef.current && gsRef.current.gamePhase !== 'menu') return;
       initAudio();
-      setMusicType('chiptune');
+      setMusicType(menuMusicType());
       startBeat();
     };
     tryStartMenuMusic();
@@ -1850,7 +1889,7 @@ export default function Game() {
       editorTestModeRef.current = false;
       if (!preserveMusic) {
         stopBeat();
-        setMusicType('mp3');
+        setMusicType(phaseMusicType());
         startBeat();
       }
       initDogAmbient(dogGrowlUrl); // pré-carrega o grunido do cachorro em loop
@@ -3067,7 +3106,7 @@ export default function Game() {
       // Inicia trilha do menu (chiptune) na primeira interação do usuário
       if (down && gsRef.current?.gamePhase === 'menu') {
         if (!menuMutedRef.current) {
-          setMusicType('chiptune');
+          setMusicType(menuMusicType());
           startBeat();
         }
       }
@@ -3079,7 +3118,7 @@ export default function Game() {
         if (menuMutedRef.current) {
           stopBeat();
         } else {
-          setMusicType('chiptune');
+          setMusicType(menuMusicType());
           startBeat();
         }
       }
@@ -4143,9 +4182,18 @@ export default function Game() {
           else if (hitBtn(areas.droneNext)) cycleDroneSkin(1);
           else if (hitBtn(areas.droneOkBtn)) confirmDroneSkin();
           else if (hitBtn(areas.droneBackBtn)) optionsViewRef.current = 'main';
+        } else if (optionsViewRef.current === 'music') {
+          if (hitBtn(areas.musicPhasePrev) || hitBtn(areas.musicPhaseNext)) cyclePhaseMusic();
+          else if (hitBtn(areas.musicMenuPrev) || hitBtn(areas.musicMenuNext)) cycleMenuMusic();
+          else if (hitBtn(areas.droneOkBtn)) confirmMusic();
+          else if (hitBtn(areas.droneBackBtn)) discardMusic();
         } else if (hitBtn(areas.dronesBtn)) {
           pendingDroneSkinRef.current = droneSkinRef.current;
           optionsViewRef.current = 'drones';
+        } else if (hitBtn(areas.musicBtn)) {
+          pendingPhaseMusicRef.current = phaseMusicRef.current;
+          pendingMenuMusicRef.current = menuMusicRef.current;
+          optionsViewRef.current = 'music';
         } else if (hitBtn(areas.backBtn)) {
           escJustPressed.current = true;
         }
@@ -4173,7 +4221,7 @@ export default function Game() {
       if (gs.gamePhase === 'menu' && e.button === 0 && !showOptionsRef.current && !rankingPanelOpenRef.current && !onlinePanelOpenRef.current) {
         // Inicia trilha do menu (chiptune) na primeira interação do usuário
         if (!menuMutedRef.current) {
-          setMusicType('chiptune');
+          setMusicType(menuMusicType());
           startBeat();
         }
         const canvas = canvasRef.current;
@@ -5409,6 +5457,21 @@ export default function Game() {
             if (raceRightJustPressed.current) { cycleDroneSkin(1); raceRightJustPressed.current = false; }
             if (enterJustPressed.current) { confirmDroneSkin(); enterJustPressed.current = false; }
             if (escJustPressed.current) { optionsViewRef.current = 'main'; escJustPressed.current = false; }
+            spaceJustPressed.current = false;
+          }
+          if (optionsViewRef.current === 'music') {
+            if (raceLeftJustPressed.current || raceRightJustPressed.current) {
+              cyclePhaseMusic();
+              raceLeftJustPressed.current = false;
+              raceRightJustPressed.current = false;
+            }
+            if (pauseUpJustPressed.current || pauseDownJustPressed.current) {
+              cycleMenuMusic();
+              pauseUpJustPressed.current = false;
+              pauseDownJustPressed.current = false;
+            }
+            if (enterJustPressed.current) { confirmMusic(); enterJustPressed.current = false; }
+            if (escJustPressed.current) { discardMusic(); escJustPressed.current = false; }
             spaceJustPressed.current = false;
           }
           if (trainingJustPressed.current) {
@@ -6896,7 +6959,7 @@ export default function Game() {
           gs.particles = [];
           // Retoma música do menu (chiptune), se não estiver mutado
           if (!menuMutedRef.current) {
-            setMusicType('chiptune');
+            setMusicType(menuMusicType());
             startBeat();
           }
         } else {
@@ -7814,7 +7877,13 @@ export default function Game() {
           raceCheckpointsEnabledRef.current,
           raceRoundTargetRef.current,
         );
-        if (showOptionsRef.current) drawOptionsScreen(ctx, optionsViewRef.current === 'drones' ? pendingDroneSkinRef.current : droneSkinRef.current, optionsViewRef.current);
+        if (showOptionsRef.current) drawOptionsScreen(
+          ctx,
+          optionsViewRef.current === 'drones' ? pendingDroneSkinRef.current : droneSkinRef.current,
+          optionsViewRef.current,
+          pendingPhaseMusicRef.current === 'pixel' ? 'PIXEL PURSUIT' : 'ORIGINAL',
+          pendingMenuMusicRef.current === 'intro' ? 'INTROPORTGAME' : 'ORIGINAL',
+        );
       }
       if (gs.gamePhase === 'editor') {
         {
@@ -8052,7 +8121,7 @@ export default function Game() {
             stopBeat();
           } else {
             initAudio();
-            setMusicType('chiptune');
+            setMusicType(menuMusicType());
             startBeat();
           }
         }}

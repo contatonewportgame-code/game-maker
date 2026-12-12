@@ -564,6 +564,8 @@ export function playTireHit(vol = 0.7): void {
 
 const BEAT_VOL = 0.40;
 const BEAT_MP3_URL = '/music/beat_original.mp3';
+export const PIXEL_PURSUIT_URL = '/music/pixel_pursuit.mp3';
+export const INTROPORTGAME_URL = '/music/introportgame.mp3';
 
 // ── Volume de música (barra do editor) + abaixamento durante a pausa ────────
 const _MUSIC_VOL_KEY = 'pursuit_music_volume';
@@ -678,38 +680,40 @@ export function duckMusic(active: boolean) {
 // Tipo activo — alterado pelo painel de opções, persistido em localStorage
 const _MUSIC_KEY = 'pursuit_music_type';
 const _saved = localStorage.getItem(_MUSIC_KEY);
-let _musicType: 'chiptune' | 'mp3' = _saved === 'chiptune' ? 'chiptune' : 'mp3';
-export function setMusicType(t: 'chiptune' | 'mp3') {
+export type MusicType = 'chiptune' | 'mp3' | 'pixel' | 'intro';
+let _musicType: MusicType = _saved === 'chiptune' ? 'chiptune' : 'mp3';
+export function setMusicType(t: MusicType) {
   _musicType = t;
   try { localStorage.setItem(_MUSIC_KEY, t); } catch (_) {}
 }
-export function getMusicType(): 'chiptune' | 'mp3' { return _musicType; }
+export function getMusicType(): MusicType { return _musicType; }
 
-// ── MP3 (Kevin MacLeod "Aggressor") ──────────────────────────────────────────
-let _mp3Buf: AudioBuffer | null = null;
+// ── MP3 (Kevin MacLeod "Aggressor", Pixel Pursuit, Introportgame) ───────────
+const _mp3Bufs = new Map<string, AudioBuffer>();
+const _mp3Loading = new Map<string, Promise<AudioBuffer | null>>();
 let _mp3Node: AudioBufferSourceNode | null = null;
 let _mp3Gain: GainNode | null = null;
-let _mp3LoadingPromise: Promise<AudioBuffer | null> | null = null;
 
-async function _ensureMP3(): Promise<AudioBuffer | null> {
-  if (_mp3Buf) return _mp3Buf;
-  // Se já existe um carregamento em andamento (ex.: preload em background),
-  // aguarda o mesmo resultado em vez de desistir — evita que o /-teste
-  // fique sem música quando pressionado logo após o carregamento da página.
-  if (_mp3LoadingPromise) return _mp3LoadingPromise;
-  _mp3LoadingPromise = (async () => {
+async function _ensureMP3(url: string = BEAT_MP3_URL): Promise<AudioBuffer | null> {
+  const hit = _mp3Bufs.get(url);
+  if (hit) return hit;
+  const pending = _mp3Loading.get(url);
+  if (pending) return pending;
+  const promise = (async () => {
     try {
-      const res = await fetch(BEAT_MP3_URL);
+      const res = await fetch(url);
       if (!res.ok) return null;
-      _mp3Buf = await ac().decodeAudioData(await res.arrayBuffer());
-      return _mp3Buf;
-    } catch (_) { return null; } finally { _mp3LoadingPromise = null; }
+      const buf = await ac().decodeAudioData(await res.arrayBuffer());
+      _mp3Bufs.set(url, buf);
+      return buf;
+    } catch (_) { return null; } finally { _mp3Loading.delete(url); }
   })();
-  return _mp3LoadingPromise;
+  _mp3Loading.set(url, promise);
+  return promise;
 }
 
-async function _startMP3() {
-  const buf = await _ensureMP3();
+async function _startMP3(url: string = BEAT_MP3_URL) {
+  const buf = await _ensureMP3(url);
   if (!buf || !_beatOn) return;
   const a = ac();
   const g = a.createGain();
@@ -1215,7 +1219,11 @@ export async function startBeat() {
   if (_beatOn) return;
   _beatOn = true;
   if (_musicType === 'mp3') {
-    await _startMP3();
+    await _startMP3(BEAT_MP3_URL);
+  } else if (_musicType === 'pixel') {
+    await _startMP3(PIXEL_PURSUIT_URL);
+  } else if (_musicType === 'intro') {
+    await _startMP3(INTROPORTGAME_URL);
   } else {
     _startChiptune();
   }

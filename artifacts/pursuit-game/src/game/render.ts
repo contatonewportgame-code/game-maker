@@ -5761,25 +5761,36 @@ export function getOptionsHitAreas() {
   const cx = CANVAS_W / 2;
   const cy = CANVAS_H / 2;
   return {
-    backBtn: { x: cx - 150, y: cy + 108, w: 300, h: 44 },
-    dronesBtn: { x: cx - 150, y: cy + 52, w: 300, h: 44 },
+    backBtn: { x: cx - 150, y: cy + 128, w: 300, h: 44 },
+    dronesBtn: { x: cx - 150, y: cy + 32, w: 300, h: 44 },
+    musicBtn: { x: cx - 150, y: cy + 80, w: 300, h: 44 },
     dronePrev: { x: cx - 170, y: cy - 30, w: 44, h: 44 },
     droneNext: { x: cx + 126, y: cy - 30, w: 44, h: 44 },
-    droneBackBtn: { x: cx - 152, y: cy + 108, w: 146, h: 44 },
-    droneOkBtn: { x: cx + 6, y: cy + 108, w: 146, h: 44 },
+    droneBackBtn: { x: cx - 152, y: cy + 128, w: 146, h: 44 },
+    droneOkBtn: { x: cx + 6, y: cy + 128, w: 146, h: 44 },
+    musicPhasePrev: { x: cx - 190, y: cy - 62, w: 40, h: 40 },
+    musicPhaseNext: { x: cx + 150, y: cy - 62, w: 40, h: 40 },
+    musicMenuPrev: { x: cx - 190, y: cy + 28, w: 40, h: 40 },
+    musicMenuNext: { x: cx + 150, y: cy + 28, w: 40, h: 40 },
   };
 }
 
-export function drawOptionsScreen(ctx: CanvasRenderingContext2D, droneSkin = 0, view: 'main' | 'drones' = 'main'): void {
+export function drawOptionsScreen(
+  ctx: CanvasRenderingContext2D,
+  droneSkin = 0,
+  view: 'main' | 'drones' | 'music' = 'main',
+  musicPhase = 'ORIGINAL',
+  musicMenu = 'INTROPORTGAME',
+): void {
   ctx.fillStyle = 'rgba(4,6,16,0.78)';
   ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
 
   const cx = CANVAS_W / 2;
   const cy = CANVAS_H / 2;
   const panelX = cx - 230;
-  const panelY = cy - 168;
+  const panelY = cy - 188;
   const panelW = 460;
-  const panelH = 336;
+  const panelH = 376;
 
   // Painel — mesmo cartão da tela inicial e da pausa
   ctx.save();
@@ -5835,7 +5846,7 @@ export function drawOptionsScreen(ctx: CanvasRenderingContext2D, droneSkin = 0, 
   titleGrad.addColorStop(1, '#7fb2ff');
   ctx.fillStyle = titleGrad;
   ctx.font = 'bold 27px monospace';
-  ctx.fillText(view === 'drones' ? 'DRONES' : 'OPÇÕES', cx, panelY + 62);
+  ctx.fillText(view === 'drones' ? 'DRONES' : view === 'music' ? 'MÚSICA' : 'OPÇÕES', cx, panelY + 62);
   ctx.restore();
 
   const lineGrad = ctx.createLinearGradient(cx - 165, 0, cx + 165, 0);
@@ -5890,6 +5901,42 @@ export function drawOptionsScreen(ctx: CanvasRenderingContext2D, droneSkin = 0, 
     ctx.fillText('→ + ESPAÇO = WALL RUN  |  ↑ ↓ = USAR ESCADA', cx, panelY + 162);
     ctx.fillText('encoste no obstáculo + pulo = MONKEY', cx, panelY + 182);
     blueBtn(getOptionsHitAreas().dronesBtn, 'DRONES', true);
+    blueBtn(getOptionsHitAreas().musicBtn, 'MÚSICA', true);
+  } else if (view === 'music') {
+    const areas = getOptionsHitAreas();
+    const arrow = (btn: { x: number; y: number; w: number; h: number }, glyph: string) => {
+      ctx.beginPath();
+      ctx.roundRect(btn.x, btn.y, btn.w, btn.h, 7);
+      ctx.fillStyle = 'rgba(47,125,225,0.85)';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(125,211,252,0.9)';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 15px monospace';
+      ctx.fillText(glyph, btn.x + btn.w / 2, btn.y + btn.h / 2 + 5);
+    };
+    ctx.fillStyle = 'rgba(232,200,122,0.85)';
+    ctx.font = 'bold 10px monospace';
+    ctx.fillText('M Ú S I C A   D A   F A S E', cx, panelY + 108);
+    arrow(areas.musicPhasePrev, '◀');
+    arrow(areas.musicPhaseNext, '▶');
+    ctx.fillStyle = 'rgba(219,240,255,0.95)';
+    ctx.font = 'bold 15px monospace';
+    ctx.fillText(musicPhase, cx, panelY + 152);
+    ctx.fillStyle = 'rgba(232,200,122,0.85)';
+    ctx.font = 'bold 10px monospace';
+    ctx.fillText('M Ú S I C A   D A   T E L A   I N I C I A L', cx, panelY + 198);
+    arrow(areas.musicMenuPrev, '◀');
+    arrow(areas.musicMenuNext, '▶');
+    ctx.fillStyle = 'rgba(219,240,255,0.95)';
+    ctx.font = 'bold 15px monospace';
+    ctx.fillText(musicMenu, cx, panelY + 242);
+    ctx.fillStyle = 'rgba(200,224,255,0.6)';
+    ctx.font = '10px monospace';
+    ctx.fillText('as setas tocam uma prévia · OK confirma · VOLTAR descarta', cx, panelY + 272);
+    blueBtn(areas.droneBackBtn, '←  VOLTAR', false);
+    blueBtn(areas.droneOkBtn, 'OK', true);
   } else {
     const { dronePrev, droneNext, droneBackBtn, droneOkBtn } = getOptionsHitAreas();
     for (const [btn, glyph] of [[dronePrev, '◀'], [droneNext, '▶']] as const) {
@@ -5935,7 +5982,7 @@ export function drawOptionsScreen(ctx: CanvasRenderingContext2D, droneSkin = 0, 
   }
 
   // Botão VOLTAR azul, como os do menu — só na tela principal das opções
-  if (view === 'drones') {
+  if (view !== 'main') {
     ctx.fillStyle = 'rgba(200,224,255,0.55)';
     ctx.font = '9px monospace';
     ctx.fillText('ESC — VOLTAR SEM ESCOLHER', cx, panelY + panelH - 14);
