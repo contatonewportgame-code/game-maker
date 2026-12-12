@@ -968,6 +968,7 @@ export default function Game() {
   };
   const optionsFocusRef = useRef(0);
   const previewPlayingRef = useRef<'phase' | 'menu' | null>(null);
+  const musicFocusRowRef = useRef<'phase' | 'menu'>('phase');
   const togglePreview = (row: 'phase' | 'menu') => {
     if (previewPlayingRef.current === row) {
       previewPlayingRef.current = null;
@@ -5530,15 +5531,17 @@ export default function Game() {
             }
           }
           if (optionsViewRef.current === 'music') {
-            if (raceLeftJustPressed.current || raceRightJustPressed.current) {
-              cyclePhaseMusic();
-              raceLeftJustPressed.current = false;
-              raceRightJustPressed.current = false;
-            }
+            // ↑/↓ só move o foco entre as linhas; ←/→ muda a música da linha focada
             if (pauseUpJustPressed.current || pauseDownJustPressed.current) {
-              cycleMenuMusic();
+              musicFocusRowRef.current = musicFocusRowRef.current === 'phase' ? 'menu' : 'phase';
               pauseUpJustPressed.current = false;
               pauseDownJustPressed.current = false;
+            }
+            if (raceLeftJustPressed.current || raceRightJustPressed.current) {
+              if (musicFocusRowRef.current === 'phase') cyclePhaseMusic();
+              else cycleMenuMusic();
+              raceLeftJustPressed.current = false;
+              raceRightJustPressed.current = false;
             }
             if (enterJustPressed.current || spaceJustPressed.current) { confirmMusic(); enterJustPressed.current = false; spaceJustPressed.current = false; }
             if (escJustPressed.current) { discardMusic(); escJustPressed.current = false; }
@@ -7955,6 +7958,7 @@ export default function Game() {
           pendingMenuMusicRef.current === 'intro' ? 'INTROPORTGAME' : 'ORIGINAL',
           optionsFocusRef.current,
           previewPlayingRef.current,
+          musicFocusRowRef.current,
         );
       }
       if (gs.gamePhase === 'editor') {

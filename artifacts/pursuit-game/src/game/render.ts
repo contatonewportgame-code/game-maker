@@ -5785,6 +5785,7 @@ export function drawOptionsScreen(
   musicMenu = 'INTROPORTGAME',
   optionsFocus = 0,
   previewPlaying: 'phase' | 'menu' | null = null,
+  musicFocusRow: 'phase' | 'menu' = 'phase',
 ): void {
   ctx.fillStyle = 'rgba(4,6,16,0.78)';
   ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
@@ -5933,7 +5934,16 @@ export function drawOptionsScreen(
       ctx.font = 'bold 15px monospace';
       ctx.fillText(glyph, btn.x + btn.w / 2, btn.y + btn.h / 2 + 5);
     };
-    ctx.fillStyle = 'rgba(232,200,122,0.85)';
+    if (musicFocusRow === 'phase') {
+      ctx.beginPath();
+      ctx.roundRect(cx - 190, panelY + 92, 380, 76, 10);
+      ctx.strokeStyle = 'rgba(125,211,252,0.85)';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+      ctx.fillStyle = 'rgba(47,125,225,0.10)';
+      ctx.fill();
+    }
+    ctx.fillStyle = musicFocusRow === 'phase' ? '#ffcd5a' : 'rgba(232,200,122,0.55)';
     ctx.font = 'bold 10px monospace';
     ctx.fillText('M Ú S I C A   D A   F A S E', cx, panelY + 108);
     arrow(areas.musicPhasePrev, '◀');
@@ -5941,7 +5951,16 @@ export function drawOptionsScreen(
     ctx.fillStyle = 'rgba(219,240,255,0.95)';
     ctx.font = 'bold 15px monospace';
     ctx.fillText(musicPhase, cx - 35, panelY + 152);
-    ctx.fillStyle = 'rgba(232,200,122,0.85)';
+    if (musicFocusRow === 'menu') {
+      ctx.beginPath();
+      ctx.roundRect(cx - 190, panelY + 182, 380, 76, 10);
+      ctx.strokeStyle = 'rgba(125,211,252,0.85)';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+      ctx.fillStyle = 'rgba(47,125,225,0.10)';
+      ctx.fill();
+    }
+    ctx.fillStyle = musicFocusRow === 'menu' ? '#ffcd5a' : 'rgba(232,200,122,0.55)';
     ctx.font = 'bold 10px monospace';
     ctx.fillText('M Ú S I C A   D A   T E L A   I N I C I A L', cx, panelY + 198);
     arrow(areas.musicMenuPrev, '◀');
