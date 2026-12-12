@@ -2037,9 +2037,7 @@ export default function Game() {
     onlineProcessedResultKeyRef.current = null;
     onlinePanelOpenRef.current = false;
     setOnlinePanel(null);
-    setOnlineNotice(
-      `ONLINE — sala ${(onlineClientRef.current?.roomCode ?? '').toUpperCase()} • vs ${onlineOpponentNicknameRef.current ?? 'oponente'}`,
-    );
+    setOnlineNotice(null); // o topo em uma linha do HUD mostra sala/nomes/round/tempo
     const gs = gsRef.current;
     if (gs) {
       gs.gamePhase = 'race-countdown';
@@ -7675,7 +7673,12 @@ export default function Game() {
         ctx.restore();
       }
 
-      if (gs.gamePhase !== 'training') drawHUD(ctx, gs);
+      if (gs.gamePhase !== 'training') {
+        const _me = (() => { try { return localStorage.getItem('pursuit_player_name') || 'Você'; } catch { return 'Você'; } })();
+        const _opp = onlineOpponentNicknameRef.current ?? 'Rival';
+        const _creator = (onlineSlotRef.current ?? 1) === 1 ? _me : _opp;
+        drawHUD(ctx, gs, onlineActiveRef.current ? { creator: _creator, me: _me, opponent: _opp } : null);
+      }
       if (showControls.current && gs.gamePhase === 'playing') drawControls(ctx);
 
       // Contagem regressiva da corrida — fica em coordenadas da tela para

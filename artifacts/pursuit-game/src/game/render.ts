@@ -4828,7 +4828,8 @@ export function drawParticles(
 
 export function drawHUD(
   ctx: CanvasRenderingContext2D,
-  gs: GameState
+  gs: GameState,
+  onlineInfo?: { creator: string; me: string; opponent: string } | null,
 ): void {
   const p = gs.player;
   const score = Math.floor(p.distanceTraveled / 10);
@@ -4894,8 +4895,8 @@ export function drawHUD(
   ctx.textBaseline = 'middle';
   ctx.font = 'bold 9px monospace';
   ctx.fillStyle = 'rgba(216,208,200,0.75)';
-  ctx.fillText('VIDAS', PX + 14, PY + 18);
-  ctx.fillText('HP', PX + 14, PY + 38);
+  ctx.fillText('HP', PX + 14, PY + 18);
+  ctx.fillText('VIDAS', PX + 14, PY + 38);
 
   const bloodPulse = p.health <= 1
     ? 0.55 + 0.45 * Math.abs(Math.sin(gs.time * 0.008))
@@ -4926,66 +4927,73 @@ export function drawHUD(
   ctx.fillText(`X:${Math.floor(p.x)}`, PX + PW - 14, PY + 66);
   ctx.textAlign = 'left';
 
-  // Distance progress bar
-  ctx.fillStyle = 'rgba(40,35,60,0.8)';
-  ctx.fillRect(CANVAS_W - 210, 10, 200, 20);
-  ctx.fillStyle = 'rgba(0,180,255,0.5)';
-  const progress = Math.min(p.distanceTraveled / 100000, 1);
-  ctx.fillRect(CANVAS_W - 210, 10, 200 * progress, 20);
-  ctx.strokeStyle = 'rgba(0,200,255,0.4)';
-  ctx.lineWidth = 1;
-  ctx.strokeRect(CANVAS_W - 210, 10, 200, 20);
-  ctx.fillStyle = COLORS.uiText;
-  ctx.font = '10px monospace';
-  ctx.textAlign = 'left';
-  ctx.textBaseline = 'middle';
-  ctx.fillText('RUN', CANVAS_W - 207, 20);
-
   // Dive energy bar — same style as RUN, stacked right below it
   ctx.fillStyle = 'rgba(40,35,60,0.8)';
-  ctx.fillRect(CANVAS_W - 210, 34, 200, 20);
+  ctx.fillRect(CANVAS_W - 210, 10, 200, 20);
   const diveEnergyPct = p.diveEnergy / DIVE_ENERGY_MAX;
   const diveFull  = diveEnergyPct >= 0.99;
   const diveReady = p.diveEnergy >= DIVE_ENERGY_COST - 0.5;
   const diveFill   = diveFull  ? 'rgba(60,200,80,0.60)'  : diveReady ? 'rgba(255,200,0,0.60)'  : 'rgba(255,60,60,0.45)';
   const diveStroke = diveFull  ? 'rgba(80,220,100,0.55)' : diveReady ? 'rgba(255,220,0,0.55)'  : 'rgba(255,80,80,0.5)';
   ctx.fillStyle = diveFill;
-  ctx.fillRect(CANVAS_W - 210, 34, 200 * diveEnergyPct, 20);
+  ctx.fillRect(CANVAS_W - 210, 10, 200 * diveEnergyPct, 20);
   ctx.strokeStyle = diveStroke;
   ctx.lineWidth = 1;
-  ctx.strokeRect(CANVAS_W - 210, 34, 200, 20);
+  ctx.strokeRect(CANVAS_W - 210, 10, 200, 20);
   ctx.fillStyle = COLORS.uiText;
   ctx.font = '10px monospace';
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
-  ctx.fillText('DIVE ROLL', CANVAS_W - 207, 44);
+  ctx.fillText('DIVE ROLL', CANVAS_W - 207, 20);
   ctx.textBaseline = 'alphabetic';
 
-  // Time
+  // Topo: no online, uma linha só — sala de quem criou, nomes dos
+  // jogadores, round, placar e tempo — para liberar a tela.
   const secs = Math.floor(gs.time / 1000);
-  ctx.fillStyle = COLORS.uiPanel;
-  ctx.fillRect(CANVAS_W / 2 - 50, 10, 100, 28);
-  ctx.strokeStyle = 'rgba(80,75,110,0.8)';
-  ctx.strokeRect(CANVAS_W / 2 - 50, 10, 100, 28);
-  ctx.fillStyle = COLORS.uiTextBright;
-  ctx.font = 'bold 14px monospace';
-  ctx.textAlign = 'center';
-  ctx.fillText(`${String(Math.floor(secs / 60)).padStart(2,'0')}:${String(secs % 60).padStart(2,'0')}`, CANVAS_W / 2, 29);
-  ctx.textAlign = 'left';
-
-  if (gs.gameMode === 'race') {
+  const timeLabel = `${String(Math.floor(secs / 60)).padStart(2, '0')}:${String(secs % 60).padStart(2, '0')}`;
+  if (onlineInfo && gs.gameMode === 'race') {
     const maxRounds = gs.raceRoundTarget * 2 - 1;
-    const roundLabel = `ROUND ${Math.min(gs.raceRoundNumber, maxRounds)}/${maxRounds}`;
-    const scoreLabel = `HORÁCIO ${gs.racePlayerWins}  ×  ${gs.raceRivalWins} RIVAL`;
-    ctx.fillStyle = 'rgba(18,15,30,0.94)';
-    ctx.fillRect(CANVAS_W / 2 - 116, 42, 232, 28);
-    ctx.strokeStyle = 'rgba(255,170,55,0.75)';
-    ctx.strokeRect(CANVAS_W / 2 - 116, 42, 232, 28);
-    ctx.fillStyle = 'rgba(255,205,100,1)';
-    ctx.font = 'bold 10px monospace';
+    const label =
+      `Sala de ${onlineInfo.creator}  •  ${onlineInfo.me} ${gs.racePlayerWins} × ${gs.raceRivalWins} ${onlineInfo.opponent}` +
+      `  •  ROUND ${Math.min(gs.raceRoundNumber, maxRounds)}/${maxRounds}  •  ${timeLabel}`;
+    ctx.font = 'bold 11px monospace';
+    const w = Math.min(CANVAS_W - 20, ctx.measureText(label).width + 28);
+    ctx.fillStyle = 'rgba(12,18,38,0.88)';
+    ctx.beginPath();
+    ctx.roundRect(CANVAS_W / 2 - w / 2, 8, w, 26, 6);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(50,210,255,0.5)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.fillStyle = '#cfeeff';
     ctx.textAlign = 'center';
-    ctx.fillText(`${roundLabel}  |  ${scoreLabel}`, CANVAS_W / 2, 59);
+    ctx.fillText(label, CANVAS_W / 2, 25);
     ctx.textAlign = 'left';
+  } else {
+    ctx.fillStyle = COLORS.uiPanel;
+    ctx.fillRect(CANVAS_W / 2 - 50, 10, 100, 28);
+    ctx.strokeStyle = 'rgba(80,75,110,0.8)';
+    ctx.strokeRect(CANVAS_W / 2 - 50, 10, 100, 28);
+    ctx.fillStyle = COLORS.uiTextBright;
+    ctx.font = 'bold 14px monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText(timeLabel, CANVAS_W / 2, 29);
+    ctx.textAlign = 'left';
+
+    if (gs.gameMode === 'race') {
+      const maxRounds = gs.raceRoundTarget * 2 - 1;
+      const roundLabel = `ROUND ${Math.min(gs.raceRoundNumber, maxRounds)}/${maxRounds}`;
+      const scoreLabel = `HORÁCIO ${gs.racePlayerWins}  ×  ${gs.raceRivalWins} RIVAL`;
+      ctx.fillStyle = 'rgba(18,15,30,0.94)';
+      ctx.fillRect(CANVAS_W / 2 - 116, 42, 232, 28);
+      ctx.strokeStyle = 'rgba(255,170,55,0.75)';
+      ctx.strokeRect(CANVAS_W / 2 - 116, 42, 232, 28);
+      ctx.fillStyle = 'rgba(255,205,100,1)';
+      ctx.font = 'bold 10px monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText(`${roundLabel}  |  ${scoreLabel}`, CANVAS_W / 2, 59);
+      ctx.textAlign = 'left';
+    }
   }
 
   if (gs.gameMode === 'wall-test') {
