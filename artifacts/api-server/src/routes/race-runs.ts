@@ -50,6 +50,14 @@ router.post("/race-runs", async (req: Request, res: Response) => {
       res.status(400).json({ error: "invalid_time" });
       return;
     }
+    // Piso de sanidade: a fase tem ~35 mil px e nem na velocidade
+    // máxima o tempo por rodada fica abaixo de ~80s; 70s por rodada
+    // recusa tempo forjado absurdo sem risco de barrar tempo real.
+    const MIN_TIME_MS_PER_ROUND = 70_000;
+    if (body.timeMs < MIN_TIME_MS_PER_ROUND * body.rounds) {
+      res.status(400).json({ error: "invalid_time" });
+      return;
+    }
 
     const [inserted] = await db
       .insert(raceRunsTable)
