@@ -55,7 +55,7 @@ import {
   playTireHit, preloadTireHit,
   playBoxHit, preloadBoxHit,
   playCarHit, preloadCarHit,
-  startBeat, stopBeat, preloadBeat, startBeatMP3Forced, playPlayerStep, playMetalHit, preloadMetalHit,
+  startBeat, stopBeat, preloadBeat, resumeAudio, startBeatMP3Forced, playPlayerStep, playMetalHit, preloadMetalHit,
   setMusicType, getMusicType,
   setMusicVolume, getMusicVolume, duckMusic, loadGameSettingsFromServer, persistSfxCategoryVolumes, persistNpcVolumes,
   playCrowdPanic, stopCrowdPanic,
@@ -945,11 +945,15 @@ export default function Game() {
   };
   const cyclePhaseMusic = () => {
     pendingPhaseMusicRef.current = pendingPhaseMusicRef.current === 'pixel' ? 'original' : 'pixel';
-    previewMusic(pendingPhaseMusicRef.current === 'pixel' ? 'pixel' : 'mp3');
+    if (previewPlayingRef.current === 'phase') {
+      previewMusic(pendingPhaseMusicRef.current === 'pixel' ? 'pixel' : 'mp3');
+    }
   };
   const cycleMenuMusic = () => {
     pendingMenuMusicRef.current = pendingMenuMusicRef.current === 'intro' ? 'original' : 'intro';
-    previewMusic(pendingMenuMusicRef.current === 'intro' ? 'intro' : 'chiptune');
+    if (previewPlayingRef.current === 'menu') {
+      previewMusic(pendingMenuMusicRef.current === 'intro' ? 'intro' : 'chiptune');
+    }
   };
   const confirmMusic = () => {
     phaseMusicRef.current = pendingPhaseMusicRef.current;
@@ -958,10 +962,25 @@ export default function Game() {
       localStorage.setItem('pursuit_phase_music', phaseMusicRef.current);
       localStorage.setItem('pursuit_menu_music', menuMusicRef.current);
     } catch { /* ignore */ }
+    previewPlayingRef.current = null;
     optionsViewRef.current = 'main';
     previewMusic(menuMusicType());
   };
+  const optionsFocusRef = useRef(0);
+  const previewPlayingRef = useRef<'phase' | 'menu' | null>(null);
+  const togglePreview = (row: 'phase' | 'menu') => {
+    if (previewPlayingRef.current === row) {
+      previewPlayingRef.current = null;
+      stopBeat();
+      return;
+    }
+    previewPlayingRef.current = row;
+    previewMusic(row === 'phase'
+      ? (pendingPhaseMusicRef.current === 'pixel' ? 'pixel' : 'mp3')
+      : (pendingMenuMusicRef.current === 'intro' ? 'intro' : 'chiptune'));
+  };
   const discardMusic = () => {
+    previewPlayingRef.current = null;
     optionsViewRef.current = 'main';
     previewMusic(menuMusicType());
   };
@@ -1237,16 +1256,43 @@ export default function Game() {
     const tryStartMenuMusic = () => {
       if (menuMutedRef.current) return;
       if (gsRef.current && gsRef.current.gamePhase !== 'menu') return;
+      if (showOptionsRef.current && optionsViewRef.current === 'music') return;
       initAudio();
+      resumeAudio();
       setMusicType(menuMusicType());
       startBeat();
     };
     tryStartMenuMusic();
+    // Alguns navegadores só liberam o áudio após interação; tenta de
+    // novo a cada segundo até conseguir, sem precisar alternar o som.
+    const retry = setInterval(() => {
+      if (resumeAudio()) { clearInterval(retry); return; }
+      tryStartMenuMusic();
+    }, 1000);
+    const onHoverOptions = (e: MouseEvent) => {
+      if (!showOptionsRef.current || optionsViewRef.current !== 'main') return;
+      const canvas = canvasRef.current;
+      if (!canvas) return;
+      const rect = canvas.getBoundingClientRect();
+      const mx = (e.clientX - rect.left) * (CANVAS_W / rect.width);
+      const my = (e.clientY - rect.top) * (CANVAS_H / rect.height);
+      const areas = getOptionsHitAreas();
+      const hit = (b: { x: number; y: number; w: number; h: number }) =>
+        mx >= b.x && mx <= b.x + b.w && my >= b.y && my <= b.y + b.h;
+      if (hit(areas.dronesBtn)) optionsFocusRef.current = 0;
+      else if (hit(areas.musicBtn)) optionsFocusRef.current = 1;
+      else if (hit(areas.backBtn)) optionsFocusRef.current = 2;
+    };
+    window.addEventListener('mousemove', onHoverOptions);
     window.addEventListener('pointerdown', tryStartMenuMusic);
     window.addEventListener('keydown', tryStartMenuMusic);
+    window.addEventListener('touchstart', tryStartMenuMusic);
     return () => {
+      clearInterval(retry);
+      window.removeEventListener('mousemove', onHoverOptions);
       window.removeEventListener('pointerdown', tryStartMenuMusic);
       window.removeEventListener('keydown', tryStartMenuMusic);
+      window.removeEventListener('touchstart', tryStartMenuMusic);
     };
   }, []);
 
@@ -4183,7 +4229,9 @@ export default function Game() {
           else if (hitBtn(areas.droneOkBtn)) confirmDroneSkin();
           else if (hitBtn(areas.droneBackBtn)) optionsViewRef.current = 'main';
         } else if (optionsViewRef.current === 'music') {
-          if (hitBtn(areas.musicPhasePrev) || hitBtn(areas.musicPhaseNext)) cyclePhaseMusic();
+          if (hitBtn(areas.musicPhasePlay)) togglePreview('phase');
+          else if (hitBtn(areas.musicMenuPlay)) togglePreview('menu');
+          else if (hitBtn(areas.musicPhasePrev) || hitBtn(areas.musicPhaseNext)) cyclePhaseMusic();
           else if (hitBtn(areas.musicMenuPrev) || hitBtn(areas.musicMenuNext)) cycleMenuMusic();
           else if (hitBtn(areas.droneOkBtn)) confirmMusic();
           else if (hitBtn(areas.droneBackBtn)) discardMusic();
@@ -4193,6 +4241,8 @@ export default function Game() {
         } else if (hitBtn(areas.musicBtn)) {
           pendingPhaseMusicRef.current = phaseMusicRef.current;
           pendingMenuMusicRef.current = menuMusicRef.current;
+          previewPlayingRef.current = null;
+          stopBeat();
           optionsViewRef.current = 'music';
         } else if (hitBtn(areas.backBtn)) {
           escJustPressed.current = true;
@@ -5458,6 +5508,25 @@ export default function Game() {
             if (enterJustPressed.current) { confirmDroneSkin(); enterJustPressed.current = false; }
             if (escJustPressed.current) { optionsViewRef.current = 'main'; escJustPressed.current = false; }
             spaceJustPressed.current = false;
+          }
+          if (optionsViewRef.current === 'main') {
+            if (pauseUpJustPressed.current) { optionsFocusRef.current = (optionsFocusRef.current + 2) % 3; pauseUpJustPressed.current = false; }
+            if (pauseDownJustPressed.current) { optionsFocusRef.current = (optionsFocusRef.current + 1) % 3; pauseDownJustPressed.current = false; }
+            if (enterJustPressed.current) {
+              enterJustPressed.current = false;
+              if (optionsFocusRef.current === 0) {
+                pendingDroneSkinRef.current = droneSkinRef.current;
+                optionsViewRef.current = 'drones';
+              } else if (optionsFocusRef.current === 1) {
+                pendingPhaseMusicRef.current = phaseMusicRef.current;
+                pendingMenuMusicRef.current = menuMusicRef.current;
+                previewPlayingRef.current = null;
+                stopBeat();
+                optionsViewRef.current = 'music';
+              } else {
+                escJustPressed.current = true;
+              }
+            }
           }
           if (optionsViewRef.current === 'music') {
             if (raceLeftJustPressed.current || raceRightJustPressed.current) {
@@ -7883,6 +7952,8 @@ export default function Game() {
           optionsViewRef.current,
           pendingPhaseMusicRef.current === 'pixel' ? 'PIXEL PURSUIT' : 'ORIGINAL',
           pendingMenuMusicRef.current === 'intro' ? 'INTROPORTGAME' : 'ORIGINAL',
+          optionsFocusRef.current,
+          previewPlayingRef.current,
         );
       }
       if (gs.gamePhase === 'editor') {

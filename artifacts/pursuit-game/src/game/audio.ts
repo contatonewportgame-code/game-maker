@@ -29,6 +29,15 @@ export function initAudio() {
   try { ac(); } catch (_) { /* ignore */ }
 }
 
+// Tenta retomar o contexto (autoplay): retorna true se está rodando.
+export function resumeAudio(): boolean {
+  try {
+    const a = ac();
+    if (a.state === 'suspended') void a.resume();
+    return a.state === 'running';
+  } catch (_) { return false; }
+}
+
 // ── Som de tiro laser (MP3) ───────────────────────────────────────────────────
 const LASER_SHOT_URL = '/sounds/laser2.mp3';
 let _laserBuf: AudioBuffer | null = null;
@@ -712,9 +721,14 @@ async function _ensureMP3(url: string = BEAT_MP3_URL): Promise<AudioBuffer | nul
   return promise;
 }
 
+let _mp3Gen = 0;
 async function _startMP3(url: string = BEAT_MP3_URL) {
+  const gen = ++_mp3Gen;
   const buf = await _ensureMP3(url);
-  if (!buf || !_beatOn) return;
+  // Se outra música foi pedida/parada enquanto esta carregava, desiste:
+  // sem isto a intro terminava de carregar já na gameplay e tocava
+  // misturada com a música da fase.
+  if (!buf || !_beatOn || gen !== _mp3Gen) return;
   const a = ac();
   const g = a.createGain();
   g.gain.value = BEAT_VOL * 0.75;
@@ -725,6 +739,7 @@ async function _startMP3(url: string = BEAT_MP3_URL) {
 }
 
 function _stopMP3() {
+  _mp3Gen++;
   try {
     if (_mp3Gain) {
       const a = ac();

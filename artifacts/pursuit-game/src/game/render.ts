@@ -5761,17 +5761,19 @@ export function getOptionsHitAreas() {
   const cx = CANVAS_W / 2;
   const cy = CANVAS_H / 2;
   return {
-    backBtn: { x: cx - 150, y: cy + 128, w: 300, h: 44 },
-    dronesBtn: { x: cx - 150, y: cy + 32, w: 300, h: 44 },
-    musicBtn: { x: cx - 150, y: cy + 80, w: 300, h: 44 },
+    backBtn: { x: cx - 120, y: cy + 118, w: 240, h: 34 },
+    dronesBtn: { x: cx - 120, y: cy + 34, w: 240, h: 34 },
+    musicBtn: { x: cx - 120, y: cy + 76, w: 240, h: 34 },
     dronePrev: { x: cx - 170, y: cy - 30, w: 44, h: 44 },
     droneNext: { x: cx + 126, y: cy - 30, w: 44, h: 44 },
-    droneBackBtn: { x: cx - 152, y: cy + 128, w: 146, h: 44 },
-    droneOkBtn: { x: cx + 6, y: cy + 128, w: 146, h: 44 },
+    droneBackBtn: { x: cx - 122, y: cy + 118, w: 118, h: 34 },
+    droneOkBtn: { x: cx + 4, y: cy + 118, w: 118, h: 34 },
+    musicPhasePlay: { x: cx + 104, y: cy - 62, w: 40, h: 40 },
+    musicMenuPlay: { x: cx + 104, y: cy + 28, w: 40, h: 40 },
     musicPhasePrev: { x: cx - 190, y: cy - 62, w: 40, h: 40 },
-    musicPhaseNext: { x: cx + 150, y: cy - 62, w: 40, h: 40 },
+    musicPhaseNext: { x: cx + 56, y: cy - 62, w: 40, h: 40 },
     musicMenuPrev: { x: cx - 190, y: cy + 28, w: 40, h: 40 },
-    musicMenuNext: { x: cx + 150, y: cy + 28, w: 40, h: 40 },
+    musicMenuNext: { x: cx + 56, y: cy + 28, w: 40, h: 40 },
   };
 }
 
@@ -5781,6 +5783,8 @@ export function drawOptionsScreen(
   view: 'main' | 'drones' | 'music' = 'main',
   musicPhase = 'ORIGINAL',
   musicMenu = 'INTROPORTGAME',
+  optionsFocus = 0,
+  previewPlaying: 'phase' | 'menu' | null = null,
 ): void {
   ctx.fillStyle = 'rgba(4,6,16,0.78)';
   ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
@@ -5862,16 +5866,22 @@ export function drawOptionsScreen(
 
   const blueBtn = (b: { x: number; y: number; w: number; h: number }, label: string, focused: boolean) => {
     const g = ctx.createLinearGradient(0, b.y, 0, b.y + b.h);
-    g.addColorStop(0, focused ? '#5db2ff' : '#3a6db3');
-    g.addColorStop(0.5, focused ? '#2f7de1' : '#27548f');
-    g.addColorStop(1, focused ? '#1d5fc0' : '#1a4070');
+    if (focused) {
+      g.addColorStop(0, '#5db2ff');
+      g.addColorStop(0.5, '#2f7de1');
+      g.addColorStop(1, '#1d5fc0');
+    } else {
+      g.addColorStop(0, '#2c5ea8');
+      g.addColorStop(0.5, '#21497f');
+      g.addColorStop(1, '#18365f');
+    }
     ctx.beginPath();
     ctx.roundRect(b.x, b.y, b.w, b.h, 7);
     ctx.fillStyle = g;
     ctx.fill();
     ctx.beginPath();
     ctx.roundRect(b.x + 2, b.y + 2, b.w - 4, b.h / 2 - 2, 5);
-    ctx.fillStyle = 'rgba(255,255,255,0.20)';
+    ctx.fillStyle = focused ? 'rgba(255,255,255,0.20)' : 'rgba(255,255,255,0.10)';
     ctx.fill();
     if (focused) {
       ctx.save();
@@ -5884,9 +5894,16 @@ export function drawOptionsScreen(
       ctx.stroke();
       ctx.restore();
     }
-    ctx.fillStyle = '#ffffff';
-    ctx.font = 'bold 16px monospace';
-    ctx.fillText(label, b.x + b.w / 2, b.y + b.h / 2 + 6);
+    ctx.fillStyle = focused ? '#ffffff' : '#eaf3ff';
+    ctx.font = 'bold 14px monospace';
+    ctx.fillText(label, b.x + b.w / 2, b.y + b.h / 2 + 5);
+    if (focused) {
+      ctx.fillStyle = '#ffffff';
+      ctx.font = '12px monospace';
+      ctx.textAlign = 'left';
+      ctx.fillText('▶', b.x + 12, b.y + b.h / 2 + 4);
+      ctx.textAlign = 'center';
+    }
   };
 
   if (view === 'main') {
@@ -5900,8 +5917,8 @@ export function drawOptionsScreen(
     ctx.fillText('→ + ↓ = ROLAMENTO  |  ↓ + ESPAÇO = DIVE ROLL / KONG VAULT', cx, panelY + 142);
     ctx.fillText('→ + ESPAÇO = WALL RUN  |  ↑ ↓ = USAR ESCADA', cx, panelY + 162);
     ctx.fillText('encoste no obstáculo + pulo = MONKEY', cx, panelY + 182);
-    blueBtn(getOptionsHitAreas().dronesBtn, 'DRONES', true);
-    blueBtn(getOptionsHitAreas().musicBtn, 'MÚSICA', true);
+    blueBtn(getOptionsHitAreas().dronesBtn, 'DRONES', optionsFocus === 0);
+    blueBtn(getOptionsHitAreas().musicBtn, 'MÚSICA', optionsFocus === 1);
   } else if (view === 'music') {
     const areas = getOptionsHitAreas();
     const arrow = (btn: { x: number; y: number; w: number; h: number }, glyph: string) => {
@@ -5932,9 +5949,37 @@ export function drawOptionsScreen(
     ctx.fillStyle = 'rgba(219,240,255,0.95)';
     ctx.font = 'bold 15px monospace';
     ctx.fillText(musicMenu, cx, panelY + 242);
+    const playBtn = (btn: { x: number; y: number; w: number; h: number }, playing: boolean) => {
+      const bx = btn.x + btn.w / 2;
+      const by = btn.y + btn.h / 2;
+      ctx.beginPath();
+      ctx.arc(bx, by, 19, 0, Math.PI * 2);
+      const g = ctx.createLinearGradient(0, by - 19, 0, by + 19);
+      g.addColorStop(0, playing ? '#5db2ff' : '#2c5ea8');
+      g.addColorStop(1, playing ? '#1d5fc0' : '#18365f');
+      ctx.fillStyle = g;
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(125,211,252,0.9)';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+      ctx.fillStyle = '#ffffff';
+      if (playing) {
+        ctx.fillRect(bx - 7, by - 8, 5, 16);
+        ctx.fillRect(bx + 2, by - 8, 5, 16);
+      } else {
+        ctx.beginPath();
+        ctx.moveTo(bx - 5, by - 9);
+        ctx.lineTo(bx + 9, by);
+        ctx.lineTo(bx - 5, by + 9);
+        ctx.closePath();
+        ctx.fill();
+      }
+    };
+    playBtn(areas.musicPhasePlay, previewPlaying === 'phase');
+    playBtn(areas.musicMenuPlay, previewPlaying === 'menu');
     ctx.fillStyle = 'rgba(200,224,255,0.6)';
     ctx.font = '10px monospace';
-    ctx.fillText('as setas tocam uma prévia · OK confirma · VOLTAR descarta', cx, panelY + 272);
+    ctx.fillText('▶ ouve a prévia · OK confirma · VOLTAR descarta', cx, panelY + 272);
     blueBtn(areas.droneBackBtn, '←  VOLTAR', false);
     blueBtn(areas.droneOkBtn, 'OK', true);
   } else {
@@ -5989,31 +6034,7 @@ export function drawOptionsScreen(
     ctx.textAlign = 'left';
     return;
   }
-  const { backBtn } = getOptionsHitAreas();
-  const g = ctx.createLinearGradient(0, backBtn.y, 0, backBtn.y + backBtn.h);
-  g.addColorStop(0, '#5db2ff');
-  g.addColorStop(0.5, '#2f7de1');
-  g.addColorStop(1, '#1d5fc0');
-  ctx.beginPath();
-  ctx.roundRect(backBtn.x, backBtn.y, backBtn.w, backBtn.h, 7);
-  ctx.fillStyle = g;
-  ctx.fill();
-  ctx.beginPath();
-  ctx.roundRect(backBtn.x + 2, backBtn.y + 2, backBtn.w - 4, backBtn.h / 2 - 2, 5);
-  ctx.fillStyle = 'rgba(255,255,255,0.20)';
-  ctx.fill();
-  ctx.save();
-  ctx.shadowColor = 'rgba(125,211,252,1.0)';
-  ctx.shadowBlur = 14;
-  ctx.strokeStyle = 'rgba(125,211,252,1.0)';
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.roundRect(backBtn.x, backBtn.y, backBtn.w, backBtn.h, 7);
-  ctx.stroke();
-  ctx.restore();
-  ctx.fillStyle = '#ffffff';
-  ctx.font = 'bold 16px monospace';
-  ctx.fillText('←  VOLTAR', cx, backBtn.y + backBtn.h / 2 + 6);
+  blueBtn(getOptionsHitAreas().backBtn, '←  VOLTAR', optionsFocus === 2);
 
   ctx.fillStyle = 'rgba(200,224,255,0.55)';
   ctx.font = '9px monospace';
