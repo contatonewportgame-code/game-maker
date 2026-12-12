@@ -617,57 +617,25 @@ export function drawBuildings(ctx: CanvasRenderingContext2D, buildings: Building
 
     const sy = b.y;
 
-    // ── Torre cyberpunk: silhueta escura azulada, neon contido nas bordas ──
-    const neonPalette = ['0,220,255', '255,45,120', '170,80,255', '0,255,190', '255,170,0'];
-    const neon = neonPalette[Math.abs(Math.floor(b.x / 90)) % neonPalette.length];
-    const bodyGrad = ctx.createLinearGradient(sx, sy, sx + b.w, sy);
-    if (b.layer === 'far') {
-      bodyGrad.addColorStop(0, '#141126'); bodyGrad.addColorStop(1, '#0d0b1c');
-    } else if (b.layer === 'mid') {
-      bodyGrad.addColorStop(0, '#1a1533'); bodyGrad.addColorStop(1, '#100d24');
-    } else {
-      bodyGrad.addColorStop(0, '#211a40'); bodyGrad.addColorStop(1, '#140f2c');
-    }
-    ctx.fillStyle = bodyGrad;
+    // Building body
+    const bodyColor = b.layer === 'far' ? COLORS.buildingFar1 : b.layer === 'mid' ? COLORS.buildingMid1 : COLORS.buildingNear;
+    ctx.fillStyle = bodyColor;
     ctx.fillRect(sx, sy, b.w, b.h);
 
-    // Linhas horizontais de andar (bem discretas)
-    ctx.fillStyle = 'rgba(120,140,255,0.05)';
-    for (let fy = sy + 26; fy < sy + b.h; fy += 26) {
-      ctx.fillRect(sx + 3, fy, b.w - 6, 1);
-    }
+    // Edge highlight (left side)
+    ctx.fillStyle = b.layer === 'far' ? 'rgba(255,255,255,0.02)' : 'rgba(255,255,255,0.03)';
+    ctx.fillRect(sx, sy, 2, b.h);
 
-    // Neon na borda esquerda + topo (só camadas mid/near, brilho contido)
-    if (b.layer !== 'far') {
-      ctx.save();
-      ctx.shadowColor = `rgba(${neon},0.45)`;
-      ctx.shadowBlur = 4;
-      ctx.fillStyle = `rgba(${neon},0.28)`;
-      ctx.fillRect(sx, sy, 2, b.h);
-      ctx.fillRect(sx, sy, b.w, 2);
-      ctx.restore();
-      // Faixa neon vertical ocasional no meio da torre
-      if (Math.abs(Math.floor(b.x / 140)) % 3 === 0) {
-        ctx.fillStyle = `rgba(${neon},0.09)`;
-        ctx.fillRect(sx + b.w * 0.62, sy + 8, 3, b.h - 16);
-      }
-    } else {
-      ctx.fillStyle = 'rgba(140,160,255,0.10)';
-      ctx.fillRect(sx, sy, 2, b.h);
-    }
-
-    // Janelas: grade fria, algumas acesas em ciano/âmbar/rosa
+    // Windows
     for (const w of b.windows) {
       const wSize = b.layer === 'far' ? 6 : 8;
-      ctx.fillStyle = 'rgba(30,38,70,0.9)';
+      ctx.fillStyle = COLORS.windowDark;
       ctx.fillRect(sx + w.cx - wSize / 2, sy + w.cy - wSize / 2, wSize, wSize);
       if (w.lit) {
-        const winColors = ['140,230,255', '255,200,110', '255,140,190', '170,255,220'];
-        const wc = winColors[Math.abs(Math.floor((b.x + w.cx * 3 + w.cy) / 37)) % winColors.length];
-        ctx.fillStyle = `rgba(${wc},0.55)`;
+        ctx.fillStyle = w.color;
         ctx.fillRect(sx + w.cx - wSize / 2, sy + w.cy - wSize / 2, wSize, wSize);
         if (b.layer === 'mid') {
-          drawWindowGlow(ctx, sx, sy, w.cx, w.cy, `rgba(${wc},0.25)`, wSize);
+          drawWindowGlow(ctx, sx, sy, w.cx, w.cy, w.color, wSize);
         }
       }
     }
@@ -772,102 +740,6 @@ export function drawBuildings(ctx: CanvasRenderingContext2D, buildings: Building
       ctx.restore();
     }
   }
-}
-
-// ── Fundo cyberpunk: letreiros neon em parallax lento, brilho contido ──
-// Atmosfera, não cenário: cores apagadas, texto curto, atrás da fase.
-const NEON_SIGNS = [
-  { text: 'BAR', color: '255,45,120' },
-  { text: 'HOTEL', color: '0,220,255' },
-  { text: '24H', color: '255,170,0' },
-  { text: 'NOODLES', color: '255,45,120' },
-  { text: 'CLUB', color: '170,80,255' },
-  { text: 'RAMEN', color: '0,255,190' },
-  { text: 'MOTEL', color: '255,60,60' },
-  { text: 'CYBER', color: '0,220,255' },
-] as const;
-
-export function drawCyberpunkNeon(ctx: CanvasRenderingContext2D, camX: number, time: number): void {
-  const rng = (seed: number) => {
-    const v = Math.sin(seed * 127.1 + 311.7) * 43758.5453;
-    return v - Math.floor(v);
-  };
-  const SECTION = 760;
-  const parallax = 0.42;
-  const startSection = Math.floor((camX * parallax) / SECTION) - 1;
-  const endSection = startSection + Math.ceil(CANVAS_W / SECTION) + 2;
-
-  ctx.save();
-  for (let sec = startSection; sec <= endSection; sec++) {
-    if (rng(sec * 3 + 1) < 0.25) continue; // nem toda seção tem letreiro
-    const sign = NEON_SIGNS[Math.abs(sec) % NEON_SIGNS.length];
-    const wx = sec * SECTION + 120 + rng(sec * 7 + 2) * 420;
-    const sx = wx - camX * parallax;
-    const vertical = rng(sec * 11 + 3) < 0.45;
-    const topY = 70 + rng(sec * 13 + 4) * 150;
-    // Piscar ocasional: um letreiro em cada poucos falha por instantes
-    const flickerSeed = rng(sec * 17 + 5);
-    let alpha = 0.5;
-    if (flickerSeed < 0.3) {
-      const phase = (time * 0.001 + flickerSeed * 40) % 7;
-      if (phase < 0.12 || (phase > 0.2 && phase < 0.26)) alpha = 0.12;
-    }
-    ctx.font = 'bold 17px monospace';
-    ctx.textAlign = 'center';
-    if (vertical) {
-      const letters = sign.text.split('');
-      const boxH = letters.length * 21 + 14;
-      ctx.fillStyle = 'rgba(8,6,14,0.55)';
-      ctx.fillRect(sx - 15, topY - 6, 30, boxH);
-      ctx.strokeStyle = `rgba(${sign.color},${alpha * 0.55})`;
-      ctx.lineWidth = 1.5;
-      ctx.strokeRect(sx - 15, topY - 6, 30, boxH);
-      ctx.shadowColor = `rgba(${sign.color},0.9)`;
-      ctx.shadowBlur = 9;
-      ctx.fillStyle = `rgba(${sign.color},${alpha})`;
-      letters.forEach((ch, i) => ctx.fillText(ch, sx, topY + 16 + i * 21));
-    } else {
-      const w = ctx.measureText(sign.text).width + 22;
-      ctx.fillStyle = 'rgba(8,6,14,0.55)';
-      ctx.fillRect(sx - w / 2, topY - 6, w, 30);
-      ctx.strokeStyle = `rgba(${sign.color},${alpha * 0.55})`;
-      ctx.lineWidth = 1.5;
-      ctx.strokeRect(sx - w / 2, topY - 6, w, 30);
-      ctx.shadowColor = `rgba(${sign.color},0.9)`;
-      ctx.shadowBlur = 9;
-      ctx.fillStyle = `rgba(${sign.color},${alpha})`;
-      ctx.fillText(sign.text, sx, topY + 16);
-    }
-    ctx.shadowBlur = 0;
-    // Halo difuso no ar em volta do letreiro
-    const halo = ctx.createRadialGradient(sx, topY + 30, 0, sx, topY + 30, 90);
-    halo.addColorStop(0, `rgba(${sign.color},${alpha * 0.10})`);
-    halo.addColorStop(1, `rgba(${sign.color},0)`);
-    ctx.fillStyle = halo;
-    ctx.fillRect(sx - 90, topY - 60, 180, 180);
-  }
-
-  // Neblina baixa colorida (profundidade entre fundo e fase)
-  const fog = ctx.createLinearGradient(0, GROUND_Y - 190, 0, GROUND_Y);
-  fog.addColorStop(0, 'rgba(70,40,110,0)');
-  fog.addColorStop(1, 'rgba(70,40,110,0.13)');
-  ctx.fillStyle = fog;
-  ctx.fillRect(0, GROUND_Y - 190, CANVAS_W, 190);
-
-  // Chuva fina inclinada
-  ctx.strokeStyle = 'rgba(170,200,255,0.16)';
-  ctx.lineWidth = 1;
-  ctx.beginPath();
-  const drops = 70;
-  for (let i = 0; i < drops; i++) {
-    const speed = 0.55 + rng(i * 3) * 0.3;
-    const x = ((rng(i * 7) * (CANVAS_W + 200) - camX * 0.25 - time * 0.06) % (CANVAS_W + 200) + CANVAS_W + 200) % (CANVAS_W + 200) - 100;
-    const y = ((rng(i * 11) * CANVAS_H + time * speed) % CANVAS_H + CANVAS_H) % CANVAS_H;
-    ctx.moveTo(x, y);
-    ctx.lineTo(x - 3, y + 11);
-  }
-  ctx.stroke();
-  ctx.restore();
 }
 
 // --- Alley / Near-Layer Details ---
