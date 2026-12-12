@@ -5711,12 +5711,15 @@ export function getOptionsHitAreas() {
   const cy = CANVAS_H / 2;
   return {
     backBtn: { x: cx - 150, y: cy + 108, w: 300, h: 44 },
-    dronePrev: { x: cx - 170, y: cy + 18, w: 44, h: 44 },
-    droneNext: { x: cx + 126, y: cy + 18, w: 44, h: 44 },
+    dronesBtn: { x: cx - 150, y: cy + 52, w: 300, h: 44 },
+    dronePrev: { x: cx - 170, y: cy - 30, w: 44, h: 44 },
+    droneNext: { x: cx + 126, y: cy - 30, w: 44, h: 44 },
+    droneBackBtn: { x: cx - 152, y: cy + 108, w: 146, h: 44 },
+    droneOkBtn: { x: cx + 6, y: cy + 108, w: 146, h: 44 },
   };
 }
 
-export function drawOptionsScreen(ctx: CanvasRenderingContext2D, droneSkin = 0): void {
+export function drawOptionsScreen(ctx: CanvasRenderingContext2D, droneSkin = 0, view: 'main' | 'drones' = 'main'): void {
   ctx.fillStyle = 'rgba(4,6,16,0.78)';
   ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
 
@@ -5781,7 +5784,7 @@ export function drawOptionsScreen(ctx: CanvasRenderingContext2D, droneSkin = 0):
   titleGrad.addColorStop(1, '#7fb2ff');
   ctx.fillStyle = titleGrad;
   ctx.font = 'bold 27px monospace';
-  ctx.fillText('OPÇÕES', cx, panelY + 62);
+  ctx.fillText(view === 'drones' ? 'DRONES' : 'OPÇÕES', cx, panelY + 62);
   ctx.restore();
 
   const lineGrad = ctx.createLinearGradient(cx - 165, 0, cx + 165, 0);
@@ -5795,58 +5798,97 @@ export function drawOptionsScreen(ctx: CanvasRenderingContext2D, droneSkin = 0):
   ctx.lineTo(cx + 165, panelY + 76);
   ctx.stroke();
 
-  ctx.fillStyle = 'rgba(232,200,122,0.85)';
-  ctx.font = 'bold 10px monospace';
-  ctx.fillText('C O N T R O L E S', cx, panelY + 100);
-
-  ctx.fillStyle = 'rgba(219,240,255,0.9)';
-  ctx.font = '12px monospace';
-  ctx.fillText('← →  CORRER   |   ESPAÇO / ↑  PULAR', cx, panelY + 126);
-  ctx.fillText('SHIFT / Z  ROLAR   |   ↓ + ESPAÇO (correndo)  MERGULHO', cx, panelY + 148);
-  ctx.fillText('PULE SUBINDO + PAREDE  =  CORRIDA NA PAREDE', cx, panelY + 170);
-
-  // Seletor de drone: ◀ nome ▶ com prévia do modelo
-  ctx.fillStyle = 'rgba(232,200,122,0.85)';
-  ctx.font = 'bold 10px monospace';
-  ctx.fillText('D R O N E S', cx, panelY + 198);
-  const { dronePrev, droneNext } = getOptionsHitAreas();
-  for (const [btn, glyph] of [[dronePrev, '◀'], [droneNext, '▶']] as const) {
+  const blueBtn = (b: { x: number; y: number; w: number; h: number }, label: string, focused: boolean) => {
+    const g = ctx.createLinearGradient(0, b.y, 0, b.y + b.h);
+    g.addColorStop(0, focused ? '#5db2ff' : '#3a6db3');
+    g.addColorStop(0.5, focused ? '#2f7de1' : '#27548f');
+    g.addColorStop(1, focused ? '#1d5fc0' : '#1a4070');
     ctx.beginPath();
-    ctx.roundRect(btn.x, btn.y, btn.w, btn.h, 7);
-    ctx.fillStyle = 'rgba(47,125,225,0.85)';
+    ctx.roundRect(b.x, b.y, b.w, b.h, 7);
+    ctx.fillStyle = g;
     ctx.fill();
-    ctx.strokeStyle = 'rgba(125,211,252,0.9)';
-    ctx.lineWidth = 1.5;
-    ctx.stroke();
+    ctx.beginPath();
+    ctx.roundRect(b.x + 2, b.y + 2, b.w - 4, b.h / 2 - 2, 5);
+    ctx.fillStyle = 'rgba(255,255,255,0.20)';
+    ctx.fill();
+    if (focused) {
+      ctx.save();
+      ctx.shadowColor = 'rgba(125,211,252,1.0)';
+      ctx.shadowBlur = 14;
+      ctx.strokeStyle = 'rgba(125,211,252,1.0)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(b.x, b.y, b.w, b.h, 7);
+      ctx.stroke();
+      ctx.restore();
+    }
     ctx.fillStyle = '#ffffff';
     ctx.font = 'bold 16px monospace';
-    ctx.fillText(glyph, btn.x + btn.w / 2, btn.y + btn.h / 2 + 6);
-  }
-  ctx.fillStyle = 'rgba(219,240,255,0.95)';
-  ctx.font = 'bold 13px monospace';
-  ctx.fillText(DRONE_SKINS[droneSkin] ?? DRONE_SKINS[0], cx, panelY + 222);
-  ctx.save();
-  ctx.translate(cx, panelY + 248);
-  ctx.scale(0.85, 0.85);
-  if (droneSkin === 0) {
-    ctx.fillStyle = COLORS.droneBody;
-    ctx.fillRect(-18, -10, 36, 20);
-    ctx.fillStyle = COLORS.droneBodyLight;
-    ctx.fillRect(-16, -9, 32, 4);
-    ctx.fillStyle = COLORS.droneAccent;
-    ctx.fillRect(-18, 2, 36, 3);
-    ctx.fillStyle = '#e81f14';
-    ctx.beginPath(); ctx.arc(10, 0, 7, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = '#220000';
-    ctx.beginPath(); ctx.arc(10, 0, 3, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = '#2a2a35';
-    ctx.fillRect(16, -3, 14, 6);
-  } else {
-    drawDroneSkin(ctx, droneSkin, performance.now() * 0.02);
-  }
-  ctx.restore();
+    ctx.fillText(label, b.x + b.w / 2, b.y + b.h / 2 + 6);
+  };
 
-  // Botão VOLTAR azul, como os do menu (focado: é a única opção)
+  if (view === 'main') {
+    ctx.fillStyle = 'rgba(232,200,122,0.85)';
+    ctx.font = 'bold 10px monospace';
+    ctx.fillText('C O N T R O L E S', cx, panelY + 100);
+    ctx.fillStyle = 'rgba(219,240,255,0.9)';
+    ctx.font = '12px monospace';
+    ctx.fillText('← →  CORRER   |   ESPAÇO / ↑  PULAR', cx, panelY + 126);
+    ctx.fillText('SHIFT / Z  ROLAR   |   ↓ + ESPAÇO (correndo)  MERGULHO', cx, panelY + 148);
+    ctx.fillText('PULE SUBINDO + PAREDE  =  CORRIDA NA PAREDE', cx, panelY + 170);
+    blueBtn(getOptionsHitAreas().dronesBtn, 'DRONES', true);
+  } else {
+    const { dronePrev, droneNext, droneBackBtn, droneOkBtn } = getOptionsHitAreas();
+    for (const [btn, glyph] of [[dronePrev, '◀'], [droneNext, '▶']] as const) {
+      ctx.beginPath();
+      ctx.roundRect(btn.x, btn.y, btn.w, btn.h, 7);
+      ctx.fillStyle = 'rgba(47,125,225,0.85)';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(125,211,252,0.9)';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 16px monospace';
+      ctx.fillText(glyph, btn.x + btn.w / 2, btn.y + btn.h / 2 + 6);
+    }
+    ctx.fillStyle = 'rgba(219,240,255,0.95)';
+    ctx.font = 'bold 15px monospace';
+    ctx.fillText(DRONE_SKINS[droneSkin] ?? DRONE_SKINS[0], cx, panelY + 112);
+    ctx.save();
+    ctx.translate(cx, panelY + 168);
+    ctx.scale(1.5, 1.5);
+    if (droneSkin === 0) {
+      ctx.fillStyle = COLORS.droneBody;
+      ctx.fillRect(-18, -10, 36, 20);
+      ctx.fillStyle = COLORS.droneBodyLight;
+      ctx.fillRect(-16, -9, 32, 4);
+      ctx.fillStyle = COLORS.droneAccent;
+      ctx.fillRect(-18, 2, 36, 3);
+      ctx.fillStyle = '#e81f14';
+      ctx.beginPath(); ctx.arc(10, 0, 7, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#220000';
+      ctx.beginPath(); ctx.arc(10, 0, 3, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#2a2a35';
+      ctx.fillRect(16, -3, 14, 6);
+    } else {
+      drawDroneSkin(ctx, droneSkin, performance.now() * 0.02);
+    }
+    ctx.restore();
+    ctx.fillStyle = 'rgba(200,224,255,0.6)';
+    ctx.font = '10px monospace';
+    ctx.fillText('← →  TROCAR   |   OK CONFIRMA   |   VOLTAR DESCARTA', cx, panelY + 226);
+    blueBtn(droneBackBtn, '←  VOLTAR', false);
+    blueBtn(droneOkBtn, 'OK', true);
+  }
+
+  // Botão VOLTAR azul, como os do menu — só na tela principal das opções
+  if (view === 'drones') {
+    ctx.fillStyle = 'rgba(200,224,255,0.55)';
+    ctx.font = '9px monospace';
+    ctx.fillText('ESC — VOLTAR SEM ESCOLHER', cx, panelY + panelH - 14);
+    ctx.textAlign = 'left';
+    return;
+  }
   const { backBtn } = getOptionsHitAreas();
   const g = ctx.createLinearGradient(0, backBtn.y, 0, backBtn.y + backBtn.h);
   g.addColorStop(0, '#5db2ff');

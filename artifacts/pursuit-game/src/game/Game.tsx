@@ -906,9 +906,15 @@ export default function Game() {
       catch { return 0; }
     })(),
   );
+  const optionsViewRef = useRef<'main' | 'drones'>('main');
+  const pendingDroneSkinRef = useRef(0);
   const cycleDroneSkin = (dir: number) => {
-    droneSkinRef.current = (droneSkinRef.current + dir + 5) % 5;
+    pendingDroneSkinRef.current = (pendingDroneSkinRef.current + dir + 5) % 5;
+  };
+  const confirmDroneSkin = () => {
+    droneSkinRef.current = pendingDroneSkinRef.current;
     try { localStorage.setItem('pursuit_drone_skin', String(droneSkinRef.current)); } catch { /* ignore */ }
+    optionsViewRef.current = 'main';
   };
   const trainingJustPressed = useRef(false);
   const trainingPlatformsRef = useRef<Platform[]>(generateTrainingLevel());
@@ -4129,12 +4135,18 @@ export default function Game() {
         const rect = canvas.getBoundingClientRect();
         const mx = (e.clientX - rect.left) * (CANVAS_W / rect.width);
         const my = (e.clientY - rect.top) * (CANVAS_H / rect.height);
-        const { backBtn, dronePrev, droneNext } = getOptionsHitAreas();
+        const areas = getOptionsHitAreas();
         const hitBtn = (b: { x: number; y: number; w: number; h: number }) =>
           mx >= b.x && mx <= b.x + b.w && my >= b.y && my <= b.y + b.h;
-        if (hitBtn(dronePrev)) cycleDroneSkin(-1);
-        else if (hitBtn(droneNext)) cycleDroneSkin(1);
-        else if (hitBtn(backBtn)) {
+        if (optionsViewRef.current === 'drones') {
+          if (hitBtn(areas.dronePrev)) cycleDroneSkin(-1);
+          else if (hitBtn(areas.droneNext)) cycleDroneSkin(1);
+          else if (hitBtn(areas.droneOkBtn)) confirmDroneSkin();
+          else if (hitBtn(areas.droneBackBtn)) optionsViewRef.current = 'main';
+        } else if (hitBtn(areas.dronesBtn)) {
+          pendingDroneSkinRef.current = droneSkinRef.current;
+          optionsViewRef.current = 'drones';
+        } else if (hitBtn(areas.backBtn)) {
           escJustPressed.current = true;
         }
         return;
@@ -4226,6 +4238,7 @@ export default function Game() {
         if (mx >= optBtnX && mx <= optBtnX + optBtnW && my >= optBtnY && my <= optBtnY + optBtnH) {
           musicTypeRef.current = getMusicType();
           showOptionsRef.current = true;
+            optionsViewRef.current = 'main';
           return;
         }
       }
@@ -5390,9 +5403,14 @@ export default function Game() {
           trainingJustPressed.current = false;
           editorJustPressed.current = false;
         } else if (showOptionsRef.current) {
-          // Painel de opções aberto: ←/→ troca o modelo do drone
-          if (raceLeftJustPressed.current) { cycleDroneSkin(-1); raceLeftJustPressed.current = false; }
-          if (raceRightJustPressed.current) { cycleDroneSkin(1); raceRightJustPressed.current = false; }
+          // Painel de opções aberto
+          if (optionsViewRef.current === 'drones') {
+            if (raceLeftJustPressed.current) { cycleDroneSkin(-1); raceLeftJustPressed.current = false; }
+            if (raceRightJustPressed.current) { cycleDroneSkin(1); raceRightJustPressed.current = false; }
+            if (enterJustPressed.current) { confirmDroneSkin(); enterJustPressed.current = false; }
+            if (escJustPressed.current) { optionsViewRef.current = 'main'; escJustPressed.current = false; }
+            spaceJustPressed.current = false;
+          }
           if (trainingJustPressed.current) {
             // Entra na sala de treino
             trainingJustPressed.current = false;
@@ -5490,6 +5508,7 @@ export default function Game() {
           gs.gamePhase = 'training';
         } else if (optionsJustPressed.current) {
           showOptionsRef.current = true;
+            optionsViewRef.current = 'main';
           optionsJustPressed.current = false;
         } else if (editorJustPressed.current) {
           // Editor só no computador do Cristiano: sem a senha guardada
@@ -5544,6 +5563,7 @@ export default function Game() {
         } else if (spaceJustPressed.current || enterJustPressed.current) {
           if (menuFocusRef.current === 5) {
             showOptionsRef.current = true;
+            optionsViewRef.current = 'main';
           } else if (menuFocusRef.current === 4) {
             trainingJustPressed.current = true;
           } else if (menuFocusRef.current === 2) {
@@ -7813,7 +7833,7 @@ export default function Game() {
           raceCheckpointsEnabledRef.current,
           raceRoundTargetRef.current,
         );
-        if (showOptionsRef.current) drawOptionsScreen(ctx, droneSkinRef.current);
+        if (showOptionsRef.current) drawOptionsScreen(ctx, optionsViewRef.current === 'drones' ? pendingDroneSkinRef.current : droneSkinRef.current, optionsViewRef.current);
       }
       if (gs.gamePhase === 'editor') {
         {
