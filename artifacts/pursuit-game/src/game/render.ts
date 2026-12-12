@@ -3589,34 +3589,6 @@ export function drawPlayer(
     let flip = !p.facingRight;
     if (ov?.flip) flip = !flip;
 
-    if (progress < 0.9) {
-      ctx.save();
-      if (flip) {
-        ctx.translate(anchorX, 0);
-        ctx.scale(-1, 1);
-        ctx.translate(-anchorX, 0);
-      }
-      ctx.globalCompositeOperation = 'lighter';
-      ctx.filter = 'brightness(1.7) saturate(1.9) hue-rotate(190deg) blur(1px)';
-      for (let i = 0; i < 3; i++) {
-        const fade = 1 - progress;
-        const offset = (i + 1) * 13;
-        const scale = 1 + i * 0.035;
-        const rw = displayW * scale;
-        const rh = displayH * scale;
-        ctx.globalAlpha = fade * (0.18 - i * 0.045);
-        ctx.drawImage(
-          sideFlipSheetImg,
-          srcX, 0, srcW, frameH,
-          destX - offset - (rw - displayW) / 2,
-          destY - (rh - displayH) / 2,
-          rw,
-          rh,
-        );
-      }
-      ctx.restore();
-    }
-
     ctx.save();
     if (flip) {
       ctx.translate(anchorX, 0);
