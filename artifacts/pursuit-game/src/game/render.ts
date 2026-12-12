@@ -3484,6 +3484,9 @@ export function drawPlayer(
     ctx.beginPath();
     ctx.rect(destX, destY, displayW, displayH);
     ctx.clip();
+    // Sprite do giro é escuro e sumia contra o fundo: realça brilho
+    // e contraste só nele, para ler igual aos outros movimentos.
+    ctx.filter = 'brightness(1.45) contrast(1.12) saturate(1.2)';
     ctx.drawImage(
       sideFlipSheetImg,
       srcX, 0, srcW, frameH,
