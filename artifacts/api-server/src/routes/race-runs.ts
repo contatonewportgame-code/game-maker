@@ -1,6 +1,6 @@
 import { Router, type IRouter, type Request, type Response } from "express";
 import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
-import { and, asc, count, eq, inArray, lt, or } from "drizzle-orm";
+import { and, asc, count, eq, lt, or } from "drizzle-orm";
 import { db, raceRunsTable } from "@workspace/db";
 import {
   CreateRaceRunBody,
@@ -297,32 +297,6 @@ router.get("/leaderboard", async (req: Request, res: Response) => {
     res.json(data);
   } catch (err) {
     logger.error({ err }, "Failed to fetch leaderboard");
-    res.status(500).json({ error: "internal_error" });
-  }
-});
-
-// Limpeza única (2026-12-12): mantém só o 1º de cada configuração.
-router.post("/race-runs/keep-first", async (req: Request, res: Response) => {
-  if (req.header("x-cleanup-token") !== "95298d89797a0c1434dd02a66b747024b0d6338d28009430") {
-    res.status(403).json({ error: "forbidden" });
-    return;
-  }
-  try {
-    const rows = await db.select().from(raceRunsTable)
-      .orderBy(asc(raceRunsTable.timeMs), asc(raceRunsTable.createdAt));
-    const seen = new Set<string>();
-    const remove: number[] = [];
-    for (const row of rows) {
-      const key = row.rounds + "|" + row.droneEnabled + "|" + row.checkpointsEnabled;
-      if (seen.has(key)) remove.push(row.id);
-      else seen.add(key);
-    }
-    if (remove.length > 0) {
-      await db.delete(raceRunsTable).where(inArray(raceRunsTable.id, remove));
-    }
-    res.json({ kept: rows.length - remove.length, removed: remove.length });
-  } catch (err) {
-    logger.error({ err }, "keep-first failed");
     res.status(500).json({ error: "internal_error" });
   }
 });
