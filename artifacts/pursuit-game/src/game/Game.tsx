@@ -7264,7 +7264,7 @@ export default function Game() {
       const _renderPlats = _destroyedRenderSet.size > 0
         ? _rVisPlats.filter(p => !_destroyedRenderSet.has(p))
         : _rVisPlats;
-      drawPlatforms(ctx, _renderPlats, _rCamX, null, carroImgRef.current, [], customSpriteImagesRef.current, []);
+      drawPlatforms(ctx, _renderPlats, _rCamX, null, carroImgRef.current, [], customSpriteImagesRef.current, [], gs.gamePhase === 'editor');
 
       // ── Restaura posições e desenha ghost transparente ──
       if (_isDragGhost && _ghostEntries.length > 0) {
@@ -7870,7 +7870,7 @@ export default function Game() {
         }}
         style={touchLandscape ? {
           position: 'fixed',
-          bottom: 'calc(16vh + 134px)',
+          top: 16,
           left: (TOUCH_LEFT_W - 40) / 2,
           zIndex: 210,
           width: 40,
@@ -7919,7 +7919,7 @@ export default function Game() {
         onClick={() => openRankingBoardForCurrentSettings()}
         style={touchLandscape ? {
           position: 'fixed',
-          bottom: 'calc(16vh + 134px)',
+          top: 16,
           right: (TOUCH_RIGHT_W - 40) / 2,
           zIndex: 210,
           width: 40,

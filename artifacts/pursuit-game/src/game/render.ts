@@ -2225,6 +2225,7 @@ export function drawPlatforms(
   destroyedBoxIndices?: number[],
   customSpriteImages?: Map<string, HTMLImageElement>,
   destroyedTireIndices?: number[],
+  editorMode = false,
 ): void {
   for (let pi = 0; pi < platforms.length; pi++) {
     const plat = platforms[pi];
@@ -2263,7 +2264,9 @@ export function drawPlatforms(
         ctx.imageSmoothingEnabled = true;
         ctx.drawImage(img, srcX, srcY, srcW, srcH, sx + cropLeft, plat.y + cropTop, plat.w - cropLeft - cropRight, plat.h - cropTop - cropBottom);
         ctx.imageSmoothingEnabled = true;
-      } else {
+      } else if (editorMode) {
+        // Placeholder azul só no editor — na gameplay, sprite sem imagem
+        // carregada simplesmente não desenha (nada de quadrado azul).
         ctx.fillStyle = 'rgba(80,180,255,0.18)';
         ctx.fillRect(sx, plat.y, plat.w, plat.h);
         ctx.strokeStyle = 'rgba(120,220,255,0.85)';
