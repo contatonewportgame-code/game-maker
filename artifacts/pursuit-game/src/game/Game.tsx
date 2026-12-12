@@ -900,6 +900,16 @@ export default function Game() {
   const editorTestModeRef = useRef(false);
   const optionsJustPressed = useRef(false);
   const showOptionsRef = useRef(false);
+  const droneSkinRef = useRef<number>(
+    (() => {
+      try { return Math.min(4, Math.max(0, Number(localStorage.getItem('pursuit_drone_skin')) || 0)); }
+      catch { return 0; }
+    })(),
+  );
+  const cycleDroneSkin = (dir: number) => {
+    droneSkinRef.current = (droneSkinRef.current + dir + 5) % 5;
+    try { localStorage.setItem('pursuit_drone_skin', String(droneSkinRef.current)); } catch { /* ignore */ }
+  };
   const trainingJustPressed = useRef(false);
   const trainingPlatformsRef = useRef<Platform[]>(generateTrainingLevel());
   const musicTypeRef = useRef<'chiptune' | 'mp3'>(getMusicType());
@@ -4119,8 +4129,12 @@ export default function Game() {
         const rect = canvas.getBoundingClientRect();
         const mx = (e.clientX - rect.left) * (CANVAS_W / rect.width);
         const my = (e.clientY - rect.top) * (CANVAS_H / rect.height);
-        const { backBtn } = getOptionsHitAreas();
-        if (mx >= backBtn.x && mx <= backBtn.x + backBtn.w && my >= backBtn.y && my <= backBtn.y + backBtn.h) {
+        const { backBtn, dronePrev, droneNext } = getOptionsHitAreas();
+        const hitBtn = (b: { x: number; y: number; w: number; h: number }) =>
+          mx >= b.x && mx <= b.x + b.w && my >= b.y && my <= b.y + b.h;
+        if (hitBtn(dronePrev)) cycleDroneSkin(-1);
+        else if (hitBtn(droneNext)) cycleDroneSkin(1);
+        else if (hitBtn(backBtn)) {
           escJustPressed.current = true;
         }
         return;
@@ -5376,7 +5390,9 @@ export default function Game() {
           trainingJustPressed.current = false;
           editorJustPressed.current = false;
         } else if (showOptionsRef.current) {
-          // Painel de opções aberto
+          // Painel de opções aberto: ←/→ troca o modelo do drone
+          if (raceLeftJustPressed.current) { cycleDroneSkin(-1); raceLeftJustPressed.current = false; }
+          if (raceRightJustPressed.current) { cycleDroneSkin(1); raceRightJustPressed.current = false; }
           if (trainingJustPressed.current) {
             // Entra na sala de treino
             trainingJustPressed.current = false;
@@ -7683,7 +7699,7 @@ export default function Game() {
             ? raceDroneTargetRef.current ??
               getRaceLeader(gs.player, racePlayerRef.current, raceDroneLeaderRef.current)
             : gs.player;
-        drawDrone(ctx, gs, _raceDroneRenderTarget);
+        drawDrone(ctx, gs, _raceDroneRenderTarget, droneSkinRef.current);
         drawBullets(ctx, gs);
       }
       // ── No modo editor, o Horácio é redesenhado por último para ficar sempre
@@ -7797,7 +7813,7 @@ export default function Game() {
           raceCheckpointsEnabledRef.current,
           raceRoundTargetRef.current,
         );
-        if (showOptionsRef.current) drawOptionsScreen(ctx);
+        if (showOptionsRef.current) drawOptionsScreen(ctx, droneSkinRef.current);
       }
       if (gs.gamePhase === 'editor') {
         {

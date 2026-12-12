@@ -4438,10 +4438,145 @@ export function drawPlayerPoseEditorHandles(
 
 // --- Drone ---
 
+export const DRONE_SKINS = [
+  'ORIGINAL',
+  '1 · MILITAR ANGULAR',
+  '2 · OLHO Voador'.toUpperCase(),
+  '3 · POLICIAL',
+  '4 · FURTIVO',
+];
+
+// Modelos alternativos do drone, desenhados por código no mesmo
+// tamanho do original (64x38), centrados em (0,0).
+export function drawDroneSkin(
+  ctx: CanvasRenderingContext2D,
+  skin: number,
+  propAngle: number,
+): void {
+  const eye = (x: number, y: number, r: number) => {
+    const g = ctx.createRadialGradient(x, y, 0, x, y, r * 2.2);
+    g.addColorStop(0, 'rgba(255,60,50,0.55)');
+    g.addColorStop(1, 'rgba(255,60,50,0)');
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(x, y, r * 2.2, 0, Math.PI * 2); ctx.fill();
+    const eg = ctx.createRadialGradient(x, y, 0, x, y, r);
+    eg.addColorStop(0, '#ff8a7a');
+    eg.addColorStop(0.55, '#e81f14');
+    eg.addColorStop(1, '#7a0500');
+    ctx.fillStyle = eg;
+    ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#1a0000';
+    ctx.beginPath(); ctx.arc(x, y, r * 0.42, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,0.9)';
+    ctx.beginPath(); ctx.arc(x - r * 0.3, y - r * 0.35, r * 0.18, 0, Math.PI * 2); ctx.fill();
+  };
+  const rotor = (x: number, y: number, w: number) => {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(propAngle);
+    ctx.strokeStyle = 'rgba(200,220,240,0.75)';
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(-w, 0); ctx.lineTo(w, 0); ctx.stroke();
+    ctx.restore();
+  };
+
+  if (skin === 1) {
+    // Militar angular: blindado verde-escuro, cano embaixo
+    ctx.fillStyle = '#33402a';
+    ctx.beginPath();
+    ctx.moveTo(-30, -6); ctx.lineTo(-18, -14); ctx.lineTo(14, -13);
+    ctx.lineTo(30, -4); ctx.lineTo(30, 6); ctx.lineTo(12, 13);
+    ctx.lineTo(-20, 12); ctx.lineTo(-30, 4); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#46543a';
+    ctx.beginPath();
+    ctx.moveTo(-18, -14); ctx.lineTo(14, -13); ctx.lineTo(22, -7);
+    ctx.lineTo(-12, -7); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#232d1d';
+    ctx.fillRect(-26, 2, 34, 3);
+    ctx.fillStyle = '#1c2417';
+    ctx.beginPath();
+    ctx.moveTo(-30, -6); ctx.lineTo(-38, -14); ctx.lineTo(-34, 2);
+    ctx.lineTo(-30, 4); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#141a10';
+    ctx.fillRect(2, 12, 16, 5);
+    ctx.fillRect(16, 13, 6, 3);
+    eye(21, 0, 6);
+  } else if (skin === 2) {
+    // Olho voador: esfera prateada, olho vermelho gigante
+    const bg = ctx.createRadialGradient(-6, -8, 2, 0, 0, 24);
+    bg.addColorStop(0, '#d7e2ec');
+    bg.addColorStop(0.55, '#8fa3b5');
+    bg.addColorStop(1, '#4c5d6e');
+    ctx.fillStyle = bg;
+    ctx.beginPath(); ctx.arc(0, 0, 19, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = 'rgba(30,40,52,0.7)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.arc(0, 0, 19, 0, Math.PI * 2); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(-19, 0); ctx.lineTo(-8, 0); ctx.stroke();
+    ctx.fillStyle = '#6d8093';
+    ctx.fillRect(-4, -23, 8, 5);
+    ctx.fillStyle = '#54687c';
+    ctx.beginPath();
+    ctx.moveTo(-19, -4); ctx.lineTo(-30, -8); ctx.lineTo(-28, 0);
+    ctx.lineTo(-19, 3); ctx.closePath(); ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(-16, 12); ctx.lineTo(-26, 17); ctx.lineTo(-14, 18);
+    ctx.closePath(); ctx.fill();
+    eye(6, 0, 10.5);
+  } else if (skin === 3) {
+    // Policial: quadricóptero azul, giroflex, patins
+    rotor(-24, -14, 13); rotor(24, -14, 13);
+    ctx.strokeStyle = '#2a3c55';
+    ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(-8, -6); ctx.lineTo(-24, -13); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(8, -6); ctx.lineTo(24, -13); ctx.stroke();
+    ctx.fillStyle = '#1d3a66';
+    ctx.beginPath(); ctx.roundRect(-20, -10, 40, 20, 4); ctx.fill();
+    ctx.fillStyle = '#2f5aa8';
+    ctx.beginPath(); ctx.roundRect(-20, -10, 40, 7, 4); ctx.fill();
+    ctx.fillStyle = '#e8eef6';
+    ctx.fillRect(8, -10, 12, 20);
+    const blink = Math.floor(Date.now() / 220) % 2 === 0;
+    ctx.fillStyle = blink ? '#3fa9ff' : '#bfe4ff';
+    ctx.beginPath(); ctx.roundRect(-7, -15, 14, 6, 3); ctx.fill();
+    ctx.strokeStyle = '#22344d';
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(-12, 10); ctx.lineTo(-14, 17); ctx.lineTo(2, 17); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(10, 10); ctx.lineTo(12, 17); ctx.lineTo(24, 17); ctx.stroke();
+    eye(14, 0, 6);
+  } else if (skin === 4) {
+    // Furtivo: asa negra elegante, olho em fenda
+    ctx.fillStyle = '#15151f';
+    ctx.beginPath();
+    ctx.moveTo(-34, 8); ctx.lineTo(-16, -2); ctx.lineTo(-22, -14);
+    ctx.lineTo(-6, -8); ctx.lineTo(10, -10); ctx.lineTo(34, 2);
+    ctx.lineTo(18, 8); ctx.lineTo(-8, 10); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#23233a';
+    ctx.beginPath();
+    ctx.moveTo(-16, -2); ctx.lineTo(10, -10); ctx.lineTo(34, 2);
+    ctx.lineTo(6, 3); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = 'rgba(150,110,255,0.65)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(-30, 7); ctx.lineTo(16, 7); ctx.stroke();
+    ctx.save();
+    ctx.translate(20, -1);
+    ctx.rotate(0.25);
+    ctx.fillStyle = '#ff2a1e';
+    ctx.beginPath(); ctx.ellipse(0, 0, 7, 2.2, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+    const g = ctx.createRadialGradient(20, -1, 0, 20, -1, 13);
+    g.addColorStop(0, 'rgba(255,50,40,0.45)');
+    g.addColorStop(1, 'rgba(255,50,40,0)');
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(20, -1, 13, 0, Math.PI * 2); ctx.fill();
+  }
+}
+
 export function drawDrone(
   ctx: CanvasRenderingContext2D,
   gs: GameState,
   targetOverride?: import('./types').Player,
+  skin = 0,
 ): void {
   const d = gs.drone;
   const sx = d.x - gs.camera.x;
@@ -4474,6 +4609,12 @@ export function drawDrone(
   );
   ctx.closePath();
   ctx.fill();
+
+  if (skin > 0) {
+    drawDroneSkin(ctx, skin, d.propAngle);
+    ctx.restore();
+    return;
+  }
 
   // Propeller arms
   ctx.strokeStyle = COLORS.droneAccent;
@@ -5568,19 +5709,23 @@ export function drawMenuScreen(
 export function getOptionsHitAreas() {
   const cx = CANVAS_W / 2;
   const cy = CANVAS_H / 2;
-  return { backBtn: { x: cx - 150, y: cy + 62, w: 300, h: 44 } };
+  return {
+    backBtn: { x: cx - 150, y: cy + 108, w: 300, h: 44 },
+    dronePrev: { x: cx - 170, y: cy + 18, w: 44, h: 44 },
+    droneNext: { x: cx + 126, y: cy + 18, w: 44, h: 44 },
+  };
 }
 
-export function drawOptionsScreen(ctx: CanvasRenderingContext2D): void {
+export function drawOptionsScreen(ctx: CanvasRenderingContext2D, droneSkin = 0): void {
   ctx.fillStyle = 'rgba(4,6,16,0.78)';
   ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
 
   const cx = CANVAS_W / 2;
   const cy = CANVAS_H / 2;
   const panelX = cx - 230;
-  const panelY = cy - 140;
+  const panelY = cy - 168;
   const panelW = 460;
-  const panelH = 280;
+  const panelH = 336;
 
   // Painel — mesmo cartão da tela inicial e da pausa
   ctx.save();
@@ -5659,6 +5804,47 @@ export function drawOptionsScreen(ctx: CanvasRenderingContext2D): void {
   ctx.fillText('← →  CORRER   |   ESPAÇO / ↑  PULAR', cx, panelY + 126);
   ctx.fillText('SHIFT / Z  ROLAR   |   ↓ + ESPAÇO (correndo)  MERGULHO', cx, panelY + 148);
   ctx.fillText('PULE SUBINDO + PAREDE  =  CORRIDA NA PAREDE', cx, panelY + 170);
+
+  // Seletor de drone: ◀ nome ▶ com prévia do modelo
+  ctx.fillStyle = 'rgba(232,200,122,0.85)';
+  ctx.font = 'bold 10px monospace';
+  ctx.fillText('D R O N E S', cx, panelY + 198);
+  const { dronePrev, droneNext } = getOptionsHitAreas();
+  for (const [btn, glyph] of [[dronePrev, '◀'], [droneNext, '▶']] as const) {
+    ctx.beginPath();
+    ctx.roundRect(btn.x, btn.y, btn.w, btn.h, 7);
+    ctx.fillStyle = 'rgba(47,125,225,0.85)';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(125,211,252,0.9)';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 16px monospace';
+    ctx.fillText(glyph, btn.x + btn.w / 2, btn.y + btn.h / 2 + 6);
+  }
+  ctx.fillStyle = 'rgba(219,240,255,0.95)';
+  ctx.font = 'bold 13px monospace';
+  ctx.fillText(DRONE_SKINS[droneSkin] ?? DRONE_SKINS[0], cx, panelY + 222);
+  ctx.save();
+  ctx.translate(cx, panelY + 248);
+  ctx.scale(0.85, 0.85);
+  if (droneSkin === 0) {
+    ctx.fillStyle = COLORS.droneBody;
+    ctx.fillRect(-18, -10, 36, 20);
+    ctx.fillStyle = COLORS.droneBodyLight;
+    ctx.fillRect(-16, -9, 32, 4);
+    ctx.fillStyle = COLORS.droneAccent;
+    ctx.fillRect(-18, 2, 36, 3);
+    ctx.fillStyle = '#e81f14';
+    ctx.beginPath(); ctx.arc(10, 0, 7, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#220000';
+    ctx.beginPath(); ctx.arc(10, 0, 3, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#2a2a35';
+    ctx.fillRect(16, -3, 14, 6);
+  } else {
+    drawDroneSkin(ctx, droneSkin, performance.now() * 0.02);
+  }
+  ctx.restore();
 
   // Botão VOLTAR azul, como os do menu (focado: é a única opção)
   const { backBtn } = getOptionsHitAreas();
