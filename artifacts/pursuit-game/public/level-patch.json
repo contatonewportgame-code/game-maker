@@ -1,6 +1,24 @@
 {
   "add": [
     {
+      "x": 22160,
+      "y": -910,
+      "w": 243,
+      "h": 18,
+      "type": "platform",
+      "hideRender": true,
+      "isFireEscapeFloor": true,
+      "isLadderTopFloor": true,
+      "collisionBoxes": [
+        {
+          "x": 0,
+          "y": 0,
+          "w": 243,
+          "h": 18
+        }
+      ]
+    },
+    {
       "x": 12505,
       "y": 135,
       "w": 65,
@@ -481,6 +499,7 @@
     "wall:21700:10:20:400:0",
     "wall:23100:100:20:310:0",
     "wall:24100:120:20:290:0",
+    "platform:22160:-910:155:18:0",
     "platform:31870:-504:80:70:0"
   ],
   "checkpoints": [
