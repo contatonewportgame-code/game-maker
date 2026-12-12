@@ -550,54 +550,37 @@ function drawSingleFireEscapeFloors(
 }
 
 export function drawSky(ctx: CanvasRenderingContext2D): void {
-  // Bravuna sky: near-black with authoritarian red bleeding up from below
-  const grad = ctx.createLinearGradient(0, 0, 0, CANVAS_H);
-  grad.addColorStop(0,    '#0a0909');  // near-black top
-  grad.addColorStop(0.45, '#100c0c');  // very dark warm gray
-  grad.addColorStop(0.75, '#1a0e0a');  // reddish dark — regime floodlights
-  grad.addColorStop(1,    '#220e08');  // deep red near ground
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
-
-  // Government emergency red glow at horizon (state of siege lighting)
-  const hGrad = ctx.createLinearGradient(0, CANVAS_H * 0.48, 0, CANVAS_H);
-  hGrad.addColorStop(0, 'rgba(0,0,0,0)');
-  hGrad.addColorStop(0.7, 'rgba(160,25,8,0.22)');
-  hGrad.addColorStop(1,   'rgba(200,30,8,0.32)');
-  ctx.fillStyle = hGrad;
-  ctx.fillRect(0, CANVAS_H * 0.48, CANVAS_W, CANVAS_H * 0.52);
-
-  // Distant government searchlights — vertical red-orange cones
-  const searchlights = [
-    { x: 0.12 }, { x: 0.48 }, { x: 0.82 },
+  // Céu de entardecer em faixas (pixel art): azul-petróleo no topo,
+  // oliva e dourado apagado perto do horizonte.
+  const bands: Array<[number, string]> = [
+    [0.00, '#26343f'], [0.18, '#2e4048'], [0.36, '#3d4c4c'],
+    [0.52, '#56584a'], [0.68, '#6e6a4c'], [0.82, '#7d744e'],
+    [1.00, '#5c563e'],
   ];
-  for (const sl of searchlights) {
-    const cx = CANVAS_W * sl.x;
-    const sg = ctx.createLinearGradient(cx, CANVAS_H * 0.9, cx, CANVAS_H * 0.25);
-    sg.addColorStop(0, 'rgba(220,50,10,0.10)');
-    sg.addColorStop(1, 'rgba(220,50,10,0)');
-    ctx.fillStyle = sg;
-    ctx.beginPath();
-    ctx.moveTo(cx, CANVAS_H * 0.92);
-    ctx.lineTo(cx - 35, CANVAS_H * 0.22);
-    ctx.lineTo(cx + 35, CANVAS_H * 0.22);
-    ctx.closePath();
-    ctx.fill();
+  for (let i = 0; i < bands.length - 1; i++) {
+    ctx.fillStyle = bands[i][1];
+    const y0 = Math.floor(CANVAS_H * bands[i][0]);
+    const y1 = Math.ceil(CANVAS_H * bands[i + 1][0]);
+    ctx.fillRect(0, y0, CANVAS_W, y1 - y0);
   }
-
-  // Heavy smoke clouds (dark, oppressive)
-  ctx.fillStyle = 'rgba(18,12,10,0.65)';
+  // Nuvens finas em blocos
+  ctx.fillStyle = 'rgba(140,160,165,0.20)';
   const clouds = [
-    { x: 60,  y: 25,  w: 320, h: 45 },
-    { x: 380, y: 15,  w: 240, h: 32 },
-    { x: 620, y: 50,  w: 300, h: 38 },
-    { x: 120, y: 80,  w: 200, h: 28 },
-    { x: 760, y: 8,   w: 170, h: 22 },
+    { x: 40, y: 26, w: 210 }, { x: 330, y: 14, w: 150 },
+    { x: 560, y: 44, w: 260 }, { x: 120, y: 72, w: 170 },
+    { x: 720, y: 20, w: 190 },
   ];
   for (const c of clouds) {
-    ctx.beginPath();
-    ctx.ellipse(c.x, c.y, c.w / 2, c.h / 2, 0, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.fillRect(c.x, c.y, c.w, 7);
+    ctx.fillRect(c.x + 24, c.y + 7, c.w - 70, 6);
+  }
+  // Estrelas fracas no topo
+  ctx.fillStyle = 'rgba(220,230,235,0.5)';
+  for (let i = 0; i < 26; i++) {
+    const v = Math.sin(i * 91.7) * 43758.5;
+    const fx = (v - Math.floor(v)) * CANVAS_W;
+    const fy = ((Math.sin(i * 47.3) * 12543.2) % 1 + 1) % 1 * CANVAS_H * 0.22;
+    ctx.fillRect(Math.floor(fx), Math.floor(fy), 2, 2);
   }
 }
 
@@ -610,46 +593,38 @@ function drawWindowGlow(ctx: CanvasRenderingContext2D, bx: number, by: number, w
 }
 
 export function drawBuildings(ctx: CanvasRenderingContext2D, _buildings: BuildingDef[], camX: number): void {
-  // Prédios refeitos do zero (2026-12-12): cidade gerada por seção com
-  // semente fixa — cada torre tem formato próprio (degraus, topo inclinado,
-  // agulha, caixa d'água, passarela) em 3 camadas de parallax.
+  // Skyline pixel art (referência do Cristiano, 2026-12-12): silhuetas
+  // chapadas em 3 camadas, formatos variados, janelas quentes âmbar.
+  // Coordenadas quantizadas numa grade de 4px pra dar o ar pixelado.
   const rng = (seed: number) => {
     const v = Math.sin(seed * 127.1 + 311.7) * 43758.5453;
     return v - Math.floor(v);
   };
-  const NEON = ['0,220,255', '255,45,120', '170,80,255', '0,255,190', '255,170,0'];
-  const WIN = ['140,230,255', '255,200,110', '255,140,190', '170,255,220'];
-
+  const Q = (v: number) => Math.round(v / 4) * 4;
   const layers = [
-    { parallax: PARALLAX_FAR, section: 340, base: '#100e24', top: '#171233', alpha: 0.85, winAlpha: 0.35, neonAlpha: 0.18, hMin: 210, hMax: 380 },
-    { parallax: PARALLAX_MID, section: 430, base: '#130f2c', top: '#1d1742', alpha: 1, winAlpha: 0.6, neonAlpha: 0.4, hMin: 170, hMax: 330 },
-    { parallax: PARALLAX_NEAR, section: 560, base: '#171233', top: '#241b52', alpha: 1, winAlpha: 0.8, neonAlpha: 0.55, hMin: 130, hMax: 260 },
+    { parallax: PARALLAX_FAR, section: 300, color: '#46536b', win: '255,190,90', winAlpha: 0.45, hMin: 190, hMax: 360, lit: 0.16 },
+    { parallax: PARALLAX_MID, section: 400, color: '#232c49', win: '255,180,70', winAlpha: 0.75, hMin: 150, hMax: 310, lit: 0.26 },
+    { parallax: PARALLAX_NEAR, section: 540, color: '#0b1029', win: '255,176,64', winAlpha: 0.95, hMin: 110, hMax: 240, lit: 0.3 },
   ];
 
   layers.forEach((layer, li) => {
     const startSec = Math.floor((camX * layer.parallax) / layer.section) - 1;
     const endSec = startSec + Math.ceil(CANVAS_W / layer.section) + 2;
-    ctx.save();
-    ctx.globalAlpha = layer.alpha;
     for (let sec = startSec; sec <= endSec; sec++) {
-      const seed = sec * 31 + li * 1013;
-      const w = layer.section * (0.52 + rng(seed + 1) * 0.34);
-      const h = layer.hMin + rng(seed + 2) * (layer.hMax - layer.hMin);
+      const seed = sec * 37 + li * 2027;
+      const w = Q(layer.section * (0.5 + rng(seed + 1) * 0.36));
+      const h = Q(layer.hMin + rng(seed + 2) * (layer.hMax - layer.hMin));
       const wx = sec * layer.section + rng(seed + 3) * (layer.section - w) * 0.7;
-      const sx = wx - camX * layer.parallax;
+      const sx = Q(wx - camX * layer.parallax);
       const sy = GROUND_Y - h;
-      const shape = Math.floor(rng(seed + 4) * 5); // 0 reto, 1 degraus, 2 inclinado, 3 agulha, 4 recuado
-      const neon = NEON[Math.abs(sec + li) % NEON.length];
+      const shape = Math.floor(rng(seed + 4) * 6);
+      // Fachada ocasional toda acesa em laranja (como na referência)
+      const litFacade = li === 1 && rng(seed + 12) < 0.14;
 
-      const grad = ctx.createLinearGradient(sx, sy, sx + w, sy);
-      grad.addColorStop(0, layer.top);
-      grad.addColorStop(1, layer.base);
-      ctx.fillStyle = grad;
-
-      // Silhueta conforme o formato
+      ctx.fillStyle = litFacade ? '#8a4a26' : layer.color;
       ctx.beginPath();
-      if (shape === 1) { // degraus dos dois lados
-        const s1 = w * 0.18, s2 = h * 0.16;
+      if (shape === 1) { // degraus
+        const s1 = Q(w * 0.2), s2 = Q(h * 0.18);
         ctx.moveTo(sx, GROUND_Y);
         ctx.lineTo(sx, sy + s2); ctx.lineTo(sx + s1, sy + s2);
         ctx.lineTo(sx + s1, sy); ctx.lineTo(sx + w - s1, sy);
@@ -657,115 +632,78 @@ export function drawBuildings(ctx: CanvasRenderingContext2D, _buildings: Buildin
         ctx.lineTo(sx + w, GROUND_Y);
       } else if (shape === 2) { // topo inclinado
         ctx.moveTo(sx, GROUND_Y);
-        ctx.lineTo(sx, sy + h * 0.14);
+        ctx.lineTo(sx, sy + Q(h * 0.16));
         ctx.lineTo(sx + w, sy);
         ctx.lineTo(sx + w, GROUND_Y);
-      } else if (shape === 4) { // recuado: corpo estreito sobre base larga
-        const inset = w * 0.22;
+      } else if (shape === 3) { // cúpula (igreja/observatório)
         ctx.moveTo(sx, GROUND_Y);
-        ctx.lineTo(sx, sy + h * 0.42);
-        ctx.lineTo(sx + inset, sy + h * 0.42);
+        ctx.lineTo(sx, sy + Q(h * 0.3));
+        ctx.lineTo(sx + Q(w * 0.14), sy + Q(h * 0.3));
+        ctx.quadraticCurveTo(sx + w / 2, sy - Q(h * 0.22), sx + w - Q(w * 0.14), sy + Q(h * 0.3));
+        ctx.lineTo(sx + w, sy + Q(h * 0.3));
+        ctx.lineTo(sx + w, GROUND_Y);
+      } else if (shape === 4) { // recuado
+        const inset = Q(w * 0.24);
+        ctx.moveTo(sx, GROUND_Y);
+        ctx.lineTo(sx, sy + Q(h * 0.45));
+        ctx.lineTo(sx + inset, sy + Q(h * 0.45));
         ctx.lineTo(sx + inset, sy);
         ctx.lineTo(sx + w - inset, sy);
-        ctx.lineTo(sx + w - inset, sy + h * 0.42);
-        ctx.lineTo(sx + w, sy + h * 0.42);
+        ctx.lineTo(sx + w - inset, sy + Q(h * 0.45));
+        ctx.lineTo(sx + w, sy + Q(h * 0.45));
         ctx.lineTo(sx + w, GROUND_Y);
-      } else { // reto / agulha
+      } else if (shape === 5) { // telhado de duas águas
+        ctx.moveTo(sx, GROUND_Y);
+        ctx.lineTo(sx, sy + Q(h * 0.22));
+        ctx.lineTo(sx + w / 2, sy);
+        ctx.lineTo(sx + w, sy + Q(h * 0.22));
+        ctx.lineTo(sx + w, GROUND_Y);
+      } else {
         ctx.rect(sx, sy, w, h);
       }
       ctx.closePath();
       ctx.fill();
 
-      // Neon na borda esquerda e no topo
-      ctx.save();
-      ctx.shadowColor = `rgba(${neon},0.8)`;
-      ctx.shadowBlur = li === 0 ? 0 : 6;
-      ctx.fillStyle = `rgba(${neon},${layer.neonAlpha})`;
-      const topInset = shape === 1 ? w * 0.18 : shape === 4 ? w * 0.22 : 0;
-      ctx.fillRect(sx + topInset, sy, w - topInset * 2, 2);
-      ctx.fillRect(sx, sy + (shape === 2 ? h * 0.14 : shape === 1 || shape === 4 ? h * 0.16 : 0), 2, h);
-      ctx.restore();
-
-      // Janelas em grade, acesas por semente
-      const cols = Math.max(2, Math.floor(w / 26));
-      const rows = Math.max(3, Math.floor(h / 30));
+      // Janelas quentes em blocos, tamanhos variados
+      const cols = Math.max(2, Math.floor(w / 30));
+      const rows = Math.max(3, Math.floor(h / 34));
       for (let cxI = 0; cxI < cols; cxI++) {
         for (let cyI = 0; cyI < rows; cyI++) {
-          const wxp = sx + 12 + cxI * ((w - 24) / Math.max(1, cols - 1));
-          const wyp = sy + 18 + cyI * ((h - 36) / Math.max(1, rows - 1));
-          const lit = rng(seed + cxI * 17 + cyI * 131) < 0.34;
-          if (lit) {
-            const wc = WIN[Math.floor(rng(seed + cxI * 7 + cyI * 57) * WIN.length)];
-            ctx.fillStyle = `rgba(${wc},${layer.winAlpha})`;
-          } else {
-            ctx.fillStyle = 'rgba(34,42,78,0.85)';
-          }
-          ctx.fillRect(wxp - 4, wyp - 5, 8, 10);
+          if (rng(seed + cxI * 19 + cyI * 149) >= layer.lit) continue;
+          const wxp = Q(sx + 14 + cxI * ((w - 28) / Math.max(1, cols - 1)));
+          const wyp = Q(sy + 22 + cyI * ((h - 44) / Math.max(1, rows - 1)));
+          const big = rng(seed + cxI * 3 + cyI * 71) < 0.18;
+          ctx.fillStyle = litFacade
+            ? 'rgba(30,16,10,0.85)'
+            : `rgba(${layer.win},${layer.winAlpha})`;
+          ctx.fillRect(wxp - (big ? 7 : 4), wyp - (big ? 9 : 6), big ? 14 : 8, big ? 18 : 12);
         }
       }
 
-      // Agulha/antena com luz vermelha piscando
-      if (shape === 3 || rng(seed + 5) < 0.3) {
-        const ax = sx + w * (0.3 + rng(seed + 6) * 0.4);
-        const ah = 34 + rng(seed + 7) * 40;
-        ctx.strokeStyle = 'rgba(60,66,110,0.9)';
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.moveTo(ax, sy);
-        ctx.lineTo(ax, sy - ah);
-        ctx.stroke();
-        const blink = (Math.floor(performance.now() / 900) + Math.abs(sec)) % 2 === 0;
-        ctx.fillStyle = blink ? 'rgba(255,40,40,0.95)' : 'rgba(255,40,40,0.25)';
-        ctx.beginPath();
-        ctx.arc(ax, sy - ah, 3, 0, Math.PI * 2);
-        ctx.fill();
+      // Antena com luzinha no topo
+      if (rng(seed + 5) < 0.4) {
+        const ax = Q(sx + w * (0.3 + rng(seed + 6) * 0.4));
+        const ah = Q(30 + rng(seed + 7) * 42);
+        ctx.fillStyle = layer.color;
+        ctx.fillRect(ax - 2, sy - ah, 4, ah);
+        ctx.fillRect(ax - 9, sy - ah + 10, 18, 3);
+        const blink = (Math.floor(performance.now() / 1000) + Math.abs(sec)) % 2 === 0;
+        ctx.fillStyle = blink ? 'rgba(255,90,70,0.95)' : 'rgba(255,90,70,0.3)';
+        ctx.fillRect(ax - 2, sy - ah - 5, 5, 5);
       }
 
-      // Caixa d'água ocasional
-      if (li > 0 && rng(seed + 8) < 0.22) {
-        const tx = sx + w * 0.68;
-        ctx.fillStyle = '#0d0a20';
-        ctx.fillRect(tx - 13, sy - 26, 26, 20);
+      // Caixa d'água
+      if (li > 0 && rng(seed + 8) < 0.2) {
+        const tx = Q(sx + w * 0.7);
+        ctx.fillStyle = layer.color;
+        ctx.fillRect(tx - 14, sy - 28, 28, 20);
         ctx.beginPath();
-        ctx.moveTo(tx - 15, sy - 26); ctx.lineTo(tx, sy - 38); ctx.lineTo(tx + 15, sy - 26);
+        ctx.moveTo(tx - 16, sy - 28); ctx.lineTo(tx, sy - 40); ctx.lineTo(tx + 16, sy - 28);
         ctx.closePath(); ctx.fill();
-        ctx.strokeStyle = 'rgba(60,66,110,0.9)';
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.moveTo(tx - 10, sy - 6); ctx.lineTo(tx - 10, sy);
-        ctx.moveTo(tx + 10, sy - 6); ctx.lineTo(tx + 10, sy);
-        ctx.stroke();
-      }
-
-      // Passarela neon ligando à próxima torre (camada do meio)
-      if (li === 1 && rng(seed + 9) < 0.35) {
-        const by = sy + h * (0.3 + rng(seed + 10) * 0.3);
-        ctx.fillStyle = 'rgba(16,12,36,0.95)';
-        ctx.fillRect(sx + w, by, layer.section - w + 30, 7);
-        ctx.fillStyle = `rgba(${neon},0.45)`;
-        ctx.fillRect(sx + w, by, layer.section - w + 30, 2);
-      }
-
-      // Câmera de vigilância na camada próxima (identidade Bravuna)
-      if (li === 2) {
-        const camX2 = sx + w * 0.5;
-        const camY2 = sy + h * 0.18;
-        ctx.strokeStyle = '#232038';
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.moveTo(camX2, camY2 - 10);
-        ctx.lineTo(camX2, camY2);
-        ctx.lineTo(camX2 + 12, camY2);
-        ctx.stroke();
-        ctx.fillStyle = '#191630';
-        ctx.fillRect(camX2 + 9, camY2 - 5, 14, 9);
-        ctx.fillStyle = 'rgba(255,20,20,0.95)';
-        ctx.beginPath();
-        ctx.arc(camX2 + 21, camY2 - 1, 2.5, 0, Math.PI * 2);
-        ctx.fill();
+        ctx.fillRect(tx - 11, sy - 8, 4, 8);
+        ctx.fillRect(tx + 7, sy - 8, 4, 8);
       }
     }
-    ctx.restore();
   });
 }
 
