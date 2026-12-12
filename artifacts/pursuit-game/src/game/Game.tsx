@@ -1400,6 +1400,38 @@ export default function Game() {
   const [rankingSubmittedRank, setRankingSubmittedRank] = useState<number | null>(null);
   // Leitor do Capítulo 1 do livro "O Preço da Ordem".
   const [chapterOpen, setChapterOpen] = useState(false);
+  const chapterScrollRef = useRef<HTMLDivElement | null>(null);
+  // Rolar o capítulo segurando ↑/↓ (ou W/S)
+  useEffect(() => {
+    if (!chapterOpen) return;
+    const held = new Set<string>();
+    let raf = 0;
+    const tick = () => {
+      const el = chapterScrollRef.current;
+      if (el) {
+        if (held.has('down')) el.scrollTop += 9;
+        if (held.has('up')) el.scrollTop -= 9;
+      }
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    const down = (e: KeyboardEvent) => {
+      if (e.code === 'ArrowDown' || e.code === 'KeyS') { held.add('down'); e.preventDefault(); }
+      if (e.code === 'ArrowUp' || e.code === 'KeyW') { held.add('up'); e.preventDefault(); }
+      if (e.code === 'Escape') setChapterOpen(false);
+    };
+    const up = (e: KeyboardEvent) => {
+      if (e.code === 'ArrowDown' || e.code === 'KeyS') held.delete('down');
+      if (e.code === 'ArrowUp' || e.code === 'KeyW') held.delete('up');
+    };
+    window.addEventListener('keydown', down);
+    window.addEventListener('keyup', up);
+    return () => {
+      cancelAnimationFrame(raf);
+      window.removeEventListener('keydown', down);
+      window.removeEventListener('keyup', up);
+    };
+  }, [chapterOpen]);
   const rankingShownForSeriesRef = useRef(false);
   // Token de largada assinado pelo servidor (relógio dele): pedido no
   // início da corrida/história e enviado junto com o tempo.
@@ -8866,7 +8898,7 @@ export default function Game() {
                 style={{ background: 'none', border: 'none', color: '#f0ead8', cursor: 'pointer', fontSize: 16, lineHeight: 1 }}
               >✕</button>
             </div>
-            <div style={{ overflowY: 'auto', background: '#000' }}>
+            <div ref={chapterScrollRef} style={{ overflowY: 'auto', background: '#000' }}>
               <div style={{ background: '#232323', border: '1px solid rgba(200,160,75,0.3)', borderRadius: 2, width: '680px', maxWidth: 'calc(100% - 24px)', margin: '20px auto', padding: '36px 48px 28px', color: '#ece7db' }}>
               <div style={{ textAlign: 'center', marginBottom: 28 }}>
                 <div style={{ fontSize: 12, letterSpacing: 3, color: '#9a917e', marginBottom: 10 }}>PARTE I — A QUEDA E O REFÚGIO</div>
