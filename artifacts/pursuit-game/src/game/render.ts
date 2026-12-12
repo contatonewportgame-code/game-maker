@@ -345,18 +345,6 @@ function drawSingleFireEscapeBuilding(
   const METAL_LIGHT  = '#888890';
   const METAL_HIGHLIGHT = 'rgba(200,200,210,0.55)';
 
-  // Pilar vertical principal (encostado no prédio)
-  ctx.fillStyle = METAL_DARK;
-  ctx.fillRect(buildingWallX - 6, GROUND_Y - topFloorH, 14, topFloorH);
-  ctx.fillStyle = METAL_HIGHLIGHT;
-  ctx.fillRect(buildingWallX - 6, GROUND_Y - topFloorH, 2, topFloorH);
-
-  // Pilar de canto esquerdo da escada (estrutura externa)
-  ctx.fillStyle = METAL_DARK;
-  ctx.fillRect(platScreenX - 6, GROUND_Y - topFloorH, 11, topFloorH);
-  ctx.fillStyle = METAL_HIGHLIGHT;
-  ctx.fillRect(platScreenX - 6, GROUND_Y - topFloorH, 2, topFloorH);
-
   // Cada landing: grade metálica + corrimão + escada para o próximo andar
   FE_FLOORS_Y.forEach((floorH, idx) => {
     const platY = GROUND_Y - floorH;
