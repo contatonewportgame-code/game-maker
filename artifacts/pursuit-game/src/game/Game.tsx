@@ -66,7 +66,7 @@ import {
   drawSky, drawBuildings, drawAlleyDetails, drawJunkyardBackdrop, drawFireEscapeBuilding, drawFireEscapeFloors, drawGround, drawRiver, drawPotholes, drawShantyVillage, drawStaircase, drawStaircaseBuildingWall, drawHouseAfterStaircase, drawBlockingWall,
   drawStreetBuildings, drawPlatforms, drawFlyingTires, drawTireHideouts,
   drawStartingBackWall, drawPlayer, drawDrone, drawBullets, drawParticles,
-  drawHUD, drawControls, drawMenuScreen, drawGameOverScreen, drawPauseScreen, getMenuHitAreas, getPauseHitAreas, getOptionsHitAreas,
+  drawHUD, drawControls, drawMenuScreen, drawGameOverScreen, drawPauseScreen, getMenuHitAreas, getPauseHitAreas, getOptionsHitAreas, getGameOverHitAreas,
   drawEditorUI, getMusicVolumeSliderRect, getSfxCategoryVolumeSliderRect, drawDogs, drawBystanders, drawVictoryScreen, drawRaceDefeatScreen, drawEndingBuilding,
   drawOptionsScreen, drawTrainingRoom, drawPlayerPoseEditorHandles, drawHoracioSpriteInfo, drawBystanderInfo, getBystanderPanelLayout,
   getHoracioVolumePanelLayout, drawHoracioVolumePanel,
@@ -3732,7 +3732,13 @@ export default function Game() {
       if (drag) {
         const dx = wx - drag.startWX;
         const dy = wy - drag.startWY;
-        if (Math.abs(dx) > 1 || Math.abs(dy) > 1) drag.hasMoved = true;
+        // Limiar de arrasto: só clicar (sem arrastar de verdade) não
+        // move o objeto — antes 1px de tremida disparava o snap, o
+        // objeto pulava sozinho e o auto-save gravava a posição errada.
+        if (!drag.hasMoved && Math.abs(dx) <= 6 && Math.abs(dy) <= 6) {
+          // ainda é clique, não arrasto
+        } else {
+        drag.hasMoved = true;
         const p = platformsRef.current[editorSelectedIdxRef.current];
         if (p) {
           if (drag.editingCrop) {
@@ -4024,6 +4030,7 @@ export default function Game() {
             }
           }
         }
+        }
         return;
       }
 
@@ -4053,6 +4060,20 @@ export default function Game() {
     const onCanvasMouseDown = (e: MouseEvent) => {
       const gs = gsRef.current;
       if (!gs) return;
+
+        // Clique/toque no MENU INICIAL da tela de capturado
+      if (gs.gamePhase === 'gameover' && e.button === 0) {
+        const canvas = canvasRef.current;
+        if (!canvas) return;
+        const rect = canvas.getBoundingClientRect();
+        const mx = (e.clientX - rect.left) * (CANVAS_W / rect.width);
+        const my = (e.clientY - rect.top) * (CANVAS_H / rect.height);
+        const { menuBtn } = getGameOverHitAreas();
+        if (mx >= menuBtn.x && mx <= menuBtn.x + menuBtn.w && my >= menuBtn.y && my <= menuBtn.y + menuBtn.h) {
+          spaceJustPressed.current = true;
+        }
+        return;
+      }
 
         // Clique/toque no VOLTAR das opções
       if (gs.gamePhase === 'menu' && showOptionsRef.current && e.button === 0) {

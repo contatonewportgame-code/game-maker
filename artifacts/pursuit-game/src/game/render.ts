@@ -7036,64 +7036,139 @@ export function drawRaceDefeatScreen(ctx: CanvasRenderingContext2D, score: numbe
   ctx.textAlign = 'left';
 }
 
+// Geometria do botão da tela de capturado (desenho e clique compartilham)
+export function getGameOverHitAreas() {
+  const cx = CANVAS_W / 2;
+  const cy = CANVAS_H / 2;
+  return { menuBtn: { x: cx - 150, y: cy + 74, w: 300, h: 44 } };
+}
+
 export function drawGameOverScreen(ctx: CanvasRenderingContext2D, score: number, time: number): void {
-  ctx.fillStyle = 'rgba(0,0,0,0.78)';
+  ctx.fillStyle = 'rgba(4,6,16,0.78)';
   ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
 
   const cx = CANVAS_W / 2;
   const cy = CANVAS_H / 2;
+  const panelX = cx - 210;
+  const panelY = cy - 148;
+  const panelW = 420;
+  const panelH = 296;
 
-  ctx.fillStyle = 'rgba(18,15,30,0.97)';
-  ctx.fillRect(cx - 210, cy - 130, 420, 262);
-  ctx.strokeStyle = 'rgba(200,50,50,0.8)';
+  // Painel — mesmo cartão da tela inicial/pausa/opções
+  ctx.save();
+  ctx.shadowColor = 'rgba(0,0,0,0.75)';
+  ctx.shadowBlur = 42;
+  ctx.shadowOffsetY = 10;
+  const panelGrad = ctx.createLinearGradient(0, panelY, 0, panelY + panelH);
+  panelGrad.addColorStop(0, 'rgba(17,22,42,0.96)');
+  panelGrad.addColorStop(1, 'rgba(9,11,24,0.97)');
+  ctx.beginPath();
+  ctx.roundRect(panelX, panelY, panelW, panelH, 14);
+  ctx.fillStyle = panelGrad;
+  ctx.fill();
+  ctx.restore();
+  ctx.beginPath();
+  ctx.roundRect(panelX, panelY, panelW, panelH, 14);
+  ctx.strokeStyle = 'rgba(200,160,75,0.55)';
   ctx.lineWidth = 1;
-  ctx.strokeRect(cx - 210, cy - 130, 420, 262);
-  ctx.fillStyle = 'rgba(255,60,60,0.6)';
-  ctx.fillRect(cx - 210, cy - 130, 420, 3);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(panelX + 16, panelY + 1.5);
+  ctx.lineTo(panelX + panelW - 16, panelY + 1.5);
+  ctx.strokeStyle = 'rgba(180,210,255,0.28)';
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.roundRect(panelX + 5, panelY + 5, panelW - 10, panelH - 10, 10);
+  ctx.strokeStyle = 'rgba(200,160,75,0.22)';
+  ctx.stroke();
 
   ctx.textAlign = 'center';
 
-  // Drone protocol message
-  ctx.fillStyle = 'rgba(255,80,80,0.55)';
-  ctx.font = '9px monospace';
-  ctx.fillText('PROTOCOLO DE RESISTÊNCIA — ALVO NEUTRALIZADO', cx, cy - 108);
-
-  ctx.fillStyle = '#cc4444';
-  ctx.font = 'bold 34px monospace';
-  ctx.fillText('CAPTURADO', cx, cy - 68);
-
-  // Stats
-  ctx.fillStyle = 'rgba(200,190,220,0.7)';
-  ctx.font = '12px monospace';
-  ctx.fillText(`DISTÂNCIA: ${Math.floor(score / 10)}m`, cx, cy - 38);
-  const secs = Math.floor(time / 1000);
-  ctx.fillText(
-    `TEMPO: ${String(Math.floor(secs / 60)).padStart(2,'0')}:${String(secs % 60).padStart(2,'0')}`,
-    cx, cy - 20
-  );
-
-  // Divider
-  ctx.strokeStyle = 'rgba(80,75,110,0.35)';
+  // Olho de vigilância pulsante — o drone venceu
+  const now = performance.now();
+  const eyePulse = 0.6 + 0.4 * Math.sin(now * 0.005);
+  const eyeG = ctx.createRadialGradient(cx, panelY + 22, 0, cx, panelY + 22, 15);
+  eyeG.addColorStop(0, `rgba(255,60,50,${0.7 * eyePulse})`);
+  eyeG.addColorStop(1, 'rgba(255,60,50,0)');
+  ctx.fillStyle = eyeG;
   ctx.beginPath();
-  ctx.moveTo(cx - 170, cy - 6);
-  ctx.lineTo(cx + 170, cy - 6);
+  ctx.arc(cx, panelY + 22, 15, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#ff4a3d';
+  ctx.beginPath();
+  ctx.arc(cx, panelY + 22, 3, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = 'rgba(255,120,110,0.75)';
+  ctx.font = '9px monospace';
+  ctx.fillText('PROTOCOLO DE RESISTÊNCIA — ALVO NEUTRALIZADO', cx, panelY + 48);
+
+  ctx.save();
+  ctx.shadowColor = 'rgba(255,60,50,0.65)';
+  ctx.shadowBlur = 18;
+  const titleGrad = ctx.createLinearGradient(0, panelY + 56, 0, panelY + 92);
+  titleGrad.addColorStop(0, '#ffb3ab');
+  titleGrad.addColorStop(0.55, '#ff6b5e');
+  titleGrad.addColorStop(1, '#d92c1e');
+  ctx.fillStyle = titleGrad;
+  ctx.font = 'bold 36px monospace';
+  ctx.fillText('CAPTURADO', cx, panelY + 90);
+  ctx.restore();
+
+  const lineGrad = ctx.createLinearGradient(cx - 165, 0, cx + 165, 0);
+  lineGrad.addColorStop(0, 'rgba(255,70,60,0)');
+  lineGrad.addColorStop(0.5, 'rgba(255,70,60,0.75)');
+  lineGrad.addColorStop(1, 'rgba(255,70,60,0)');
+  ctx.strokeStyle = lineGrad;
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(cx - 165, panelY + 104);
+  ctx.lineTo(cx + 165, panelY + 104);
   ctx.stroke();
 
-  // Rescue moment quote from the book
-  ctx.fillStyle = 'rgba(140,130,165,0.5)';
-  ctx.font = 'italic 10px monospace';
-  ctx.fillText('"Se eu sumir agora → quem nota?"', cx, cy + 12);
-  ctx.fillText('"Se eu gritar → quem escuta?"', cx, cy + 28);
+  const secs = Math.floor(time / 1000);
+  ctx.fillStyle = 'rgba(219,240,255,0.9)';
+  ctx.font = '13px monospace';
+  ctx.fillText(`DISTÂNCIA: ${Math.floor(score / 10)}m`, cx, panelY + 130);
+  ctx.fillText(
+    `TEMPO: ${String(Math.floor(secs / 60)).padStart(2, '0')}:${String(secs % 60).padStart(2, '0')}`,
+    cx, panelY + 150,
+  );
 
-  // The rescue
-  ctx.fillStyle = 'rgba(180,175,210,0.75)';
+  ctx.fillStyle = 'rgba(200,224,255,0.6)';
+  ctx.font = 'italic 11px monospace';
+  ctx.fillText('"Se eu sumir agora → quem nota?"', cx, panelY + 180);
+  ctx.fillText('"Se eu gritar → quem escuta?"', cx, panelY + 198);
+  ctx.fillStyle = 'rgba(232,200,122,0.8)';
   ctx.font = '11px monospace';
-  ctx.fillText('— O PREÇO DA ORDEM, Cap. 1', cx, cy + 50);
+  ctx.fillText('— O PREÇO DA ORDEM, Cap. 1', cx, panelY + 220);
 
-  const blink = Math.floor(Date.now() / 600) % 2 === 0;
-  ctx.fillStyle = blink ? 'rgba(0,200,255,0.85)' : 'rgba(0,200,255,0.35)';
-  ctx.font = 'bold 13px monospace';
-  ctx.fillText('[ ESPAÇO — MENU INICIAL ]', cx, cy + 92);
+  // Botão MENU INICIAL azul, como os do menu
+  const { menuBtn } = getGameOverHitAreas();
+  const g = ctx.createLinearGradient(0, menuBtn.y, 0, menuBtn.y + menuBtn.h);
+  g.addColorStop(0, '#5db2ff');
+  g.addColorStop(0.5, '#2f7de1');
+  g.addColorStop(1, '#1d5fc0');
+  ctx.beginPath();
+  ctx.roundRect(menuBtn.x, menuBtn.y, menuBtn.w, menuBtn.h, 7);
+  ctx.fillStyle = g;
+  ctx.fill();
+  ctx.beginPath();
+  ctx.roundRect(menuBtn.x + 2, menuBtn.y + 2, menuBtn.w - 4, menuBtn.h / 2 - 2, 5);
+  ctx.fillStyle = 'rgba(255,255,255,0.20)';
+  ctx.fill();
+  ctx.save();
+  ctx.shadowColor = 'rgba(125,211,252,1.0)';
+  ctx.shadowBlur = 14;
+  ctx.strokeStyle = 'rgba(125,211,252,1.0)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.roundRect(menuBtn.x, menuBtn.y, menuBtn.w, menuBtn.h, 7);
+  ctx.stroke();
+  ctx.restore();
+  ctx.fillStyle = '#ffffff';
+  ctx.font = 'bold 16px monospace';
+  ctx.fillText('MENU INICIAL', cx, menuBtn.y + menuBtn.h / 2 + 6);
 
   ctx.textAlign = 'left';
 }
