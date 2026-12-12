@@ -5768,12 +5768,12 @@ export function getOptionsHitAreas() {
     droneNext: { x: cx + 126, y: cy - 30, w: 44, h: 44 },
     droneBackBtn: { x: cx - 122, y: cy + 118, w: 118, h: 34 },
     droneOkBtn: { x: cx + 4, y: cy + 118, w: 118, h: 34 },
-    musicPhasePlay: { x: cx + 104, y: cy - 62, w: 40, h: 40 },
-    musicMenuPlay: { x: cx + 104, y: cy + 28, w: 40, h: 40 },
-    musicPhasePrev: { x: cx - 190, y: cy - 62, w: 40, h: 40 },
-    musicPhaseNext: { x: cx + 56, y: cy - 62, w: 40, h: 40 },
-    musicMenuPrev: { x: cx - 190, y: cy + 28, w: 40, h: 40 },
-    musicMenuNext: { x: cx + 56, y: cy + 28, w: 40, h: 40 },
+    musicPhasePlay: { x: cx + 115, y: cy - 62, w: 40, h: 40 },
+    musicMenuPlay: { x: cx + 115, y: cy + 28, w: 40, h: 40 },
+    musicPhasePrev: { x: cx - 175, y: cy - 62, w: 40, h: 40 },
+    musicPhaseNext: { x: cx + 65, y: cy - 62, w: 40, h: 40 },
+    musicMenuPrev: { x: cx - 175, y: cy + 28, w: 40, h: 40 },
+    musicMenuNext: { x: cx + 65, y: cy + 28, w: 40, h: 40 },
   };
 }
 
@@ -5940,7 +5940,7 @@ export function drawOptionsScreen(
     arrow(areas.musicPhaseNext, '▶');
     ctx.fillStyle = 'rgba(219,240,255,0.95)';
     ctx.font = 'bold 15px monospace';
-    ctx.fillText(musicPhase, cx, panelY + 152);
+    ctx.fillText(musicPhase, cx - 35, panelY + 152);
     ctx.fillStyle = 'rgba(232,200,122,0.85)';
     ctx.font = 'bold 10px monospace';
     ctx.fillText('M Ú S I C A   D A   T E L A   I N I C I A L', cx, panelY + 198);
@@ -5948,7 +5948,7 @@ export function drawOptionsScreen(
     arrow(areas.musicMenuNext, '▶');
     ctx.fillStyle = 'rgba(219,240,255,0.95)';
     ctx.font = 'bold 15px monospace';
-    ctx.fillText(musicMenu, cx, panelY + 242);
+    ctx.fillText(musicMenu, cx - 35, panelY + 242);
     const playBtn = (btn: { x: number; y: number; w: number; h: number }, playing: boolean) => {
       const bx = btn.x + btn.w / 2;
       const by = btn.y + btn.h / 2;
@@ -7313,52 +7313,138 @@ export function drawVictoryScreen(
   time: number,
   isRaceVictory = false,
 ): void {
-  ctx.fillStyle = 'rgba(0,0,0,0.97)';
+  ctx.fillStyle = 'rgba(4,6,16,0.82)';
   ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
 
   const cx = CANVAS_W / 2;
   const cy = CANVAS_H / 2;
+  const panelW = 460;
+  const panelH = 340;
+  const panelX = cx - panelW / 2;
+  const panelY = cy - panelH / 2;
 
-  ctx.fillStyle = 'rgba(18,22,18,0.99)';
-  ctx.fillRect(cx - 220, cy - 145, 440, 295);
-  ctx.strokeStyle = 'rgba(60,190,100,0.65)';
-  ctx.lineWidth = 1;
-  ctx.strokeRect(cx - 220, cy - 145, 440, 295);
-  ctx.fillStyle = 'rgba(60,190,100,0.55)';
-  ctx.fillRect(cx - 220, cy - 145, 440, 3);
-
-  ctx.textAlign = 'center';
-
-  ctx.fillStyle = '#3ec870';
-  ctx.font = 'bold 36px monospace';
-  ctx.fillText(isRaceVictory ? 'VOCÊ VENCEU' : 'ESCAPOU', cx, cy - 80);
-
-  ctx.fillStyle = 'rgba(200,190,220,0.65)';
-  ctx.font = '12px monospace';
-  ctx.fillText(`DISTÂNCIA: ${Math.floor(score / 10)}m`, cx, cy - 48);
-  const secs = Math.floor(time / 1000);
-  ctx.fillText(
-    `TEMPO: ${String(Math.floor(secs / 60)).padStart(2, '0')}:${String(secs % 60).padStart(2, '0')}`,
-    cx, cy - 30
-  );
-
-  ctx.strokeStyle = 'rgba(80,75,110,0.35)';
-  ctx.lineWidth = 1;
+  // Cartão no padrão novo: azul-marinho, moldura dourada, olho pulsante
+  ctx.save();
+  ctx.shadowColor = 'rgba(0,0,0,0.75)';
+  ctx.shadowBlur = 42;
+  ctx.shadowOffsetY = 10;
+  const panelGrad = ctx.createLinearGradient(0, panelY, 0, panelY + panelH);
+  panelGrad.addColorStop(0, 'rgba(17,22,42,0.96)');
+  panelGrad.addColorStop(1, 'rgba(9,11,24,0.97)');
   ctx.beginPath();
-  ctx.moveTo(cx - 180, cy - 16);
-  ctx.lineTo(cx + 180, cy - 16);
+  ctx.roundRect(panelX, panelY, panelW, panelH, 14);
+  ctx.fillStyle = panelGrad;
+  ctx.fill();
+  ctx.restore();
+  ctx.beginPath();
+  ctx.roundRect(panelX, panelY, panelW, panelH, 14);
+  ctx.strokeStyle = 'rgba(200,160,75,0.55)';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.roundRect(panelX + 5, panelY + 5, panelW - 10, panelH - 10, 10);
+  ctx.strokeStyle = 'rgba(200,160,75,0.22)';
   ctx.stroke();
 
-   if (isRaceVictory) {
-     ctx.fillStyle = 'rgba(140,220,165,0.78)';
-     ctx.font = 'bold 13px monospace';
-     ctx.fillText('RIVAL VENCIDO', cx, cy + 28);
-   }
+  ctx.textAlign = 'center';
+  const now = performance.now();
+  const eyePulse = 0.6 + 0.4 * Math.sin(now * 0.005);
+  const eyeG = ctx.createRadialGradient(cx, panelY + 24, 0, cx, panelY + 24, 15);
+  eyeG.addColorStop(0, `rgba(255,60,50,${0.55 * eyePulse})`);
+  eyeG.addColorStop(1, 'rgba(255,60,50,0)');
+  ctx.fillStyle = eyeG;
+  ctx.beginPath();
+  ctx.arc(cx, panelY + 24, 15, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#ff4a3d';
+  ctx.beginPath();
+  ctx.arc(cx, panelY + 24, 3, 0, Math.PI * 2);
+  ctx.fill();
 
-  const blink = Math.floor(Date.now() / 600) % 2 === 0;
-  ctx.fillStyle = blink ? 'rgba(60,200,100,0.90)' : 'rgba(60,200,100,0.32)';
+  ctx.save();
+  ctx.shadowColor = 'rgba(90,160,255,0.65)';
+  ctx.shadowBlur = 16;
+  const titleGrad = ctx.createLinearGradient(0, panelY + 36, 0, panelY + 68);
+  titleGrad.addColorStop(0, '#ffffff');
+  titleGrad.addColorStop(0.55, '#cfe4ff');
+  titleGrad.addColorStop(1, '#7fb2ff');
+  ctx.fillStyle = titleGrad;
+  ctx.font = 'bold 34px monospace';
+  ctx.fillText(isRaceVictory ? 'VOCÊ VENCEU' : 'ESCAPOU', cx, panelY + 66);
+  ctx.restore();
+
+  const lineGrad = ctx.createLinearGradient(cx - 165, 0, cx + 165, 0);
+  lineGrad.addColorStop(0, 'rgba(255,70,60,0)');
+  lineGrad.addColorStop(0.5, 'rgba(255,70,60,0.75)');
+  lineGrad.addColorStop(1, 'rgba(255,70,60,0)');
+  ctx.strokeStyle = lineGrad;
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(cx - 165, panelY + 80);
+  ctx.lineTo(cx + 165, panelY + 80);
+  ctx.stroke();
+
+  const secs = Math.floor(time / 1000);
+  ctx.fillStyle = 'rgba(219,240,255,0.9)';
+  ctx.font = '12px monospace';
+  ctx.fillText(
+    `DISTÂNCIA: ${Math.floor(score / 10)}m   ·   TEMPO: ${String(Math.floor(secs / 60)).padStart(2, '0')}:${String(secs % 60).padStart(2, '0')}`,
+    cx, panelY + 104,
+  );
+
+  if (isRaceVictory) {
+    ctx.fillStyle = 'rgba(232,200,122,0.9)';
+    ctx.font = 'bold 13px monospace';
+    ctx.fillText('RIVAL VENCIDO', cx, panelY + 150);
+  } else {
+    // Fecho do capítulo 1: o resgate entre os muros
+    ctx.fillStyle = 'rgba(219,240,255,0.88)';
+    ctx.font = 'italic 13px monospace';
+    const lines = [
+      'Mas alguém o puxou. Rápido. Firme.',
+      'Um braço saiu da parede.',
+      '— Shhh... fica quieto, porra.',
+      'O drone passou. Escaneou a área.',
+      'Nada.',
+      'E foi embora.',
+    ];
+    lines.forEach((line, i) => {
+      ctx.fillStyle = line.startsWith('—')
+        ? 'rgba(232,200,122,0.95)'
+        : 'rgba(219,240,255,0.88)';
+      ctx.fillText(line, cx, panelY + 140 + i * 21);
+    });
+  }
+
+  // Botão azul no padrão do menu
+  const btnW = 240;
+  const btnH = 34;
+  const btnX = cx - btnW / 2;
+  const btnY = panelY + panelH - 56;
+  const g = ctx.createLinearGradient(0, btnY, 0, btnY + btnH);
+  g.addColorStop(0, '#5db2ff');
+  g.addColorStop(0.5, '#2f7de1');
+  g.addColorStop(1, '#1d5fc0');
+  ctx.beginPath();
+  ctx.roundRect(btnX, btnY, btnW, btnH, 7);
+  ctx.fillStyle = g;
+  ctx.fill();
+  ctx.beginPath();
+  ctx.roundRect(btnX + 2, btnY + 2, btnW - 4, btnH / 2 - 2, 5);
+  ctx.fillStyle = 'rgba(255,255,255,0.20)';
+  ctx.fill();
+  ctx.save();
+  ctx.shadowColor = 'rgba(125,211,252,1.0)';
+  ctx.shadowBlur = 14;
+  ctx.strokeStyle = 'rgba(125,211,252,1.0)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.roundRect(btnX, btnY, btnW, btnH, 7);
+  ctx.stroke();
+  ctx.restore();
+  ctx.fillStyle = '#ffffff';
   ctx.font = 'bold 13px monospace';
-  ctx.fillText('[ ESPAÇO — CORRER DE NOVO ]', cx, cy + 100);
+  ctx.fillText('ESPAÇO — CORRER DE NOVO', cx, btnY + btnH / 2 + 5);
 
   ctx.textAlign = 'left';
 }

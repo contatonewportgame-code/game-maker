@@ -5505,15 +5505,16 @@ export default function Game() {
           if (optionsViewRef.current === 'drones') {
             if (raceLeftJustPressed.current) { cycleDroneSkin(-1); raceLeftJustPressed.current = false; }
             if (raceRightJustPressed.current) { cycleDroneSkin(1); raceRightJustPressed.current = false; }
-            if (enterJustPressed.current) { confirmDroneSkin(); enterJustPressed.current = false; }
+            if (enterJustPressed.current || spaceJustPressed.current) { confirmDroneSkin(); enterJustPressed.current = false; spaceJustPressed.current = false; }
             if (escJustPressed.current) { optionsViewRef.current = 'main'; escJustPressed.current = false; }
             spaceJustPressed.current = false;
           }
           if (optionsViewRef.current === 'main') {
             if (pauseUpJustPressed.current) { optionsFocusRef.current = (optionsFocusRef.current + 2) % 3; pauseUpJustPressed.current = false; }
             if (pauseDownJustPressed.current) { optionsFocusRef.current = (optionsFocusRef.current + 1) % 3; pauseDownJustPressed.current = false; }
-            if (enterJustPressed.current) {
+            if (enterJustPressed.current || spaceJustPressed.current) {
               enterJustPressed.current = false;
+              spaceJustPressed.current = false;
               if (optionsFocusRef.current === 0) {
                 pendingDroneSkinRef.current = droneSkinRef.current;
                 optionsViewRef.current = 'drones';
@@ -5539,7 +5540,7 @@ export default function Game() {
               pauseUpJustPressed.current = false;
               pauseDownJustPressed.current = false;
             }
-            if (enterJustPressed.current) { confirmMusic(); enterJustPressed.current = false; }
+            if (enterJustPressed.current || spaceJustPressed.current) { confirmMusic(); enterJustPressed.current = false; spaceJustPressed.current = false; }
             if (escJustPressed.current) { discardMusic(); escJustPressed.current = false; }
             spaceJustPressed.current = false;
           }
