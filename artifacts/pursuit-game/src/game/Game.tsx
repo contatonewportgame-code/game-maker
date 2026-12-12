@@ -8910,7 +8910,7 @@ export default function Game() {
           >
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', background: '#161616', borderBottom: '1px solid rgba(200,160,75,0.3)', padding: '10px 16px', flexShrink: 0 }}>
               <span style={{ color: '#f0ead8', fontSize: 13, letterSpacing: 0.5, fontFamily: 'monospace' }}>
-                O PREÇO DA ORDEM — CAPÍTULO 1
+                {t('O PREÇO DA ORDEM — CAPÍTULO 1')}
               </span>
               <button
                 onClick={() => setChapterOpen(false)}
