@@ -4945,7 +4945,7 @@ export function drawHUD(
     ctx.font = '10px monospace';
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
-    ctx.fillText('FASE', CANVAS_W - 207, 20);
+    ctx.fillText('RUN', CANVAS_W - 207, 20);
     ctx.textAlign = 'right';
     ctx.fillText(`${Math.floor(phasePct * 100)}%`, CANVAS_W - 14, 20);
     ctx.textAlign = 'left';
