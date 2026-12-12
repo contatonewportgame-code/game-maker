@@ -3436,7 +3436,7 @@ export function drawPlayer(
     // Inset 1px on each side to avoid sub-pixel bleeding between adjacent frames
     const srcX = frame * frameW + 1;
     const srcW = frameW - 2;
-    const defaultDisplayH = 200;
+    const defaultDisplayH = 178;
     const displayH = ov?.dh ?? defaultDisplayH;
     const displayW = ov?.dw ?? Math.round(displayH * (srcW / frameH));
     const anchorX = px + p.w / 2;
@@ -3484,9 +3484,6 @@ export function drawPlayer(
     ctx.beginPath();
     ctx.rect(destX, destY, displayW, displayH);
     ctx.clip();
-    // Sprite do giro é escuro e sumia contra o fundo: realça brilho
-    // e contraste só nele, para ler igual aos outros movimentos.
-    ctx.filter = 'brightness(1.45) contrast(1.12) saturate(1.2)';
     ctx.drawImage(
       sideFlipSheetImg,
       srcX, 0, srcW, frameH,
