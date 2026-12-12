@@ -609,164 +609,169 @@ function drawWindowGlow(ctx: CanvasRenderingContext2D, bx: number, by: number, w
   ctx.fillRect(bx + wx - size * 2.5, by + wy - size * 2.5, size * 5, size * 5);
 }
 
-export function drawBuildings(ctx: CanvasRenderingContext2D, _buildings: BuildingDef[], camX: number): void {
-  // Prédios refeitos do zero (2026-12-12): cidade gerada por seção com
-  // semente fixa — cada torre tem formato próprio (degraus, topo inclinado,
-  // agulha, caixa d'água, passarela) em 3 camadas de parallax.
-  const rng = (seed: number) => {
-    const v = Math.sin(seed * 127.1 + 311.7) * 43758.5453;
-    return v - Math.floor(v);
-  };
-  const NEON = ['0,220,255', '255,45,120', '170,80,255', '0,255,190', '255,170,0'];
-  const WIN = ['140,230,255', '255,200,110', '255,140,190', '170,255,220'];
+export function drawBuildings(ctx: CanvasRenderingContext2D, buildings: BuildingDef[], camX: number): void {
+  for (const b of buildings) {
+    const parallax = b.layer === 'far' ? PARALLAX_FAR : b.layer === 'mid' ? PARALLAX_MID : PARALLAX_NEAR;
+    const sx = b.x - camX * parallax;
+    if (sx + b.w < -50 || sx > CANVAS_W + 50) continue;
 
-  const layers = [
-    { parallax: PARALLAX_FAR, section: 340, base: '#100e24', top: '#171233', alpha: 0.85, winAlpha: 0.35, neonAlpha: 0.18, hMin: 210, hMax: 380 },
-    { parallax: PARALLAX_MID, section: 430, base: '#130f2c', top: '#1d1742', alpha: 1, winAlpha: 0.6, neonAlpha: 0.4, hMin: 170, hMax: 330 },
-    { parallax: PARALLAX_NEAR, section: 560, base: '#171233', top: '#241b52', alpha: 1, winAlpha: 0.8, neonAlpha: 0.55, hMin: 130, hMax: 260 },
-  ];
+    const sy = b.y;
 
-  layers.forEach((layer, li) => {
-    const startSec = Math.floor((camX * layer.parallax) / layer.section) - 1;
-    const endSec = startSec + Math.ceil(CANVAS_W / layer.section) + 2;
-    ctx.save();
-    ctx.globalAlpha = layer.alpha;
-    for (let sec = startSec; sec <= endSec; sec++) {
-      const seed = sec * 31 + li * 1013;
-      const w = layer.section * (0.52 + rng(seed + 1) * 0.34);
-      const h = layer.hMin + rng(seed + 2) * (layer.hMax - layer.hMin);
-      const wx = sec * layer.section + rng(seed + 3) * (layer.section - w) * 0.7;
-      const sx = wx - camX * layer.parallax;
-      const sy = GROUND_Y - h;
-      const shape = Math.floor(rng(seed + 4) * 5); // 0 reto, 1 degraus, 2 inclinado, 3 agulha, 4 recuado
-      const neon = NEON[Math.abs(sec + li) % NEON.length];
+    // ── Torre cyberpunk: silhueta escura azulada, neon contido nas bordas ──
+    const neonPalette = ['0,220,255', '255,45,120', '170,80,255', '0,255,190', '255,170,0'];
+    const neon = neonPalette[Math.abs(Math.floor(b.x / 90)) % neonPalette.length];
+    const bodyGrad = ctx.createLinearGradient(sx, sy, sx + b.w, sy);
+    if (b.layer === 'far') {
+      bodyGrad.addColorStop(0, '#141126'); bodyGrad.addColorStop(1, '#0d0b1c');
+    } else if (b.layer === 'mid') {
+      bodyGrad.addColorStop(0, '#1a1533'); bodyGrad.addColorStop(1, '#100d24');
+    } else {
+      bodyGrad.addColorStop(0, '#211a40'); bodyGrad.addColorStop(1, '#140f2c');
+    }
+    ctx.fillStyle = bodyGrad;
+    ctx.fillRect(sx, sy, b.w, b.h);
 
-      const grad = ctx.createLinearGradient(sx, sy, sx + w, sy);
-      grad.addColorStop(0, layer.top);
-      grad.addColorStop(1, layer.base);
-      ctx.fillStyle = grad;
+    // Linhas horizontais de andar (bem discretas)
+    ctx.fillStyle = 'rgba(120,140,255,0.05)';
+    for (let fy = sy + 26; fy < sy + b.h; fy += 26) {
+      ctx.fillRect(sx + 3, fy, b.w - 6, 1);
+    }
 
-      // Silhueta conforme o formato
-      ctx.beginPath();
-      if (shape === 1) { // degraus dos dois lados
-        const s1 = w * 0.18, s2 = h * 0.16;
-        ctx.moveTo(sx, GROUND_Y);
-        ctx.lineTo(sx, sy + s2); ctx.lineTo(sx + s1, sy + s2);
-        ctx.lineTo(sx + s1, sy); ctx.lineTo(sx + w - s1, sy);
-        ctx.lineTo(sx + w - s1, sy + s2); ctx.lineTo(sx + w, sy + s2);
-        ctx.lineTo(sx + w, GROUND_Y);
-      } else if (shape === 2) { // topo inclinado
-        ctx.moveTo(sx, GROUND_Y);
-        ctx.lineTo(sx, sy + h * 0.14);
-        ctx.lineTo(sx + w, sy);
-        ctx.lineTo(sx + w, GROUND_Y);
-      } else if (shape === 4) { // recuado: corpo estreito sobre base larga
-        const inset = w * 0.22;
-        ctx.moveTo(sx, GROUND_Y);
-        ctx.lineTo(sx, sy + h * 0.42);
-        ctx.lineTo(sx + inset, sy + h * 0.42);
-        ctx.lineTo(sx + inset, sy);
-        ctx.lineTo(sx + w - inset, sy);
-        ctx.lineTo(sx + w - inset, sy + h * 0.42);
-        ctx.lineTo(sx + w, sy + h * 0.42);
-        ctx.lineTo(sx + w, GROUND_Y);
-      } else { // reto / agulha
-        ctx.rect(sx, sy, w, h);
-      }
-      ctx.closePath();
-      ctx.fill();
-
-      // Neon na borda esquerda e no topo
+    // Neon na borda esquerda + topo (só camadas mid/near, brilho contido)
+    if (b.layer !== 'far') {
       ctx.save();
-      ctx.shadowColor = `rgba(${neon},0.8)`;
-      ctx.shadowBlur = li === 0 ? 0 : 6;
-      ctx.fillStyle = `rgba(${neon},${layer.neonAlpha})`;
-      const topInset = shape === 1 ? w * 0.18 : shape === 4 ? w * 0.22 : 0;
-      ctx.fillRect(sx + topInset, sy, w - topInset * 2, 2);
-      ctx.fillRect(sx, sy + (shape === 2 ? h * 0.14 : shape === 1 || shape === 4 ? h * 0.16 : 0), 2, h);
+      ctx.shadowColor = `rgba(${neon},0.85)`;
+      ctx.shadowBlur = 7;
+      ctx.fillStyle = `rgba(${neon},0.5)`;
+      ctx.fillRect(sx, sy, 2, b.h);
+      ctx.fillRect(sx, sy, b.w, 2);
       ctx.restore();
+      // Faixa neon vertical ocasional no meio da torre
+      if (Math.abs(Math.floor(b.x / 140)) % 3 === 0) {
+        ctx.fillStyle = `rgba(${neon},0.16)`;
+        ctx.fillRect(sx + b.w * 0.62, sy + 8, 3, b.h - 16);
+      }
+    } else {
+      ctx.fillStyle = 'rgba(140,160,255,0.10)';
+      ctx.fillRect(sx, sy, 2, b.h);
+    }
 
-      // Janelas em grade, acesas por semente
-      const cols = Math.max(2, Math.floor(w / 26));
-      const rows = Math.max(3, Math.floor(h / 30));
-      for (let cxI = 0; cxI < cols; cxI++) {
-        for (let cyI = 0; cyI < rows; cyI++) {
-          const wxp = sx + 12 + cxI * ((w - 24) / Math.max(1, cols - 1));
-          const wyp = sy + 18 + cyI * ((h - 36) / Math.max(1, rows - 1));
-          const lit = rng(seed + cxI * 17 + cyI * 131) < 0.34;
-          if (lit) {
-            const wc = WIN[Math.floor(rng(seed + cxI * 7 + cyI * 57) * WIN.length)];
-            ctx.fillStyle = `rgba(${wc},${layer.winAlpha})`;
-          } else {
-            ctx.fillStyle = 'rgba(34,42,78,0.85)';
-          }
-          ctx.fillRect(wxp - 4, wyp - 5, 8, 10);
+    // Janelas: grade fria, algumas acesas em ciano/âmbar/rosa
+    for (const w of b.windows) {
+      const wSize = b.layer === 'far' ? 6 : 8;
+      ctx.fillStyle = 'rgba(30,38,70,0.9)';
+      ctx.fillRect(sx + w.cx - wSize / 2, sy + w.cy - wSize / 2, wSize, wSize);
+      if (w.lit) {
+        const winColors = ['140,230,255', '255,200,110', '255,140,190', '170,255,220'];
+        const wc = winColors[Math.abs(Math.floor((b.x + w.cx * 3 + w.cy) / 37)) % winColors.length];
+        ctx.fillStyle = `rgba(${wc},0.85)`;
+        ctx.fillRect(sx + w.cx - wSize / 2, sy + w.cy - wSize / 2, wSize, wSize);
+        if (b.layer === 'mid') {
+          drawWindowGlow(ctx, sx, sy, w.cx, w.cy, `rgba(${wc},0.5)`, wSize);
         }
       }
+    }
 
-      // Agulha/antena com luz vermelha piscando
-      if (shape === 3 || rng(seed + 5) < 0.3) {
-        const ax = sx + w * (0.3 + rng(seed + 6) * 0.4);
-        const ah = 34 + rng(seed + 7) * 40;
-        ctx.strokeStyle = 'rgba(60,66,110,0.9)';
+    // Surveillance camera (mounted on mid buildings) — key Bravuna element
+    if (b.layer === 'mid') {
+      const numCams = b.w > 100 ? 2 : 1;
+      const camPositions = numCams === 2
+        ? [sx + b.w * 0.25, sx + b.w * 0.72]
+        : [sx + b.w * 0.5];
+      for (const camX of camPositions) {
+        const camY = sy + b.h * 0.12;
+        // Arm bracket
+        ctx.strokeStyle = '#1e1e1e';
         ctx.lineWidth = 2;
         ctx.beginPath();
-        ctx.moveTo(ax, sy);
-        ctx.lineTo(ax, sy - ah);
+        ctx.moveTo(camX, camY - 10);
+        ctx.lineTo(camX, camY);
+        ctx.lineTo(camX + 12, camY);
         ctx.stroke();
-        const blink = (Math.floor(performance.now() / 900) + Math.abs(sec)) % 2 === 0;
-        ctx.fillStyle = blink ? 'rgba(255,40,40,0.95)' : 'rgba(255,40,40,0.25)';
-        ctx.beginPath();
-        ctx.arc(ax, sy - ah, 3, 0, Math.PI * 2);
-        ctx.fill();
-      }
-
-      // Caixa d'água ocasional
-      if (li > 0 && rng(seed + 8) < 0.22) {
-        const tx = sx + w * 0.68;
-        ctx.fillStyle = '#0d0a20';
-        ctx.fillRect(tx - 13, sy - 26, 26, 20);
-        ctx.beginPath();
-        ctx.moveTo(tx - 15, sy - 26); ctx.lineTo(tx, sy - 38); ctx.lineTo(tx + 15, sy - 26);
-        ctx.closePath(); ctx.fill();
-        ctx.strokeStyle = 'rgba(60,66,110,0.9)';
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.moveTo(tx - 10, sy - 6); ctx.lineTo(tx - 10, sy);
-        ctx.moveTo(tx + 10, sy - 6); ctx.lineTo(tx + 10, sy);
-        ctx.stroke();
-      }
-
-      // Passarela neon ligando à próxima torre (camada do meio)
-      if (li === 1 && rng(seed + 9) < 0.35) {
-        const by = sy + h * (0.3 + rng(seed + 10) * 0.3);
-        ctx.fillStyle = 'rgba(16,12,36,0.95)';
-        ctx.fillRect(sx + w, by, layer.section - w + 30, 7);
-        ctx.fillStyle = `rgba(${neon},0.45)`;
-        ctx.fillRect(sx + w, by, layer.section - w + 30, 2);
-      }
-
-      // Câmera de vigilância na camada próxima (identidade Bravuna)
-      if (li === 2) {
-        const camX2 = sx + w * 0.5;
-        const camY2 = sy + h * 0.18;
-        ctx.strokeStyle = '#232038';
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.moveTo(camX2, camY2 - 10);
-        ctx.lineTo(camX2, camY2);
-        ctx.lineTo(camX2 + 12, camY2);
-        ctx.stroke();
-        ctx.fillStyle = '#191630';
-        ctx.fillRect(camX2 + 9, camY2 - 5, 14, 9);
+        // Camera housing
+        ctx.fillStyle = '#181818';
+        ctx.fillRect(camX + 9, camY - 5, 14, 9);
+        // Lens — pulsing red dot
         ctx.fillStyle = 'rgba(255,20,20,0.95)';
         ctx.beginPath();
-        ctx.arc(camX2 + 21, camY2 - 1, 2.5, 0, Math.PI * 2);
+        ctx.arc(camX + 21, camY - 1, 2.5, 0, Math.PI * 2);
+        ctx.fill();
+        // Glow
+        const camGlow = ctx.createRadialGradient(camX + 21, camY - 1, 0, camX + 21, camY - 1, 8);
+        camGlow.addColorStop(0, 'rgba(255,20,20,0.3)');
+        camGlow.addColorStop(1, 'rgba(255,20,20,0)');
+        ctx.fillStyle = camGlow;
+        ctx.beginPath();
+        ctx.arc(camX + 21, camY - 1, 8, 0, Math.PI * 2);
         ctx.fill();
       }
     }
-    ctx.restore();
-  });
+
+    // Government propaganda screen / billboard (some mid buildings)
+    const bSeed = Math.abs(Math.floor(b.x / 80)) % 7;
+    if (b.layer === 'mid' && b.w > 70 && bSeed < 3) {
+      const screenW = Math.min(52, b.w * 0.58);
+      const screenH = 22;
+      const screenX = sx + (b.w - screenW) / 2;
+      const screenY = sy + b.h * 0.32;
+      // Screen border
+      ctx.fillStyle = 'rgba(100,15,10,0.5)';
+      ctx.fillRect(screenX - 1, screenY - 1, screenW + 2, screenH + 2);
+      // Screen fill
+      ctx.fillStyle = 'rgba(140,15,8,0.35)';
+      ctx.fillRect(screenX, screenY, screenW, screenH);
+      // Screen text
+      ctx.save();
+      ctx.fillStyle = 'rgba(255,60,40,0.92)';
+      const slogans = ['ORDEM', 'BRAVUNA', 'IDENTIFIQUE-SE', 'ESTADO'];
+      const slogan = slogans[bSeed % slogans.length];
+      const fontSize = Math.max(7, Math.round(screenH * 0.48));
+      ctx.font = `bold ${fontSize}px monospace`;
+      ctx.textAlign = 'center';
+      ctx.fillText(slogan, screenX + screenW / 2, screenY + screenH * 0.72);
+      ctx.textAlign = 'left';
+      ctx.restore();
+    }
+
+    // Antenna (tower / broadcast mast)
+    if (b.hasAntenna && b.layer !== 'far') {
+      ctx.strokeStyle = 'rgba(50,45,40,0.9)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(sx + b.w * 0.4, sy);
+      ctx.lineTo(sx + b.w * 0.4, sy - 30);
+      ctx.stroke();
+      // Blinking red light on top
+      ctx.fillStyle = 'rgba(255,30,20,0.7)';
+      ctx.beginPath();
+      ctx.arc(sx + b.w * 0.4, sy - 30, 3, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Pipe / industrial drain
+    if (b.hasPipe) {
+      ctx.strokeStyle = COLORS.pipe;
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.moveTo(sx + b.w * 0.7, sy + b.h);
+      ctx.lineTo(sx + b.w * 0.7, sy + b.h * 0.3);
+      ctx.lineTo(sx + b.w + 12, sy + b.h * 0.3);
+      ctx.stroke();
+    }
+
+    // Resistance graffiti — actual words, not color blobs
+    if (b.graffitiColor && b.layer === 'mid') {
+      const tags = ['LIBERDADE', 'RESISTÊNCIA', 'BRAVUNA MATA', 'NÃO ESQUEÇA', 'ONDE ESTÃO?'];
+      const tag = tags[Math.abs(Math.floor(b.x / 120)) % tags.length];
+      const fontSize = Math.max(8, Math.round(b.h * 0.058));
+      ctx.save();
+      ctx.globalAlpha = 0.42;
+      ctx.fillStyle = b.graffitiColor;
+      ctx.font = `bold italic ${fontSize}px sans-serif`;
+      ctx.fillText(tag, sx + b.w * 0.12, sy + b.h * 0.68);
+      ctx.restore();
+    }
+  }
 }
 
 // ── Fundo cyberpunk: letreiros neon em parallax lento, brilho contido ──
@@ -3583,6 +3588,34 @@ export function drawPlayer(
     const destY = anchorY - displayH / 2 + (ov?.oy ?? 0);
     let flip = !p.facingRight;
     if (ov?.flip) flip = !flip;
+
+    if (progress < 0.9) {
+      ctx.save();
+      if (flip) {
+        ctx.translate(anchorX, 0);
+        ctx.scale(-1, 1);
+        ctx.translate(-anchorX, 0);
+      }
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.filter = 'brightness(1.7) saturate(1.9) hue-rotate(190deg) blur(1px)';
+      for (let i = 0; i < 3; i++) {
+        const fade = 1 - progress;
+        const offset = (i + 1) * 13;
+        const scale = 1 + i * 0.035;
+        const rw = displayW * scale;
+        const rh = displayH * scale;
+        ctx.globalAlpha = fade * (0.18 - i * 0.045);
+        ctx.drawImage(
+          sideFlipSheetImg,
+          srcX, 0, srcW, frameH,
+          destX - offset - (rw - displayW) / 2,
+          destY - (rh - displayH) / 2,
+          rw,
+          rh,
+        );
+      }
+      ctx.restore();
+    }
 
     ctx.save();
     if (flip) {
