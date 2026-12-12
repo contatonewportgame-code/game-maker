@@ -4438,6 +4438,57 @@ export function drawPlayerPoseEditorHandles(
 
 // --- Drone ---
 
+// ── Convidado online: roupa azul-violeta, pele intacta ─────────────────────
+// Recolore pixel a pixel uma cópia de cada sprite (cache): tons de pele
+// (quentes, r>g>b) ficam como estão; o resto (roupa, capuz, tênis) vai
+// para azul-violeta vivo mantendo o brilho. Sem filtro CSS — o filtro
+// tingia a pele de verde e o piscar vermelho do dano também.
+const guestTintCache = new WeakMap<HTMLImageElement, HTMLCanvasElement>();
+export function getGuestTintedImage(
+  img: HTMLImageElement | null,
+): HTMLCanvasElement | HTMLImageElement | null {
+  if (!img || !img.complete || img.naturalWidth === 0) return img;
+  const cached = guestTintCache.get(img);
+  if (cached) return cached;
+  const c = document.createElement('canvas');
+  c.width = img.naturalWidth;
+  c.height = img.naturalHeight;
+  const cx = c.getContext('2d');
+  if (!cx) return img;
+  cx.drawImage(img, 0, 0);
+  try {
+    const data = cx.getImageData(0, 0, c.width, c.height);
+    const px = data.data;
+    for (let i = 0; i < px.length; i += 4) {
+      const a = px[i + 3];
+      if (a < 8) continue;
+      const r = px[i], g = px[i + 1], b = px[i + 2];
+      const max = Math.max(r, g, b), min = Math.min(r, g, b);
+      // Pele: quente, vermelho dominante, nem branco nem preto
+      const isSkin = r > 45 && r > g && g >= b && r - b > 18 && max < 250;
+      if (isSkin) continue;
+      const l = (max + min) / 510; // 0..1
+      if (l > 0.92) continue; // branco do olho/detalhe claro fica
+      const sat = Math.max(0.55, max === min ? 0 : (max - min) / (255 - Math.abs(max + min - 255)));
+      const hue = 258 / 360;
+      const chroma = (1 - Math.abs(2 * l - 1)) * sat;
+      const x = chroma * (1 - Math.abs(((hue * 6) % 2) - 1));
+      const m = l - chroma / 2;
+      // hue 258° cai no setor 4: (x, 0, chroma)
+      px[i] = Math.round((x + m) * 255);
+      px[i + 1] = Math.round(m * 255);
+      px[i + 2] = Math.round((chroma + m) * 255);
+    }
+    cx.putImageData(data, 0, 0);
+  } catch {
+    return img;
+  }
+  // O drawPlayer lê naturalWidth/complete como numa imagem
+  Object.assign(c, { naturalWidth: c.width, naturalHeight: c.height, complete: true });
+  guestTintCache.set(img, c);
+  return c;
+}
+
 export const DRONE_SKINS = [
   'ORIGINAL',
   '1 · MILITAR ANGULAR',

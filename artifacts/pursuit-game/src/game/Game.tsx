@@ -68,7 +68,7 @@ import {
   drawStartingBackWall, drawPlayer, drawDrone, drawBullets, drawParticles,
   drawHUD, drawControls, drawMenuScreen, drawGameOverScreen, drawPauseScreen, getMenuHitAreas, getPauseHitAreas, getOptionsHitAreas, getGameOverHitAreas,
   drawEditorUI, getMusicVolumeSliderRect, getSfxCategoryVolumeSliderRect, drawDogs, drawBystanders, drawVictoryScreen, drawRaceDefeatScreen, drawEndingBuilding,
-  drawOptionsScreen, drawTrainingRoom, drawPlayerPoseEditorHandles, drawHoracioSpriteInfo, drawBystanderInfo, getBystanderPanelLayout,
+  drawOptionsScreen, getGuestTintedImage, drawTrainingRoom, drawPlayerPoseEditorHandles, drawHoracioSpriteInfo, drawBystanderInfo, getBystanderPanelLayout,
   getHoracioVolumePanelLayout, drawHoracioVolumePanel,
   computeKongVaultGeom,
   type PlayerPoseKey, type PoseDisplayOverrides, type PlayerRenderGeom, PLAYER_POSE_LABELS,
@@ -6331,7 +6331,7 @@ export default function Game() {
         // ── Corrida online: envia minha posição e vigia o fim do oponente ──
         if (onlineActiveRef.current && gs.gameMode === 'race') {
           const _nowMs = performance.now();
-          if (!onlineFinishedRef.current && _nowMs - onlineLastSnapshotSentRef.current >= 66) {
+          if (!onlineFinishedRef.current && _nowMs - onlineLastSnapshotSentRef.current >= 33) {
             onlineLastSnapshotSentRef.current = _nowMs;
             onlineClientRef.current?.sendSnapshot({
               x: gs.player.x,
@@ -7652,37 +7652,18 @@ export default function Game() {
         const _rsx = _rivalDraw.x - gs.camera.x;
         if (_rsx > -_rivalDraw.w - 20 && _rsx < CANVAS_W + 20) {
           const _rivalGs = { ...gs, player: _rivalDraw } as GameState;
-          const _drawRival = () => drawPlayer(ctx, _rivalGs,
-            spriteImgRef.current, runSheetImgRef.current, idleImgRef.current,
-            rollSheetImgRef.current, jumpSheetImgRef.current, diveSheetImgRef.current,
-            wallRunSheetImgRef.current, mortalSheetImgRef.current, subidaSheetImgRef.current,
-            sideFlipSheetImgRef.current, ladderClimbImgRef.current, ladderDescendImgRef.current,
-            kongVaultStartImgRef.current, kongVaultAirImgRef.current,
+          // Roupa azul-violeta, pele normal: sprites recoloridos pixel
+          // a pixel (cache). Sem filtro — o piscar do dano fica
+          // vermelho como o do Horácio local.
+          const _t = (im: HTMLImageElement | null) =>
+            getGuestTintedImage(im) as HTMLImageElement | null;
+          drawPlayer(ctx, _rivalGs,
+            _t(spriteImgRef.current), _t(runSheetImgRef.current), _t(idleImgRef.current),
+            _t(rollSheetImgRef.current), _t(jumpSheetImgRef.current), _t(diveSheetImgRef.current),
+            _t(wallRunSheetImgRef.current), _t(mortalSheetImgRef.current), _t(subidaSheetImgRef.current),
+            _t(sideFlipSheetImgRef.current), _t(ladderClimbImgRef.current), _t(ladderDescendImgRef.current),
+            _t(kongVaultStartImgRef.current), _t(kongVaultAirImgRef.current),
             poseDisplayOverridesRef.current);
-
-          // Passo 1: desenha o rival inteiro com uma mudança SUTIL de tom
-          // (leve rotação de matiz + leve escurecimento, no estilo do
-          // fantasma/rival da CPU) — só para distinguir do Horácio, sem o
-          // verde gritante do filtro antigo.
-          // Captura o geom retornado para saber onde o sprite foi realmente desenhado.
-          ctx.save();
-          // Convidado/rival com tonalidade de destaque (azul-violeta
-          // vivo + brilho) para nunca confundir com o Horácio local.
-          ctx.filter = 'hue-rotate(165deg) saturate(2.2) brightness(1.12)';
-          const _geom = _drawRival();
-          ctx.restore();
-
-          // Passo 2: recorta os ~28% superiores do sprite real (onde está a cabeça)
-          // e redesenha sem filtro para restaurar a cor de pele original.
-          if (_geom) {
-            const _headH = Math.round(_geom.dh * 0.28);
-            ctx.save();
-            ctx.beginPath();
-            ctx.rect(_geom.destX - 2, _geom.destY, _geom.dw + 4, _headH);
-            ctx.clip();
-            _drawRival();
-            ctx.restore();
-          }
         } else {
           // Rival fora da tela — seta laranja indicando direção e distância
           const _toRight = _rsx >= CANVAS_W + 20;

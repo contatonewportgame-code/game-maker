@@ -50,7 +50,7 @@ export const ONLINE_COUNTDOWN_MS = 4000;
 export const ONLINE_SNAPSHOT_HZ = 15;
 // Atraso de renderização do oponente: interpola snapshots de 100 ms atrás
 // para esconder o jitter da rede.
-export const ONLINE_RENDER_DELAY_MS = 100;
+export const ONLINE_RENDER_DELAY_MS = 45;
 // Sem snapshot por mais que isso, o oponente é considerado travado.
 export const ONLINE_OPPONENT_STALE_MS = 700;
 // Salto de posição acima disso é respawn/morte: teleporta em vez de deslizar.
@@ -464,7 +464,10 @@ export class OpponentInterpolator {
     } else {
       this.renderT += dtMs;
       const newestTarget = newest.t - ONLINE_RENDER_DELAY_MS;
-      if (this.renderT > newestTarget) this.renderT = newestTarget;
+      // Pode passar um pouco do snapshot mais novo: a extrapolação
+      // curta abaixo compensa o atraso de rede, para a distância
+      // entre os dois ser a mesma nas duas telas.
+      if (this.renderT > newest.t + 90) this.renderT = newest.t + 90;
       // Atrasei demais (rede travou e voltou em rajada): salta o relógio
       // para perto do mais novo em vez de disparar o oponente para alcançar.
       if (this.renderT < newest.t - 1200) this.renderT = newestTarget;
@@ -475,7 +478,17 @@ export class OpponentInterpolator {
     while (this.buf.length > 1 && this.buf[1].snap.t <= target) this.buf.shift();
 
     if (this.buf.length === 1 || target <= this.buf[0].snap.t) return this.buf[0].snap;
-    if (target >= newest.t) return newest;
+    if (target >= newest.t) {
+      // Extrapolação curta pela velocidade (vx/vy em px por passo de
+      // 60 Hz), teto de 90 ms — sem isso o rival aparece sempre
+      // atrás da posição real dele e as telas discordam da distância.
+      const steps = Math.min(90, target - newest.t) / (1000 / 60);
+      return {
+        ...newest,
+        x: newest.x + newest.vx * steps,
+        y: newest.onGround ? newest.y : newest.y + newest.vy * steps,
+      };
+    }
     for (let i = 0; i < this.buf.length - 1; i++) {
       const a = this.buf[i];
       const b = this.buf[i + 1];
