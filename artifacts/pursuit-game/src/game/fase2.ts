@@ -1173,14 +1173,10 @@ function updateJay(s: Fase2State, dt: number, deps: Fase2Deps): void {
       if (d < bestDist) { bestDist = d; best = c; }
     }
     if (!hereCover && best && bestDist < 720) {
+      // Regra absoluta: ela nunca fica abaixada num lugar vulnerável.
+      // Fora de cobertura, o alvo é a cobertura — só abaixa nela.
       wp = { x: best.x + best.w / 2, y: GY };
       jayHiding = bestDist < 30;
-      // Luz chegando e cobertura longe: abaixa onde está e espera passar,
-      // em vez de correr para dentro do cone.
-      if (bestDist > 190 && !jayInCone(s, cx)) {
-        wp = { x: cx, y: GY };
-        jayHiding = true;
-      }
     }
   }
 
@@ -1189,7 +1185,9 @@ function updateJay(s: Fase2State, dt: number, deps: Fase2Deps): void {
   const arrived = Math.abs(dx) < 16 && Math.abs(wp.y - feetY) < 60;
   // Não corre para longe do jogador: espera agachada no ponto seguro.
   // Na fuga (trecho 5) e no beco ela não espera — é urgência da cena.
-  const waitForPlayer = !beco && s.trecho !== 5 && cx - p.x > 540 && b.onGround;
+  const waitForPlayer = !beco && s.trecho !== 5 && cx - p.x > 540 && b.onGround &&
+    // na zona de scan, só espera abaixada numa cobertura — nunca exposta
+    (s.trecho > 1 || COVERS.some(c => Math.abs(c.x + c.w / 2 - cx) < 60));
   const hold = (arrived && b.onGround) || waitForPlayer || (jayHiding && b.onGround);
 
   const keys: Keys = {
@@ -1607,7 +1605,7 @@ function drawWorld(ctx: CanvasRenderingContext2D, s: Fase2State, assets: Fase2Dr
       // De costas para a tela: poste + carcaça traseira, SEM lente —
       // só a luz do cone atrás dela (o cone já foi desenhado).
       ctx.fillStyle = '#232327';
-      ctx.fillRect(cam.x - 5, cam.y, 10, GY - cam.y); // poste
+      ctx.fillRect(cam.x - 5, cam.y, 10, GY + 110 - cam.y); // haste passa do chão (primeiro plano)
       ctx.fillStyle = '#333338';
       ctx.beginPath();
       ctx.roundRect(cam.x - 17, cam.y - 13, 34, 24, 4); // carcaça
@@ -1754,7 +1752,7 @@ function drawWorld(ctx: CanvasRenderingContext2D, s: Fase2State, assets: Fase2Dr
   for (const cam of CAMERAS) {
     if (!cam.back) continue;
     ctx.fillStyle = '#232327';
-    ctx.fillRect(cam.x - 5, cam.y, 10, GY - cam.y);
+    ctx.fillRect(cam.x - 5, cam.y, 10, GY + 110 - cam.y);
     ctx.fillStyle = '#333338';
     ctx.beginPath();
     ctx.roundRect(cam.x - 17, cam.y - 13, 34, 24, 4);
