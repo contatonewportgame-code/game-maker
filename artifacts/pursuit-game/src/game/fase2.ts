@@ -188,7 +188,6 @@ const CAMERAS: Fase2Camera[] = [
 
 const SENSORS: Fase2Sensor[] = [
   { x1: 3760, x2: 3910, y: GROUND_Y - 36, period: 1600, phase: 0 }, // no lugar do pneu; lixeira livre
-  { x1: 4950, x2: 5150, y: GROUND_Y - 36, period: 1400, phase: 500 },
   { x1: 8450, x2: 8650, y: GROUND_Y - 36, period: 1500, phase: 200 },
   { x1: 9500, x2: 9700, y: GROUND_Y - 36, period: 1300, phase: 700 },
 ];
@@ -859,7 +858,10 @@ function updateCamera(s: Fase2State, _dt: number): void {
   if (s.camera.x < 0) s.camera.x = 0;
   const maxCam = FASE2_LEVEL_MAX_X - CANVAS_W;
   if (s.camera.x > maxCam) s.camera.x = maxCam;
-  const targetY = Math.min(0, p.y - CANVAS_H * 0.38);
+  const feetY = p.y + PLAYER_H;
+  let targetY = s.camera.y;
+  if (p.onGround && feetY < 250) targetY = Math.max(-80, feetY - 250);
+  else if (feetY > 320) targetY = 0;
   s.camera.y += (targetY - s.camera.y) * 0.12;
   if (Math.abs(s.camera.y) < 0.5) s.camera.y = 0;
 }
