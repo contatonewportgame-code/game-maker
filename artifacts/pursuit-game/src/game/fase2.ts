@@ -156,7 +156,9 @@ const COVERS: CoverProp[] = [
   // Trecho 1 — território cinza, de cobertura em cobertura
   { x: 2420, w: 150, h: 70, kind: 'pneus' },
   { x: 3030, w: 120, h: 120, kind: 'lixeira' },
+  { x: 3400, w: 150, h: 70, kind: 'pneus' },
   { x: 3760, w: 150, h: 70, kind: 'pneus' },
+  { x: 4080, w: 120, h: 120, kind: 'lixeira' },
   { x: 4460, w: 190, h: 83, kind: 'cacamba' },
   // Zona da câmera de costas: objetos em PRIMEIRO PLANO (passar por trás)
   { x: 5030, w: 120, h: 120, kind: 'lixeira', front: true },
@@ -1046,13 +1048,12 @@ function jayDashUnsafe(s: Fase2State, cx: number): boolean {
   for (const cam of CAMERAS) {
     if (cam.kind !== 'camera' || cam.rate < 200) continue;
     if (Math.abs(cam.x - cx) > 900) continue;
-    const dashMs = (targetX - cx) * 2.6; // tempo da corrida até a próxima
-    for (let aheadMs = 0; aheadMs <= dashMs; aheadMs += 250) {
+    const dashMs = (targetX - cx) / 0.36; // corrida dela ~0.36px/ms
+    for (let aheadMs = 0; aheadMs <= dashMs; aheadMs += 90) {
       const ang = cameraAngleAt(cam, s.time + aheadMs);
-      for (let probe = cx; probe <= targetX; probe += 90) {
-        if (pointInCone(cam.x, cam.y, ang, cam.range, cam.halfAngle, probe, GY - 25)) {
-          return true;
-        }
+      const probe = cx + 0.36 * aheadMs; // onde ela estará nesse instante
+      if (pointInCone(cam.x, cam.y, ang, cam.range, cam.halfAngle, probe, GY - 25)) {
+        return true;
       }
     }
   }
@@ -1146,11 +1147,11 @@ function updateJay(s: Fase2State, dt: number, deps: Fase2Deps): void {
       wp = { x: nextCover.x + nextCover.w / 2, y: GY };
     }
   }
-  // Teto de espera escondida: se a luz estacionar na frente da cobertura,
-  // ela segue em frente mesmo assim — respeitar não é travar.
-  if (jay.dashMs > 0) jay.dashMs -= dt;
-  if (!beco && s.trecho <= 1 && Math.abs(feetY - GY) < 30 && jay.dashMs <= 0 &&
-      (jayLightDanger(s, cx) || jayDashUnsafe(s, cx))) {
+  // Regra: ela SEMPRE espera a luz passar para atravessar — nunca corre
+  // na frente do cone. Só sai da cobertura com a travessia livre.
+  const atCover = COVERS.some(c => Math.abs(c.x + c.w / 2 - cx) < 92);
+  if (!beco && s.trecho <= 1 && Math.abs(feetY - GY) < 30 &&
+      (jayDashUnsafe(s, cx) || (!atCover && jayLightDanger(s, cx)))) {
     // Já numa cobertura: fica abaixada nela até a luz passar / caminho livre.
     const hereCover = COVERS.find(c => Math.abs(c.x + c.w / 2 - cx) < 92);
     if (hereCover) {
@@ -1186,12 +1187,6 @@ function updateJay(s: Fase2State, dt: number, deps: Fase2Deps): void {
   // Na fuga (trecho 5) e no beco ela não espera — é urgência da cena.
   const waitForPlayer = !beco && s.trecho !== 5 && cx - p.x > 540 && b.onGround;
   const hold = (arrived && b.onGround) || waitForPlayer || (jayHiding && b.onGround);
-  if (jayHiding && b.onGround) {
-    jay.hideMs += dt;
-    if (jay.hideMs > 4200) { jay.hideMs = 0; jay.dashMs = 1800; }
-  } else {
-    jay.hideMs = 0;
-  }
 
   const keys: Keys = {
     left: false, right: false, up: false, down: false,
