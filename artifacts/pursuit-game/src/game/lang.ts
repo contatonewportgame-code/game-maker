@@ -158,6 +158,7 @@ const EN: Record<string, string> = {
   'Cinéria. Setor 8. Fica atrás de mim.': 'Cinéria. Sector 8. Stay behind me.',
   'Abaixa na frente dos pneus e das lixeiras quando a luz passar. Atravessar a luz, nem pensar.': 'Crouch in front of the tires and bins when the light passes. Crossing the light is not an option.',
   'Mais câmeras varrendo. De cobertura em cobertura — e os sensores piscam.': 'More cameras sweeping. Cover to cover — and the sensors blink.',
+  'Essa câmera tá de costas. Aqui a gente passa por trás dos objetos.': 'That camera has its back to us. Here we pass behind the objects.',
   'Pela grade. O telhado é o caminho.': 'Over the fence. The roof is the way.',
   'Cinco minutos, e a gente sai. Cinco pacotes.': 'Five minutes, and we are out. Five packages.',
   'Não para. Não olha pra trás.': "Don't stop. Don't look back.",

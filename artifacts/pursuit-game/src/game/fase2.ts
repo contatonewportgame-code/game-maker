@@ -127,6 +127,8 @@ export interface Fase2Camera {
   halfAngle: number;
   rate: number;       // alerta por segundo dentro do cone
   kind: 'camera' | 'torre';
+  back?: boolean;     // de costas para a tela: sem lente, luz atrás dela;
+                      // esconderijo inverte — passa-se POR TRÁS dos objetos
 }
 
 export interface Fase2Sensor {
@@ -144,7 +146,7 @@ export interface HideZone { x: number; y: number; w: number; h: number; label: '
 // identifica; em pé não adianta. E atravessar a luz não é opção: a taxa
 // é alta o bastante para a barra encher no meio da travessia — tem que
 // respeitar as coberturas e esperar a luz passar.
-export interface CoverProp { x: number; w: number; h: number; kind: 'pneus' | 'lixeira' | 'cacamba' }
+export interface CoverProp { x: number; w: number; h: number; kind: 'pneus' | 'lixeira' | 'cacamba'; front?: boolean }
 const COVERS: CoverProp[] = [
   // Trecho 0 — tutorial
   { x: 1240, w: 150, h: 70, kind: 'pneus' },
@@ -156,8 +158,10 @@ const COVERS: CoverProp[] = [
   { x: 3030, w: 120, h: 120, kind: 'lixeira' },
   { x: 3760, w: 150, h: 70, kind: 'pneus' },
   { x: 4460, w: 190, h: 83, kind: 'cacamba' },
-  { x: 5030, w: 120, h: 120, kind: 'lixeira' },
-  { x: 5460, w: 150, h: 70, kind: 'pneus' },
+  // Zona da câmera de costas: objetos em PRIMEIRO PLANO (passar por trás)
+  { x: 5030, w: 120, h: 120, kind: 'lixeira', front: true },
+  { x: 5300, w: 150, h: 70, kind: 'pneus', front: true },
+  { x: 5620, w: 190, h: 83, kind: 'cacamba', front: true },
 ];
 
 const CAMERAS: Fase2Camera[] = [
@@ -170,7 +174,11 @@ const CAMERAS: Fase2Camera[] = [
   // atravessar a luz enche a barra; abaixar na frente da cobertura salva.
   { x: 3300, y: GROUND_Y - 300, baseAngle: Math.PI / 2, amp: 0.85, speed: 0.00042, phase: 1.2, range: 580, halfAngle: 0.30, rate: 240, kind: 'camera' },
   { x: 4450, y: GROUND_Y - 300, baseAngle: Math.PI / 2, amp: 0.85, speed: 0.00046, phase: 3.4, range: 580, halfAngle: 0.30, rate: 240, kind: 'camera' },
-  { x: 5350, y: GROUND_Y - 300, baseAngle: Math.PI / 2, amp: 0.85, speed: 0.00050, phase: 5.1, range: 580, halfAngle: 0.30, rate: 240, kind: 'camera' },
+  // Última do trecho 1: câmera DE COSTAS para a tela escaneando — a lente
+  // não aparece, só a luz atrás dela. Aqui o esconderijo inverte: os
+  // objetos ficam em primeiro plano e eles passam POR TRÁS, como o
+  // Horácio atrás dos pneus do ferro-velho na fase 1.
+  { x: 5450, y: GROUND_Y - 300, baseAngle: Math.PI / 2, amp: 0.85, speed: 0.00050, phase: 5.1, range: 580, halfAngle: 0.30, rate: 240, kind: 'camera', back: true },
   // Trecho 2 — luz da torre sobre o telhado (feixe pálido, sem cor neon)
   { x: 7380, y: 26, baseAngle: Math.PI / 2, amp: 0.55, speed: 0.0007, phase: 0.6, range: 420, halfAngle: 0.30, rate: 33, kind: 'torre' },
   // Trecho 3 — interior
@@ -225,6 +233,7 @@ function makeSpeech(): SpeechTrigger[] {
     { x: 350, text: 'Cinéria. Setor 8. Fica atrás de mim.', shown: false },
     { x: 1050, text: 'Abaixa na frente dos pneus e das lixeiras quando a luz passar. Atravessar a luz, nem pensar.', shown: false },
     { x: 2450, text: 'Mais câmeras varrendo. De cobertura em cobertura — e os sensores piscam.', shown: false },
+    { x: 4920, text: 'Essa câmera tá de costas. Aqui a gente passa por trás dos objetos.', shown: false },
     { x: 5750, text: 'Pela grade. O telhado é o caminho.', shown: false },
     { x: 7900, text: 'Cinco minutos, e a gente sai. Cinco pacotes.', shown: false },
     { x: 11950, text: 'Não para. Não olha pra trás.', shown: false },
@@ -259,7 +268,6 @@ export function generateFase2Level(): { platforms: Platform[]; door: Platform } 
     P(3560, GY - 62, 92, 62, 'box'),
     P(3652, GY - 124, 92, 124, 'box'),
     P(4700, GY - 96, 240, 96, 'wall', { climbable: true }),  // contêiner
-    P(5320, GY - 58, 110, 58, 'obstacle'),                    // destroço
 
     // ── Trecho 2 — entrada do galpão ──
     P(6120, GY - 170, 18, 170, 'wall', { climbable: true }), // grade
@@ -1579,7 +1587,31 @@ function drawWorld(ctx: CanvasRenderingContext2D, s: Fase2State, assets: Fase2Dr
     ctx.fill();
     ctx.restore();
     // corpo da câmera / torre
-    if (cam.kind === 'camera') {
+    if (cam.kind === 'camera' && cam.back) {
+      // De costas para a tela: poste + carcaça traseira, SEM lente —
+      // só a luz do cone atrás dela (o cone já foi desenhado).
+      ctx.fillStyle = '#232327';
+      ctx.fillRect(cam.x - 5, cam.y, 10, GY - cam.y); // poste
+      ctx.fillStyle = '#333338';
+      ctx.beginPath();
+      ctx.roundRect(cam.x - 17, cam.y - 13, 34, 24, 4); // carcaça
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(170,170,180,0.35)';
+      ctx.stroke();
+      // respiros da carcaça + cabo descendo pelo poste
+      ctx.fillStyle = 'rgba(12,12,14,0.8)';
+      for (let vx = -11; vx <= 11; vx += 6) ctx.fillRect(cam.x + vx, cam.y - 8, 3, 12);
+      ctx.strokeStyle = 'rgba(20,20,22,0.9)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(cam.x + 8, cam.y + 11);
+      ctx.quadraticCurveTo(cam.x + 14, cam.y + 60, cam.x + 6, cam.y + 120);
+      ctx.stroke();
+      ctx.lineWidth = 1;
+      // LED traseiro discreto (não é a lente)
+      ctx.fillStyle = seen ? '#ff3b30' : 'rgba(200,162,74,0.8)';
+      ctx.beginPath(); ctx.arc(cam.x + 12, cam.y - 9, 2, 0, Math.PI * 2); ctx.fill();
+    } else if (cam.kind === 'camera') {
       ctx.fillStyle = '#2c2c30';
       ctx.fillRect(cam.x - 4, cam.y, 8, GY - cam.y); // poste (só desenho)
       ctx.fillStyle = '#2c2c30';
@@ -1696,6 +1728,12 @@ function drawWorld(ctx: CanvasRenderingContext2D, s: Fase2State, assets: Fase2Dr
   drawContainerDetails(ctx, s);
   assets.drawPlayer(ctx);
   drawBackpack(ctx, s);
+  // Objetos da câmera de costas em primeiro plano: Prata e Jay passam
+  // POR TRÁS deles (ocultos pelo objeto, como atrás dos pneus da fase 1).
+  ctx.save();
+  ctx.translate(-camX, -camY);
+  drawCovers(ctx, s, assets, true);
+  ctx.restore();
   if (s.droneActive) assets.drawDrone(ctx);
   assets.drawBullets(ctx);
   assets.drawParticles(ctx);
@@ -1721,9 +1759,10 @@ function drawWorld(ctx: CanvasRenderingContext2D, s: Fase2State, assets: Fase2Dr
 // Pneus, lixeira e caçamba do tutorial — FUNDO, sem colisão: o Prata
 // passa na frente e, alinhado, a câmera não o identifica (como o tiro
 // que acerta o pneu do ferro-velho na fase 1). Sombra marca a zona.
-function drawCovers(ctx: CanvasRenderingContext2D, s: Fase2State, assets?: Fase2DrawAssets): void {
+function drawCovers(ctx: CanvasRenderingContext2D, s: Fase2State, assets?: Fase2DrawAssets, front = false): void {
   const camX = s.camera.x;
   for (const c of COVERS) {
+    if (!!c.front !== front) continue;
     if (c.x + c.w < camX - 30 || c.x > camX + CANVAS_W + 30) continue;
     const top = GY - c.h;
     // sombra/zona segura no chão
