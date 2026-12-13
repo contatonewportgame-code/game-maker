@@ -1980,9 +1980,9 @@ function drawCovers(ctx: CanvasRenderingContext2D, s: Fase2State, assets?: Fase2
       // mesmos pneus em pé do ferro-velho da fase 1, duas colunas
       ctx.imageSmoothingEnabled = true;
       const tw = assets.standingTire.naturalWidth, th = assets.standingTire.naturalHeight;
-      const cropY = th * 0.34; // tira os 2 pneus do topo
-      ctx.drawImage(assets.standingTire, 0, cropY, tw, th - cropY, c.x, GY - 76, 78, 76);
-      ctx.drawImage(assets.standingTire, 0, cropY, tw, th - cropY, c.x + 72, GY - 76, 78, 76);
+      const cropY = th * 0.46; // só 4 pneus, base reta no chão
+      ctx.drawImage(assets.standingTire, 0, cropY, tw, th - cropY, c.x, GY - 62, 78, 62);
+      ctx.drawImage(assets.standingTire, 0, cropY, tw, th - cropY, c.x + 72, GY - 62, 78, 62);
       continue;
     }
     const img = c.kind === 'pneus' ? assets?.coverPneus
