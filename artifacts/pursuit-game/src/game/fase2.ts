@@ -157,7 +157,6 @@ const COVERS: CoverProp[] = [
   { x: 2420, w: 150, h: 70, kind: 'pneus' },
   { x: 3030, w: 120, h: 120, kind: 'lixeira' },
   { x: 3400, w: 150, h: 70, kind: 'pneus' },
-  { x: 3760, w: 150, h: 70, kind: 'pneus' },
   { x: 4080, w: 120, h: 120, kind: 'lixeira' },
   { x: 4460, w: 190, h: 83, kind: 'cacamba' },
   // Zona da câmera de costas: objetos em PRIMEIRO PLANO (passar por trás)
@@ -188,7 +187,7 @@ const CAMERAS: Fase2Camera[] = [
 ];
 
 const SENSORS: Fase2Sensor[] = [
-  { x1: 3950, x2: 4150, y: GROUND_Y - 36, period: 1600, phase: 0 },
+  { x1: 3760, x2: 3910, y: GROUND_Y - 36, period: 1600, phase: 0 }, // no lugar do pneu; lixeira livre
   { x1: 4950, x2: 5150, y: GROUND_Y - 36, period: 1400, phase: 500 },
   { x1: 8450, x2: 8650, y: GROUND_Y - 36, period: 1500, phase: 200 },
   { x1: 9500, x2: 9700, y: GROUND_Y - 36, period: 1300, phase: 700 },
@@ -744,6 +743,11 @@ export function updateFase2(
   if (trNow > s.checkpointTrecho) {
     s.checkpointTrecho = trNow;
     events.push('checkpoint');
+  }
+  if (trNow === 1 && s.trecho !== 1) {
+    // patrulha entra voando pelo início da tela, nunca surge do nada
+    s.patrolDrone.x = s.camera.x - 140;
+    s.patrolDrone.dir = 1;
   }
   s.trecho = trNow;
 
