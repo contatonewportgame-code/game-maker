@@ -74,6 +74,7 @@ export interface Fase2DrawAssets {
   coverPneus?: HTMLImageElement | null;
   coverLixeira?: HTMLImageElement | null;
   coverCacamba?: HTMLImageElement | null;
+  guardWalkSheet?: HTMLImageElement | null;
   drawPlatforms: (ctx: CanvasRenderingContext2D) => void;
   drawPlayer: (ctx: CanvasRenderingContext2D) => void;
   drawDrone: (ctx: CanvasRenderingContext2D) => void;
@@ -82,13 +83,13 @@ export interface Fase2DrawAssets {
 }
 
 // ── Geometria do nível (comprimida; alvo 2:30–4:00) ─────────────────────
-export const FASE2_END_X = 17850;      // trigger do fim (viaduto)
-export const FASE2_LEVEL_MAX_X = 18400;
-const DOOR_X = 10680;                  // saída dos fundos do galpão
-const GALPAO_ENTRY_X = 7650;           // queda pela lateral do telhado
-const BECO_TRIGGER_X = 11020;
-const GUARDA_TRIGGER_X = 12080;
-const KNIFE_TRIGGER_X = 14680;
+export const FASE2_END_X = 19450;      // trigger do fim (viaduto)
+export const FASE2_LEVEL_MAX_X = 20000;
+const DOOR_X = 12280;                  // saída dos fundos do galpão
+const GALPAO_ENTRY_X = 9250;           // queda pela lateral do telhado
+const BECO_TRIGGER_X = 12620;
+const GUARDA_TRIGGER_X = 13680;
+const KNIFE_TRIGGER_X = 16280;
 const COUNTDOWN_MS = 5 * 60 * 1000;    // "cinco minutos, e a gente sai"
 
 export interface TrechoDef {
@@ -102,12 +103,12 @@ export interface TrechoDef {
 export const TRECHOS: TrechoDef[] = [
   { id: 0, startX: 0,     checkpointX: 140,   objective: 'Siga a Jay. Abaixe na frente da cobertura quando a luz passar.', jayRespawn: { x: 320, y: GROUND_Y } },
   { id: 1, startX: 2300,  checkpointX: 2380,  objective: 'Atravesse o território cinza sem ser visto.', jayRespawn: { x: 2560, y: GROUND_Y } },
-  { id: 2, startX: 5600,  checkpointX: 5680,  objective: 'Suba a grade e atravesse o telhado do galpão.', jayRespawn: { x: 5860, y: GROUND_Y } },
-  { id: 3, startX: 7650,  checkpointX: 7820,  objective: 'Colete os 5 pacotes de remédios.', jayRespawn: { x: 10350, y: GROUND_Y } },
-  { id: 4, startX: 10800, checkpointX: 10900, objective: 'Saia pelos fundos com a mochila cheia.', jayRespawn: { x: 11095, y: GROUND_Y } },
-  { id: 5, startX: 11850, checkpointX: 11900, objective: 'CORRE!', jayRespawn: { x: 12100, y: GROUND_Y } },
-  { id: 6, startX: 14900, checkpointX: 14980, objective: 'Atravesse o túnel. Agache sob os canos.', jayRespawn: { x: 15200, y: GROUND_Y } },
-  { id: 7, startX: 16650, checkpointX: 16730, objective: 'Caminhe com a Jay até o fim do viaduto.', jayRespawn: { x: 16950, y: GROUND_Y } },
+  { id: 2, startX: 5600,  checkpointX: 5680,  objective: 'Passe pelos guardas sem ser visto.', jayRespawn: { x: 5860, y: GROUND_Y } },
+  { id: 3, startX: 9250,  checkpointX: 9420,  objective: 'Colete os 5 pacotes de remédios.', jayRespawn: { x: 11950, y: GROUND_Y } },
+  { id: 4, startX: 12400, checkpointX: 12500, objective: 'Saia pelos fundos com a mochila cheia.', jayRespawn: { x: 12695, y: GROUND_Y } },
+  { id: 5, startX: 13450, checkpointX: 13500, objective: 'CORRE!', jayRespawn: { x: 13700, y: GROUND_Y } },
+  { id: 6, startX: 16500, checkpointX: 16580, objective: 'Atravesse o túnel. Agache sob os canos.', jayRespawn: { x: 16800, y: GROUND_Y } },
+  { id: 7, startX: 18250, checkpointX: 18330, objective: 'Caminhe com a Jay até o fim do viaduto.', jayRespawn: { x: 18550, y: GROUND_Y } },
 ];
 
 export function trechoAtX(x: number): number {
@@ -163,7 +164,10 @@ const COVERS: CoverProp[] = [
   { x: 5030, w: 120, h: 120, kind: 'lixeira', front: true },
   { x: 5300, w: 150, h: 70, kind: 'pneus', front: true },
   { x: 5620, w: 190, h: 83, kind: 'cacamba', front: true },
-  { x: 5900, w: 150, h: 70, kind: 'pneus', front: true },
+  // Área neutra dos guardas (entre câmeras e galpão): só pneus da fase 1
+  { x: 6250, w: 150, h: 70, kind: 'pneus', front: true },
+  { x: 6700, w: 150, h: 70, kind: 'pneus', front: true },
+  { x: 7150, w: 150, h: 70, kind: 'pneus', front: true },
 ];
 
 const CAMERAS: Fase2Camera[] = [
@@ -182,15 +186,15 @@ const CAMERAS: Fase2Camera[] = [
   // Horácio atrás dos pneus do ferro-velho na fase 1.
   { x: 5450, y: GROUND_Y - 300, baseAngle: Math.PI / 2, amp: 0.85, speed: 0.00068, phase: 5.1, range: 580, halfAngle: 0.30, rate: 240, kind: 'camera', back: true },
   // Trecho 2 — luz da torre sobre o telhado (feixe pálido, sem cor neon)
-  { x: 7380, y: 26, baseAngle: Math.PI / 2, amp: 0.55, speed: 0.0007, phase: 0.6, range: 420, halfAngle: 0.30, rate: 33, kind: 'torre' },
+  { x: 8980, y: 26, baseAngle: Math.PI / 2, amp: 0.55, speed: 0.0007, phase: 0.6, range: 420, halfAngle: 0.30, rate: 33, kind: 'torre' },
   // Trecho 3 — interior
-  { x: 9250, y: 122, baseAngle: Math.PI / 2, amp: 0.8, speed: 0.00085, phase: 2.0, range: 430, halfAngle: 0.37, rate: 28, kind: 'camera' },
+  { x: 10850, y: 122, baseAngle: Math.PI / 2, amp: 0.8, speed: 0.00085, phase: 2.0, range: 430, halfAngle: 0.37, rate: 28, kind: 'camera' },
 ];
 
 const SENSORS: Fase2Sensor[] = [
   { x1: 3760, x2: 3910, y: GROUND_Y - 36, period: 1600, phase: 0 }, // no lugar do pneu; lixeira livre
-  { x1: 8450, x2: 8650, y: GROUND_Y - 36, period: 1500, phase: 200 },
-  { x1: 9500, x2: 9700, y: GROUND_Y - 36, period: 1300, phase: 700 },
+  { x1: 10050, x2: 10250, y: GROUND_Y - 36, period: 1500, phase: 200 },
+  { x1: 11100, x2: 11300, y: GROUND_Y - 36, period: 1300, phase: 700 },
 ];
 
 // Esconderijos legíveis: dentro da zona (atrás de lona/sombra marcada)
@@ -201,31 +205,31 @@ const HIDE_ZONES: HideZone[] = [
   ...COVERS.map(c => ({
     x: c.x - 4, y: GROUND_Y - 80, w: c.w + 8, h: 80, label: 'cobertura' as const,
   })),
-  { x: 8780, y: GROUND_Y - 84, w: 170, h: 84, label: 'lona' },   // interior
-  { x: 9980, y: GROUND_Y - 84, w: 170, h: 84, label: 'lona' },   // interior
+  { x: 10380, y: GROUND_Y - 84, w: 170, h: 84, label: 'lona' },   // interior
+  { x: 11580, y: GROUND_Y - 84, w: 170, h: 84, label: 'lona' },   // interior
 ];
 
 const OIL_ZONES = [
-  { x1: 13050, x2: 13350 },  // fuga
-  { x1: 13950, x2: 14200 },  // fuga
-  { x1: 16250, x2: 16500 },  // graxa no túnel
+  { x1: 14650, x2: 14950 },  // fuga
+  { x1: 15550, x2: 15800 },  // fuga
+  { x1: 17850, x2: 18100 },  // graxa no túnel
 ];
 
-const VAPOR_VENTS = [13450, 14520];
+const VAPOR_VENTS = [15050, 16120];
 
 // Waypoints da Jay (x, y dos pés). Ela corre à frente até o ponto seguro
 // do trecho e espera agachada se o jogador atrasar. Sem HP, sem escolta.
 const JAY_WAYPOINTS: { x: number; y: number }[] = [
   { x: 700, y: GROUND_Y }, { x: 1780, y: GROUND_Y },                    // T0
   { x: 2900, y: GROUND_Y }, { x: 4480, y: GROUND_Y }, { x: 5450, y: GROUND_Y }, // T1 (pula o buraco 4200–4360)
-  { x: 5920, y: GROUND_Y }, { x: 6130, y: GROUND_Y - 170 },             // T2 grade
-  { x: 6450, y: GROUND_Y - 124 }, { x: 7060, y: 150 }, { x: 7520, y: 150 }, // caixas → canos → telhado
-  { x: 7820, y: GROUND_Y },                                             // cai p/ dentro
-  { x: 10350, y: GROUND_Y },                                            // T3 espera na saída
-  { x: 11095, y: GROUND_Y },                                            // T4 ao lado do Prata, atrás das caixas
-  { x: 12160, y: GROUND_Y }, { x: 14000, y: GROUND_Y }, { x: 14760, y: GROUND_Y }, // T5 fuga
-  { x: 15400, y: GROUND_Y }, { x: 16350, y: GROUND_Y },                 // T6 túnel
-  { x: 17250, y: GROUND_Y }, { x: 17760, y: GROUND_Y },                 // T7 viaduto
+  { x: 6750, y: GROUND_Y }, { x: 7520, y: GROUND_Y }, { x: 7730, y: GROUND_Y - 170 },             // T2 grade
+  { x: 8050, y: GROUND_Y - 124 }, { x: 8660, y: 150 }, { x: 9120, y: 150 }, // caixas → canos → telhado
+  { x: 9420, y: GROUND_Y },                                             // cai p/ dentro
+  { x: 11950, y: GROUND_Y },                                            // T3 espera na saída
+  { x: 12695, y: GROUND_Y },                                            // T4 ao lado do Prata, atrás das caixas
+  { x: 13760, y: GROUND_Y }, { x: 15600, y: GROUND_Y }, { x: 16360, y: GROUND_Y }, // T5 fuga
+  { x: 17000, y: GROUND_Y }, { x: 17950, y: GROUND_Y },                 // T6 túnel
+  { x: 18850, y: GROUND_Y }, { x: 19360, y: GROUND_Y },                 // T7 viaduto
 ];
 
 interface SpeechTrigger { x: number; text: string; shown: boolean }
@@ -235,12 +239,12 @@ function makeSpeech(): SpeechTrigger[] {
     { x: 1050, text: 'Abaixa na frente dos pneus e das lixeiras quando a luz passar. Atravessar a luz, nem pensar.', shown: false },
     { x: 2450, text: 'Mais câmeras varrendo. De cobertura em cobertura — e os sensores piscam.', shown: false },
     { x: 4920, text: 'Essa câmera tá de costas. Aqui a gente passa por trás dos objetos.', shown: false },
-    { x: 5350, text: 'Guardas com lanterna. Atrás dos pneus quando o feixe passar.', shown: false },
-    { x: 5750, text: 'Pela grade. O telhado é o caminho.', shown: false },
-    { x: 7900, text: 'Cinco minutos, e a gente sai. Cinco pacotes.', shown: false },
-    { x: 11950, text: 'Não para. Não olha pra trás.', shown: false },
-    { x: 15050, text: 'Por aqui. O túnel leva pra fora.', shown: false },
-    { x: 17000, text: 'Eu só tô cansada... de só sobreviver.', shown: false },
+    { x: 5950, text: 'Guardas com lanterna. Atrás dos pneus quando o feixe passar.', shown: false },
+    { x: 7450, text: 'Pela grade. O telhado é o caminho.', shown: false },
+    { x: 9500, text: 'Cinco minutos, e a gente sai. Cinco pacotes.', shown: false },
+    { x: 13550, text: 'Não para. Não olha pra trás.', shown: false },
+    { x: 16650, text: 'Por aqui. O túnel leva pra fora.', shown: false },
+    { x: 18600, text: 'Eu só tô cansada... de só sobreviver.', shown: false },
   ];
 }
 
@@ -255,10 +259,10 @@ export function generateFase2Level(): { platforms: Platform[]; door: Platform } 
   const platforms: Platform[] = [
     // Chão com dois buracos (destroços no T1, água no túnel)
     P(-400, GY, 4600, 90, 'ground'),            // -400..4200
-    P(4360, GY, 11490, 90, 'ground'),           // 4360..15850
-    P(16030, GY, 2370, 90, 'ground'),           // 16030..18400
+    P(4360, GY, 13090, 90, 'ground'),           // 4360..15850
+    P(17630, GY, 2370, 90, 'ground'),           // 17630..18400
     P(-80, -200, 40, GY + 200, 'wall'),         // parede inicial
-    P(18300, -200, 60, GY + 200, 'wall'),       // fim do viaduto
+    P(19900, -200, 60, GY + 200, 'wall'),       // fim do viaduto
 
     // ── Trecho 0 — tutorial ──
     P(620, GY - 52, 92, 52, 'box'),
@@ -272,47 +276,47 @@ export function generateFase2Level(): { platforms: Platform[]; door: Platform } 
     P(4700, GY - 96, 240, 96, 'box'),  // contêiner
 
     // ── Trecho 2 — entrada do galpão ──
-    P(6120, GY - 170, 18, 170, 'wall', { climbable: true }), // grade
-    P(6400, GY - 62, 92, 62, 'box'),
-    P(6400, GY - 124, 92, 62, 'box'),
-    P(6650, GY - 192, 320, 14, 'platform', { oneWay: true }),// canos
-    P(6950, 150, 720, 18, 'platform'),                        // telhado do galpão
-    P(7580, 168, 24, GY - 168, 'wall'),                       // parede lateral (entrada é por cima)
+    P(7720, GY - 170, 18, 170, 'wall', { climbable: true }), // grade
+    P(8000, GY - 62, 92, 62, 'box'),
+    P(8000, GY - 124, 92, 62, 'box'),
+    P(8250, GY - 192, 320, 14, 'platform', { oneWay: true }),// canos
+    P(8550, 150, 720, 18, 'platform'),                        // telhado do galpão
+    P(9180, 168, 24, GY - 168, 'wall'),                       // parede lateral (entrada é por cima)
 
     // ── Trecho 3 — interior ──
-    P(7900, 92, DOOR_X + 26 - 7900, 16, 'platform'),          // teto interno
-    P(8000, GY - 120, 420, 14, 'platform', { oneWay: true }), // prateleiras
-    P(8550, GY - 212, 420, 14, 'platform', { oneWay: true }),
-    P(9150, GY - 120, 420, 14, 'platform', { oneWay: true }),
-    P(9700, GY - 212, 420, 14, 'platform', { oneWay: true }),
-    P(10150, GY - 120, 380, 14, 'platform', { oneWay: true }),
-    P(8250, GY - 72, 96, 72, 'box'),                          // pilhas sob lona
-    P(8850, GY - 112, 96, 112, 'box'),
-    P(9450, GY - 72, 96, 72, 'box'),
-    P(10050, GY - 112, 96, 112, 'box'),
+    P(9500, 92, DOOR_X + 26 - 9500, 16, 'platform'),          // teto interno
+    P(9600, GY - 120, 420, 14, 'platform', { oneWay: true }), // prateleiras
+    P(10150, GY - 212, 420, 14, 'platform', { oneWay: true }),
+    P(10750, GY - 120, 420, 14, 'platform', { oneWay: true }),
+    P(11300, GY - 212, 420, 14, 'platform', { oneWay: true }),
+    P(11750, GY - 120, 380, 14, 'platform', { oneWay: true }),
+    P(9850, GY - 72, 96, 72, 'box'),                          // pilhas sob lona
+    P(10450, GY - 112, 96, 112, 'box'),
+    P(11050, GY - 72, 96, 72, 'box'),
+    P(11650, GY - 112, 96, 112, 'box'),
 
     // ── Trecho 4 — beco ──
-    P(11150, GY - 92, 170, 92, 'wall'),                       // caixas do esconderijo
-    P(11680, GY - 58, 92, 58, 'box'),
+    P(12750, GY - 92, 170, 92, 'wall'),                       // caixas do esconderijo
+    P(13280, GY - 58, 92, 58, 'box'),
 
     // ── Trecho 5 — fuga ──
-    P(12600, GY - 96, 220, 96, 'box'), // contêineres
-    P(13600, GY - 96, 220, 96, 'box'),
-    P(14300, GY - 170, 18, 170, 'wall', { climbable: true }),// grade
+    P(14200, GY - 96, 220, 96, 'box'), // contêineres
+    P(15200, GY - 96, 220, 96, 'box'),
+    P(15900, GY - 170, 18, 170, 'wall', { climbable: true }),// grade
 
     // ── Trecho 6 — túnel ──
     // Canos baixos: hitbox deixa 40px de folga — rolar/agachar passa.
-    P(15200, GY - 125, 260, 62, 'platform', {
+    P(16800, GY - 125, 260, 62, 'platform', {
       isRollUnder: true, collisionBoxes: [{ x: 0, y: 0, w: 260, h: 85 }],
     }),
-    P(15520, GY - 224, 54, 224, 'wall', { isLadder: true, hideRender: true }), // escada manutenção
-    P(15460, GY - 224, 280, 14, 'platform', { oneWay: true }),
-    P(16100, GY - 125, 300, 62, 'platform', {
+    P(17120, GY - 224, 54, 224, 'wall', { isLadder: true, hideRender: true }), // escada manutenção
+    P(17060, GY - 224, 280, 14, 'platform', { oneWay: true }),
+    P(17700, GY - 125, 300, 62, 'platform', {
       isRollUnder: true, collisionBoxes: [{ x: 0, y: 0, w: 300, h: 85 }],
     }),
 
     // ── Trecho 7 — viaduto ──
-    P(17400, GY - 46, 120, 46, 'obstacle'),                   // destroço no deck
+    P(19000, GY - 46, 120, 46, 'obstacle'),                   // destroço no deck
   ];
   // Porta dos fundos: parede inteira até o teto (não dá pra pular por cima);
   // abre deslizando para cima quando os 5 pacotes estão na mochila.
@@ -322,7 +326,7 @@ export function generateFase2Level(): { platforms: Platform[]; door: Platform } 
     // desenha caixas em módulos de 55px e elas flutuavam sobre o chão.
     if (plat.type === 'box' || plat.type === 'obstacle') plat.hideRender = true;
     if (plat.type === 'wall' && plat.w >= 150) plat.hideRender = true; // contêineres/beco
-    if (plat.x === 7580) plat.hideRender = true; // parede lateral do galpão
+    if (plat.x === 9180) plat.hideRender = true; // parede lateral do galpão
   }
   const door = P(DOOR_X, 108, 26, GY - 108, 'wall');
   platforms.push(door);
@@ -331,11 +335,11 @@ export function generateFase2Level(): { platforms: Platform[]; door: Platform } 
 
 function makePackages(): Fase2Package[] {
   return [
-    { x: 8150, y: GY - 26, taken: false },        // chão, atrás das caixas
-    { x: 8360, y: GY - 120 - 26, taken: false },  // prateleira baixa
-    { x: 8880, y: GY - 212 - 26, taken: false },  // prateleira alta
-    { x: 9860, y: GY - 212 - 26, taken: false },  // prateleira alta
-    { x: 10320, y: GY - 120 - 26, taken: false }, // perto da saída
+    { x: 9750, y: GY - 26, taken: false },        // chão, atrás das caixas
+    { x: 9960, y: GY - 120 - 26, taken: false },  // prateleira baixa
+    { x: 10480, y: GY - 212 - 26, taken: false },  // prateleira alta
+    { x: 11460, y: GY - 212 - 26, taken: false },  // prateleira alta
+    { x: 11920, y: GY - 120 - 26, taken: false }, // perto da saída
   ];
 }
 
@@ -428,8 +432,8 @@ export function createFase2State(
     speech: null, speechTriggers: makeSpeech(),
     patrolDrone: { x: 2800, dir: 1 },
     guards: [
-      { x: 5520, dir: 1, min: 5480, max: 5680, shootMs: 0 },
-      { x: 6020, dir: -1, min: 5860, max: 6070, shootMs: 0 },
+      { x: 6400, dir: 1, min: 6150, max: 6650, shootMs: 0 },
+      { x: 7250, dir: -1, min: 6850, max: 7500, shootMs: 0 },
     ],
     scripted: null, becoDone: false, guardaDone: false, knifeDone: false,
     victimDown: false, guardDown: false, droneDown: null, knife: null,
@@ -493,11 +497,11 @@ const LOS_BLOCKERS = [
   { x: 980, y: GY - 96, w: 210, h: 96 },
   { x: 2750, y: GY - 96, w: 220, h: 96 },
   { x: 4700, y: GY - 96, w: 240, h: 96 },
-  { x: 8850, y: GY - 112, w: 96, h: 112 },
-  { x: 10050, y: GY - 112, w: 96, h: 112 },
-  { x: 11150, y: GY - 92, w: 170, h: 92 },
-  { x: 12600, y: GY - 96, w: 220, h: 96 },
-  { x: 13600, y: GY - 96, w: 220, h: 96 },
+  { x: 10450, y: GY - 112, w: 96, h: 112 },
+  { x: 11650, y: GY - 112, w: 96, h: 112 },
+  { x: 12750, y: GY - 92, w: 170, h: 92 },
+  { x: 14200, y: GY - 96, w: 220, h: 96 },
+  { x: 15200, y: GY - 96, w: 220, h: 96 },
 ];
 
 /** Taxa de alerta (por segundo) que o jogador está sofrendo agora. 0 = não visto. */
@@ -534,7 +538,7 @@ export function detectionRateAt(s: Fase2State): number {
     }
   }
   // Lanterna dos guardas (antes do galpão): feixe na frente deles
-  if (s.trecho === 1 && !s.hostile) {
+  if (s.trecho === 2 && !s.hostile) {
     for (const g of s.guards) {
       const ang = g.dir > 0 ? 0.38 : Math.PI - 0.38;
       if (pointInCone(g.x, GY - 72, ang, 270, 0.24, cx, cy) &&
@@ -817,7 +821,7 @@ export function updateFase2(
 
   // Guardas patrulham de um lado pro outro; se viram (hostile), metem
   // bala e o reforço (drone) já vem pelo sistema de detecção.
-  if (s.trecho === 1) {
+  if (s.trecho === 2) {
     for (const g of s.guards) {
       if (!s.hostile) {
         g.x += g.dir * dt * 0.085;
@@ -980,16 +984,16 @@ function updateScripted(
 
   if (sc.kind === 'beco') {
     p.forcedCrouch = true;
-    // Drone da execução desce sobre o homem de jaleco (x=11550)
+    // Drone da execução desce sobre o homem de jaleco (x=13150)
     s.droneActive = true;
-    s.drone.x += (11515 - s.drone.x) * 0.04;
+    s.drone.x += (13115 - s.drone.x) * 0.04;
     s.drone.y += (118 - s.drone.y) * 0.04;
     s.drone.propAngle += 0.4;
     if (prev < 1500 && sc.t >= 1500) {
       // Sem gore: clarão, o corpo cai, silêncio.
       s.victimDown = true;
       s.shake = Math.max(s.shake, 3);
-      for (let i = 0; i < 6; i++) spawnP(11515 + DRONE_W / 2, 140, '#ffd9a0');
+      for (let i = 0; i < 6; i++) spawnP(13115 + DRONE_W / 2, 140, '#ffd9a0');
       events.push('execShot');
     }
     if (prev < 2700 && sc.t >= 2700) {
@@ -1089,7 +1093,7 @@ function jayWallAhead(s: Fase2State, dir: number): { top: number; dist: number }
 /** Numa cobertura, o caminho até a próxima está livre do scan pelo tempo
  *  da corrida? Se não, ela espera abaixada — não atravessa a luz. */
 function jayGuardDanger(s: Fase2State, cx: number): boolean {
-  if (s.trecho !== 1 || s.hostile) return false;
+  if (s.trecho !== 2 || s.hostile) return false;
   for (const g of s.guards) {
     const ang = g.dir > 0 ? 0.38 : Math.PI - 0.38;
     for (const probe of [cx, cx + 80]) {
@@ -1118,7 +1122,7 @@ function jayDashUnsafe(s: Fase2State, cx: number): boolean {
   for (const cam of CAMERAS) {
     if (cam.kind !== 'camera' || cam.rate < 200) continue;
     if (Math.abs(cam.x - cx) > 900) continue;
-    if (s.trecho === 1 && !s.hostile) {
+    if (s.trecho === 2 && !s.hostile) {
       for (const g of s.guards) {
         if (g.min > targetX + 60 || g.max < cx - 60) continue;
         let gx = g.x, gdir = g.dir;
@@ -1208,7 +1212,7 @@ function updateJay(s: Fase2State, dt: number, deps: Fase2Deps): void {
   // Beco: ela corre (física) até o esconderijo e agacha ao lado do Prata.
   const beco = s.scripted?.kind === 'beco';
   const target = beco
-    ? { x: 11095, y: GY }
+    ? { x: 12695, y: GY }
     : JAY_WAYPOINTS[Math.min(jay.wp, JAY_WAYPOINTS.length - 1)];
 
   // Avança de waypoint ao chegar perto (x e altura compatíveis), sem deixar
@@ -1238,7 +1242,7 @@ function updateJay(s: Fase2State, dt: number, deps: Fase2Deps): void {
   let jayHiding = false;
   // Na zona de scan ela anda de cobertura em cobertura: o alvo temporário
   // é sempre a próxima cobertura, e nela ela abaixa até o caminho liberar.
-  if (!beco && s.trecho <= 1 && Math.abs(feetY - GY) < 30) {
+  if (!beco && s.trecho <= 2 && Math.abs(feetY - GY) < 30) {
     const nextCover = COVERS.find(c => c.x + c.w / 2 > cx + 30);
     if (nextCover && nextCover.x + nextCover.w / 2 - cx < 680 &&
         CAMERAS.some(cam => cam.rate >= 200 && Math.abs(cam.x - cx) < 880)) {
@@ -1248,7 +1252,7 @@ function updateJay(s: Fase2State, dt: number, deps: Fase2Deps): void {
   // Regra: ela SEMPRE espera a luz passar para atravessar — nunca corre
   // na frente do cone. Só sai da cobertura com a travessia livre.
   const atCover = COVERS.some(c => Math.abs(c.x + c.w / 2 - cx) < 92);
-  if (!beco && s.trecho <= 1 && Math.abs(feetY - GY) < 30 &&
+  if (!beco && s.trecho <= 2 && Math.abs(feetY - GY) < 30 &&
       (jayDashUnsafe(s, cx) || jayPatrolDanger(s, cx) || (!atCover && jayGuardDanger(s, cx)) ||
        (!atCover && jayLightDanger(s, cx)))) {
     // Já numa cobertura: fica abaixada nela até a luz passar / caminho livre.
@@ -1284,7 +1288,7 @@ function updateJay(s: Fase2State, dt: number, deps: Fase2Deps): void {
   // Na fuga (trecho 5) e no beco ela não espera — é urgência da cena.
   const waitForPlayer = !beco && s.trecho !== 5 && cx - p.x > 540 && b.onGround &&
     // na zona de scan, só espera abaixada numa cobertura — nunca exposta
-    (s.trecho > 1 || COVERS.some(c => Math.abs(c.x + c.w / 2 - cx) < 60));
+    (s.trecho > 2 || COVERS.some(c => Math.abs(c.x + c.w / 2 - cx) < 60));
   const hold = (arrived && b.onGround) || waitForPlayer || (jayHiding && b.onGround);
 
   const keys: Keys = {
@@ -1382,7 +1386,7 @@ export function debugWarpFase2(s: Fase2State, x: number): void {
     s.door.y = 108 - (GY - 108);
   }
   if (x >= GALPAO_ENTRY_X) s.countdownStarted = true;
-  if (x > 11850) { s.becoDone = true; s.victimDown = true; }
+  if (x > 13450) { s.becoDone = true; s.victimDown = true; }
   if (x > GUARDA_TRIGGER_X + 400) {
     s.guardaDone = true; s.guardDown = true;
     if (x < KNIFE_TRIGGER_X) {
@@ -1392,7 +1396,7 @@ export function debugWarpFase2(s: Fase2State, x: number): void {
   }
   if (x > KNIFE_TRIGGER_X + 400) {
     s.knifeDone = true;
-    s.droneDown = { x: 14780, y: GY - DRONE_H };
+    s.droneDown = { x: 16380, y: GY - DRONE_H };
   }
   s.speechTriggers.forEach(st => { if (st.x < x) st.shown = true; });
   s.player.x = x;
@@ -1400,7 +1404,7 @@ export function debugWarpFase2(s: Fase2State, x: number): void {
   const jr = TRECHOS[tr].jayRespawn;
   let jx = Math.max(jr.x, x + 240);
   if (jx > 4200 && jx < 4360) jx = 4400;       // não nasce sobre o buraco
-  if (jx > 15850 && jx < 16030) jx = 16070;    // idem, água do túnel
+  if (jx > 17450 && jx < 17630) jx = 17670;    // idem, água do túnel
   placeJay(s, jx, GY);
   s.camera.x = Math.max(0, x - CANVAS_W * CAMERA_LEAD_X);
 }
@@ -1473,9 +1477,9 @@ export function drawFase2(
 
 function zoneAt(camX: number): 'exterior' | 'interior' | 'tunel' | 'viaduto' {
   const cx = camX + CANVAS_W / 2;
-  if (cx >= 7580 && cx <= 10800) return 'interior';
-  if (cx >= 14850 && cx <= 16650) return 'tunel';
-  if (cx > 16650) return 'viaduto';
+  if (cx >= 9180 && cx <= 12400) return 'interior';
+  if (cx >= 16450 && cx <= 18250) return 'tunel';
+  if (cx > 18250) return 'viaduto';
   return 'exterior';
 }
 
@@ -1566,21 +1570,21 @@ function drawWorld(ctx: CanvasRenderingContext2D, s: Fase2State, assets: Fase2Dr
   }
   // Buracos: água escura no túnel, vazio nos destroços
   ctx.fillStyle = 'rgba(30,50,60,0.85)';
-  ctx.fillRect(15850, GY + 34, 180, 56);
+  ctx.fillRect(17450, GY + 34, 180, 56);
   ctx.fillStyle = 'rgba(140,180,200,0.25)';
-  ctx.fillRect(15850, GY + 34, 180, 3);
+  ctx.fillRect(17450, GY + 34, 180, 3);
 
   // Fachada do galpão + símbolo farmacêutico desbotado
   ctx.fillStyle = '#23201d';
-  ctx.fillRect(6950, 150, 630, GY - 150);
+  ctx.fillRect(8550, 150, 630, GY - 150);
   ctx.strokeStyle = 'rgba(120,105,85,0.25)';
-  for (let fx = 6950; fx < 7580; fx += 52) {
+  for (let fx = 8550; fx < 9180; fx += 52) {
     ctx.beginPath(); ctx.moveTo(fx, 150); ctx.lineTo(fx, GY); ctx.stroke();
   }
   ctx.save();
   ctx.globalAlpha = 0.34;
   ctx.fillStyle = '#9db8a4';
-  const symX = 7265, symY = 268;
+  const symX = 8865, symY = 268;
   ctx.fillRect(symX - 9, symY - 34, 18, 68);
   ctx.fillRect(symX - 34, symY - 9, 68, 18);
   ctx.strokeStyle = '#9db8a4';
@@ -1590,25 +1594,25 @@ function drawWorld(ctx: CanvasRenderingContext2D, s: Fase2State, assets: Fase2Dr
   ctx.fillStyle = 'rgba(190,175,150,0.4)';
   ctx.font = 'bold 15px monospace';
   ctx.textAlign = 'center';
-  ctx.fillText('FARMA— SETOR 8', 7265, 356);
+  ctx.fillText('FARMA— SETOR 8', 8865, 356);
   ctx.textAlign = 'left';
 
   // Interior: parede do fundo com prateleiras desenhadas
-  if (zone === 'interior' || (camX + CANVAS_W > 7400 && camX < 11000)) {
+  if (zone === 'interior' || (camX + CANVAS_W > 9000 && camX < 12600)) {
     ctx.fillStyle = '#10161f';
-    ctx.fillRect(7604, 92, DOOR_X + 26 - 7604, GY - 92);
+    ctx.fillRect(9204, 92, DOOR_X + 26 - 9204, GY - 92);
     ctx.strokeStyle = 'rgba(70,90,110,0.18)';
-    for (let fx = 7660; fx < DOOR_X; fx += 78) {
+    for (let fx = 9260; fx < DOOR_X; fx += 78) {
       ctx.beginPath(); ctx.moveTo(fx, 92); ctx.lineTo(fx, GY); ctx.stroke();
     }
   }
   // Túnel: teto baixo e arcos
-  if (camX + CANVAS_W > 14700 && camX < 16800) {
+  if (camX + CANVAS_W > 16300 && camX < 18400) {
     ctx.fillStyle = '#0b0a09';
-    ctx.fillRect(14850, -80, 1800, 150);
+    ctx.fillRect(16450, -80, 1800, 150);
     ctx.strokeStyle = 'rgba(110,95,75,0.22)';
     ctx.lineWidth = 6;
-    for (let ax = 14960; ax < 16650; ax += 300) {
+    for (let ax = 16560; ax < 18250; ax += 300) {
       ctx.beginPath();
       ctx.arc(ax, GY, 190, Math.PI, 0);
       ctx.stroke();
@@ -1616,17 +1620,17 @@ function drawWorld(ctx: CanvasRenderingContext2D, s: Fase2State, assets: Fase2Dr
     ctx.lineWidth = 1;
   }
   // Viaduto: grade e pilares
-  if (camX + CANVAS_W > 16500) {
+  if (camX + CANVAS_W > 18100) {
     ctx.strokeStyle = 'rgba(130,115,95,0.55)';
     ctx.lineWidth = 3;
-    ctx.beginPath(); ctx.moveTo(16650, GY - 64); ctx.lineTo(18300, GY - 64); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(16650, GY - 34); ctx.lineTo(18300, GY - 34); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(18250, GY - 64); ctx.lineTo(19900, GY - 64); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(18250, GY - 34); ctx.lineTo(19900, GY - 34); ctx.stroke();
     ctx.lineWidth = 2;
-    for (let rx = 16660; rx < 18300; rx += 46) {
+    for (let rx = 18260; rx < 19900; rx += 46) {
       ctx.beginPath(); ctx.moveTo(rx, GY - 64); ctx.lineTo(rx, GY); ctx.stroke();
     }
     ctx.fillStyle = '#141114';
-    for (let px = 16800; px < 18300; px += 420) {
+    for (let px = 18400; px < 19900; px += 420) {
       ctx.fillRect(px, GY + 20, 44, 90);
     }
     ctx.lineWidth = 1;
@@ -1760,7 +1764,7 @@ function drawWorld(ctx: CanvasRenderingContext2D, s: Fase2State, assets: Fase2Dr
   }
 
   // Guardas de preto com balaclava e lanterna (antes do galpão)
-  if (s.trecho === 1 && !s.hostile) {
+  if (s.trecho === 2 && !s.hostile) {
     for (const g of s.guards) {
       if (g.x < camX - 420 || g.x > camX + CANVAS_W + 420) continue;
       const ang = g.dir > 0 ? 0.38 : Math.PI - 0.38;
@@ -1775,6 +1779,18 @@ function drawWorld(ctx: CanvasRenderingContext2D, s: Fase2State, assets: Fase2Dr
       ctx.arc(g.x, GY - 72, 270, ang - 0.24, ang + 0.24);
       ctx.closePath(); ctx.fill();
       ctx.restore();
+      const sheet = assets.guardWalkSheet;
+      if (sheet && sheet.complete && sheet.naturalWidth > 0) {
+        const frame = s.hostile ? 1 : Math.floor(s.time / 160 + g.x / 40) % 4;
+        ctx.save();
+        ctx.translate(g.x, GY);
+        if (g.dir < 0) ctx.scale(-1, 1);
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(sheet, frame * 106, 0, 106, 158, -80, -158, 160, 158);
+        ctx.imageSmoothingEnabled = true;
+        ctx.restore();
+        continue;
+      }
       // corpo todo de preto, andando (pernas alternam)
       const step = Math.sin(s.time * 0.012 + g.x) * (s.hostile ? 0 : 7);
       ctx.fillStyle = '#101013';
@@ -1855,8 +1871,8 @@ function drawWorld(ctx: CanvasRenderingContext2D, s: Fase2State, assets: Fase2Dr
   drawCustomPlatforms(ctx, s);
 
   // Homem de jaleco (beco) e guarda (esquina)
-  drawManInCoat(ctx, 11550, s.victimDown);
-  if (s.trecho >= 4 && s.trecho <= 5) drawGuard(ctx, 12250, s.guardDown);
+  drawManInCoat(ctx, 13150, s.victimDown);
+  if (s.trecho >= 4 && s.trecho <= 5) drawGuard(ctx, 13850, s.guardDown);
 
   // Jay
   drawJay(ctx, s, assets);
@@ -2052,7 +2068,7 @@ function drawCustomPlatforms(ctx: CanvasRenderingContext2D, s: Fase2State): void
       }
       continue;
     }
-    if ((plat.type === 'box' && plat.w < 150) || (plat.type === 'wall' && plat.x === 11150)) {
+    if ((plat.type === 'box' && plat.w < 150) || (plat.type === 'wall' && plat.x === 12750)) {
       // Caixas empilhadas ocupando a hitbox inteira, base rente ao chão
       const numCrates = Math.max(1, Math.round(plat.h / 55));
       const crateH = plat.h / numCrates;
@@ -2092,7 +2108,7 @@ function drawCustomPlatforms(ctx: CanvasRenderingContext2D, s: Fase2State): void
       ctx.strokeRect(plat.x + 0.5, plat.y + 0.5, plat.w - 1, plat.h - 1);
       continue;
     }
-    if (plat.x === 7580) {
+    if (plat.x === 9180) {
       // Parede lateral do galpão: coluna exata da hitbox
       ctx.fillStyle = '#2b2620';
       ctx.fillRect(plat.x, plat.y, plat.w, plat.h);
