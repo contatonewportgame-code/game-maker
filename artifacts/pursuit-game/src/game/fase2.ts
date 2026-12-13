@@ -260,14 +260,14 @@ export function generateFase2Level(): { platforms: Platform[]; door: Platform } 
 
     // ── Trecho 0 — tutorial ──
     P(620, GY - 52, 92, 52, 'box'),
-    P(980, GY - 96, 210, 96, 'wall', { climbable: true }),   // contêiner
+    P(980, GY - 96, 210, 96, 'box'),   // contêiner
 
     // ── Trecho 1 — território cinza ──
-    P(2750, GY - 96, 220, 96, 'wall', { climbable: true }),  // contêiner
+    P(2750, GY - 96, 220, 96, 'box'),  // contêiner
     P(3300, GY - 132, 380, 16, 'platform', { oneWay: true }),// telhado baixo
     P(3560, GY - 62, 92, 62, 'box'),
     P(3652, GY - 124, 92, 124, 'box'),
-    P(4700, GY - 96, 240, 96, 'wall', { climbable: true }),  // contêiner
+    P(4700, GY - 96, 240, 96, 'box'),  // contêiner
 
     // ── Trecho 2 — entrada do galpão ──
     P(6120, GY - 170, 18, 170, 'wall', { climbable: true }), // grade
@@ -294,8 +294,8 @@ export function generateFase2Level(): { platforms: Platform[]; door: Platform } 
     P(11680, GY - 58, 92, 58, 'box'),
 
     // ── Trecho 5 — fuga ──
-    P(12600, GY - 96, 220, 96, 'wall', { climbable: true }), // contêineres
-    P(13600, GY - 96, 220, 96, 'wall', { climbable: true }),
+    P(12600, GY - 96, 220, 96, 'box'), // contêineres
+    P(13600, GY - 96, 220, 96, 'box'),
     P(14300, GY - 170, 18, 170, 'wall', { climbable: true }),// grade
 
     // ── Trecho 6 — túnel ──
@@ -372,6 +372,7 @@ export interface Fase2State {
     x: number; y: number; wp: number; facingRight: boolean;
     crouching: boolean; running: boolean; animTimer: number;
     body: Player; stuckMs: number; lastX: number; falls: number;
+    hideMs: number; dashMs: number;
   };
   speech: { text: string; until: number } | null;
   speechTriggers: SpeechTrigger[];
@@ -419,7 +420,7 @@ export function createFase2State(
     countdownMs: COUNTDOWN_MS, countdownStarted: false, aggressive: false,
     jay: {
       x: 320, y: GY, wp: 0, facingRight: true, crouching: false, running: false,
-      animTimer: 0, body: jayBody, stuckMs: 0, lastX: 320, falls: 0,
+      animTimer: 0, body: jayBody, stuckMs: 0, lastX: 320, falls: 0, hideMs: 0, dashMs: 0,
     },
     speech: null, speechTriggers: makeSpeech(),
     patrolDrone: { x: 2800, dir: 1 },
@@ -637,6 +638,8 @@ export function placeJay(s: Fase2State, cx: number, feetY: number): void {
   s.jay.wp = JAY_WAYPOINTS.findIndex(w => w.x >= cx);
   if (s.jay.wp < 0) s.jay.wp = JAY_WAYPOINTS.length - 1;
   s.jay.stuckMs = 0;
+  s.jay.hideMs = 0;
+  s.jay.dashMs = 0;
   s.jay.lastX = cx;
 }
 
@@ -1143,7 +1146,10 @@ function updateJay(s: Fase2State, dt: number, deps: Fase2Deps): void {
       wp = { x: nextCover.x + nextCover.w / 2, y: GY };
     }
   }
-  if (!beco && s.trecho <= 1 && Math.abs(feetY - GY) < 30 &&
+  // Teto de espera escondida: se a luz estacionar na frente da cobertura,
+  // ela segue em frente mesmo assim — respeitar não é travar.
+  if (jay.dashMs > 0) jay.dashMs -= dt;
+  if (!beco && s.trecho <= 1 && Math.abs(feetY - GY) < 30 && jay.dashMs <= 0 &&
       (jayLightDanger(s, cx) || jayDashUnsafe(s, cx))) {
     // Já numa cobertura: fica abaixada nela até a luz passar / caminho livre.
     const hereCover = COVERS.find(c => Math.abs(c.x + c.w / 2 - cx) < 92);
@@ -1180,6 +1186,12 @@ function updateJay(s: Fase2State, dt: number, deps: Fase2Deps): void {
   // Na fuga (trecho 5) e no beco ela não espera — é urgência da cena.
   const waitForPlayer = !beco && s.trecho !== 5 && cx - p.x > 540 && b.onGround;
   const hold = (arrived && b.onGround) || waitForPlayer || (jayHiding && b.onGround);
+  if (jayHiding && b.onGround) {
+    jay.hideMs += dt;
+    if (jay.hideMs > 4200) { jay.hideMs = 0; jay.dashMs = 1800; }
+  } else {
+    jay.hideMs = 0;
+  }
 
   const keys: Keys = {
     left: false, right: false, up: false, down: false,
@@ -1794,7 +1806,11 @@ function drawCovers(ctx: CanvasRenderingContext2D, s: Fase2State, assets?: Fase2
       : c.kind === 'lixeira' ? assets?.coverLixeira : assets?.coverCacamba;
     if (img && img.complete && img.naturalWidth > 0) {
       ctx.imageSmoothingEnabled = false;
-      const sink = c.kind === 'lixeira' ? 18 : c.kind === 'cacamba' ? 10 : 6; // encosta no chão, sem pés aparecendo
+      // Frente: afundadinha (pés de quem está atrás não aparecem).
+      // Fundo: um pouco mais em cima, como objeto atrás dele.
+      const sink = c.front
+        ? (c.kind === 'lixeira' ? 18 : c.kind === 'cacamba' ? 10 : 6)
+        : (c.kind === 'lixeira' ? 12 : 2);
       ctx.drawImage(img, c.x, GY - c.h + sink, c.w, c.h);
       ctx.imageSmoothingEnabled = true;
       continue;
@@ -1899,7 +1915,7 @@ function drawCustomPlatforms(ctx: CanvasRenderingContext2D, s: Fase2State): void
       }
       continue;
     }
-    if (plat.type === 'box' || (plat.type === 'wall' && plat.x === 11150)) {
+    if ((plat.type === 'box' && plat.w < 150) || (plat.type === 'wall' && plat.x === 11150)) {
       // Caixas empilhadas ocupando a hitbox inteira, base rente ao chão
       const numCrates = Math.max(1, Math.round(plat.h / 55));
       const crateH = plat.h / numCrates;
@@ -1923,7 +1939,7 @@ function drawCustomPlatforms(ctx: CanvasRenderingContext2D, s: Fase2State): void
       }
       continue;
     }
-    if (plat.type === 'wall' && plat.w >= 150) {
+    if ((plat.type === 'wall' || plat.type === 'box') && plat.w >= 150) {
       // Contêiner: corpo exato da hitbox, nervuras e borda superior
       ctx.fillStyle = '#4a3220';
       ctx.fillRect(plat.x, plat.y, plat.w, plat.h);
