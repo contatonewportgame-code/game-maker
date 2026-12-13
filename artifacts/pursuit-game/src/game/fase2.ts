@@ -541,7 +541,7 @@ export function detectionRateAt(s: Fase2State): number {
     }
   }
   // Lanterna dos guardas (antes do galpão): feixe na frente deles
-  if (s.trecho === 2 || s.hostile || (camX > 5200 && camX < 8200)) {
+  if (s.trecho === 2 || s.hostile || (s.camera.x > 5200 && s.camera.x < 8200)) {
     for (const g of s.guards) {
       const ang = g.dir > 0 ? 0.10 : Math.PI - 0.10;
       if (pointInCone(g.x, GY - 72, ang, 270, 0.24, cx, cy) &&
@@ -1778,7 +1778,7 @@ function drawWorld(ctx: CanvasRenderingContext2D, s: Fase2State, assets: Fase2Dr
   }
 
   // Guardas de preto com balaclava e lanterna (área neutra)
-  if (s.trecho === 2 || s.hostile || (camX > 5200 && camX < 8200)) {
+  if (s.trecho === 2 || s.hostile || (s.camera.x > 5200 && s.camera.x < 8200)) {
     for (const g of s.guards) {
       if (g.x < camX - 420 || g.x > camX + CANVAS_W + 420) continue;
       const ang = g.dir > 0 ? 0.10 : Math.PI - 0.10;
