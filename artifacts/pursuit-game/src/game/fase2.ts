@@ -170,16 +170,16 @@ const CAMERAS: Fase2Camera[] = [
   // ao outro (scan lento). O caminho tem pneus/lixeiras/caçamba para
   // agachar atrás quando a luz passa — avançar com calma, de cobertura
   // em cobertura.
-  { x: 1700, y: GROUND_Y - 300, baseAngle: Math.PI / 2, amp: 0.85, speed: 0.00038, phase: 0, range: 580, halfAngle: 0.30, rate: 240, kind: 'camera' },
+  { x: 1700, y: GROUND_Y - 300, baseAngle: Math.PI / 2, amp: 0.85, speed: 0.00052, phase: 0, range: 580, halfAngle: 0.30, rate: 240, kind: 'camera' },
   // Trecho 1 — mais câmeras altas de scan, mesmo detector do tutorial:
   // atravessar a luz enche a barra; abaixar na frente da cobertura salva.
-  { x: 3300, y: GROUND_Y - 300, baseAngle: Math.PI / 2, amp: 0.85, speed: 0.00042, phase: 1.2, range: 580, halfAngle: 0.30, rate: 240, kind: 'camera' },
-  { x: 4450, y: GROUND_Y - 300, baseAngle: Math.PI / 2, amp: 0.85, speed: 0.00046, phase: 3.4, range: 580, halfAngle: 0.30, rate: 240, kind: 'camera' },
+  { x: 3300, y: GROUND_Y - 300, baseAngle: Math.PI / 2, amp: 0.85, speed: 0.00057, phase: 1.2, range: 580, halfAngle: 0.30, rate: 240, kind: 'camera' },
+  { x: 4450, y: GROUND_Y - 300, baseAngle: Math.PI / 2, amp: 0.85, speed: 0.00062, phase: 3.4, range: 580, halfAngle: 0.30, rate: 240, kind: 'camera' },
   // Última do trecho 1: câmera DE COSTAS para a tela escaneando — a lente
   // não aparece, só a luz atrás dela. Aqui o esconderijo inverte: os
   // objetos ficam em primeiro plano e eles passam POR TRÁS, como o
   // Horácio atrás dos pneus do ferro-velho na fase 1.
-  { x: 5450, y: GROUND_Y - 300, baseAngle: Math.PI / 2, amp: 0.85, speed: 0.00050, phase: 5.1, range: 580, halfAngle: 0.30, rate: 240, kind: 'camera', back: true },
+  { x: 5450, y: GROUND_Y - 300, baseAngle: Math.PI / 2, amp: 0.85, speed: 0.00068, phase: 5.1, range: 580, halfAngle: 0.30, rate: 240, kind: 'camera', back: true },
   // Trecho 2 — luz da torre sobre o telhado (feixe pálido, sem cor neon)
   { x: 7380, y: 26, baseAngle: Math.PI / 2, amp: 0.55, speed: 0.0007, phase: 0.6, range: 420, halfAngle: 0.30, rate: 33, kind: 'torre' },
   // Trecho 3 — interior
