@@ -146,10 +146,18 @@ export interface HideZone { x: number; y: number; w: number; h: number; label: '
 // respeitar as coberturas e esperar a luz passar.
 export interface CoverProp { x: number; w: number; h: number; kind: 'pneus' | 'lixeira' | 'cacamba' }
 const COVERS: CoverProp[] = [
+  // Trecho 0 — tutorial
   { x: 1240, w: 150, h: 70, kind: 'pneus' },
   { x: 1490, w: 120, h: 120, kind: 'lixeira' },
   { x: 1710, w: 150, h: 70, kind: 'pneus' },
   { x: 1950, w: 190, h: 83, kind: 'cacamba' },
+  // Trecho 1 — território cinza, de cobertura em cobertura
+  { x: 2420, w: 150, h: 70, kind: 'pneus' },
+  { x: 3030, w: 120, h: 120, kind: 'lixeira' },
+  { x: 3760, w: 150, h: 70, kind: 'pneus' },
+  { x: 4460, w: 190, h: 83, kind: 'cacamba' },
+  { x: 5030, w: 120, h: 120, kind: 'lixeira' },
+  { x: 5460, w: 150, h: 70, kind: 'pneus' },
 ];
 
 const CAMERAS: Fase2Camera[] = [
@@ -158,9 +166,11 @@ const CAMERAS: Fase2Camera[] = [
   // agachar atrás quando a luz passa — avançar com calma, de cobertura
   // em cobertura.
   { x: 1700, y: GROUND_Y - 300, baseAngle: Math.PI / 2, amp: 0.85, speed: 0.00038, phase: 0, range: 580, halfAngle: 0.30, rate: 240, kind: 'camera' },
-  // Trecho 1
-  { x: 3450, y: GROUND_Y - 215, baseAngle: Math.PI / 2, amp: 0.72, speed: 0.0008, phase: 1.2, range: 460, halfAngle: 0.36, rate: 29, kind: 'camera' },
-  { x: 5250, y: GROUND_Y - 205, baseAngle: Math.PI / 2, amp: 0.66, speed: 0.00095, phase: 3.1, range: 450, halfAngle: 0.36, rate: 29, kind: 'camera' },
+  // Trecho 1 — mais câmeras altas de scan, mesmo detector do tutorial:
+  // atravessar a luz enche a barra; abaixar na frente da cobertura salva.
+  { x: 3300, y: GROUND_Y - 300, baseAngle: Math.PI / 2, amp: 0.85, speed: 0.00042, phase: 1.2, range: 580, halfAngle: 0.30, rate: 240, kind: 'camera' },
+  { x: 4450, y: GROUND_Y - 300, baseAngle: Math.PI / 2, amp: 0.85, speed: 0.00046, phase: 3.4, range: 580, halfAngle: 0.30, rate: 240, kind: 'camera' },
+  { x: 5350, y: GROUND_Y - 300, baseAngle: Math.PI / 2, amp: 0.85, speed: 0.00050, phase: 5.1, range: 580, halfAngle: 0.30, rate: 240, kind: 'camera' },
   // Trecho 2 — luz da torre sobre o telhado (feixe pálido, sem cor neon)
   { x: 7380, y: 26, baseAngle: Math.PI / 2, amp: 0.55, speed: 0.0007, phase: 0.6, range: 420, halfAngle: 0.30, rate: 33, kind: 'torre' },
   // Trecho 3 — interior
@@ -182,9 +192,6 @@ const HIDE_ZONES: HideZone[] = [
   ...COVERS.map(c => ({
     x: c.x - 4, y: GROUND_Y - 80, w: c.w + 8, h: 80, label: 'cobertura' as const,
   })),
-  { x: 3005, y: GROUND_Y - 78, w: 150, h: 78, label: 'lona' },   // T1
-  { x: 4420, y: GROUND_Y - 78, w: 150, h: 78, label: 'sombra' }, // T1 (após o buraco)
-  { x: 4975, y: GROUND_Y - 78, w: 140, h: 78, label: 'lona' },   // T1, junto ao sensor
   { x: 8780, y: GROUND_Y - 84, w: 170, h: 84, label: 'lona' },   // interior
   { x: 9980, y: GROUND_Y - 84, w: 170, h: 84, label: 'lona' },   // interior
 ];
@@ -217,7 +224,7 @@ function makeSpeech(): SpeechTrigger[] {
   return [
     { x: 350, text: 'Cinéria. Setor 8. Fica atrás de mim.', shown: false },
     { x: 1050, text: 'Abaixa na frente dos pneus e das lixeiras quando a luz passar. Atravessar a luz, nem pensar.', shown: false },
-    { x: 2450, text: 'Sensores piscam. Agacha ou rola por baixo do feixe.', shown: false },
+    { x: 2450, text: 'Mais câmeras varrendo. De cobertura em cobertura — e os sensores piscam.', shown: false },
     { x: 5750, text: 'Pela grade. O telhado é o caminho.', shown: false },
     { x: 7900, text: 'Cinco minutos, e a gente sai. Cinco pacotes.', shown: false },
     { x: 11950, text: 'Não para. Não olha pra trás.', shown: false },
@@ -1424,9 +1431,6 @@ function drawWorld(ctx: CanvasRenderingContext2D, s: Fase2State, assets: Fase2Dr
     ctx.fill();
   }
 
-  // Coberturas do tutorial no FUNDO: o Prata passa na frente delas
-  drawCovers(ctx, s, assets);
-
   // Esconderijos (lona/sombra legível)
   for (const z of HIDE_ZONES) {
     if (z.label === 'cobertura') continue; // desenhada em drawCovers
@@ -1526,6 +1530,10 @@ function drawWorld(ctx: CanvasRenderingContext2D, s: Fase2State, assets: Fase2Dr
     }
   }
 
+  // Coberturas por cima da luz (a luz passa ATRÁS dos objetos) e atrás
+  // do Prata, que é desenhado depois: ele passa na frente delas.
+  drawCovers(ctx, s, assets);
+
   // Pacotes de remédios
   for (const pkg of s.packages) {
     if (pkg.taken) continue;
@@ -1623,7 +1631,8 @@ function drawCovers(ctx: CanvasRenderingContext2D, s: Fase2State, assets?: Fase2
       : c.kind === 'lixeira' ? assets?.coverLixeira : assets?.coverCacamba;
     if (img && img.complete && img.naturalWidth > 0) {
       ctx.imageSmoothingEnabled = false;
-      ctx.drawImage(img, c.x, GY - c.h, c.w, c.h);
+      const sink = c.kind === 'lixeira' ? 12 : 2; // encosta no chão
+      ctx.drawImage(img, c.x, GY - c.h + sink, c.w, c.h);
       ctx.imageSmoothingEnabled = true;
       continue;
     }

@@ -157,7 +157,7 @@ const EN: Record<string, string> = {
   'Caminhe com a Jay até o fim do viaduto.': 'Walk with Jay to the end of the viaduct.',
   'Cinéria. Setor 8. Fica atrás de mim.': 'Cinéria. Sector 8. Stay behind me.',
   'Abaixa na frente dos pneus e das lixeiras quando a luz passar. Atravessar a luz, nem pensar.': 'Crouch in front of the tires and bins when the light passes. Crossing the light is not an option.',
-  'Sensores piscam. Agacha ou rola por baixo do feixe.': 'Sensors blink. Crouch or roll under the beam.',
+  'Mais câmeras varrendo. De cobertura em cobertura — e os sensores piscam.': 'More cameras sweeping. Cover to cover — and the sensors blink.',
   'Pela grade. O telhado é o caminho.': 'Over the fence. The roof is the way.',
   'Cinco minutos, e a gente sai. Cinco pacotes.': 'Five minutes, and we are out. Five packages.',
   'Não para. Não olha pra trás.': "Don't stop. Don't look back.",
