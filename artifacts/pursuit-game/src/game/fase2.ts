@@ -316,6 +316,11 @@ export function generateFase2Level(): { platforms: Platform[]; door: Platform } 
   // abre deslizando para cima quando os 5 pacotes estão na mochila.
   for (const plat of platforms) {
     if (plat.type === 'platform') plat.hideRender = true;
+    // Desenho próprio exato (drawCustomPlatforms): o render da fase 1
+    // desenha caixas em módulos de 55px e elas flutuavam sobre o chão.
+    if (plat.type === 'box' || plat.type === 'obstacle') plat.hideRender = true;
+    if (plat.type === 'wall' && plat.w >= 150) plat.hideRender = true; // contêineres/beco
+    if (plat.x === 7580) plat.hideRender = true; // parede lateral do galpão
   }
   const door = P(DOOR_X, 108, 26, GY - 108, 'wall');
   platforms.push(door);
@@ -1733,6 +1738,21 @@ function drawWorld(ctx: CanvasRenderingContext2D, s: Fase2State, assets: Fase2Dr
   ctx.save();
   ctx.translate(-camX, -camY);
   drawCovers(ctx, s, assets, true);
+  // Mastro + carcaça da câmera de costas por cima dos objetos frontais:
+  // o pneu está do outro lado do mastro.
+  for (const cam of CAMERAS) {
+    if (!cam.back) continue;
+    ctx.fillStyle = '#232327';
+    ctx.fillRect(cam.x - 5, cam.y, 10, GY - cam.y);
+    ctx.fillStyle = '#333338';
+    ctx.beginPath();
+    ctx.roundRect(cam.x - 17, cam.y - 13, 34, 24, 4);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(170,170,180,0.35)';
+    ctx.stroke();
+    ctx.fillStyle = 'rgba(12,12,14,0.8)';
+    for (let vx = -11; vx <= 11; vx += 6) ctx.fillRect(cam.x + vx, cam.y - 8, 3, 12);
+  }
   ctx.restore();
   if (s.droneActive) assets.drawDrone(ctx);
   assets.drawBullets(ctx);
@@ -1774,7 +1794,7 @@ function drawCovers(ctx: CanvasRenderingContext2D, s: Fase2State, assets?: Fase2
       : c.kind === 'lixeira' ? assets?.coverLixeira : assets?.coverCacamba;
     if (img && img.complete && img.naturalWidth > 0) {
       ctx.imageSmoothingEnabled = false;
-      const sink = c.kind === 'lixeira' ? 12 : 2; // encosta no chão
+      const sink = c.kind === 'lixeira' ? 18 : c.kind === 'cacamba' ? 10 : 6; // encosta no chão, sem pés aparecendo
       ctx.drawImage(img, c.x, GY - c.h + sink, c.w, c.h);
       ctx.imageSmoothingEnabled = true;
       continue;
@@ -1863,15 +1883,84 @@ function drawCustomPlatforms(ctx: CanvasRenderingContext2D, s: Fase2State): void
       continue;
     }
     if (plat.type === 'wall' && plat.climbable && plat.w <= 20) {
-      // Grade: postes + malha
-      ctx.strokeStyle = 'rgba(140,145,150,0.8)';
+      // Grade: quadro + malha cheia na largura exata da hitbox
+      ctx.fillStyle = 'rgba(90,95,102,0.28)';
+      ctx.fillRect(plat.x, plat.y, plat.w, plat.h);
+      ctx.strokeStyle = 'rgba(165,170,178,0.9)';
       ctx.lineWidth = 2;
-      ctx.strokeRect(plat.x, plat.y, plat.w, plat.h);
+      ctx.strokeRect(plat.x + 1, plat.y + 1, plat.w - 2, plat.h - 2);
       ctx.lineWidth = 1;
-      ctx.strokeStyle = 'rgba(140,145,150,0.45)';
-      for (let gy = plat.y + 12; gy < plat.y + plat.h; gy += 16) {
+      ctx.strokeStyle = 'rgba(150,155,163,0.65)';
+      for (let gx = plat.x + 6; gx < plat.x + plat.w; gx += 6) {
+        ctx.beginPath(); ctx.moveTo(gx, plat.y); ctx.lineTo(gx, plat.y + plat.h); ctx.stroke();
+      }
+      for (let gy = plat.y + 12; gy < plat.y + plat.h; gy += 14) {
         ctx.beginPath(); ctx.moveTo(plat.x, gy); ctx.lineTo(plat.x + plat.w, gy); ctx.stroke();
       }
+      continue;
+    }
+    if (plat.type === 'box' || (plat.type === 'wall' && plat.x === 11150)) {
+      // Caixas empilhadas ocupando a hitbox inteira, base rente ao chão
+      const numCrates = Math.max(1, Math.round(plat.h / 55));
+      const crateH = plat.h / numCrates;
+      for (let i = 0; i < numCrates; i++) {
+        const cy = plat.y + i * crateH;
+        ctx.fillStyle = '#5c3d1a';
+        ctx.fillRect(plat.x, cy, plat.w, crateH);
+        ctx.fillStyle = '#7a5228';
+        ctx.fillRect(plat.x, cy, plat.w, 5);
+        ctx.fillStyle = '#3a2510';
+        ctx.fillRect(plat.x, cy + crateH - 5, plat.w, 5);
+        ctx.strokeStyle = '#3d2410';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(plat.x + 4, cy + 4); ctx.lineTo(plat.x + plat.w - 4, cy + crateH - 4);
+        ctx.moveTo(plat.x + plat.w - 4, cy + 4); ctx.lineTo(plat.x + 4, cy + crateH - 4);
+        ctx.stroke();
+        ctx.lineWidth = 1;
+        ctx.strokeStyle = 'rgba(30,18,6,0.8)';
+        ctx.strokeRect(plat.x + 0.5, cy + 0.5, plat.w - 1, crateH - 1);
+      }
+      continue;
+    }
+    if (plat.type === 'wall' && plat.w >= 150) {
+      // Contêiner: corpo exato da hitbox, nervuras e borda superior
+      ctx.fillStyle = '#4a3220';
+      ctx.fillRect(plat.x, plat.y, plat.w, plat.h);
+      ctx.fillStyle = '#6b4a2c';
+      ctx.fillRect(plat.x, plat.y, plat.w, 6);
+      ctx.fillStyle = 'rgba(20,12,6,0.55)';
+      ctx.fillRect(plat.x, plat.y + plat.h - 6, plat.w, 6);
+      ctx.strokeStyle = 'rgba(35,22,12,0.85)';
+      for (let rx = plat.x + 14; rx < plat.x + plat.w - 6; rx += 24) {
+        ctx.beginPath(); ctx.moveTo(rx, plat.y + 6); ctx.lineTo(rx, plat.y + plat.h - 6); ctx.stroke();
+      }
+      ctx.strokeStyle = 'rgba(150,110,70,0.5)';
+      ctx.strokeRect(plat.x + 0.5, plat.y + 0.5, plat.w - 1, plat.h - 1);
+      continue;
+    }
+    if (plat.x === 7580) {
+      // Parede lateral do galpão: coluna exata da hitbox
+      ctx.fillStyle = '#2b2620';
+      ctx.fillRect(plat.x, plat.y, plat.w, plat.h);
+      ctx.fillStyle = '#4a4034';
+      ctx.fillRect(plat.x, plat.y, 4, plat.h);
+      continue;
+    }
+    if (plat.type === 'obstacle') {
+      // Destroço no deck: entulho ocupando a hitbox, base no chão
+      ctx.fillStyle = '#3a332a';
+      ctx.beginPath();
+      ctx.moveTo(plat.x, plat.y + plat.h);
+      ctx.lineTo(plat.x + 14, plat.y + 10);
+      ctx.lineTo(plat.x + plat.w / 2, plat.y);
+      ctx.lineTo(plat.x + plat.w - 12, plat.y + 12);
+      ctx.lineTo(plat.x + plat.w, plat.y + plat.h);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = 'rgba(170,150,120,0.35)';
+      ctx.fillRect(plat.x + 22, plat.y + 16, 26, 8);
+      ctx.fillRect(plat.x + plat.w - 48, plat.y + 24, 30, 8);
       continue;
     }
     if (plat.type !== 'platform') continue;
@@ -1907,13 +1996,6 @@ function drawCustomPlatforms(ctx: CanvasRenderingContext2D, s: Fase2State): void
         ctx.moveTo(sx, plat.y + 10);
         ctx.lineTo(sx + 22, plat.y + 34);
         ctx.stroke();
-      }
-      // Caixas guardadas sobre a prateleira (silhueta, sem competir)
-      ctx.fillStyle = 'rgba(74,60,44,0.85)';
-      for (let bx = plat.x + 26; bx < plat.x + plat.w - 50; bx += 118) {
-        ctx.fillRect(bx, plat.y - 30, 42, 30);
-        ctx.strokeStyle = 'rgba(40,32,22,0.9)';
-        ctx.strokeRect(bx, plat.y - 30, 42, 30);
       }
     }
   }
