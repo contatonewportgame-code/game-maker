@@ -541,7 +541,7 @@ export function detectionRateAt(s: Fase2State): number {
     }
   }
   // Lanterna dos guardas (antes do galpão): feixe na frente deles
-  if (s.trecho === 2 && !s.hostile) {
+  if (s.trecho === 2 || s.hostile || (camX > 5200 && camX < 8200)) {
     for (const g of s.guards) {
       const ang = g.dir > 0 ? 0.10 : Math.PI - 0.10;
       if (pointInCone(g.x, GY - 72, ang, 270, 0.24, cx, cy) &&
@@ -952,7 +952,7 @@ export function updateFase2Bullets(
   const ph = p.isRolling ? PLAYER_ROLL_H : PLAYER_H;
   const surviving: Bullet[] = [];
   for (const b of s.bullets) {
-    b.x += b.vx; b.y += b.vy; b.vy += 0.1; b.age += dt;
+    b.x += b.vx * dt / 16.7; b.y += b.vy * dt / 16.7; b.age += dt; // tiro reto, sem cair
     if (b.age > 3000 || b.y > CANVAS_H + 50 || b.x < s.camera.x - 600) continue;
     let hit = false;
     for (const plat of s.platforms) {
@@ -1778,7 +1778,7 @@ function drawWorld(ctx: CanvasRenderingContext2D, s: Fase2State, assets: Fase2Dr
   }
 
   // Guardas de preto com balaclava e lanterna (área neutra)
-  if (s.trecho === 2 && !s.hostile) {
+  if (s.trecho === 2 || s.hostile || (camX > 5200 && camX < 8200)) {
     for (const g of s.guards) {
       if (g.x < camX - 420 || g.x > camX + CANVAS_W + 420) continue;
       const ang = g.dir > 0 ? 0.10 : Math.PI - 0.10;
