@@ -851,13 +851,8 @@ export function updateFase2(
         g.shootMs -= dt;
         if (s.radioMs < 900 && g.shootMs <= 0 && Math.abs(p.x - g.x) < 620) {
           g.shootMs = 850;
-          const sx = g.x + g.dir * 26, sy = GY - 78;
-          const tx = p.x + PLAYER_W / 2, ty = p.y + PLAYER_H / 2;
-          const d = Math.max(1, Math.hypot(tx - sx, ty - sy));
-          s.bullets.push({
-            x: sx, y: sy, vx: ((tx - sx) / d) * 0.62, vy: ((ty - sy) / d) * 0.62,
-            age: 0,
-          });
+          const sx = g.x + g.dir * 26, sy = GY - 62;
+          s.bullets.push({ x: sx, y: sy, vx: g.dir * 0.62, vy: 0, age: 0 });
           events.push('shot');
         }
       }
@@ -1927,7 +1922,7 @@ function drawWorld(ctx: CanvasRenderingContext2D, s: Fase2State, assets: Fase2Dr
       ctx.translate(g.x, GY);
       if (g.dir < 0) ctx.scale(-1, 1);
       ctx.imageSmoothingEnabled = false;
-      ctx.drawImage(sheet, frame * 190, 0, 190, 158, -95, -158, 190, 158);
+      ctx.drawImage(sheet, frame * 190, 0, 190, 158, -71, -118, 142, 118);
       ctx.imageSmoothingEnabled = true;
       ctx.restore();
     }
@@ -1987,8 +1982,10 @@ function drawCovers(ctx: CanvasRenderingContext2D, s: Fase2State, assets?: Fase2
     if (c.kind === 'pneus' && c.front && c.x >= 6000 && assets?.standingTire?.complete) {
       // mesmos pneus em pé do ferro-velho da fase 1, duas colunas
       ctx.imageSmoothingEnabled = true;
-      ctx.drawImage(assets.standingTire, c.x, GY - 104, 78, 113);
-      ctx.drawImage(assets.standingTire, c.x + 72, GY - 104, 78, 113);
+      const tw = assets.standingTire.naturalWidth, th = assets.standingTire.naturalHeight;
+      const cropY = th * 0.34; // tira os 2 pneus do topo
+      ctx.drawImage(assets.standingTire, 0, cropY, tw, th - cropY, c.x, GY - 76, 78, 76);
+      ctx.drawImage(assets.standingTire, 0, cropY, tw, th - cropY, c.x + 72, GY - 76, 78, 76);
       continue;
     }
     const img = c.kind === 'pneus' ? assets?.coverPneus
