@@ -1922,12 +1922,12 @@ function drawWorld(ctx: CanvasRenderingContext2D, s: Fase2State, assets: Fase2Dr
   if ((s.trecho === 2 || s.hostile) && assets.guardWalkSheet?.complete) {
     const sheet = assets.guardWalkSheet;
     for (const g of s.guards) {
-      const frame = s.hostile ? 1 : Math.floor(s.time / 160 + g.x / 40) % 4;
+      const frame = s.hostile ? 2 : Math.floor(s.time / 110 + g.x / 40) % 8;
       ctx.save();
       ctx.translate(g.x, GY);
       if (g.dir < 0) ctx.scale(-1, 1);
       ctx.imageSmoothingEnabled = false;
-      ctx.drawImage(sheet, frame * 106, 0, 106, 158, -65, -130, 130, 130);
+      ctx.drawImage(sheet, frame * 190, 0, 190, 158, -95, -158, 190, 158);
       ctx.imageSmoothingEnabled = true;
       ctx.restore();
     }
