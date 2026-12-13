@@ -68,6 +68,9 @@ export interface Fase2DrawAssets {
   jayRunSheet?: HTMLImageElement | null;
   jayIdle?: HTMLImageElement | null;
   jayCrouch?: HTMLImageElement | null;
+  jayJumpSheet?: HTMLImageElement | null;
+  jayRollSheet?: HTMLImageElement | null;
+  jayClimbSheet?: HTMLImageElement | null;
   drawPlatforms: (ctx: CanvasRenderingContext2D) => void;
   drawPlayer: (ctx: CanvasRenderingContext2D) => void;
   drawDrone: (ctx: CanvasRenderingContext2D) => void;
@@ -173,9 +176,9 @@ const VAPOR_VENTS = [13450, 14520];
 // do trecho e espera agachada se o jogador atrasar. Sem HP, sem escolta.
 const JAY_WAYPOINTS: { x: number; y: number }[] = [
   { x: 700, y: GROUND_Y }, { x: 1780, y: GROUND_Y },                    // T0
-  { x: 2900, y: GROUND_Y }, { x: 4280, y: GROUND_Y - 72 }, { x: 5450, y: GROUND_Y }, // T1 (pula o buraco)
+  { x: 2900, y: GROUND_Y }, { x: 4480, y: GROUND_Y }, { x: 5450, y: GROUND_Y }, // T1 (pula o buraco 4200–4360)
   { x: 5920, y: GROUND_Y }, { x: 6130, y: GROUND_Y - 170 },             // T2 grade
-  { x: 6520, y: GROUND_Y - 124 }, { x: 7060, y: 150 }, { x: 7520, y: 150 }, // caixas → telhado
+  { x: 6450, y: GROUND_Y - 124 }, { x: 7060, y: 150 }, { x: 7520, y: 150 }, // caixas → canos → telhado
   { x: 7820, y: GROUND_Y },                                             // cai p/ dentro
   { x: 10350, y: GROUND_Y },                                            // T3 espera na saída
   { x: 11095, y: GROUND_Y },                                            // T4 ao lado do Prata, atrás das caixas
@@ -316,7 +319,15 @@ export interface Fase2State {
   countdownMs: number;        // cinco minutos a partir da entrada no galpão
   countdownStarted: boolean;
   aggressive: boolean;        // contagem zerou: patrulha mais agressiva
-  jay: { x: number; y: number; wp: number; facingRight: boolean; crouching: boolean; running: boolean; animTimer: number };
+  // Jay é um corpo físico de verdade (Player + updatePlayer com teclas de IA):
+  // corre, pula buracos, escala grades/contêineres e rola sob canos pelas
+  // mesmas regras do Prata — nada de voar/atravessar entre waypoints.
+  // x/y são o centro/pés do corpo, sincronizados a cada frame p/ desenho/falas.
+  jay: {
+    x: number; y: number; wp: number; facingRight: boolean;
+    crouching: boolean; running: boolean; animTimer: number;
+    body: Player; stuckMs: number; lastX: number; falls: number;
+  };
   speech: { text: string; until: number } | null;
   speechTriggers: SpeechTrigger[];
   patrolDrone: { x: number; dir: 1 | -1 };   // patrulha do trecho 1
@@ -345,6 +356,9 @@ export function createFase2State(
   player.y = GY - PLAYER_H;
   const drone = makeDrone();
   drone.x = -400; drone.y = 90;
+  const jayBody = makePlayer();
+  jayBody.x = 320 - PLAYER_W / 2;
+  jayBody.y = GY - PLAYER_H;
   return {
     screen: skipIntro ? 'playing' : 'intro',
     introPage: 0,
@@ -358,7 +372,10 @@ export function createFase2State(
     detectedCount: 0,
     packages: makePackages(), packagesCollected: 0,
     countdownMs: COUNTDOWN_MS, countdownStarted: false, aggressive: false,
-    jay: { x: 320, y: GY, wp: 0, facingRight: true, crouching: false, running: false, animTimer: 0 },
+    jay: {
+      x: 320, y: GY, wp: 0, facingRight: true, crouching: false, running: false,
+      animTimer: 0, body: jayBody, stuckMs: 0, lastX: 320, falls: 0,
+    },
     speech: null, speechTriggers: makeSpeech(),
     patrolDrone: { x: 2800, dir: 1 },
     scripted: null, becoDone: false, guardaDone: false, knifeDone: false,
@@ -543,12 +560,31 @@ export function respawnAtCheckpoint(s: Fase2State): void {
     s.droneActive = false;
   }
   // Jay reposiciona no ponto seguro do trecho (só no respawn).
-  s.jay.x = tr.jayRespawn.x;
-  s.jay.y = tr.jayRespawn.y;
-  s.jay.wp = JAY_WAYPOINTS.findIndex(w => w.x >= tr.jayRespawn.x);
-  if (s.jay.wp < 0) s.jay.wp = JAY_WAYPOINTS.length - 1;
+  placeJay(s, tr.jayRespawn.x, tr.jayRespawn.y);
   s.camera.x = Math.max(0, p.x - CANVAS_W * CAMERA_LEAD_X);
   s.camera.y = 0;
+}
+
+/** Coloca o corpo da Jay num ponto seguro (respawn/warp/queda em buraco). */
+export function placeJay(s: Fase2State, cx: number, feetY: number): void {
+  const b = s.jay.body;
+  b.x = cx - PLAYER_W / 2;
+  b.y = feetY - PLAYER_H;
+  b.vx = 0; b.vy = 0;
+  b.state = 'idle';
+  b.health = PLAYER_MAX_HEALTH;
+  b.invincible = false; b.hurtStunTimer = 0;
+  b.isRolling = false; b.isClimbing = false; b.isDivejumping = false;
+  b.isWallRunning = false; b.isWallClimbUp = false; b.isWallHanging = false;
+  b.isSideFlipping = false; b.forcedCrouch = false; b.isCrouching = false;
+  b.kongVaultPhase = null; b.facingRight = true; b.killedByFall = false;
+  b.onGround = true; b.coyoteTime = 0; b.jumpCount = 0;
+  s.jay.x = cx;
+  s.jay.y = feetY;
+  s.jay.wp = JAY_WAYPOINTS.findIndex(w => w.x >= cx);
+  if (s.jay.wp < 0) s.jay.wp = JAY_WAYPOINTS.length - 1;
+  s.jay.stuckMs = 0;
+  s.jay.lastX = cx;
 }
 
 // ── Update ───────────────────────────────────────────────────────────────
@@ -714,7 +750,7 @@ export function updateFase2(
   }
   updateFase2Bullets(s, dt, events, spawnP);
 
-  updateJay(s, dt);
+  updateJay(s, dt, deps);
   s.particles = s.particles.filter(pt => {
     pt.x += pt.vx; pt.y += pt.vy; pt.vy += 0.15; pt.life -= dt;
     return pt.life > 0;
@@ -917,42 +953,167 @@ function updateScripted(
   }
 }
 
-function updateJay(s: Fase2State, dt: number): void {
+// ── Jay física ───────────────────────────────────────────────────────────
+// A Jay é um Player de verdade dirigido por teclas de IA sobre o MESMO
+// updatePlayer do Prata: gravidade, colisão, pulo, wall-run/climb, rolamento.
+// Os waypoints só dizem PARA ONDE ir; como chegar é física — ela pula os
+// buracos, sobe contêineres/caixas, escala as grades e rola sob os canos.
+function jaySupportAt(s: Fase2State, x: number, feetY: number): boolean {
+  return s.platforms.some(plat =>
+    !plat.isLadder && x >= plat.x && x <= plat.x + plat.w &&
+    plat.y >= feetY - 8 && plat.y <= feetY + 46);
+}
+
+function jayWallAhead(s: Fase2State, dir: number): { top: number; dist: number } | null {
+  const b = s.jay.body;
+  const feetY = b.y + (b.isRolling || b.forcedCrouch ? PLAYER_ROLL_H : PLAYER_H);
+  let best: { top: number; dist: number } | null = null;
+  for (const plat of s.platforms) {
+    if (plat.type === 'platform' || plat.isLadder || plat.isRollUnder) continue;
+    const edge = dir > 0 ? plat.x - (b.x + b.w) : b.x - (plat.x + plat.w);
+    if (edge < -6 || edge > 84) continue;
+    // Obstáculo que sobe acima dos pés e bloqueia o corpo
+    if (plat.y >= feetY - 12 || plat.y + plat.h <= feetY - 30) continue;
+    if (!best || edge < best.dist) best = { top: plat.y, dist: edge };
+  }
+  return best;
+}
+
+function updateJay(s: Fase2State, dt: number, deps: Fase2Deps): void {
   const jay = s.jay;
-  jay.animTimer += dt;
+  const b = jay.body;
   const p = s.player;
-  // Durante roteirizados a Jay age na cena (posição real, sem teleporte).
-  if (s.scripted?.kind === 'beco') {
-    jay.x += (11095 - jay.x) * 0.08;
-    jay.y = GY;
-    jay.crouching = true; jay.running = false; jay.facingRight = true;
+  jay.animTimer += dt;
+
+  // Queda em buraco (destroços/água): volta ao waypoint anterior, em chão
+  // firme — ela não morre nem some; tenta o salto de novo.
+  if (b.y > GY + 90 || b.state === 'dead') {
+    jay.falls++;
+    const back = JAY_WAYPOINTS[Math.max(0, jay.wp - 1)];
+    const keepWp = jay.wp;
+    placeJay(s, back.x, back.y);
+    jay.wp = keepWp;
     return;
   }
-  const wp = JAY_WAYPOINTS[Math.min(jay.wp, JAY_WAYPOINTS.length - 1)];
-  const playerFarBehind = p.x < jay.x - 500;
-  const distWp = Math.hypot(wp.x - jay.x, wp.y - jay.y);
-  if (distWp < 14 && jay.wp < JAY_WAYPOINTS.length - 1) {
-    // Só avança p/ o próximo ponto se o jogador não ficou muito atrás.
-    if (!playerFarBehind) jay.wp++;
+
+  const feetY = b.y + (b.isRolling || b.forcedCrouch ? PLAYER_ROLL_H : PLAYER_H);
+  const cx = b.x + PLAYER_W / 2;
+
+  // Beco: ela corre (física) até o esconderijo e agacha ao lado do Prata.
+  const beco = s.scripted?.kind === 'beco';
+  const target = beco
+    ? { x: 11095, y: GY }
+    : JAY_WAYPOINTS[Math.min(jay.wp, JAY_WAYPOINTS.length - 1)];
+
+  // Avança de waypoint ao chegar perto (x e altura compatíveis), sem deixar
+  // o jogador para trás: se ele atrasou muito, ela espera no ponto seguro.
+  const playerFarBehind = p.x < cx - 500;
+  // Rota é sempre para a direita: passar do x do waypoint em chão firme
+  // conta como chegada, mesmo se ela está sobre o contêiner/caixa do ponto
+  // (pés acima do y do waypoint) — senão ela oscila sobre o objeto.
+  // ...mas waypoint alto (grade/caixas/telhado) só conta se ela realmente
+  // subiu até perto daquela altura — passar por baixo, no chão, não vale:
+  // ela volta e sobe do jeito certo.
+  const heightOk = feetY <= target.y + 80;
+  if (!beco && jay.wp < JAY_WAYPOINTS.length - 1 &&
+      cx >= target.x - 26 && b.onGround && heightOk && !playerFarBehind) {
+    jay.wp++;
   }
-  const target = JAY_WAYPOINTS[Math.min(jay.wp, JAY_WAYPOINTS.length - 1)];
-  // Não corre para longe do jogador: espera no ponto seguro, agachada.
-  const waitForPlayer = playerFarBehind && jay.x > p.x + 380;
-  if (!waitForPlayer && Math.hypot(target.x - jay.x, target.y - jay.y) > 10) {
-    const dx = target.x - jay.x, dy = target.y - jay.y;
-    const d = Math.hypot(dx, dy);
-    const speed = dt * 0.34; // ~5,7px/frame — um pouco menos que o Prata
-    jay.x += (dx / d) * Math.min(speed, d);
-    jay.y += (dy / d) * Math.min(speed, d);
-    jay.facingRight = dx >= 0;
-    jay.running = true;
-    jay.crouching = false;
-  } else {
-    jay.running = false;
-    jay.crouching = waitForPlayer || s.trecho === 3;
-    jay.facingRight = p.x >= jay.x ? true : jay.facingRight;
-    if (p.x < jay.x - 60) jay.facingRight = false;
+  let wp = beco ? target
+    : JAY_WAYPOINTS[Math.min(jay.wp, JAY_WAYPOINTS.length - 1)];
+  // Porta dos fundos fechada: espera agachada junto à saída, sem bater nela.
+  if (!s.doorOpen && cx < DOOR_X && wp.x > DOOR_X) {
+    wp = { x: DOOR_X - 110, y: GY };
   }
+
+  const dx = wp.x - cx;
+  const dir = dx >= 0 ? 1 : -1;
+  const arrived = Math.abs(dx) < 16 && Math.abs(wp.y - feetY) < 60;
+  // Não corre para longe do jogador: espera agachada no ponto seguro.
+  // Na fuga (trecho 5) e no beco ela não espera — é urgência da cena.
+  const waitForPlayer = !beco && s.trecho !== 5 && cx - p.x > 540 && b.onGround;
+  const hold = (arrived && b.onGround) || waitForPlayer;
+
+  const keys: Keys = {
+    left: false, right: false, up: false, down: false,
+    space: false, shift: false, z: false, dive: false,
+  };
+
+  if (!hold) {
+    if (dir > 0) keys.right = true; else keys.left = true;
+    const wall = jayWallAhead(s, dir);
+    const wallH = wall ? feetY - wall.top : 0;
+    // Cano baixo do túnel à frente/sobre ela: rola por baixo (↓+frente).
+    const lowPipe = s.platforms.some(plat => plat.isRollUnder &&
+      cx + dir * 54 >= plat.x && cx + dir * 54 <= plat.x + plat.w &&
+      Math.abs(feetY - GY) < 30);
+    if (lowPipe && b.onGround && !b.isRolling) {
+      keys.down = true;
+    } else if (b.onGround && wall && wall.dist < 46 && wallH <= 150) {
+      keys.space = true; // pula sobre caixa/contêiner/destroço
+    } else if (b.onGround && wall && wallH > 150 && wall.dist < 78) {
+      keys.space = true; // salta em direção à grade/parede alta p/ escalar
+    } else if (b.onGround && wp.y < feetY - 36 && Math.abs(dx) < 210) {
+      keys.space = true; // alvo acima (canos/telhado/prateleira)
+    } else if (b.onGround && wp.y <= feetY + 24 &&
+               !jaySupportAt(s, cx + dir * 46, feetY)) {
+      keys.space = true; // buraco à frente: pula (não despenca)
+    }
+    // No ar encostada na parede: segura ↑+frente — wall-run vira escalada
+    // até o topo (mesma mecânica do Prata), em vez de escorregar de volta.
+    if (!b.onGround && (b.touchingWall || b.isWallRunning) && !b.isWallClimbUp) {
+      keys.up = true;
+      keys.space = false;
+    }
+    if (b.isWallClimbUp || b.isClimbing) {
+      keys.up = true;
+      keys.space = false;
+    }
+    // Pendurada na borda: espaço+frente iça para cima do muro/grade
+    // (sem isso ela fica pendurada para sempre, como um jogador que não aperta).
+    if (b.isWallHanging) {
+      keys.space = true;
+      keys.up = false;
+    }
+    // Presa contra algo que a sonda não viu: pula/escala para sair.
+    if (b.onGround && Math.abs(b.vx) < 0.6 && jay.stuckMs > 450) {
+      keys.space = true;
+      keys.up = true;
+    }
+  } else if (b.onGround) {
+    // Esperando/chegou: agacha (ponto seguro) — no trecho 3, junto à saída.
+    keys.down = waitForPlayer || beco || s.trecho === 3;
+  }
+
+  // Se o jogador disparou na frente, ela acelera o passo (dt maior = mesma
+  // física, mais rápida) para não ficar para trás nem teleportar.
+  const catchUp = p.x > cx + 320 && !beco ? 1.45 : 1;
+  deps.updatePlayer(b, keys, s.platforms, dt * catchUp,
+    (x, y, color) => deps.spawnParticle(s.particles, x, y, color));
+
+  // Progresso/presa
+  if (Math.abs(cx - jay.lastX) > 3) {
+    jay.lastX = cx;
+    jay.stuckMs = 0;
+  } else if (!hold) {
+    jay.stuckMs += dt;
+    if (jay.stuckMs > 3200) {
+      // Último recurso (não deveria acontecer): reposiciona no waypoint
+      // anterior em chão firme e tenta de novo — nunca atravessa voando.
+      const back = JAY_WAYPOINTS[Math.max(0, jay.wp - 1)];
+      const keepWp = jay.wp;
+      placeJay(s, back.x, back.y);
+      jay.wp = keepWp;
+      return;
+    }
+  }
+
+  // Sincroniza a fachada (centro/pés) usada por desenho, falas e faca.
+  jay.x = b.x + PLAYER_W / 2;
+  jay.y = b.y + (b.isRolling || b.forcedCrouch ? PLAYER_ROLL_H : PLAYER_H);
+  jay.facingRight = b.facingRight;
+  jay.running = b.onGround && Math.abs(b.vx) > 1 && !b.isRolling;
+  jay.crouching = b.isCrouching || b.forcedCrouch || (hold && b.onGround && keys.down);
 }
 
 /** Debug/teste (?fase2=1&x=NNNN): posiciona o jogador e acerta as flags. */
@@ -984,10 +1145,10 @@ export function debugWarpFase2(s: Fase2State, x: number): void {
   s.player.x = x;
   s.player.y = GY - PLAYER_H;
   const jr = TRECHOS[tr].jayRespawn;
-  s.jay.x = Math.max(jr.x, x + 240);
-  s.jay.y = GY;
-  s.jay.wp = JAY_WAYPOINTS.findIndex(w => w.x >= s.jay.x);
-  if (s.jay.wp < 0) s.jay.wp = JAY_WAYPOINTS.length - 1;
+  let jx = Math.max(jr.x, x + 240);
+  if (jx > 4200 && jx < 4360) jx = 4400;       // não nasce sobre o buraco
+  if (jx > 15850 && jx < 16030) jx = 16070;    // idem, água do túnel
+  placeJay(s, jx, GY);
   s.camera.x = Math.max(0, x - CANVAS_W * CAMERA_LEAD_X);
 }
 
@@ -1600,28 +1761,66 @@ function drawGuard(ctx: CanvasRenderingContext2D, x: number, down: boolean): voi
   ctx.restore();
 }
 
-// Jay: sprite no mesmo estilo e tamanho do Horácio (folha de corrida
-// 424x158 com 4 frames de 106x158 exibida a 160px de altura; parada e
-// agachada em 108x135 exibidas a 131px — idêntico a render.ts). Sem a
-// imagem carregada, cai para o desenho por código abaixo.
+// Jay: sprites no mesmo estilo e tamanho das folhas do Horácio (corrida
+// 424x158 exibida a 160px; parada/agachada 108x135 a 131px; pulo 424x150 a
+// 125px; rolamento 424x150 a 175px; escalada 424x150 a 185/210px — mesmos
+// números de render.ts). A pose vem do corpo físico: correndo, no ar,
+// rolando, escalando a parede/grade, agachada ou parada. Sem a imagem
+// carregada, cai para o desenho por código abaixo.
 function drawJay(ctx: CanvasRenderingContext2D, s: Fase2State, assets: Fase2DrawAssets): void {
   const jay = s.jay;
-  const img = jay.running ? assets.jayRunSheet
-    : jay.crouching ? (assets.jayCrouch ?? assets.jayIdle)
-    : assets.jayIdle;
+  const b = jay.body;
+  const FOOT_OFFSET = 26; // mesmo anchor do drawPlayer (render.ts)
+  let img: HTMLImageElement | null | undefined;
+  let dw = 0, dh = 0, sx = 0, sw = 106, sh = 150;
+  let destYOffset = FOOT_OFFSET;
+  let destXOffset = 0;
+
+  if (b.isWallClimbUp || b.isWallHanging || b.isClimbing || b.isWallRunning) {
+    img = assets.jayClimbSheet;
+    const climbT = b.wallClimbAdjustedDuration > 0
+      ? Math.max(0, Math.min(1, 1 - b.wallClimbTimer / b.wallClimbAdjustedDuration))
+      : 0;
+    const hang = b.isWallHanging || (b.isWallClimbUp && climbT >= 0.10);
+    const frame = hang ? 2
+      : b.isClimbing || b.isWallRunning
+        ? Math.floor(jay.animTimer / 190) % 2
+        : 0;
+    sx = frame * 106;
+    dh = hang ? 210 : 185;
+    dw = Math.round(dh * (106 / 150));
+    destYOffset = 24; // WALL_CLIMB_SHEET.offsetY
+    if (frame === 0) destXOffset = -38; // firstFrameOffsetX
+  } else if (b.isRolling) {
+    img = assets.jayRollSheet;
+    const progress = Math.max(0, Math.min(1, 1 - b.rollTimer / 300));
+    const frame = Math.min(3, Math.floor(progress * 4));
+    sx = frame * 106;
+    dh = 175;
+    dw = Math.round(dh * (106 / 150));
+    destYOffset = 55 + (frame === 0 ? 20 : 0); // anchor do rolamento (render.ts)
+  } else if (!b.onGround) {
+    img = assets.jayJumpSheet;
+    sx = (b.vy < 0 ? 0 : 1) * 212;
+    sw = 212;
+    dh = 125;
+    dw = Math.round(dh * (212 / 150));
+  } else if (jay.running) {
+    img = assets.jayRunSheet;
+    sx = (Math.floor(jay.animTimer / 80) % 4) * 106;
+    sh = 158;
+    dh = 160;
+    dw = Math.round(dh * (106 / 158));
+  } else {
+    img = jay.crouching ? (assets.jayCrouch ?? assets.jayIdle) : assets.jayIdle;
+    sw = 108; sh = 135;
+    dh = 131;
+    dw = Math.round(dh * (108 / 135));
+  }
+
   if (img && img.complete && img.naturalWidth > 0) {
-    const FOOT_OFFSET = 26; // mesmo anchor do drawPlayer (render.ts)
-    let dw: number, dh: number, sx = 0, sw: number, sh: number;
-    if (jay.running) {
-      dh = 160; dw = Math.round(dh * (106 / 158));
-      sw = 106; sh = 158;
-      sx = (Math.floor(jay.animTimer / 80) % 4) * 106;
-    } else {
-      dh = 131; dw = Math.round(dh * (108 / 135));
-      sw = 108; sh = 135;
-    }
-    const destX = jay.x - dw / 2;
-    const destY = jay.y + FOOT_OFFSET - dh;
+    const destX = jay.x - dw / 2 + destXOffset;
+    const destY = jay.y + destYOffset - dh;
     ctx.save();
     if (!jay.facingRight) {
       ctx.translate(jay.x, 0);
