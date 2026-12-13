@@ -63,6 +63,11 @@ export interface Fase2Deps {
 }
 
 export interface Fase2DrawAssets {
+  // Sprites da Jay (mesmo estilo/tamanho das folhas do Horácio); se ainda
+  // não carregaram, drawJay cai para o desenho por código.
+  jayRunSheet?: HTMLImageElement | null;
+  jayIdle?: HTMLImageElement | null;
+  jayCrouch?: HTMLImageElement | null;
   drawPlatforms: (ctx: CanvasRenderingContext2D) => void;
   drawPlayer: (ctx: CanvasRenderingContext2D) => void;
   drawDrone: (ctx: CanvasRenderingContext2D) => void;
@@ -1358,7 +1363,7 @@ function drawWorld(ctx: CanvasRenderingContext2D, s: Fase2State, assets: Fase2Dr
   if (s.trecho >= 4 && s.trecho <= 5) drawGuard(ctx, 12250, s.guardDown);
 
   // Jay
-  drawJay(ctx, s);
+  drawJay(ctx, s, assets);
 
   // Drone derrubado + faca
   if (s.droneDown) drawSimpleDrone(ctx, s.droneDown.x + DRONE_W / 2, s.droneDown.y + DRONE_H / 2, 1, true);
@@ -1595,8 +1600,44 @@ function drawGuard(ctx: CanvasRenderingContext2D, x: number, down: boolean): voi
   ctx.restore();
 }
 
-// Jay desenhada por código: tranças longas, faixa vermelha, roupa escura.
-function drawJay(ctx: CanvasRenderingContext2D, s: Fase2State): void {
+// Jay: sprite no mesmo estilo e tamanho do Horácio (folha de corrida
+// 424x158 com 4 frames de 106x158 exibida a 160px de altura; parada e
+// agachada em 108x135 exibidas a 131px — idêntico a render.ts). Sem a
+// imagem carregada, cai para o desenho por código abaixo.
+function drawJay(ctx: CanvasRenderingContext2D, s: Fase2State, assets: Fase2DrawAssets): void {
+  const jay = s.jay;
+  const img = jay.running ? assets.jayRunSheet
+    : jay.crouching ? (assets.jayCrouch ?? assets.jayIdle)
+    : assets.jayIdle;
+  if (img && img.complete && img.naturalWidth > 0) {
+    const FOOT_OFFSET = 26; // mesmo anchor do drawPlayer (render.ts)
+    let dw: number, dh: number, sx = 0, sw: number, sh: number;
+    if (jay.running) {
+      dh = 160; dw = Math.round(dh * (106 / 158));
+      sw = 106; sh = 158;
+      sx = (Math.floor(jay.animTimer / 80) % 4) * 106;
+    } else {
+      dh = 131; dw = Math.round(dh * (108 / 135));
+      sw = 108; sh = 135;
+    }
+    const destX = jay.x - dw / 2;
+    const destY = jay.y + FOOT_OFFSET - dh;
+    ctx.save();
+    if (!jay.facingRight) {
+      ctx.translate(jay.x, 0);
+      ctx.scale(-1, 1);
+      ctx.translate(-jay.x, 0);
+    }
+    ctx.drawImage(img, sx, 0, sw, sh, destX, destY, dw, dh);
+    ctx.restore();
+    return;
+  }
+  drawJayFallback(ctx, s);
+}
+
+// Fallback por código (só enquanto o sprite não carrega): tranças longas,
+// faixa vermelha, roupa escura.
+function drawJayFallback(ctx: CanvasRenderingContext2D, s: Fase2State): void {
   const jay = s.jay;
   const run = jay.running;
   const swing = run ? Math.sin(jay.animTimer * 0.022) : 0;

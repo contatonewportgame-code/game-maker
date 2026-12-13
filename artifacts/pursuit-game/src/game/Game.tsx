@@ -17,6 +17,9 @@ import type { GameState, Keys, Player, Drone, Platform, Bystander } from './type
 import spriteUrl from '/horacio_transparent.webp';
 import runSheetUrl from '/run_sheet_transparent.webp';
 import idleUrl from '/idle_transparent.webp';
+import jayRunSheetUrl from '/jay_run_sheet.webp';
+import jayIdleUrl from '/jay_idle.webp';
+import jayCrouchUrl from '/jay_crouch.webp';
 import rollSheetUrl from '/roll_sheet.webp';
 import jumpSheetUrl from '/jump_sheet.webp';
 import diveJumpSheetUrl from '/dive_jump_sheet.webp';
@@ -1219,6 +1222,9 @@ export default function Game() {
   const spriteImgRef = useRef<HTMLImageElement | null>(null);
   const runSheetImgRef = useRef<HTMLImageElement | null>(null);
   const idleImgRef = useRef<HTMLImageElement | null>(null);
+  const jayRunSheetImgRef = useRef<HTMLImageElement | null>(null);
+  const jayIdleImgRef = useRef<HTMLImageElement | null>(null);
+  const jayCrouchImgRef = useRef<HTMLImageElement | null>(null);
   const rollSheetImgRef = useRef<HTMLImageElement | null>(null);
   const jumpSheetImgRef = useRef<HTMLImageElement | null>(null);
   const diveSheetImgRef = useRef<HTMLImageElement | null>(null);
@@ -3081,6 +3087,10 @@ export default function Game() {
     loadImageWithRetry(runSheetUrl, (img) => { runSheetImgRef.current = img; });
 
     loadImageWithRetry(idleUrl, (img) => { idleImgRef.current = img; });
+
+    loadImageWithRetry(jayRunSheetUrl, (img) => { jayRunSheetImgRef.current = img; });
+    loadImageWithRetry(jayIdleUrl, (img) => { jayIdleImgRef.current = img; });
+    loadImageWithRetry(jayCrouchUrl, (img) => { jayCrouchImgRef.current = img; });
 
     loadImageWithRetry(rollSheetUrl, (img) => { rollSheetImgRef.current = img; });
 
@@ -7685,6 +7695,9 @@ export default function Game() {
           time: f2.time,
         };
         drawFase2(ctx, f2, {
+          jayRunSheet: jayRunSheetImgRef.current,
+          jayIdle: jayIdleImgRef.current,
+          jayCrouch: jayCrouchImgRef.current,
           drawPlatforms: (c) => drawPlatforms(c, f2.platforms, f2.camera.x, null, carroImgRef.current),
           drawPlayer: (c) => {
             drawPlayer(c, synth, spriteImgRef.current, runSheetImgRef.current, idleImgRef.current, rollSheetImgRef.current, jumpSheetImgRef.current, diveSheetImgRef.current, wallRunSheetImgRef.current, mortalSheetImgRef.current, subidaSheetImgRef.current, sideFlipSheetImgRef.current, ladderClimbImgRef.current, ladderDescendImgRef.current, kongVaultStartImgRef.current, kongVaultAirImgRef.current, poseDisplayOverridesRef.current);
