@@ -278,7 +278,7 @@ export interface GameState {
   bullets: Bullet[];
   camera: Camera;
   platforms: Platform[];
-  gamePhase: 'menu' | 'playing' | 'race-countdown' | 'paused' | 'gameover' | 'victory' | 'editor' | 'training';
+  gamePhase: 'menu' | 'playing' | 'race-countdown' | 'paused' | 'gameover' | 'victory' | 'editor' | 'training' | 'fase2';
   gameMode: 'story' | 'race' | 'wall-test';
   raceDroneEnabled: boolean;
   raceCheckpointsEnabled: boolean;

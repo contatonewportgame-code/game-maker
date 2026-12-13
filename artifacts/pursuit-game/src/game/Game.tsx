@@ -90,6 +90,10 @@ import {
   getPlatformGroundClampOffset,
   hasCustomPlatformCollision,
 } from './collision';
+import {
+  createFase2State, updateFase2, drawFase2, debugWarpFase2,
+  type Fase2State, type Fase2Event,
+} from './fase2';
 
 function makePlayer(): Player {
   return {
@@ -820,6 +824,12 @@ export default function Game() {
   const raceTictacSnapDoneRef = useRef(false);
   const raceMenuOpenRef = useRef(false);
   const raceFocusRef = useRef(0);
+  // Submenu do Modo História (Fase 1 / Fase 2), mesmo padrão do submenu CPU
+  const storyMenuOpenRef = useRef(false);
+  const storyFocusRef = useRef(0);
+  // Fase 2 — Sangue Frio: estado próprio (precedente = sala de treino)
+  const fase2Ref = useRef<Fase2State | null>(null);
+  const fase2ClickRef = useRef<{ x: number; y: number } | null>(null);
   // ── Corrida 1v1 ao vivo (Cloudflare PartyServer) ───────────────────────
   // racePlayerRef vira o oponente remoto quando onlineActiveRef está ligado:
   // a posição vem da rede (OpponentInterpolator), nunca da IA do fantasma.
@@ -2086,6 +2096,85 @@ export default function Game() {
     restoreLocalRaceConfig();
     gsRef.current = { ...makeInitialState('story'), gamePhase: 'menu' };
   }, [makeInitialState, clearKeys, restoreLocalRaceConfig]);
+
+  // ── Fase 2 — Sangue Frio ───────────────────────────────────────────────
+  // Estado próprio em fase2Ref; o gs vira só uma "casca" com
+  // gamePhase:'fase2' apontando p/ as entidades da fase 2 (drawPlayer/
+  // drawDrone leem gs.player/gs.drone/gs.camera). Nada da fase 1 roda:
+  // sem token/splits de ranking, sem checkpoints por X, sem respawn que
+  // reconstrói a fase 1. Editor/online/CPU/treino intocados.
+  const startFase2 = useCallback((skipIntro = false, warpX: number | null = null) => {
+    const f2 = createFase2State(makePlayer, makeDrone, skipIntro);
+    if (warpX !== null) debugWarpFase2(f2, warpX);
+    fase2Ref.current = f2;
+    fase2ClickRef.current = null;
+    storyMenuOpenRef.current = false;
+    editorTestModeRef.current = false;
+    stopDogAmbient();
+    clearKeys();
+    if (!menuMutedRef.current) {
+      stopBeat();
+      setMusicType(phaseMusicType());
+      startBeat();
+    }
+    gsRef.current = {
+      ...makeInitialState('story'),
+      gamePhase: 'fase2',
+      player: f2.player,
+      drone: f2.drone,
+      platforms: f2.platforms,
+      camera: f2.camera,
+      bullets: f2.bullets,
+      particles: f2.particles,
+      lives: f2.lives,
+    };
+  }, [makeInitialState, clearKeys]);
+
+  // Sons da fase 2 reaproveitando os eventos existentes da fase 1.
+  const handleFase2Events = (events: Fase2Event[]) => {
+    for (const ev of events) {
+      switch (ev) {
+        case 'alert': playPlim(0.3); break;
+        case 'detected': playHit(0.5); break;
+        case 'collect': playBrilho(0.6); break;
+        case 'checkpoint': playCheckpoint(0.4); break;
+        case 'shot': playShot(0.45); break;
+        case 'hit': playHit(); break;
+        case 'death': playDeath(); break;
+        case 'execShot': stopBeat(); playShot(0.8); break; // silêncio no beco
+        case 'execEnd':
+          if (!menuMutedRef.current) { setMusicType(phaseMusicType()); startBeat(); }
+          break;
+        case 'guardShot': playShot(0.7); break;
+        case 'knife': playHit(0.7); break;
+        case 'countdownZero': playPlim(0.5); break;
+        case 'door': playCheckpoint(0.5); break;
+        case 'finish': stopBeat(); break; // sem clima de vitória
+        case 'gameover': stopBeat(); break;
+      }
+    }
+  };
+
+  // Atalho discreto p/ teste/screenshot: ?fase2=1 abre direto na fase 2
+  // (com intro); &x=NNNN posiciona no trecho; &intro=0 pula a intro.
+  // Espera o level-patch carregar p/ não disputar o gs com a inicialização.
+  useEffect(() => {
+    let params: URLSearchParams;
+    try { params = new URLSearchParams(window.location.search); } catch { return; }
+    if (params.get('fase2') !== '1') return;
+    const warpRaw = params.get('x');
+    const warpX = warpRaw !== null && Number.isFinite(Number(warpRaw)) ? Number(warpRaw) : null;
+    const skipIntro = warpX !== null || params.get('intro') === '0';
+    let waited = 0;
+    const id = window.setInterval(() => {
+      waited += 100;
+      if (levelPatchLoadedRef.current || waited >= 3000) {
+        window.clearInterval(id);
+        startFase2(skipIntro, warpX);
+      }
+    }, 100);
+    return () => window.clearInterval(id);
+  }, [startFase2]);
 
   // ── Corrida 1v1 ao vivo — handlers e fluxo da sala ─────────────────────
   // O servidor é o árbitro: largada (startsAt), resultado e W.O. vêm dele.
@@ -4236,6 +4325,18 @@ export default function Game() {
       const gs = gsRef.current;
       if (!gs) return;
 
+      // Clique/toque na Fase 2: guardado p/ o update consumir (intro/botões)
+      if (gs.gamePhase === 'fase2' && e.button === 0) {
+        const canvas = canvasRef.current;
+        if (!canvas) return;
+        const rect = canvas.getBoundingClientRect();
+        fase2ClickRef.current = {
+          x: (e.clientX - rect.left) * (CANVAS_W / rect.width),
+          y: (e.clientY - rect.top) * (CANVAS_H / rect.height),
+        };
+        return;
+      }
+
         // Clique/toque no MENU INICIAL da tela de capturado
       if (gs.gamePhase === 'victory' && e.button === 0) {
         const canvas = canvasRef.current;
@@ -4331,6 +4432,23 @@ export default function Game() {
         const mx = (e.clientX - rect.left) * (CANVAS_W / rect.width);
         const my = (e.clientY - rect.top) * (CANVAS_H / rect.height);
         const { storyBtnX, storyBtnY, storyBtnW, storyBtnH, chapterBtnX, chapterBtnY, chapterBtnW, chapterBtnH, raceBtnX, raceBtnY, raceBtnW, raceBtnH, onlineBtnX, onlineBtnY, onlineBtnW, onlineBtnH, trainBtnX, trainBtnY, trainBtnW, trainBtnH, optBtnX, optBtnY, optBtnW, optBtnH } = getMenuHitAreas();
+        if (storyMenuOpenRef.current) {
+          // Geometria igual à do desenho (render.ts): 2 linhas de 56px,
+          // a primeira em CANVAS_H/2 - 30, retângulos 360x44 centrados.
+          const storyFirstRowY = CANVAS_H / 2 - 30;
+          const storyCx = CANVAS_W / 2;
+          for (let i = 0; i < 2; i++) {
+            const rowY = storyFirstRowY + i * 56;
+            if (mx >= storyCx - 180 && mx <= storyCx + 180 && my >= rowY - 22 && my <= rowY + 22) {
+              storyFocusRef.current = i;
+              storyMenuOpenRef.current = false;
+              if (i === 0) resetGame('story');
+              else startFase2();
+              break;
+            }
+          }
+          return;
+        }
         if (raceMenuOpenRef.current) {
           // O item clicado é o que está sob o mouse — não o item com
           // foco do teclado. Antes o clique só olhava a linha do item
@@ -4364,7 +4482,8 @@ export default function Game() {
           return;
         }
         if (mx >= storyBtnX && mx <= storyBtnX + storyBtnW && my >= storyBtnY && my <= storyBtnY + storyBtnH) {
-          resetGame('story');
+          storyMenuOpenRef.current = true;
+          storyFocusRef.current = 0;
           return;
         }
         if (mx >= chapterBtnX && mx <= chapterBtnX + chapterBtnW && my >= chapterBtnY && my <= chapterBtnY + chapterBtnH) {
@@ -5647,6 +5766,24 @@ export default function Game() {
           enterJustPressed.current = false;
           trainingJustPressed.current = false;
           // Não processa mais nada do menu enquanto opções estão abertas
+        } else if (storyMenuOpenRef.current) {
+          if (pauseUpJustPressed.current) {
+            storyFocusRef.current = (storyFocusRef.current - 1 + 2) % 2;
+            pauseUpJustPressed.current = false;
+          } else if (pauseDownJustPressed.current) {
+            storyFocusRef.current = (storyFocusRef.current + 1) % 2;
+            pauseDownJustPressed.current = false;
+          } else if (escJustPressed.current) {
+            storyMenuOpenRef.current = false;
+            escJustPressed.current = false;
+          } else if (spaceJustPressed.current || enterJustPressed.current) {
+            const chosen = storyFocusRef.current;
+            storyMenuOpenRef.current = false;
+            spaceJustPressed.current = false;
+            enterJustPressed.current = false;
+            if (chosen === 0) resetGame('story');
+            else startFase2();
+          }
         } else if (raceMenuOpenRef.current) {
           if (raceLeftJustPressed.current || raceRightJustPressed.current) {
             if (raceFocusRef.current === 0) {
@@ -5770,7 +5907,8 @@ export default function Game() {
           } else if (menuFocusRef.current === 1) {
             setChapterOpen(true);
           } else {
-            resetGame('story');
+            storyMenuOpenRef.current = true;
+            storyFocusRef.current = 0;
           }
           spaceJustPressed.current = false;
           enterJustPressed.current = false;
@@ -7080,6 +7218,60 @@ export default function Game() {
 
         spaceJustPressed.current = false;
         editorSpawnJustPressed.current = false;
+      } else if (gs.gamePhase === 'fase2') {
+        // ── Fase 2 — Sangue Frio (estado/update próprios em fase2.ts) ──
+        const f2 = fase2Ref.current;
+        if (f2) {
+          const _wDive =
+            (keys.down && (performance.now() - lastJumpPressTime.current) < DIVE_COMBO_WINDOW) ||
+            (keys.space && (performance.now() - lastDownPressTime.current) < DIVE_COMBO_WINDOW);
+          const { action, events } = updateFase2(f2, {
+            keys: _wDive ? { ...keys, dive: true } : keys,
+            confirm: spaceJustPressed.current || enterJustPressed.current,
+            esc: escJustPressed.current,
+            navUp: pauseUpJustPressed.current,
+            navDown: pauseDownJustPressed.current,
+            click: fase2ClickRef.current,
+          }, dt, {
+            updatePlayer: (p, k, plats, d, spawnP) => updatePlayer(p, k, plats, d, spawnP),
+            updateDrone: (dr, pl, bl, d, spawnP, plats) => updateDrone(dr, pl, bl, d, spawnP, plats),
+            spawnParticle: spawnParticleHelper,
+          });
+          handleFase2Events(events);
+          // Sincroniza a casca (drawPlayer/drawDrone leem o gs)
+          gs.bullets = f2.bullets;
+          gs.particles = f2.particles;
+          gs.time = f2.time;
+          gs.lives = f2.lives;
+          gs.screenShake = f2.shake;
+          if (action === 'restart') {
+            startFase2(true);
+          } else if (action === 'menu') {
+            fase2Ref.current = null;
+            menuFocusRef.current = 0;
+            resetToMenu();
+            if (!menuMutedRef.current) {
+              setMusicType(menuMusicType());
+              startBeat();
+            }
+          }
+        }
+        // Consome TODOS os *JustPressed: nada vaza p/ menu/editor/treino
+        fase2ClickRef.current = null;
+        spaceJustPressed.current = false;
+        enterJustPressed.current = false;
+        escJustPressed.current = false;
+        pauseUpJustPressed.current = false;
+        pauseDownJustPressed.current = false;
+        raceLeftJustPressed.current = false;
+        raceRightJustPressed.current = false;
+        editorJustPressed.current = false;
+        editorSpawnJustPressed.current = false;
+        optionsJustPressed.current = false;
+        trainingJustPressed.current = false;
+        zJustPressed.current = false;
+        gJustPressed.current = false;
+        rJustPressed.current = false;
       } else if (gs.gamePhase === 'training') {
         // ── Sala de Treino ───────────────────────────────────────────────────
         if (escJustPressed.current) {
@@ -7468,7 +7660,7 @@ export default function Game() {
         phaseUiRef.current = gs.gamePhase;
         setPhaseUi(gs.gamePhase);
       }
-      const _submenu = raceMenuOpenRef.current || showOptionsRef.current || onlinePanelOpenRef.current;
+      const _submenu = raceMenuOpenRef.current || storyMenuOpenRef.current || showOptionsRef.current || onlinePanelOpenRef.current;
       if (_submenu !== submenuOpenRef.current) {
         submenuOpenRef.current = _submenu;
         setSubmenuOpen(_submenu);
@@ -7483,7 +7675,25 @@ export default function Game() {
         );
       }
 
-      if (gs.gamePhase === 'training') {
+      if (gs.gamePhase === 'fase2' && fase2Ref.current) {
+        // ── Render da Fase 2 — Sangue Frio ──────────────────────────────
+        const f2 = fase2Ref.current;
+        const synth = {
+          ...gs,
+          player: f2.player, drone: f2.drone, bullets: f2.bullets,
+          particles: f2.particles, camera: f2.camera, platforms: f2.platforms,
+          time: f2.time,
+        };
+        drawFase2(ctx, f2, {
+          drawPlatforms: (c) => drawPlatforms(c, f2.platforms, f2.camera.x, null, carroImgRef.current),
+          drawPlayer: (c) => {
+            drawPlayer(c, synth, spriteImgRef.current, runSheetImgRef.current, idleImgRef.current, rollSheetImgRef.current, jumpSheetImgRef.current, diveSheetImgRef.current, wallRunSheetImgRef.current, mortalSheetImgRef.current, subidaSheetImgRef.current, sideFlipSheetImgRef.current, ladderClimbImgRef.current, ladderDescendImgRef.current, kongVaultStartImgRef.current, kongVaultAirImgRef.current, poseDisplayOverridesRef.current);
+          },
+          drawDrone: (c) => drawDrone(c, synth, undefined, droneSkinRef.current),
+          drawBullets: (c) => drawBullets(c, synth),
+          drawParticles: (c) => drawParticles(c, synth),
+        });
+      } else if (gs.gamePhase === 'training') {
         // ── Render da Sala de Treino ────────────────────────────────────────
         drawTrainingRoom(ctx, trainingPlatformsRef.current, gs.camera.x, gs.player.x, gs.camera.y, { dive: diveCompletedRef.current, sideFlip: sideFlipCompletedRef.current });
         // O personagem e os elementos móveis acompanham o eixo Y da câmera.
@@ -7962,7 +8172,7 @@ export default function Game() {
         ctx.restore();
       }
 
-      if (gs.gamePhase !== 'training') {
+      if (gs.gamePhase !== 'training' && gs.gamePhase !== 'fase2') {
         const _me = (() => { try { return localStorage.getItem('pursuit_player_name') || 'Você'; } catch { return 'Você'; } })();
         const _opp = onlineOpponentNicknameRef.current ?? 'Rival';
         const _creator = (onlineSlotRef.current ?? 1) === 1 ? _me : _opp;
@@ -8028,6 +8238,8 @@ export default function Game() {
           raceDroneEnabledRef.current,
           raceCheckpointsEnabledRef.current,
           raceRoundTargetRef.current,
+          storyMenuOpenRef.current,
+          storyFocusRef.current,
         );
         if (showOptionsRef.current) drawOptionsScreen(
           ctx,
@@ -9751,7 +9963,7 @@ function MobileControls({
     if (!isTouch) return;
     const fire = () => {
       const ph = phaseRef.current;
-      if (ph !== 'menu' && ph !== 'paused') return;
+      if (ph !== 'menu' && ph !== 'paused' && ph !== 'fase2') return;
       const d = joyDirRef.current;
       if (d.y < 0) navUpRef.current = true;
       else if (d.y > 0) navDownRef.current = true;
@@ -9873,7 +10085,7 @@ function MobileControls({
           const prev = joyDirRef.current;
           joyDirRef.current = dir;
           const ph = phaseRef.current;
-          if (ph === 'menu' || ph === 'paused') {
+          if (ph === 'menu' || ph === 'paused' || ph === 'fase2') {
             if (dir.y < 0 && prev.y >= 0) navUpRef.current = true;
             if (dir.y > 0 && prev.y <= 0) navDownRef.current = true;
             if (dir.x < 0 && prev.x >= 0) navLeftRef.current = true;
@@ -9951,10 +10163,10 @@ function MobileControls({
           background: 'rgba(18,35,80,0.80)',
           border: '2px solid rgba(70,110,210,0.65)',
           color: '#90aee0',
-          fontSize: phase === 'playing' || phase === 'training' || phase === 'editor' ? 13 : 10,
+          fontSize: phase === 'playing' || phase === 'training' || phase === 'editor' || phase === 'fase2' ? 13 : 10,
           fontFamily: 'monospace',
           fontWeight: 'bold',
-          letterSpacing: phase === 'playing' || phase === 'training' || phase === 'editor' ? 1 : 0,
+          letterSpacing: phase === 'playing' || phase === 'training' || phase === 'editor' || phase === 'fase2' ? 1 : 0,
           touchAction: 'none',
           userSelect: 'none',
           WebkitUserSelect: 'none',
@@ -9971,7 +10183,7 @@ function MobileControls({
         }}
         onPointerUp={(e) => { e.preventDefault(); keysRef.current.space = false; }}
         onPointerCancel={(e) => { e.preventDefault(); keysRef.current.space = false; }}
-      >{phase === 'playing' || phase === 'training' || phase === 'editor' ? 'PULAR' : 'SELECIONAR'}</div>
+      >{phase === 'playing' || phase === 'training' || phase === 'editor' || phase === 'fase2' ? 'PULAR' : 'SELECIONAR'}</div>
     </>
   );
 }

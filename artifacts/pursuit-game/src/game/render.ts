@@ -5279,6 +5279,8 @@ export function drawMenuScreen(
   raceDroneEnabled = true,
   raceCheckpointsEnabled = true,
   raceRoundTarget: 1 | 2 | 3 = 1,
+  storyMenuOpen = false,
+  storyFocus = 0,
 ): void {
   const cx = CANVAS_W / 2;
   const cy = CANVAS_H / 2;
@@ -5738,6 +5740,68 @@ export function drawMenuScreen(
     ctx.fillStyle = 'rgba(150,140,175,0.65)';
     ctx.font = '9px monospace';
     ctx.fillText(tr('↑ ↓  ESCOLHER   |   ← →  ALTERAR   |   ESPAÇO / ENTER  INICIAR'), cx, cy + 172);
+    ctx.restore();
+  }
+
+  if (storyMenuOpen) {
+    // Submenu do Modo História: Fase 1 / Fase 2 — Sangue Frio (protótipo).
+    // Mesmo cartão do menu; geometria compartilhada com o clique no
+    // Game.tsx (2 linhas de 56px, a primeira em CANVAS_H/2 - 30,
+    // retângulos de 360x44 centrados).
+    ctx.save();
+    ctx.fillStyle = 'rgba(0,0,0,0.92)';
+    ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
+    ctx.fillStyle = 'rgba(18,15,30,0.99)';
+    ctx.fillRect(cx - 230, cy - 165, 460, 376);
+    ctx.strokeStyle = 'rgba(200,160,75,0.85)';
+    ctx.strokeRect(cx - 230, cy - 165, 460, 376);
+    ctx.fillStyle = 'rgba(232,200,122,0.95)';
+    ctx.font = 'bold 17px monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText(tr('MODO HISTÓRIA — ESCOLHA A FASE'), cx, cy - 92);
+    const storyItems = [
+      { label: 'FASE 1', sub: 'O PREÇO DA ORDEM — Cap. 1' },
+      { label: 'FASE 2 — SANGUE FRIO', sub: 'Cinéria, setor 8 · protótipo' },
+    ];
+    storyItems.forEach((item, index) => {
+      const y = cy - 30 + index * 56;
+      const focused = storyFocus === index;
+      const bx = cx - 180, by = y - 22, bw = 360, bh = 44;
+      const g = ctx.createLinearGradient(0, by, 0, by + bh);
+      if (focused) {
+        g.addColorStop(0, '#5db2ff'); g.addColorStop(0.5, '#2f7de1'); g.addColorStop(1, '#1d5fc0');
+      } else {
+        g.addColorStop(0, '#2c5ea8'); g.addColorStop(0.5, '#21497f'); g.addColorStop(1, '#18365f');
+      }
+      ctx.beginPath(); ctx.roundRect(bx, by, bw, bh, 7);
+      ctx.fillStyle = g; ctx.fill();
+      ctx.beginPath(); ctx.roundRect(bx + 2, by + 2, bw - 4, bh / 2 - 2, 5);
+      ctx.fillStyle = focused ? 'rgba(255,255,255,0.20)' : 'rgba(255,255,255,0.10)';
+      ctx.fill();
+      if (focused) {
+        ctx.save();
+        ctx.shadowColor = 'rgba(125,211,252,1)';
+        ctx.shadowBlur = 14;
+        ctx.strokeStyle = 'rgba(125,211,252,1)';
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.roundRect(bx, by, bw, bh, 7); ctx.stroke();
+        ctx.restore();
+        ctx.fillStyle = '#ffffff';
+        ctx.font = '12px monospace';
+        ctx.textAlign = 'left';
+        ctx.fillText(tr('▶'), bx + 14, y + 4);
+        ctx.textAlign = 'center';
+      }
+      ctx.fillStyle = focused ? '#ffffff' : '#eaf3ff';
+      ctx.font = 'bold 15px monospace';
+      ctx.fillText(tr(item.label), cx, y + 1);
+      ctx.fillStyle = focused ? 'rgba(219,240,255,0.9)' : 'rgba(200,224,255,0.75)';
+      ctx.font = '10px monospace';
+      ctx.fillText(tr(item.sub), cx, y + 17);
+    });
+    ctx.fillStyle = 'rgba(150,140,175,0.8)';
+    ctx.font = '9px monospace';
+    ctx.fillText(tr('↑ ↓  ESCOLHER   |   ESPAÇO / ENTER  JOGAR   |   ESC  VOLTAR'), cx, cy + 120);
     ctx.restore();
   }
 

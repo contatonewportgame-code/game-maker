@@ -1,0 +1,1957 @@
+// ── Fase 2 — SANGUE FRIO (protótipo jogável) ─────────────────────────────
+// Base: capítulo 4 de "O Preço da Ordem" (caps. 2–3 viram a intro).
+// Desenho aprovado: ~/workspace/game-maker-book-analysis/fase-2-sangue-frio.md
+//
+// Arquitetura (precedente = sala de treino): estado, nível, update e render
+// PRÓPRIOS, sem reusar 'playing'/'paused'/'victory'/'gameover' da fase 1
+// (aqueles caminhos têm ranking, checkpoints fixos por X e respawn que
+// reconstrói a fase 1). O Game.tsx só entra nos pontos mínimos: submenu de
+// fases sobre o menu, startFase2(), ramo de update/render vizinho ao treino.
+//
+// Este módulo NÃO importa Game.tsx, render.ts nem physics.ts: as funções de
+// física e de desenho chegam injetadas (Fase2Deps / Fase2DrawAssets). Isso
+// mantém o grafo de imports limpo (render/physics puxam assets .webp) e
+// permite testar a lógica pura com tsx, sem navegador.
+//
+// O nível inteiro fica abaixo de x=19000 de propósito: a física da fase 1
+// tem acoplamentos por X absoluto (escada de incêndio x≈21945+, rios
+// x≈24820+) que não podem disparar aqui.
+
+import type { Bullet, Drone, Keys, Particle, Platform, Player } from './types';
+import {
+  CANVAS_H, CANVAS_W, GROUND_Y, PLAYER_H, PLAYER_LIVES, PLAYER_MAX_HEALTH,
+  PLAYER_ROLL_H, PLAYER_W, DRONE_H, DRONE_W, CAMERA_LEAD_X,
+  HIT_INVINCIBILITY, HIT_STUN_DURATION,
+} from './constants';
+import { t } from './lang';
+
+export type Fase2Screen = 'intro' | 'playing' | 'paused' | 'gameover' | 'fim';
+
+export type Fase2Event =
+  | 'alert'          // começou a ser visto (borda)
+  | 'detected'       // alerta encheu — drone hostil
+  | 'collect'        // pacote coletado
+  | 'checkpoint'
+  | 'shot'           // drone hostil atirou
+  | 'hit'            // jogador atingido
+  | 'death'
+  | 'execShot'       // tiro da execução no beco (+ silêncio)
+  | 'execEnd'        // fim do beco — música volta
+  | 'guardShot'      // Jay atira no guarda
+  | 'knife'          // faca na lente do drone
+  | 'countdownZero'  // os cinco minutos zeraram — patrulha agressiva
+  | 'door'           // saída dos fundos liberada (5/5)
+  | 'finish'
+  | 'gameover';
+
+export interface Fase2Input {
+  keys: Keys;
+  confirm: boolean;   // Espaço/Enter/SELECIONAR (borda, já consumido pelo Game)
+  esc: boolean;       // Esc / botão pausa do celular (borda)
+  navUp: boolean;
+  navDown: boolean;
+  click: { x: number; y: number } | null; // clique/toque no canvas (coords lógicas)
+}
+
+export interface Fase2Deps {
+  updatePlayer: (p: Player, keys: Keys, platforms: Platform[], dt: number,
+    spawnParticle: (x: number, y: number, color: string) => void) => void;
+  updateDrone: (drone: Drone, player: Player, bullets: Bullet[], dt: number,
+    spawnParticle: (x: number, y: number, color: string) => void,
+    platforms: Platform[]) => number;
+  spawnParticle: (particles: Particle[], x: number, y: number, color: string) => void;
+}
+
+export interface Fase2DrawAssets {
+  drawPlatforms: (ctx: CanvasRenderingContext2D) => void;
+  drawPlayer: (ctx: CanvasRenderingContext2D) => void;
+  drawDrone: (ctx: CanvasRenderingContext2D) => void;
+  drawBullets: (ctx: CanvasRenderingContext2D) => void;
+  drawParticles: (ctx: CanvasRenderingContext2D) => void;
+}
+
+// ── Geometria do nível (comprimida; alvo 2:30–4:00) ─────────────────────
+export const FASE2_END_X = 17850;      // trigger do fim (viaduto)
+export const FASE2_LEVEL_MAX_X = 18400;
+const DOOR_X = 10680;                  // saída dos fundos do galpão
+const GALPAO_ENTRY_X = 7650;           // queda pela lateral do telhado
+const BECO_TRIGGER_X = 11020;
+const GUARDA_TRIGGER_X = 12080;
+const KNIFE_TRIGGER_X = 14680;
+const COUNTDOWN_MS = 5 * 60 * 1000;    // "cinco minutos, e a gente sai"
+
+export interface TrechoDef {
+  id: number;
+  startX: number;        // onde o trecho começa (checkpoint na entrada)
+  checkpointX: number;   // respawn em chão firme
+  objective: string;     // texto discreto do HUD (PT; traduzido via lang.ts)
+  jayRespawn: { x: number; y: number };
+}
+
+export const TRECHOS: TrechoDef[] = [
+  { id: 0, startX: 0,     checkpointX: 140,   objective: 'Siga a Jay. Não entre no cone da câmera.', jayRespawn: { x: 320, y: GROUND_Y } },
+  { id: 1, startX: 2300,  checkpointX: 2380,  objective: 'Atravesse o território cinza sem ser visto.', jayRespawn: { x: 2560, y: GROUND_Y } },
+  { id: 2, startX: 5600,  checkpointX: 5680,  objective: 'Suba a grade e atravesse o telhado do galpão.', jayRespawn: { x: 5860, y: GROUND_Y } },
+  { id: 3, startX: 7650,  checkpointX: 7820,  objective: 'Colete os 5 pacotes de remédios.', jayRespawn: { x: 10350, y: GROUND_Y } },
+  { id: 4, startX: 10800, checkpointX: 10900, objective: 'Saia pelos fundos com a mochila cheia.', jayRespawn: { x: 11095, y: GROUND_Y } },
+  { id: 5, startX: 11850, checkpointX: 11900, objective: 'CORRE!', jayRespawn: { x: 12100, y: GROUND_Y } },
+  { id: 6, startX: 14900, checkpointX: 14980, objective: 'Atravesse o túnel. Agache sob os canos.', jayRespawn: { x: 15200, y: GROUND_Y } },
+  { id: 7, startX: 16650, checkpointX: 16730, objective: 'Caminhe com a Jay até o fim do viaduto.', jayRespawn: { x: 16950, y: GROUND_Y } },
+];
+
+export function trechoAtX(x: number): number {
+  let id = 0;
+  for (const tr of TRECHOS) if (x >= tr.startX) id = tr.id;
+  return id;
+}
+
+// ── Entidades da furtividade ─────────────────────────────────────────────
+export interface Fase2Camera {
+  x: number; y: number;
+  baseAngle: number;  // rad; 0 = direita, PI/2 = baixo
+  amp: number;        // amplitude do giro (rad)
+  speed: number;      // rad/ms do seno
+  phase: number;
+  range: number;
+  halfAngle: number;
+  rate: number;       // alerta por segundo dentro do cone
+  kind: 'camera' | 'torre';
+}
+
+export interface Fase2Sensor {
+  x1: number; x2: number; y: number; // feixe horizontal entre postes
+  period: number; phase: number;      // pisca: ativo 62% do ciclo
+}
+
+export interface Fase2Package { x: number; y: number; taken: boolean }
+export interface HideZone { x: number; y: number; w: number; h: number; label: 'lona' | 'sombra' }
+
+const CAMERAS: Fase2Camera[] = [
+  // Trecho 0 — tutorial: câmera lenta olhando para baixo-esquerda
+  { x: 1560, y: GROUND_Y - 195, baseAngle: 2.02, amp: 0.42, speed: 0.00045, phase: 0, range: 430, halfAngle: 0.34, rate: 34, kind: 'camera' },
+  // Trecho 1
+  { x: 3450, y: GROUND_Y - 215, baseAngle: Math.PI / 2, amp: 0.72, speed: 0.0008, phase: 1.2, range: 460, halfAngle: 0.36, rate: 58, kind: 'camera' },
+  { x: 5250, y: GROUND_Y - 205, baseAngle: Math.PI / 2, amp: 0.66, speed: 0.00095, phase: 3.1, range: 450, halfAngle: 0.36, rate: 58, kind: 'camera' },
+  // Trecho 2 — luz da torre sobre o telhado (feixe pálido, sem cor neon)
+  { x: 7380, y: 26, baseAngle: Math.PI / 2, amp: 0.55, speed: 0.0007, phase: 0.6, range: 420, halfAngle: 0.30, rate: 66, kind: 'torre' },
+  // Trecho 3 — interior
+  { x: 9250, y: 122, baseAngle: Math.PI / 2, amp: 0.8, speed: 0.00085, phase: 2.0, range: 430, halfAngle: 0.37, rate: 56, kind: 'camera' },
+];
+
+const SENSORS: Fase2Sensor[] = [
+  { x1: 3950, x2: 4150, y: GROUND_Y - 36, period: 1600, phase: 0 },
+  { x1: 4950, x2: 5150, y: GROUND_Y - 36, period: 1400, phase: 500 },
+  { x1: 8450, x2: 8650, y: GROUND_Y - 36, period: 1500, phase: 200 },
+  { x1: 9500, x2: 9700, y: GROUND_Y - 36, period: 1300, phase: 700 },
+];
+
+// Esconderijos legíveis: dentro da zona (atrás de lona/sombra marcada)
+// nenhum cone/feixe enche o alerta. Desenhados como lona escura / sombra.
+const HIDE_ZONES: HideZone[] = [
+  { x: 1215, y: GROUND_Y - 78, w: 150, h: 78, label: 'lona' },   // tutorial
+  { x: 3005, y: GROUND_Y - 78, w: 150, h: 78, label: 'lona' },   // T1
+  { x: 4420, y: GROUND_Y - 78, w: 150, h: 78, label: 'sombra' }, // T1 (após o buraco)
+  { x: 4975, y: GROUND_Y - 78, w: 140, h: 78, label: 'lona' },   // T1, junto ao sensor
+  { x: 8780, y: GROUND_Y - 84, w: 170, h: 84, label: 'lona' },   // interior
+  { x: 9980, y: GROUND_Y - 84, w: 170, h: 84, label: 'lona' },   // interior
+];
+
+const OIL_ZONES = [
+  { x1: 13050, x2: 13350 },  // fuga
+  { x1: 13950, x2: 14200 },  // fuga
+  { x1: 16250, x2: 16500 },  // graxa no túnel
+];
+
+const VAPOR_VENTS = [13450, 14520];
+
+// Waypoints da Jay (x, y dos pés). Ela corre à frente até o ponto seguro
+// do trecho e espera agachada se o jogador atrasar. Sem HP, sem escolta.
+const JAY_WAYPOINTS: { x: number; y: number }[] = [
+  { x: 700, y: GROUND_Y }, { x: 1780, y: GROUND_Y },                    // T0
+  { x: 2900, y: GROUND_Y }, { x: 4280, y: GROUND_Y - 72 }, { x: 5450, y: GROUND_Y }, // T1 (pula o buraco)
+  { x: 5920, y: GROUND_Y }, { x: 6130, y: GROUND_Y - 170 },             // T2 grade
+  { x: 6520, y: GROUND_Y - 124 }, { x: 7060, y: 150 }, { x: 7520, y: 150 }, // caixas → telhado
+  { x: 7820, y: GROUND_Y },                                             // cai p/ dentro
+  { x: 10350, y: GROUND_Y },                                            // T3 espera na saída
+  { x: 11095, y: GROUND_Y },                                            // T4 ao lado do Prata, atrás das caixas
+  { x: 12160, y: GROUND_Y }, { x: 14000, y: GROUND_Y }, { x: 14760, y: GROUND_Y }, // T5 fuga
+  { x: 15400, y: GROUND_Y }, { x: 16350, y: GROUND_Y },                 // T6 túnel
+  { x: 17250, y: GROUND_Y }, { x: 17760, y: GROUND_Y },                 // T7 viaduto
+];
+
+interface SpeechTrigger { x: number; text: string; shown: boolean }
+function makeSpeech(): SpeechTrigger[] {
+  return [
+    { x: 350, text: 'Cinéria. Setor 8. Fica atrás de mim.', shown: false },
+    { x: 1050, text: 'Espera o cone passar. Atrás da lona, ela não te vê.', shown: false },
+    { x: 2450, text: 'Sensores piscam. Agacha ou rola por baixo do feixe.', shown: false },
+    { x: 5750, text: 'Pela grade. O telhado é o caminho.', shown: false },
+    { x: 7900, text: 'Cinco minutos, e a gente sai. Cinco pacotes.', shown: false },
+    { x: 11950, text: 'Não para. Não olha pra trás.', shown: false },
+    { x: 15050, text: 'Por aqui. O túnel leva pra fora.', shown: false },
+    { x: 17000, text: 'Eu só tô cansada... de só sobreviver.', shown: false },
+  ];
+}
+
+// ── Nível (Platform[]) ───────────────────────────────────────────────────
+function P(x: number, y: number, w: number, h: number, type: Platform['type'],
+  extra?: Partial<Platform>): Platform {
+  return { x, y, w, h, type, ...extra };
+}
+const GY = GROUND_Y;
+
+export function generateFase2Level(): { platforms: Platform[]; door: Platform } {
+  const platforms: Platform[] = [
+    // Chão com dois buracos (destroços no T1, água no túnel)
+    P(-400, GY, 4600, 90, 'ground'),            // -400..4200
+    P(4360, GY, 11490, 90, 'ground'),           // 4360..15850
+    P(16030, GY, 2370, 90, 'ground'),           // 16030..18400
+    P(-80, -200, 40, GY + 200, 'wall'),         // parede inicial
+    P(18300, -200, 60, GY + 200, 'wall'),       // fim do viaduto
+
+    // ── Trecho 0 — tutorial ──
+    P(620, GY - 52, 92, 52, 'box'),
+    P(980, GY - 96, 210, 96, 'wall', { climbable: true }),   // contêiner
+
+    // ── Trecho 1 — território cinza ──
+    P(2750, GY - 96, 220, 96, 'wall', { climbable: true }),  // contêiner
+    P(3300, GY - 132, 380, 16, 'platform', { oneWay: true }),// telhado baixo
+    P(3560, GY - 62, 92, 62, 'box'),
+    P(3652, GY - 124, 92, 124, 'box'),
+    P(4700, GY - 96, 240, 96, 'wall', { climbable: true }),  // contêiner
+    P(5320, GY - 58, 110, 58, 'obstacle'),                    // destroço
+
+    // ── Trecho 2 — entrada do galpão ──
+    P(6120, GY - 170, 18, 170, 'wall', { climbable: true }), // grade
+    P(6400, GY - 62, 92, 62, 'box'),
+    P(6400, GY - 124, 92, 62, 'box'),
+    P(6650, GY - 192, 320, 14, 'platform', { oneWay: true }),// canos
+    P(6950, 150, 720, 18, 'platform'),                        // telhado do galpão
+    P(7580, 168, 24, GY - 168, 'wall'),                       // parede lateral (entrada é por cima)
+
+    // ── Trecho 3 — interior ──
+    P(7900, 92, DOOR_X + 26 - 7900, 16, 'platform'),          // teto interno
+    P(8000, GY - 120, 420, 14, 'platform', { oneWay: true }), // prateleiras
+    P(8550, GY - 212, 420, 14, 'platform', { oneWay: true }),
+    P(9150, GY - 120, 420, 14, 'platform', { oneWay: true }),
+    P(9700, GY - 212, 420, 14, 'platform', { oneWay: true }),
+    P(10150, GY - 120, 380, 14, 'platform', { oneWay: true }),
+    P(8250, GY - 72, 96, 72, 'box'),                          // pilhas sob lona
+    P(8850, GY - 112, 96, 112, 'box'),
+    P(9450, GY - 72, 96, 72, 'box'),
+    P(10050, GY - 112, 96, 112, 'box'),
+
+    // ── Trecho 4 — beco ──
+    P(11150, GY - 92, 170, 92, 'wall'),                       // caixas do esconderijo
+    P(11680, GY - 58, 92, 58, 'box'),
+
+    // ── Trecho 5 — fuga ──
+    P(12600, GY - 96, 220, 96, 'wall', { climbable: true }), // contêineres
+    P(13600, GY - 96, 220, 96, 'wall', { climbable: true }),
+    P(14300, GY - 170, 18, 170, 'wall', { climbable: true }),// grade
+
+    // ── Trecho 6 — túnel ──
+    // Canos baixos: hitbox deixa 40px de folga — rolar/agachar passa.
+    P(15200, GY - 125, 260, 62, 'platform', {
+      isRollUnder: true, collisionBoxes: [{ x: 0, y: 0, w: 260, h: 85 }],
+    }),
+    P(15520, GY - 224, 54, 224, 'wall', { isLadder: true, hideRender: true }), // escada manutenção
+    P(15460, GY - 224, 280, 14, 'platform', { oneWay: true }),
+    P(16100, GY - 125, 300, 62, 'platform', {
+      isRollUnder: true, collisionBoxes: [{ x: 0, y: 0, w: 300, h: 85 }],
+    }),
+
+    // ── Trecho 7 — viaduto ──
+    P(17400, GY - 46, 120, 46, 'obstacle'),                   // destroço no deck
+  ];
+  // Porta dos fundos: parede inteira até o teto (não dá pra pular por cima);
+  // abre deslizando para cima quando os 5 pacotes estão na mochila.
+  for (const plat of platforms) {
+    if (plat.type === 'platform') plat.hideRender = true;
+  }
+  const door = P(DOOR_X, 108, 26, GY - 108, 'wall');
+  platforms.push(door);
+  return { platforms, door };
+}
+
+function makePackages(): Fase2Package[] {
+  return [
+    { x: 8150, y: GY - 26, taken: false },        // chão, atrás das caixas
+    { x: 8360, y: GY - 120 - 26, taken: false },  // prateleira baixa
+    { x: 8880, y: GY - 212 - 26, taken: false },  // prateleira alta
+    { x: 9860, y: GY - 212 - 26, taken: false },  // prateleira alta
+    { x: 10320, y: GY - 120 - 26, taken: false }, // perto da saída
+  ];
+}
+
+// ── Estado ───────────────────────────────────────────────────────────────
+export interface Fase2State {
+  screen: Fase2Screen;
+  introPage: number;
+  player: Player;
+  drone: Drone;               // drone hostil / de apoio (updateDrone)
+  droneActive: boolean;
+  bullets: Bullet[];
+  particles: Particle[];
+  platforms: Platform[];
+  door: Platform;
+  doorOpen: boolean;
+  camera: { x: number; y: number };
+  time: number;               // ms de gameplay (sem intro/pausa)
+  lives: number;
+  trecho: number;
+  checkpointTrecho: number;
+  alert: number;              // 0..100
+  seenNow: boolean;
+  hostile: boolean;           // drone perseguindo por detecção
+  fugaDrone: boolean;         // drone de apoio do trecho 5 (forçado)
+  detectedCount: number;
+  packages: Fase2Package[];
+  packagesCollected: number;
+  countdownMs: number;        // cinco minutos a partir da entrada no galpão
+  countdownStarted: boolean;
+  aggressive: boolean;        // contagem zerou: patrulha mais agressiva
+  jay: { x: number; y: number; wp: number; facingRight: boolean; crouching: boolean; running: boolean; animTimer: number };
+  speech: { text: string; until: number } | null;
+  speechTriggers: SpeechTrigger[];
+  patrolDrone: { x: number; dir: 1 | -1 };   // patrulha do trecho 1
+  scripted: { kind: 'beco' | 'guarda' | 'faca'; t: number } | null;
+  becoDone: boolean;
+  guardaDone: boolean;
+  knifeDone: boolean;
+  victimDown: boolean;        // homem de jaleco
+  guardDown: boolean;
+  droneDown: { x: number; y: number } | null; // drone derrubado pela faca
+  knife: { x: number; y: number; tx: number; ty: number; t: number } | null;
+  menuFocus: number;          // pausa/gameover/fim
+  shake: number;
+  finalStats: { timeMs: number; packages: number; detected: number } | null;
+  doorMsgUntil: number;
+}
+
+export function createFase2State(
+  makePlayer: () => Player,
+  makeDrone: () => Drone,
+  skipIntro = false,
+): Fase2State {
+  const { platforms, door } = generateFase2Level();
+  const player = makePlayer();
+  player.x = 140;
+  player.y = GY - PLAYER_H;
+  const drone = makeDrone();
+  drone.x = -400; drone.y = 90;
+  return {
+    screen: skipIntro ? 'playing' : 'intro',
+    introPage: 0,
+    player, drone, droneActive: false,
+    bullets: [], particles: [],
+    platforms, door, doorOpen: false,
+    camera: { x: 0, y: 0 },
+    time: 0, lives: PLAYER_LIVES,
+    trecho: 0, checkpointTrecho: 0,
+    alert: 0, seenNow: false, hostile: false, fugaDrone: false,
+    detectedCount: 0,
+    packages: makePackages(), packagesCollected: 0,
+    countdownMs: COUNTDOWN_MS, countdownStarted: false, aggressive: false,
+    jay: { x: 320, y: GY, wp: 0, facingRight: true, crouching: false, running: false, animTimer: 0 },
+    speech: null, speechTriggers: makeSpeech(),
+    patrolDrone: { x: 2800, dir: 1 },
+    scripted: null, becoDone: false, guardaDone: false, knifeDone: false,
+    victimDown: false, guardDown: false, droneDown: null, knife: null,
+    menuFocus: 0, shake: 0, finalStats: null, doorMsgUntil: 0,
+  };
+}
+
+// ── Funções puras (testáveis) ────────────────────────────────────────────
+export function cameraAngleAt(cam: Fase2Camera, timeMs: number): number {
+  return cam.baseAngle + Math.sin(timeMs * cam.speed + cam.phase) * cam.amp;
+}
+
+function angleDiff(a: number, b: number): number {
+  let d = a - b;
+  while (d > Math.PI) d -= Math.PI * 2;
+  while (d < -Math.PI) d += Math.PI * 2;
+  return Math.abs(d);
+}
+
+export function pointInCone(
+  ox: number, oy: number, angle: number, range: number, halfAngle: number,
+  px: number, py: number,
+): boolean {
+  const dx = px - ox, dy = py - oy;
+  const dist = Math.hypot(dx, dy);
+  if (dist > range || dist < 1) return false;
+  return angleDiff(Math.atan2(dy, dx), angle) <= halfAngle;
+}
+
+export function sensorActiveAt(sensor: Fase2Sensor, timeMs: number): boolean {
+  const cyc = ((timeMs + sensor.phase) % sensor.period) / sensor.period;
+  return cyc < 0.62;
+}
+
+export function playerHiddenAt(px: number, py: number): boolean {
+  const cx = px + PLAYER_W / 2, cy = py + PLAYER_H / 2;
+  return HIDE_ZONES.some(z => cx >= z.x && cx <= z.x + z.w && cy >= z.y - 10 && cy <= z.y + z.h);
+}
+
+// Segmento câmera→jogador bloqueado por contêiner/caixa alta (LOS simples).
+function segmentBlocked(x1: number, y1: number, x2: number, y2: number): boolean {
+  for (const p of LOS_BLOCKERS) {
+    // amostragem grosseira é suficiente p/ protótipo e é determinística
+    for (let i = 1; i < 12; i++) {
+      const f = i / 12;
+      const x = x1 + (x2 - x1) * f, y = y1 + (y2 - y1) * f;
+      if (x >= p.x && x <= p.x + p.w && y >= p.y && y <= p.y + p.h) return true;
+    }
+  }
+  return false;
+}
+const LOS_BLOCKERS = [
+  { x: 980, y: GY - 96, w: 210, h: 96 },
+  { x: 2750, y: GY - 96, w: 220, h: 96 },
+  { x: 4700, y: GY - 96, w: 240, h: 96 },
+  { x: 8850, y: GY - 112, w: 96, h: 112 },
+  { x: 10050, y: GY - 112, w: 96, h: 112 },
+  { x: 11150, y: GY - 92, w: 170, h: 92 },
+  { x: 12600, y: GY - 96, w: 220, h: 96 },
+  { x: 13600, y: GY - 96, w: 220, h: 96 },
+];
+
+/** Taxa de alerta (por segundo) que o jogador está sofrendo agora. 0 = não visto. */
+export function detectionRateAt(s: Fase2State): number {
+  const p = s.player;
+  const cx = p.x + PLAYER_W / 2;
+  const ph = p.isRolling ? PLAYER_ROLL_H : PLAYER_H;
+  const cy = p.y + ph / 2;
+  if (playerHiddenAt(p.x, p.y)) return 0;
+  let rate = 0;
+  for (const cam of CAMERAS) {
+    if (Math.abs(cam.x - cx) > cam.range + 80) continue;
+    const ang = cameraAngleAt(cam, s.time);
+    if (pointInCone(cam.x, cam.y, ang, cam.range, cam.halfAngle, cx, cy) &&
+        !segmentBlocked(cam.x, cam.y, cx, cy)) {
+      rate = Math.max(rate, cam.rate);
+    }
+  }
+  for (const sen of SENSORS) {
+    if (!sensorActiveAt(sen, s.time)) continue;
+    const top = p.y + (PLAYER_H - ph);
+    const crouched = p.isCrouching || p.forcedCrouch;
+    const effTop = crouched ? GY - 30 : top;
+    if (cx >= sen.x1 && cx <= sen.x2 && effTop <= sen.y && p.y + PLAYER_H >= sen.y) {
+      rate = Math.max(rate, 95);
+    }
+  }
+  // Drone de patrulha (trecho 1): luz de busca apontada p/ baixo-frente
+  if (s.trecho === 1 && !s.hostile) {
+    const dx = s.patrolDrone.x, dy = 88;
+    const ang = Math.PI / 2 + s.patrolDrone.dir * 0.38;
+    if (pointInCone(dx, dy, ang, 360, 0.32, cx, cy) && !segmentBlocked(dx, dy, cx, cy)) {
+      rate = Math.max(rate, 72);
+    }
+  }
+  if (s.aggressive && rate > 0) rate *= 1.6;
+  return rate;
+}
+
+/**
+ * Avança o medidor de alerta. Retorna eventos de borda:
+ * 'alert' ao começar a ser visto, 'detected' UMA vez ao encher.
+ */
+export function updateAlert(s: Fase2State, dt: number, events: Fase2Event[]): void {
+  const rate = detectionRateAt(s);
+  const wasSeen = s.seenNow;
+  s.seenNow = rate > 0;
+  if (s.seenNow && !wasSeen && s.alert < 100) events.push('alert');
+  if (rate > 0) {
+    s.alert = Math.min(100, s.alert + (rate * dt) / 1000);
+  } else {
+    const decay = s.hostile ? 17 : playerHiddenAt(s.player.x, s.player.y) ? 46 : 27;
+    s.alert = Math.max(0, s.alert - (decay * dt) / 1000);
+  }
+  if (s.alert >= 100 && !s.hostile && !s.fugaDrone) {
+    s.hostile = true;
+    s.detectedCount++;
+    s.droneActive = true;
+    // O drone hostil entra pela lateral mais próxima (posição real, sem
+    // teleporte para cima do jogador).
+    s.drone.x = s.player.x - 460;
+    s.drone.y = Math.max(40, s.player.y - 150);
+    s.drone.vx = 0; s.drone.vy = 0;
+    s.drone.shootTimer = 700;
+    events.push('detected');
+  }
+  if (s.hostile && !s.seenNow && s.alert <= 22) {
+    // Escondeu e o alerta baixou: o drone perde o alvo e vai embora.
+    s.hostile = false;
+    s.droneActive = false;
+    s.bullets = [];
+  }
+}
+
+export function collectPackagesNear(s: Fase2State, events: Fase2Event[]): void {
+  const p = s.player;
+  for (const pkg of s.packages) {
+    if (pkg.taken) continue;
+    if (Math.abs(p.x + PLAYER_W / 2 - (pkg.x + 14)) < 34 &&
+        Math.abs(p.y + PLAYER_H / 2 - (pkg.y + 13)) < 46) {
+      pkg.taken = true;
+      s.packagesCollected++;
+      events.push('collect');
+      if (s.packagesCollected >= 5 && !s.doorOpen) {
+        s.doorOpen = true;
+        events.push('door');
+        say(s, 'Mochila cheia. Sai pelos fundos — agora.', 3400);
+      }
+    }
+  }
+}
+
+export function say(s: Fase2State, text: string, ms = 3200): void {
+  s.speech = { text, until: s.time + ms };
+}
+
+/** Respawn no checkpoint do trecho, preservando pacotes/tempo/detectado. */
+export function respawnAtCheckpoint(s: Fase2State): void {
+  const tr = TRECHOS[s.checkpointTrecho];
+  const p = s.player;
+  p.x = tr.checkpointX;
+  p.y = GY - PLAYER_H;
+  p.vx = 0; p.vy = 0;
+  p.health = PLAYER_MAX_HEALTH;
+  p.state = 'idle';
+  p.invincible = true;
+  p.invincibleTimer = 1200;
+  p.hurtStunTimer = 0;
+  p.isRolling = false; p.isClimbing = false; p.isDivejumping = false;
+  p.isWallRunning = false; p.isSideFlipping = false; p.forcedCrouch = false;
+  p.kongVaultPhase = null; p.facingRight = true; p.killedByFall = false;
+  s.trecho = tr.id;
+  s.alert = 0; s.seenNow = false; s.hostile = false;
+  s.bullets = [];
+  if (s.fugaDrone && !s.knifeDone) {
+    // Morreu na fuga: o drone de apoio volta a caçar a partir do checkpoint.
+    s.drone.x = tr.checkpointX - 520;
+    s.drone.y = 100; s.drone.vx = 0; s.drone.vy = 0;
+    s.droneActive = true;
+  } else {
+    s.droneActive = false;
+  }
+  // Jay reposiciona no ponto seguro do trecho (só no respawn).
+  s.jay.x = tr.jayRespawn.x;
+  s.jay.y = tr.jayRespawn.y;
+  s.jay.wp = JAY_WAYPOINTS.findIndex(w => w.x >= tr.jayRespawn.x);
+  if (s.jay.wp < 0) s.jay.wp = JAY_WAYPOINTS.length - 1;
+  s.camera.x = Math.max(0, p.x - CANVAS_W * CAMERA_LEAD_X);
+  s.camera.y = 0;
+}
+
+// ── Update ───────────────────────────────────────────────────────────────
+export type Fase2Action = 'none' | 'menu' | 'restart';
+
+const INTRO_PAGES = 3;
+const PAUSE_ITEMS = 3;   // continuar / reiniciar / menu
+const END_ITEMS = 2;     // jogar de novo / menu
+
+function menuButtons(screen: Fase2Screen): { x: number; y: number; w: number; h: number }[] {
+  const cx = CANVAS_W / 2;
+  const n = screen === 'paused' ? PAUSE_ITEMS : END_ITEMS;
+  const y0 = screen === 'paused' ? CANVAS_H / 2 - 10 : CANVAS_H / 2 + 58;
+  return Array.from({ length: n }, (_, i) => ({ x: cx - 150, y: y0 + i * 52, w: 300, h: 42 }));
+}
+
+function clickedButton(s: Fase2State, click: { x: number; y: number } | null): number {
+  if (!click) return -1;
+  const btns = menuButtons(s.screen);
+  for (let i = 0; i < btns.length; i++) {
+    const b = btns[i];
+    if (click.x >= b.x && click.x <= b.x + b.w && click.y >= b.y && click.y <= b.y + b.h) return i;
+  }
+  return -1;
+}
+
+export function updateFase2(
+  s: Fase2State,
+  input: Fase2Input,
+  dt: number,
+  deps: Fase2Deps,
+): { action: Fase2Action; events: Fase2Event[] } {
+  const events: Fase2Event[] = [];
+  const spawnP = (x: number, y: number, color: string) => deps.spawnParticle(s.particles, x, y, color);
+
+  // ── Telas ──
+  if (s.screen === 'intro') {
+    if (input.esc) {
+      s.screen = 'playing';
+    } else if (input.confirm || input.click) {
+      s.introPage++;
+      if (s.introPage >= INTRO_PAGES) s.screen = 'playing';
+    }
+    updateCamera(s, dt);
+    return { action: 'none', events };
+  }
+  if (s.screen === 'paused' || s.screen === 'gameover' || s.screen === 'fim') {
+    const n = s.screen === 'paused' ? PAUSE_ITEMS : END_ITEMS;
+    if (input.navUp) s.menuFocus = (s.menuFocus - 1 + n) % n;
+    if (input.navDown) s.menuFocus = (s.menuFocus + 1) % n;
+    const clicked = clickedButton(s, input.click);
+    if (clicked >= 0) s.menuFocus = clicked;
+    if (s.screen === 'paused' && input.esc) {
+      s.screen = 'playing';
+      return { action: 'none', events };
+    }
+    if ((s.screen === 'gameover' || s.screen === 'fim') && input.esc) {
+      return { action: 'menu', events };
+    }
+    if (input.confirm || clicked >= 0) {
+      const f = s.menuFocus;
+      if (s.screen === 'paused') {
+        if (f === 0) { s.screen = 'playing'; return { action: 'none', events }; }
+        if (f === 1) return { action: 'restart', events };
+        return { action: 'menu', events };
+      }
+      return { action: f === 0 ? 'restart' : 'menu', events };
+    }
+    return { action: 'none', events };
+  }
+
+  // ── Gameplay ──
+  if (input.esc && !s.scripted) {
+    s.screen = 'paused';
+    s.menuFocus = 0;
+    return { action: 'none', events };
+  }
+  s.time += dt;
+  const p = s.player;
+
+  // Contagem dos cinco minutos: começa ao entrar no galpão (documentado —
+  // é a janela que a Jay anuncia para a coleta). Zerar não falha a missão:
+  // a patrulha fica agressiva (detecção 1,6×, drone atira mais rápido).
+  if (!s.countdownStarted && p.x >= GALPAO_ENTRY_X && p.y > 200) {
+    s.countdownStarted = true;
+  }
+  if (s.countdownStarted && !s.aggressive) {
+    s.countdownMs -= dt;
+    if (s.countdownMs <= 0) {
+      s.countdownMs = 0;
+      s.aggressive = true;
+      events.push('countdownZero');
+      say(s, 'Acabou o tempo. Eles vão apertar a patrulha.', 3600);
+    }
+  }
+
+  // Trecho / checkpoint (só avança; respawn usa o último alcançado)
+  const trNow = trechoAtX(p.x);
+  if (trNow > s.checkpointTrecho) {
+    s.checkpointTrecho = trNow;
+    events.push('checkpoint');
+  }
+  s.trecho = trNow;
+
+  // Roteirizados disparam uma única vez
+  if (!s.scripted && !s.becoDone && p.x >= BECO_TRIGGER_X && s.packagesCollected >= 5) {
+    s.scripted = { kind: 'beco', t: 0 };
+    say(s, 'Abaixa. Não faz barulho.', 2400);
+  } else if (!s.scripted && s.becoDone && !s.guardaDone && p.x >= GUARDA_TRIGGER_X) {
+    s.scripted = { kind: 'guarda', t: 0 };
+  } else if (!s.scripted && s.guardaDone && !s.knifeDone && p.x >= KNIFE_TRIGGER_X) {
+    s.scripted = { kind: 'faca', t: 0 };
+    s.knife = { x: s.jay.x, y: s.jay.y - 40, tx: s.drone.x + DRONE_W / 2, ty: s.drone.y + DRONE_H / 2, t: 0 };
+  }
+
+  if (s.scripted) {
+    updateScripted(s, dt, events, spawnP);
+  } else {
+    // Combo dive ↓+Espaço é injetado pelo Game (mesmo da fase 1/treino).
+    deps.updatePlayer(p, input.keys, s.platforms, dt, spawnP);
+    applyOil(s, dt);
+  }
+
+  // Porta dos fundos desliza quando liberada; mensagem se tentar antes.
+  if (s.doorOpen && s.door.y > 108 - (GY - 108)) {
+    s.door.y = Math.max(108 - (GY - 108), s.door.y - dt * 0.22);
+  }
+  if (!s.doorOpen && p.x > DOOR_X - 240 && s.time > s.doorMsgUntil) {
+    s.doorMsgUntil = s.time + 4200;
+    say(s, `${t('Ainda faltam')} ${5 - s.packagesCollected} ${t('pacotes. Não saio sem todos.')}`, 3000);
+  }
+
+  collectPackagesNear(s, events);
+
+  // Falas por posição
+  for (const st of s.speechTriggers) {
+    if (!st.shown && p.x >= st.x) {
+      st.shown = true;
+      say(s, st.text, 3600);
+    }
+  }
+
+  // Detecção (não durante roteirizado: o beco é silêncio, não furtividade)
+  if (!s.scripted) updateAlert(s, dt, events);
+
+  // Drone de patrulha cruza o céu do trecho 1
+  if (s.trecho === 1) {
+    s.patrolDrone.x += s.patrolDrone.dir * dt * 0.16;
+    if (s.patrolDrone.x > 5500) s.patrolDrone.dir = -1;
+    if (s.patrolDrone.x < 2550) s.patrolDrone.dir = 1;
+  }
+
+  // Drone hostil / de apoio: movimento e tiro do updateDrone da fase 1.
+  if (s.droneActive && !s.scripted) {
+    const bulletsBefore = s.bullets.length;
+    const shake = deps.updateDrone(s.drone, p, s.bullets, dt, spawnP, s.platforms);
+    if (s.bullets.length > bulletsBefore) {
+      events.push('shot');
+      if (s.hostile && !s.fugaDrone && !s.aggressive) s.drone.shootTimer += 450;
+    }
+    if (shake > 0) s.shake = Math.max(s.shake, shake);
+    if (s.aggressive) s.drone.shootTimer -= dt * 0.55; // atira mais rápido
+  }
+  updateFase2Bullets(s, dt, events, spawnP);
+
+  updateJay(s, dt);
+  s.particles = s.particles.filter(pt => {
+    pt.x += pt.vx; pt.y += pt.vy; pt.vy += 0.15; pt.life -= dt;
+    return pt.life > 0;
+  });
+  // Vapor dos canos na fuga
+  for (const vx of VAPOR_VENTS) {
+    if (Math.abs(p.x - vx) < 700 && Math.floor(s.time / 90) !== Math.floor((s.time - dt) / 90)) {
+      spawnP(vx, GY - 6, 'rgba(200,205,215,0.8)');
+    }
+  }
+  if (s.shake > 0) s.shake = Math.max(0, s.shake - dt * 0.02);
+
+  // Morte: HP zerado ou queda em buraco
+  if (p.health <= 0 || p.state === 'dead' || p.y > CANVAS_H + 40 || p.killedByFall) {
+    s.lives--;
+    events.push('death');
+    if (s.lives <= 0) {
+      s.screen = 'gameover';
+      s.menuFocus = 0;
+      events.push('gameover');
+    } else {
+      respawnAtCheckpoint(s);
+    }
+    return { action: 'none', events };
+  }
+
+  // Fim do viaduto
+  if (p.x >= FASE2_END_X) {
+    s.screen = 'fim';
+    s.menuFocus = 0;
+    s.finalStats = { timeMs: s.time, packages: s.packagesCollected, detected: s.detectedCount };
+    events.push('finish');
+    return { action: 'none', events };
+  }
+
+  updateCamera(s, dt);
+  return { action: 'none', events };
+}
+
+function updateCamera(s: Fase2State, _dt: number): void {
+  const p = s.player;
+  const targetX = p.x - CANVAS_W * CAMERA_LEAD_X;
+  s.camera.x += (targetX - s.camera.x) * 0.12;
+  if (s.camera.x < 0) s.camera.x = 0;
+  const maxCam = FASE2_LEVEL_MAX_X - CANVAS_W;
+  if (s.camera.x > maxCam) s.camera.x = maxCam;
+  const targetY = Math.min(0, p.y - CANVAS_H * 0.38);
+  s.camera.y += (targetY - s.camera.y) * 0.12;
+  if (Math.abs(s.camera.y) < 0.5) s.camera.y = 0;
+}
+
+function applyOil(s: Fase2State, _dt: number): void {
+  const p = s.player;
+  if (!p.onGround) return;
+  const cx = p.x + PLAYER_W / 2;
+  const inOil = OIL_ZONES.some(z => cx >= z.x1 && cx <= z.x2);
+  if (!inOil) return;
+  // Óleo/graxa: desliza — mantém e até ganha um pouco de velocidade,
+  // frear demora. Sem dano, é só controle escorregadio.
+  if (Math.abs(p.vx) > 1) {
+    p.vx = Math.sign(p.vx) * Math.min(9, Math.abs(p.vx) * 1.014);
+  }
+}
+
+// Balas próprias (documentado): o updateBullets da fase 1 destrói caixas/
+// pneus por índice e mexe em NPCs — aqui as caixas do galpão precisam ficar
+// de pé e não há NPCs atingíveis. Colisão simples: plataforma sólida ou
+// jogador (respeita invencibilidade e side-flip, como na fase 1).
+export function updateFase2Bullets(
+  s: Fase2State, dt: number, events: Fase2Event[],
+  spawnP: (x: number, y: number, color: string) => void,
+): void {
+  const p = s.player;
+  const ph = p.isRolling ? PLAYER_ROLL_H : PLAYER_H;
+  const surviving: Bullet[] = [];
+  for (const b of s.bullets) {
+    b.x += b.vx; b.y += b.vy; b.vy += 0.1; b.age += dt;
+    if (b.age > 3000 || b.y > CANVAS_H + 50 || b.x < s.camera.x - 600) continue;
+    let hit = false;
+    for (const plat of s.platforms) {
+      if (plat.type === 'platform' || plat.isLadder) continue; // atravessa prateleira/escada
+      if (b.x + 4 > plat.x && b.x - 4 < plat.x + plat.w &&
+          b.y + 4 > plat.y && b.y - 4 < plat.y + plat.h) {
+        spawnP(b.x, b.y, '#c9a24a');
+        hit = true;
+        break;
+      }
+    }
+    if (hit) continue;
+    if (!p.invincible && !p.sideFlipImmune && p.state !== 'dead' &&
+        b.x + 4 > p.x && b.x - 4 < p.x + p.w && b.y + 4 > p.y && b.y - 4 < p.y + ph) {
+      p.health--;
+      p.invincible = true;
+      p.invincibleTimer = HIT_INVINCIBILITY;
+      p.hurtStunTimer = HIT_STUN_DURATION;
+      p.vx = 0;
+      p.isRolling = false;
+      p.state = p.health <= 0 ? 'dead' : 'hurt';
+      s.shake = Math.max(s.shake, 4);
+      events.push('hit');
+      continue;
+    }
+    surviving.push(b);
+  }
+  s.bullets = surviving;
+}
+
+function updateScripted(
+  s: Fase2State, dt: number, events: Fase2Event[],
+  spawnP: (x: number, y: number, color: string) => void,
+): void {
+  const sc = s.scripted!;
+  const prev = sc.t;
+  sc.t += dt;
+  const p = s.player;
+  // Controle pausado: o Prata fica onde está (atrás das caixas no beco).
+  p.vx = 0;
+  if (p.onGround) p.vy = 0;
+  p.state = 'idle';
+
+  if (sc.kind === 'beco') {
+    p.forcedCrouch = true;
+    // Drone da execução desce sobre o homem de jaleco (x=11550)
+    s.droneActive = true;
+    s.drone.x += (11515 - s.drone.x) * 0.04;
+    s.drone.y += (118 - s.drone.y) * 0.04;
+    s.drone.propAngle += 0.4;
+    if (prev < 1500 && sc.t >= 1500) {
+      // Sem gore: clarão, o corpo cai, silêncio.
+      s.victimDown = true;
+      s.shake = Math.max(s.shake, 3);
+      for (let i = 0; i < 6; i++) spawnP(11515 + DRONE_W / 2, 140, '#ffd9a0');
+      events.push('execShot');
+    }
+    if (prev < 2700 && sc.t >= 2700) {
+      say(s, 'Se continuar olhando, vai ser o próximo.', 3400);
+    }
+    if (sc.t >= 4300) {
+      s.scripted = null;
+      s.becoDone = true;
+      p.forcedCrouch = false;
+      s.droneActive = false;
+      s.drone.x = -400;
+      s.checkpointTrecho = Math.max(s.checkpointTrecho, 5);
+      events.push('execEnd', 'checkpoint');
+    }
+  } else if (sc.kind === 'guarda') {
+    if (prev < 450 && sc.t >= 450) {
+      s.guardDown = true;
+      events.push('guardShot');
+      say(s, 'CORRE!', 1800);
+    }
+    if (sc.t >= 1150) {
+      s.scripted = null;
+      s.guardaDone = true;
+      // Drone de apoio entra caçando — perseguição forçada até a faca.
+      s.fugaDrone = true;
+      s.droneActive = true;
+      s.drone.x = p.x - 520;
+      s.drone.y = 96;
+      s.drone.vx = 0; s.drone.vy = 0;
+      s.drone.shootTimer = 900;
+    }
+  } else if (sc.kind === 'faca') {
+    if (s.knife) {
+      s.knife.t += dt;
+      const f = Math.min(1, s.knife.t / 420);
+      s.knife.x += (s.knife.tx - s.knife.x) * 0.22;
+      s.knife.y += (s.knife.ty - s.knife.y) * 0.22;
+      if (f >= 1 && prev < 460) {
+        events.push('knife');
+        s.shake = Math.max(s.shake, 5);
+        for (let i = 0; i < 10; i++) spawnP(s.drone.x + DRONE_W / 2, s.drone.y + DRONE_H / 2, '#ffb060');
+      }
+    }
+    if (sc.t >= 460) {
+      // Drone cai girando até o chão
+      s.drone.y = Math.min(GY - DRONE_H, s.drone.y + dt * 0.42);
+      s.drone.x += dt * 0.08;
+      s.drone.wobble = Math.sin(sc.t * 0.05) * 0.7;
+      s.drone.propAngle += 0.08;
+      if (Math.floor(sc.t / 120) !== Math.floor(prev / 120)) {
+        spawnP(s.drone.x + DRONE_W / 2, s.drone.y, 'rgba(90,90,95,0.9)');
+      }
+    }
+    if (sc.t >= 1750) {
+      s.scripted = null;
+      s.knifeDone = true;
+      s.fugaDrone = false;
+      s.hostile = false;
+      s.droneActive = false;
+      s.droneDown = { x: s.drone.x, y: GY - DRONE_H };
+      s.knife = null;
+      s.bullets = [];
+      s.alert = Math.min(s.alert, 20);
+      s.checkpointTrecho = Math.max(s.checkpointTrecho, 6);
+      say(s, 'Sem olho, sem caça. Anda.', 3000);
+      events.push('checkpoint');
+    }
+  }
+}
+
+function updateJay(s: Fase2State, dt: number): void {
+  const jay = s.jay;
+  jay.animTimer += dt;
+  const p = s.player;
+  // Durante roteirizados a Jay age na cena (posição real, sem teleporte).
+  if (s.scripted?.kind === 'beco') {
+    jay.x += (11095 - jay.x) * 0.08;
+    jay.y = GY;
+    jay.crouching = true; jay.running = false; jay.facingRight = true;
+    return;
+  }
+  const wp = JAY_WAYPOINTS[Math.min(jay.wp, JAY_WAYPOINTS.length - 1)];
+  const playerFarBehind = p.x < jay.x - 500;
+  const distWp = Math.hypot(wp.x - jay.x, wp.y - jay.y);
+  if (distWp < 14 && jay.wp < JAY_WAYPOINTS.length - 1) {
+    // Só avança p/ o próximo ponto se o jogador não ficou muito atrás.
+    if (!playerFarBehind) jay.wp++;
+  }
+  const target = JAY_WAYPOINTS[Math.min(jay.wp, JAY_WAYPOINTS.length - 1)];
+  // Não corre para longe do jogador: espera no ponto seguro, agachada.
+  const waitForPlayer = playerFarBehind && jay.x > p.x + 380;
+  if (!waitForPlayer && Math.hypot(target.x - jay.x, target.y - jay.y) > 10) {
+    const dx = target.x - jay.x, dy = target.y - jay.y;
+    const d = Math.hypot(dx, dy);
+    const speed = dt * 0.34; // ~5,7px/frame — um pouco menos que o Prata
+    jay.x += (dx / d) * Math.min(speed, d);
+    jay.y += (dy / d) * Math.min(speed, d);
+    jay.facingRight = dx >= 0;
+    jay.running = true;
+    jay.crouching = false;
+  } else {
+    jay.running = false;
+    jay.crouching = waitForPlayer || s.trecho === 3;
+    jay.facingRight = p.x >= jay.x ? true : jay.facingRight;
+    if (p.x < jay.x - 60) jay.facingRight = false;
+  }
+}
+
+/** Debug/teste (?fase2=1&x=NNNN): posiciona o jogador e acerta as flags. */
+export function debugWarpFase2(s: Fase2State, x: number): void {
+  s.screen = 'playing';
+  const tr = trechoAtX(x);
+  s.checkpointTrecho = tr;
+  s.trecho = tr;
+  if (x > DOOR_X) {
+    s.packages.forEach(pkg => { pkg.taken = true; });
+    s.packagesCollected = 5;
+    s.doorOpen = true;
+    s.door.y = 108 - (GY - 108);
+  }
+  if (x >= GALPAO_ENTRY_X) s.countdownStarted = true;
+  if (x > 11850) { s.becoDone = true; s.victimDown = true; }
+  if (x > GUARDA_TRIGGER_X + 400) {
+    s.guardaDone = true; s.guardDown = true;
+    if (x < KNIFE_TRIGGER_X) {
+      s.fugaDrone = true; s.droneActive = true;
+      s.drone.x = x - 520; s.drone.y = 96;
+    }
+  }
+  if (x > KNIFE_TRIGGER_X + 400) {
+    s.knifeDone = true;
+    s.droneDown = { x: 14780, y: GY - DRONE_H };
+  }
+  s.speechTriggers.forEach(st => { if (st.x < x) st.shown = true; });
+  s.player.x = x;
+  s.player.y = GY - PLAYER_H;
+  const jr = TRECHOS[tr].jayRespawn;
+  s.jay.x = Math.max(jr.x, x + 240);
+  s.jay.y = GY;
+  s.jay.wp = JAY_WAYPOINTS.findIndex(w => w.x >= s.jay.x);
+  if (s.jay.wp < 0) s.jay.wp = JAY_WAYPOINTS.length - 1;
+  s.camera.x = Math.max(0, x - CANVAS_W * CAMERA_LEAD_X);
+}
+
+// ── Desenho ──────────────────────────────────────────────────────────────
+// Paleta: ferrugem/cinza/laranja apagado em Cinéria, azul frio no galpão,
+// túnel quase preto. Fundo sombrio original, sem luzes coloridas/neon.
+function fmtTime(ms: number): string {
+  const totalSec = Math.floor(ms / 1000);
+  const m = Math.floor(totalSec / 60);
+  const sec = totalSec % 60;
+  const tenth = Math.floor((ms % 1000) / 100);
+  return `${m}:${String(sec).padStart(2, '0')}.${tenth}`;
+}
+function fmtCountdown(ms: number): string {
+  const totalSec = Math.ceil(ms / 1000);
+  return `${Math.floor(totalSec / 60)}:${String(totalSec % 60).padStart(2, '0')}`;
+}
+
+const INTRO_TEXT: { title: string; lines: string[] }[] = [
+  {
+    title: 'O REFÚGIO',
+    lines: [
+      'Horácio acorda num colchão fino, com o corpo moído',
+      'e a cabeça cheia de sirenes.',
+      '',
+      '— Levanta. Você dormiu demais.',
+      'Jay, Palito e Kadu. Três nomes, um teto de lona,',
+      'e nenhuma pergunta sobre o passado.',
+    ],
+  },
+  {
+    title: 'PRATA',
+    lines: [
+      'Regras do Refúgio: ninguém rouba de ninguém.',
+      'Ninguém entrega ninguém. Quem sai, volta antes do toque.',
+      '',
+      'Treino no quintal de terra, todo dia, até o corpo obedecer.',
+      '— Horácio morreu lá fora. Aqui você é o Prata.',
+    ],
+  },
+  {
+    title: 'CINÉRIA — SETOR 8',
+    lines: [
+      '— Galpão do setor 8. Antibióticos e analgésicos.',
+      'Cinco minutos, e a gente sai.',
+      '',
+      'Fábricas mortas, câmeras acordadas.',
+      'Ser visto é o que chama o perigo.',
+    ],
+  },
+];
+
+export function drawFase2(
+  ctx: CanvasRenderingContext2D,
+  s: Fase2State,
+  assets: Fase2DrawAssets,
+): void {
+  if (s.screen === 'intro') {
+    drawBackdrop(ctx, s);
+    drawIntro(ctx, s);
+    return;
+  }
+  drawWorld(ctx, s, assets);
+  drawHUD2(ctx, s);
+  if (s.screen === 'paused') drawPause2(ctx, s);
+  if (s.screen === 'gameover') drawGameOver2(ctx, s);
+  if (s.screen === 'fim') drawFim(ctx, s);
+}
+
+function zoneAt(camX: number): 'exterior' | 'interior' | 'tunel' | 'viaduto' {
+  const cx = camX + CANVAS_W / 2;
+  if (cx >= 7580 && cx <= 10800) return 'interior';
+  if (cx >= 14850 && cx <= 16650) return 'tunel';
+  if (cx > 16650) return 'viaduto';
+  return 'exterior';
+}
+
+function drawBackdrop(ctx: CanvasRenderingContext2D, s: Fase2State): void {
+  const zone = zoneAt(s.camera.x);
+  const g = ctx.createLinearGradient(0, 0, 0, CANVAS_H);
+  if (zone === 'interior') {
+    g.addColorStop(0, '#0a1018'); g.addColorStop(1, '#10161f');
+  } else if (zone === 'tunel') {
+    g.addColorStop(0, '#050505'); g.addColorStop(1, '#0a0908');
+  } else if (zone === 'viaduto') {
+    g.addColorStop(0, '#0c0b10'); g.addColorStop(0.7, '#181016'); g.addColorStop(1, '#20141a');
+  } else {
+    g.addColorStop(0, '#0c0b10'); g.addColorStop(0.65, '#14100e'); g.addColorStop(1, '#1c130d');
+  }
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
+  if (zone === 'interior' || zone === 'tunel') return;
+
+  // Parallax: fábricas, chaminés e torres de vigilância (determinístico)
+  const rand = (i: number, seed: number) => {
+    const v = Math.sin(i * 127.1 + seed * 311.7) * 43758.5453;
+    return v - Math.floor(v);
+  };
+  const layer = (par: number, baseY: number, minH: number, maxH: number, color: string, seed: number) => {
+    const widths: number[] = [];
+    let total = 0;
+    for (let i = 0; i < 18; i++) { const w = 90 + rand(i, seed) * 130; widths.push(w); total += w; }
+    let x = -((s.camera.x * par) % total);
+    for (let rep = 0; rep < 2; rep++) {
+      for (let i = 0; i < 18; i++) {
+        const w = widths[i];
+        const h = minH + rand(i, seed + 1) * (maxH - minH);
+        if (x + w > -4 && x < CANVAS_W + 4) {
+          ctx.fillStyle = color;
+          ctx.fillRect(x, baseY - h, w - 4, h);
+          if (rand(i, seed + 2) > 0.55) { // chaminé
+            ctx.fillRect(x + w * 0.62, baseY - h - 46, 13, 46);
+          }
+          if (rand(i, seed + 3) > 0.78) { // torre de vigilância
+            ctx.fillRect(x + w * 0.3, baseY - h - 58, 8, 58);
+            ctx.fillRect(x + w * 0.3 - 11, baseY - h - 74, 30, 18);
+          }
+          // janelas apagadas / raras acesas em laranja fosco
+          for (let wy = baseY - h + 14; wy < baseY - 16; wy += 24) {
+            for (let wx = x + 10; wx < x + w - 16; wx += 22) {
+              if (rand(wx * 3 + wy, seed + 4) > 0.86) {
+                ctx.fillStyle = 'rgba(255,150,70,0.13)';
+                ctx.fillRect(wx, wy, 7, 9);
+                ctx.fillStyle = color;
+              }
+            }
+          }
+        }
+        x += w;
+      }
+    }
+  };
+  layer(0.15, GY + 6, 130, 300, 'rgba(26,22,20,0.9)', 11);
+  layer(0.42, GY + 10, 70, 190, 'rgba(18,16,15,0.96)', 23);
+}
+
+function drawWorld(ctx: CanvasRenderingContext2D, s: Fase2State, assets: Fase2DrawAssets): void {
+  drawBackdrop(ctx, s);
+  const camX = s.camera.x, camY = s.camera.y;
+  const zone = zoneAt(camX);
+
+  ctx.save();
+  ctx.translate(-camX, -camY);
+
+  // Chão
+  for (const plat of s.platforms) {
+    if (plat.type !== 'ground') continue;
+    if (plat.x + plat.w < camX - 40 || plat.x > camX + CANVAS_W + 40) continue;
+    ctx.fillStyle = zone === 'interior' ? '#141a21' : zone === 'tunel' ? '#100e0c' : '#1a1714';
+    ctx.fillRect(plat.x, plat.y, plat.w, 90);
+    ctx.fillStyle = zone === 'interior' ? '#2b3644' : '#4a3423';
+    ctx.fillRect(plat.x, plat.y, plat.w, 4);
+    ctx.strokeStyle = 'rgba(90,80,70,0.35)';
+    ctx.lineWidth = 1;
+    for (let cx = plat.x + 26; cx < plat.x + plat.w; cx += 64) {
+      if (cx < camX - 20 || cx > camX + CANVAS_W + 20) continue;
+      ctx.beginPath();
+      ctx.moveTo(cx, plat.y + 6);
+      ctx.lineTo(cx + 14, plat.y + 15);
+      ctx.stroke();
+    }
+  }
+  // Buracos: água escura no túnel, vazio nos destroços
+  ctx.fillStyle = 'rgba(30,50,60,0.85)';
+  ctx.fillRect(15850, GY + 34, 180, 56);
+  ctx.fillStyle = 'rgba(140,180,200,0.25)';
+  ctx.fillRect(15850, GY + 34, 180, 3);
+
+  // Fachada do galpão + símbolo farmacêutico desbotado
+  ctx.fillStyle = '#23201d';
+  ctx.fillRect(6950, 150, 630, GY - 150);
+  ctx.strokeStyle = 'rgba(120,105,85,0.25)';
+  for (let fx = 6950; fx < 7580; fx += 52) {
+    ctx.beginPath(); ctx.moveTo(fx, 150); ctx.lineTo(fx, GY); ctx.stroke();
+  }
+  ctx.save();
+  ctx.globalAlpha = 0.34;
+  ctx.fillStyle = '#9db8a4';
+  const symX = 7265, symY = 268;
+  ctx.fillRect(symX - 9, symY - 34, 18, 68);
+  ctx.fillRect(symX - 34, symY - 9, 68, 18);
+  ctx.strokeStyle = '#9db8a4';
+  ctx.lineWidth = 4;
+  ctx.beginPath(); ctx.arc(symX, symY, 48, 0, Math.PI * 2); ctx.stroke();
+  ctx.restore();
+  ctx.fillStyle = 'rgba(190,175,150,0.4)';
+  ctx.font = 'bold 15px monospace';
+  ctx.textAlign = 'center';
+  ctx.fillText('FARMA— SETOR 8', 7265, 356);
+  ctx.textAlign = 'left';
+
+  // Interior: parede do fundo com prateleiras desenhadas
+  if (zone === 'interior' || (camX + CANVAS_W > 7400 && camX < 11000)) {
+    ctx.fillStyle = '#10161f';
+    ctx.fillRect(7604, 92, DOOR_X + 26 - 7604, GY - 92);
+    ctx.strokeStyle = 'rgba(70,90,110,0.18)';
+    for (let fx = 7660; fx < DOOR_X; fx += 78) {
+      ctx.beginPath(); ctx.moveTo(fx, 92); ctx.lineTo(fx, GY); ctx.stroke();
+    }
+  }
+  // Túnel: teto baixo e arcos
+  if (camX + CANVAS_W > 14700 && camX < 16800) {
+    ctx.fillStyle = '#0b0a09';
+    ctx.fillRect(14850, -80, 1800, 150);
+    ctx.strokeStyle = 'rgba(110,95,75,0.22)';
+    ctx.lineWidth = 6;
+    for (let ax = 14960; ax < 16650; ax += 300) {
+      ctx.beginPath();
+      ctx.arc(ax, GY, 190, Math.PI, 0);
+      ctx.stroke();
+    }
+    ctx.lineWidth = 1;
+  }
+  // Viaduto: grade e pilares
+  if (camX + CANVAS_W > 16500) {
+    ctx.strokeStyle = 'rgba(130,115,95,0.55)';
+    ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(16650, GY - 64); ctx.lineTo(18300, GY - 64); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(16650, GY - 34); ctx.lineTo(18300, GY - 34); ctx.stroke();
+    ctx.lineWidth = 2;
+    for (let rx = 16660; rx < 18300; rx += 46) {
+      ctx.beginPath(); ctx.moveTo(rx, GY - 64); ctx.lineTo(rx, GY); ctx.stroke();
+    }
+    ctx.fillStyle = '#141114';
+    for (let px = 16800; px < 18300; px += 420) {
+      ctx.fillRect(px, GY + 20, 44, 90);
+    }
+    ctx.lineWidth = 1;
+  }
+
+  // Óleo/graxa
+  for (const z of OIL_ZONES) {
+    ctx.fillStyle = 'rgba(12,12,16,0.9)';
+    ctx.beginPath();
+    ctx.ellipse((z.x1 + z.x2) / 2, GY + 3, (z.x2 - z.x1) / 2, 6, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(120,140,170,0.18)';
+    ctx.beginPath();
+    ctx.ellipse((z.x1 + z.x2) / 2 - 30, GY + 2, (z.x2 - z.x1) / 3, 2.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Esconderijos (lona/sombra legível)
+  for (const z of HIDE_ZONES) {
+    if (z.x + z.w < camX - 30 || z.x > camX + CANVAS_W + 30) continue;
+    if (z.label === 'lona') {
+      ctx.fillStyle = 'rgba(24,30,26,0.92)';
+      ctx.beginPath();
+      ctx.moveTo(z.x, GY);
+      ctx.lineTo(z.x + 8, z.y + 10);
+      ctx.quadraticCurveTo(z.x + z.w / 2, z.y - 8, z.x + z.w - 8, z.y + 10);
+      ctx.lineTo(z.x + z.w, GY);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(120,140,120,0.35)';
+      ctx.stroke();
+      ctx.fillStyle = 'rgba(200,210,195,0.5)';
+      ctx.font = '8px monospace';
+      ctx.fillText(t('ESCONDERIJO'), z.x + 8, z.y + 22);
+    } else {
+      ctx.fillStyle = 'rgba(5,5,8,0.55)';
+      ctx.fillRect(z.x, z.y, z.w, z.h);
+      ctx.fillStyle = 'rgba(200,210,195,0.45)';
+      ctx.font = '8px monospace';
+      ctx.fillText(t('SOMBRA'), z.x + 8, z.y + 16);
+    }
+  }
+
+  // Cones de visão (amarelo → vermelho conforme o alerta)
+  const alertF = s.alert / 100;
+  for (const cam of CAMERAS) {
+    if (Math.abs(cam.x - (camX + CANVAS_W / 2)) > CANVAS_W) continue;
+    const ang = cameraAngleAt(cam, s.time);
+    const seen = s.seenNow && pointInCone(cam.x, cam.y, ang, cam.range, cam.halfAngle,
+      s.player.x + PLAYER_W / 2, s.player.y + PLAYER_H / 2);
+    const base = cam.kind === 'torre'
+      ? `rgba(235,230,210,${0.10 + alertF * 0.10})`
+      : seen
+        ? `rgba(255,${Math.round(190 - alertF * 140)},60,${0.16 + alertF * 0.20})`
+        : 'rgba(255,205,90,0.11)';
+    const grad = ctx.createRadialGradient(cam.x, cam.y, 10, cam.x, cam.y, cam.range);
+    grad.addColorStop(0, base);
+    grad.addColorStop(1, 'rgba(255,205,90,0)');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.moveTo(cam.x, cam.y);
+    ctx.arc(cam.x, cam.y, cam.range, ang - cam.halfAngle, ang + cam.halfAngle);
+    ctx.closePath();
+    ctx.fill();
+    // corpo da câmera / torre
+    if (cam.kind === 'camera') {
+      ctx.fillStyle = '#2c2c30';
+      ctx.fillRect(cam.x - 4, cam.y, 8, GY - cam.y); // poste (só desenho)
+      ctx.fillStyle = '#2c2c30';
+      ctx.fillRect(cam.x - 11, cam.y - 8, 22, 15);
+      ctx.fillStyle = seen ? '#ff3b30' : '#c8a24a';
+      ctx.beginPath();
+      ctx.arc(cam.x + Math.cos(ang) * 10, cam.y + Math.sin(ang) * 8, 3.4, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      ctx.fillStyle = '#1d1a17';
+      ctx.fillRect(cam.x - 26, -10, 52, 44);
+      ctx.fillStyle = 'rgba(240,235,215,0.9)';
+      ctx.beginPath(); ctx.arc(cam.x, cam.y, 6, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+  // Drone de patrulha + luz de busca (trecho 1)
+  if (s.trecho === 1 && !s.hostile) {
+    const dx = s.patrolDrone.x, dy = 88 + Math.sin(s.time * 0.003) * 6;
+    const ang = Math.PI / 2 + s.patrolDrone.dir * 0.38;
+    const grad = ctx.createRadialGradient(dx, dy, 8, dx, dy, 360);
+    grad.addColorStop(0, `rgba(255,215,130,${0.13 + alertF * 0.16})`);
+    grad.addColorStop(1, 'rgba(255,215,130,0)');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.moveTo(dx, dy);
+    ctx.arc(dx, dy, 360, ang - 0.32, ang + 0.32);
+    ctx.closePath();
+    ctx.fill();
+    drawSimpleDrone(ctx, dx, dy, s.patrolDrone.dir);
+  }
+
+  // Sensores: postes + feixe piscando
+  for (const sen of SENSORS) {
+    if (sen.x2 < camX - 30 || sen.x1 > camX + CANVAS_W + 30) continue;
+    ctx.fillStyle = '#33302c';
+    ctx.fillRect(sen.x1 - 4, GY - 64, 8, 64);
+    ctx.fillRect(sen.x2 - 4, GY - 64, 8, 64);
+    const active = sensorActiveAt(sen, s.time);
+    ctx.fillStyle = active ? '#ff5040' : 'rgba(255,80,64,0.3)';
+    ctx.beginPath(); ctx.arc(sen.x1, sen.y, 4, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(sen.x2, sen.y, 4, 0, Math.PI * 2); ctx.fill();
+    if (active) {
+      ctx.strokeStyle = 'rgba(255,70,55,0.75)';
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(sen.x1, sen.y); ctx.lineTo(sen.x2, sen.y); ctx.stroke();
+      ctx.lineWidth = 1;
+    }
+  }
+
+  // Pacotes de remédios
+  for (const pkg of s.packages) {
+    if (pkg.taken) continue;
+    const bob = Math.sin(s.time * 0.004 + pkg.x) * 2;
+    ctx.fillStyle = '#d8d2c4';
+    ctx.fillRect(pkg.x, pkg.y + bob, 28, 24);
+    ctx.strokeStyle = '#8a7a5c';
+    ctx.strokeRect(pkg.x, pkg.y + bob, 28, 24);
+    ctx.fillStyle = '#b03a30';
+    ctx.fillRect(pkg.x + 11, pkg.y + 5 + bob, 6, 14);
+    ctx.fillRect(pkg.x + 7, pkg.y + 9 + bob, 14, 6);
+    ctx.fillStyle = 'rgba(255,220,150,0.85)';
+    ctx.beginPath();
+    ctx.arc(pkg.x + 14, pkg.y + 12 + bob, 20, 0, Math.PI * 2);
+    ctx.globalAlpha = 0.10 + 0.05 * Math.sin(s.time * 0.005);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+  }
+
+  // Porta dos fundos
+  ctx.fillStyle = '#2e3844';
+  ctx.fillRect(s.door.x, Math.max(s.door.y, 108), s.door.w, GY - Math.max(s.door.y, 108));
+  ctx.strokeStyle = s.doorOpen ? 'rgba(140,220,160,0.8)' : 'rgba(220,120,90,0.8)';
+  ctx.strokeRect(s.door.x, Math.max(s.door.y, 108), s.door.w, GY - Math.max(s.door.y, 108));
+  ctx.fillStyle = 'rgba(220,225,235,0.75)';
+  ctx.font = 'bold 9px monospace';
+  ctx.fillText(s.doorOpen ? t('SAÍDA') : `${s.packagesCollected}/5`, s.door.x - 6, 130);
+
+  drawCustomPlatforms(ctx, s);
+
+  // Homem de jaleco (beco) e guarda (esquina)
+  drawManInCoat(ctx, 11550, s.victimDown);
+  if (s.trecho >= 4 && s.trecho <= 5) drawGuard(ctx, 12250, s.guardDown);
+
+  // Jay
+  drawJay(ctx, s);
+
+  // Drone derrubado + faca
+  if (s.droneDown) drawSimpleDrone(ctx, s.droneDown.x + DRONE_W / 2, s.droneDown.y + DRONE_H / 2, 1, true);
+  if (s.knife) {
+    ctx.strokeStyle = '#dfe6ee';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(s.knife.x - 9, s.knife.y + 4);
+    ctx.lineTo(s.knife.x + 9, s.knife.y - 4);
+    ctx.stroke();
+    ctx.lineWidth = 1;
+  }
+
+  ctx.restore();
+
+  // Plataformas + entidades da fase 1 (sprites reais, posição real)
+  ctx.save();
+  ctx.translate(0, -camY);
+  assets.drawPlatforms(ctx);
+  drawContainerDetails(ctx, s);
+  assets.drawPlayer(ctx);
+  drawBackpack(ctx, s);
+  if (s.droneActive) assets.drawDrone(ctx);
+  assets.drawBullets(ctx);
+  assets.drawParticles(ctx);
+  ctx.restore();
+
+  // Escurecimento do túnel (vinheta forte, sem esconder o jogador)
+  if (zone === 'tunel') {
+    const px = s.player.x - camX + PLAYER_W / 2;
+    const py = s.player.y - camY + PLAYER_H / 2;
+    const vg = ctx.createRadialGradient(px, py, 90, px, py, 460);
+    vg.addColorStop(0, 'rgba(0,0,0,0)');
+    vg.addColorStop(1, 'rgba(0,0,0,0.62)');
+    ctx.fillStyle = vg;
+    ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
+  }
+
+  // Balão de fala da Jay
+  if (s.speech && s.time < s.speech.until && s.screen === 'playing') {
+    drawSpeech(ctx, s);
+  }
+}
+
+// Prateleiras, telhado, teto, canos baixos, grades e escada — desenho
+// próprio (o tipo 'platform' da fase 1 é um ar-condicionado bege).
+function drawCustomPlatforms(ctx: CanvasRenderingContext2D, s: Fase2State): void {
+  const camX = s.camera.x;
+  for (const plat of s.platforms) {
+    if (plat.x + plat.w < camX - 30 || plat.x > camX + CANVAS_W + 30) continue;
+    if (plat.isLadder) {
+      ctx.strokeStyle = 'rgba(150,140,120,0.85)';
+      ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.moveTo(plat.x + 6, plat.y); ctx.lineTo(plat.x + 6, plat.y + plat.h); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(plat.x + plat.w - 6, plat.y); ctx.lineTo(plat.x + plat.w - 6, plat.y + plat.h); ctx.stroke();
+      ctx.lineWidth = 2;
+      for (let ry = plat.y + 14; ry < plat.y + plat.h; ry += 26) {
+        ctx.beginPath(); ctx.moveTo(plat.x + 6, ry); ctx.lineTo(plat.x + plat.w - 6, ry); ctx.stroke();
+      }
+      ctx.lineWidth = 1;
+      continue;
+    }
+    if (plat.type === 'wall' && plat.climbable && plat.w <= 20) {
+      // Grade: postes + malha
+      ctx.strokeStyle = 'rgba(140,145,150,0.8)';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(plat.x, plat.y, plat.w, plat.h);
+      ctx.lineWidth = 1;
+      ctx.strokeStyle = 'rgba(140,145,150,0.45)';
+      for (let gy = plat.y + 12; gy < plat.y + plat.h; gy += 16) {
+        ctx.beginPath(); ctx.moveTo(plat.x, gy); ctx.lineTo(plat.x + plat.w, gy); ctx.stroke();
+      }
+      continue;
+    }
+    if (plat.type !== 'platform') continue;
+    if (plat.isRollUnder) {
+      // Canos baixos do túnel
+      for (const off of [8, 34]) {
+        ctx.fillStyle = '#33302c';
+        ctx.beginPath();
+        ctx.roundRect(plat.x, plat.y + off, plat.w, 20, 9);
+        ctx.fill();
+        ctx.fillStyle = 'rgba(190,180,160,0.20)';
+        ctx.fillRect(plat.x + 4, plat.y + off + 3, plat.w - 8, 4);
+      }
+      ctx.fillStyle = 'rgba(120,105,85,0.8)';
+      for (let bx = plat.x + 30; bx < plat.x + plat.w; bx += 70) {
+        ctx.fillRect(bx, plat.y + 4, 6, 56);
+      }
+    } else if (plat.w > 600) {
+      // Telhado do galpão / teto interno: laje escura
+      ctx.fillStyle = '#26221e';
+      ctx.fillRect(plat.x, plat.y, plat.w, plat.h);
+      ctx.fillStyle = '#4a4034';
+      ctx.fillRect(plat.x, plat.y, plat.w, 3);
+    } else {
+      // Prateleira / telhado baixo / canos: prancha metálica + apoios
+      ctx.fillStyle = '#35322c';
+      ctx.fillRect(plat.x, plat.y, plat.w, 10);
+      ctx.fillStyle = '#6a5a44';
+      ctx.fillRect(plat.x, plat.y, plat.w, 3);
+      ctx.strokeStyle = 'rgba(110,100,85,0.7)';
+      for (let sx = plat.x + 18; sx < plat.x + plat.w - 10; sx += 86) {
+        ctx.beginPath();
+        ctx.moveTo(sx, plat.y + 10);
+        ctx.lineTo(sx + 22, plat.y + 34);
+        ctx.stroke();
+      }
+      // Caixas guardadas sobre a prateleira (silhueta, sem competir)
+      ctx.fillStyle = 'rgba(74,60,44,0.85)';
+      for (let bx = plat.x + 26; bx < plat.x + plat.w - 50; bx += 118) {
+        ctx.fillRect(bx, plat.y - 30, 42, 30);
+        ctx.strokeStyle = 'rgba(40,32,22,0.9)';
+        ctx.strokeRect(bx, plat.y - 30, 42, 30);
+      }
+    }
+  }
+}
+
+function drawContainerDetails(ctx: CanvasRenderingContext2D, s: Fase2State): void {
+  // Nervuras de contêiner sobre os blocos climbable (coords de tela: o
+  // drawPlatforms já subtrai camX; aqui estamos em translate(0,-camY)).
+  const camX = s.camera.x;
+  for (const plat of s.platforms) {
+    if (plat.type !== 'wall' || !plat.climbable || plat.w < 150) continue;
+    const sx = plat.x - camX;
+    if (sx + plat.w < -20 || sx > CANVAS_W + 20) continue;
+    ctx.fillStyle = 'rgba(122,74,44,0.38)';
+    ctx.fillRect(sx, plat.y, plat.w, plat.h);
+    ctx.strokeStyle = 'rgba(60,38,24,0.8)';
+    for (let rx = sx + 14; rx < sx + plat.w - 6; rx += 24) {
+      ctx.beginPath(); ctx.moveTo(rx, plat.y + 4); ctx.lineTo(rx, plat.y + plat.h - 4); ctx.stroke();
+    }
+    ctx.strokeStyle = 'rgba(190,140,95,0.7)';
+    ctx.strokeRect(sx + 1, plat.y + 1, plat.w - 2, plat.h - 2);
+  }
+}
+
+function drawBackpack(ctx: CanvasRenderingContext2D, s: Fase2State): void {
+  if (s.packagesCollected <= 0) return;
+  const p = s.player;
+  const px = p.x - s.camera.x;
+  const ph = p.isRolling ? PLAYER_ROLL_H : PLAYER_H;
+  const bx = p.facingRight ? px - 10 : px + p.w - 6;
+  const by = p.y + ph - 80;
+  ctx.fillStyle = '#4a4232';
+  ctx.beginPath();
+  ctx.roundRect(bx, by, 16, 22, 5);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(200,180,140,0.7)';
+  ctx.stroke();
+  ctx.fillStyle = '#d8d2c4';
+  ctx.fillRect(bx + 3, by - 5, 10, 7); // pacote aparecendo no topo
+  ctx.fillStyle = '#b03a30';
+  ctx.fillRect(bx + 7, by - 4, 2, 5);
+  ctx.fillRect(bx + 5, by - 2, 6, 2);
+}
+
+function drawSimpleDrone(ctx: CanvasRenderingContext2D, cx: number, cy: number, dir: 1 | -1, down = false): void {
+  ctx.save();
+  ctx.translate(cx, cy);
+  if (down) ctx.rotate(0.5);
+  ctx.strokeStyle = 'rgba(170,175,185,0.7)';
+  ctx.lineWidth = 2;
+  for (const rx of [-24, 24]) {
+    ctx.beginPath(); ctx.moveTo(rx - 15, -13); ctx.lineTo(rx + 15, -13); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(rx, -13); ctx.lineTo(rx * 0.55, -4); ctx.stroke();
+  }
+  ctx.fillStyle = down ? '#2a2c30' : '#3a3c40';
+  ctx.beginPath();
+  ctx.ellipse(0, 0, 26, 12, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(140,150,165,0.6)';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  ctx.fillStyle = down ? '#571d18' : '#ff2e22';
+  ctx.beginPath();
+  ctx.arc(dir * 13, 2, 4.5, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawManInCoat(ctx: CanvasRenderingContext2D, x: number, down: boolean): void {
+  ctx.save();
+  ctx.translate(x, GY);
+  if (down) {
+    // Corpo caído, sem gore: jaleco branco no chão, imóvel.
+    ctx.fillStyle = '#cfc9ba';
+    ctx.beginPath();
+    ctx.ellipse(16, -6, 30, 8, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#8a6248';
+    ctx.beginPath(); ctx.arc(-16, -6, 7, 0, Math.PI * 2); ctx.fill();
+  } else {
+    ctx.fillStyle = '#2c2c34';
+    ctx.fillRect(-6, -24, 5, 24);
+    ctx.fillRect(2, -24, 5, 24);
+    ctx.fillStyle = '#ddd6c6'; // jaleco
+    ctx.fillRect(-9, -46, 18, 26);
+    ctx.fillStyle = '#8a6248';
+    ctx.beginPath(); ctx.arc(0, -52, 7, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#3a3230';
+    ctx.fillRect(-7, -59, 14, 5);
+  }
+  ctx.restore();
+}
+
+function drawGuard(ctx: CanvasRenderingContext2D, x: number, down: boolean): void {
+  ctx.save();
+  ctx.translate(x, GY);
+  if (down) {
+    ctx.fillStyle = '#23262e';
+    ctx.beginPath();
+    ctx.ellipse(14, -6, 28, 8, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#7a563e';
+    ctx.beginPath(); ctx.arc(-15, -6, 7, 0, Math.PI * 2); ctx.fill();
+  } else {
+    ctx.fillStyle = '#1c1f27';
+    ctx.fillRect(-6, -24, 5, 24);
+    ctx.fillRect(2, -24, 5, 24);
+    ctx.fillStyle = '#2a2f3a';
+    ctx.fillRect(-9, -46, 18, 26);
+    ctx.fillStyle = '#7a563e';
+    ctx.beginPath(); ctx.arc(0, -52, 7, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#14161c'; // quepe
+    ctx.fillRect(-8, -60, 16, 5);
+    ctx.fillRect(-11, -56, 9, 3);
+    ctx.strokeStyle = '#101216';
+    ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(-6, -36); ctx.lineTo(-20, -30); ctx.stroke();
+    ctx.lineWidth = 1;
+  }
+  ctx.restore();
+}
+
+// Jay desenhada por código: tranças longas, faixa vermelha, roupa escura.
+function drawJay(ctx: CanvasRenderingContext2D, s: Fase2State): void {
+  const jay = s.jay;
+  const run = jay.running;
+  const swing = run ? Math.sin(jay.animTimer * 0.022) : 0;
+  const crouch = jay.crouching;
+  const hScale = crouch ? 0.68 : 1;
+  ctx.save();
+  ctx.translate(jay.x, jay.y);
+  ctx.scale(jay.facingRight ? 1 : -1, 1);
+  // pernas
+  ctx.strokeStyle = '#22242e';
+  ctx.lineWidth = 5;
+  ctx.lineCap = 'round';
+  const hipY = -24 * hScale;
+  ctx.beginPath();
+  ctx.moveTo(0, hipY);
+  ctx.lineTo(run ? swing * 11 : 5, crouch ? -3 : 0);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(0, hipY);
+  ctx.lineTo(run ? -swing * 11 : -5, crouch ? -2 : 0);
+  ctx.stroke();
+  // tronco (roupa escura)
+  ctx.strokeStyle = '#2e2a33';
+  ctx.lineWidth = 8;
+  ctx.beginPath();
+  ctx.moveTo(0, hipY);
+  ctx.lineTo(crouch ? 5 : 1, -42 * hScale);
+  ctx.stroke();
+  // braços
+  ctx.strokeStyle = '#6b4630';
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.moveTo(1, -40 * hScale);
+  ctx.lineTo(run ? -swing * 9 : 7, -26 * hScale);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(1, -40 * hScale);
+  ctx.lineTo(run ? swing * 9 : -6, -26 * hScale);
+  ctx.stroke();
+  // cabeça + tranças longas + faixa vermelha
+  const headY = -50 * hScale;
+  ctx.fillStyle = '#7a4e33';
+  ctx.beginPath(); ctx.arc(2, headY, 7, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = '#17120e';
+  ctx.lineWidth = 4;
+  const braidSwing = run ? swing * 4 : 0;
+  ctx.beginPath();
+  ctx.moveTo(-3, headY - 3);
+  ctx.quadraticCurveTo(-9 + braidSwing, headY + 16, -7 + braidSwing * 1.6, headY + 30 * hScale);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(6, headY - 4);
+  ctx.quadraticCurveTo(10 + braidSwing, headY + 14, 8 + braidSwing * 1.6, headY + 27 * hScale);
+  ctx.stroke();
+  ctx.fillStyle = '#a52a24'; // faixa vermelha
+  ctx.fillRect(-5, headY - 8, 14, 4);
+  ctx.restore();
+}
+
+function drawSpeech(ctx: CanvasRenderingContext2D, s: Fase2State): void {
+  const text = t(s.speech!.text);
+  ctx.font = 'bold 12px monospace';
+  const w = Math.min(CANVAS_W - 40, ctx.measureText(text).width + 26);
+  let bx = s.jay.x - s.camera.x - w / 2;
+  bx = Math.max(10, Math.min(CANVAS_W - w - 10, bx));
+  const by = Math.max(56, s.jay.y - s.camera.y - 118);
+  ctx.fillStyle = 'rgba(10,13,24,0.92)';
+  ctx.beginPath();
+  ctx.roundRect(bx, by, w, 32, 8);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(200,160,75,0.75)';
+  ctx.stroke();
+  ctx.beginPath();
+  const tailX = Math.max(bx + 14, Math.min(bx + w - 14, s.jay.x - s.camera.x));
+  ctx.moveTo(tailX - 6, by + 32);
+  ctx.lineTo(tailX + 6, by + 32);
+  ctx.lineTo(tailX, by + 42);
+  ctx.closePath();
+  ctx.fillStyle = 'rgba(10,13,24,0.92)';
+  ctx.fill();
+  ctx.fillStyle = '#f0e6d2';
+  ctx.textAlign = 'center';
+  ctx.fillText(text, bx + w / 2, by + 21);
+  ctx.textAlign = 'left';
+}
+
+function drawHUD2(ctx: CanvasRenderingContext2D, s: Fase2State): void {
+  // Painel HP/vidas (mesma linguagem do HUD da fase 1)
+  const PX = 10, PY = 10, PW = 232, PH = 66;
+  const grad = ctx.createLinearGradient(0, PY, 0, PY + PH);
+  grad.addColorStop(0, 'rgba(24,20,28,0.90)');
+  grad.addColorStop(1, 'rgba(10,9,14,0.90)');
+  ctx.beginPath(); ctx.roundRect(PX, PY, PW, PH, 8);
+  ctx.fillStyle = grad; ctx.fill();
+  ctx.strokeStyle = 'rgba(200,160,75,0.45)'; ctx.stroke();
+  ctx.font = 'bold 10px monospace';
+  ctx.fillStyle = 'rgba(232,200,122,0.9)';
+  ctx.fillText('PRATA', PX + 12, PY + 20);
+  ctx.fillText(t('VIDAS'), PX + 12, PY + 48);
+  for (let i = 0; i < PLAYER_MAX_HEALTH; i++) {
+    const x = PX + 62 + i * 32;
+    ctx.beginPath(); ctx.roundRect(x, PY + 9, 27, 13, 3);
+    ctx.fillStyle = i < s.player.health ? '#c0392b' : 'rgba(255,255,255,0.08)';
+    ctx.fill();
+    if (i < s.player.health) {
+      ctx.fillStyle = 'rgba(255,255,255,0.22)';
+      ctx.fillRect(x + 1, PY + 10, 25, 5);
+    }
+  }
+  for (let i = 0; i < PLAYER_LIVES; i++) {
+    const x = PX + 62 + i * 32;
+    ctx.beginPath(); ctx.roundRect(x, PY + 37, 27, 13, 3);
+    ctx.fillStyle = i < s.lives ? '#2f7de1' : 'rgba(255,255,255,0.08)';
+    ctx.fill();
+  }
+
+  // Medidor de alerta (olho) — topo, centro
+  if (s.alert > 0.5 || s.hostile || s.fugaDrone) {
+    const cx = CANVAS_W / 2;
+    const w = 210;
+    ctx.fillStyle = 'rgba(10,9,14,0.82)';
+    ctx.beginPath(); ctx.roundRect(cx - w / 2, 10, w, 40, 8); ctx.fill();
+    ctx.strokeStyle = s.hostile || s.fugaDrone ? 'rgba(255,70,55,0.9)' : 'rgba(255,205,90,0.7)';
+    ctx.stroke();
+    // olho
+    const eyeX = cx - w / 2 + 26, eyeY = 30;
+    ctx.strokeStyle = '#e8dcc2';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.ellipse(eyeX, eyeY, 13, 7.5, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    const pupilOff = s.seenNow ? 3 : 0;
+    ctx.fillStyle = s.alert >= 99 || s.hostile ? '#ff2e22' : '#e8b23a';
+    ctx.beginPath(); ctx.arc(eyeX + pupilOff, eyeY, 3.6, 0, Math.PI * 2); ctx.fill();
+    ctx.lineWidth = 1;
+    // barra
+    const barX = cx - w / 2 + 50, barW = w - 62;
+    ctx.fillStyle = 'rgba(255,255,255,0.10)';
+    ctx.beginPath(); ctx.roundRect(barX, 24, barW, 12, 4); ctx.fill();
+    const f = s.fugaDrone ? 1 : s.alert / 100;
+    ctx.fillStyle = f > 0.75 ? '#ff4030' : f > 0.4 ? '#e87e2a' : '#e8b23a';
+    if (f > 0) {
+      ctx.beginPath(); ctx.roundRect(barX, 24, Math.max(8, barW * f), 12, 4); ctx.fill();
+    }
+    ctx.font = 'bold 8px monospace';
+    ctx.fillStyle = 'rgba(240,230,210,0.85)';
+    ctx.textAlign = 'center';
+    ctx.fillText(s.hostile || s.fugaDrone ? t('DETECTADO — ESCONDA-SE') : t('ALERTA'), cx + 18, 47);
+    ctx.textAlign = 'left';
+  }
+
+  // Mochila + contagem (topo direito, discretos)
+  const rx = CANVAS_W - 142;
+  ctx.fillStyle = 'rgba(10,9,14,0.82)';
+  ctx.beginPath(); ctx.roundRect(rx, 10, 132, s.countdownStarted ? 58 : 40, 8); ctx.fill();
+  ctx.strokeStyle = 'rgba(200,160,75,0.45)'; ctx.stroke();
+  // ícone mochila
+  ctx.fillStyle = '#4a4232';
+  ctx.beginPath(); ctx.roundRect(rx + 12, 20, 18, 22, 5); ctx.fill();
+  ctx.strokeStyle = 'rgba(200,180,140,0.7)'; ctx.stroke();
+  if (s.packagesCollected > 0) {
+    ctx.fillStyle = '#d8d2c4';
+    ctx.fillRect(rx + 16, 14, 10, 8);
+    ctx.fillStyle = '#b03a30';
+    ctx.fillRect(rx + 20, 15, 2, 6);
+    ctx.fillRect(rx + 18, 17, 6, 2);
+  }
+  ctx.font = 'bold 15px monospace';
+  ctx.fillStyle = s.packagesCollected >= 5 ? '#9fe8b0' : '#f0e6d2';
+  ctx.fillText(`${s.packagesCollected}/5`, rx + 42, 37);
+  ctx.font = '8px monospace';
+  ctx.fillStyle = 'rgba(220,210,190,0.7)';
+  ctx.fillText(t('REMÉDIOS'), rx + 82, 37);
+  if (s.countdownStarted) {
+    ctx.font = 'bold 13px monospace';
+    ctx.fillStyle = s.aggressive ? '#ff6a55' : 'rgba(240,230,210,0.85)';
+    ctx.fillText(`◷ ${fmtCountdown(s.countdownMs)}`, rx + 14, 60);
+    if (s.aggressive) {
+      ctx.font = '8px monospace';
+      ctx.fillText(t('PATRULHA AGRESSIVA'), rx + 70, 60);
+    }
+  }
+
+  // Objetivo atual + tempo (rodapé, discreto)
+  ctx.font = 'bold 11px monospace';
+  const obj = t(TRECHOS[s.trecho].objective);
+  const ow = ctx.measureText(obj).width + 24;
+  ctx.fillStyle = 'rgba(10,9,14,0.72)';
+  ctx.beginPath(); ctx.roundRect(10, CANVAS_H - 34, ow, 24, 6); ctx.fill();
+  ctx.fillStyle = 'rgba(240,230,210,0.92)';
+  ctx.fillText(obj, 22, CANVAS_H - 18);
+  ctx.font = '11px monospace';
+  ctx.fillStyle = 'rgba(220,210,190,0.65)';
+  ctx.textAlign = 'right';
+  ctx.fillText(fmtTime(s.time), CANVAS_W - 12, CANVAS_H - 18);
+  ctx.textAlign = 'left';
+}
+
+// Cartão navy + moldura dourada + olho vermelho (estilo atual do jogo)
+function drawCard(ctx: CanvasRenderingContext2D, w: number, h: number): { x: number; y: number } {
+  const x = CANVAS_W / 2 - w / 2, y = CANVAS_H / 2 - h / 2;
+  ctx.fillStyle = 'rgba(4,6,14,0.66)';
+  ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
+  ctx.save();
+  ctx.shadowColor = 'rgba(0,0,0,0.75)';
+  ctx.shadowBlur = 42;
+  ctx.shadowOffsetY = 10;
+  const grad = ctx.createLinearGradient(0, y, 0, y + h);
+  grad.addColorStop(0, 'rgba(17,22,42,0.97)');
+  grad.addColorStop(1, 'rgba(9,11,24,0.98)');
+  ctx.beginPath(); ctx.roundRect(x, y, w, h, 14);
+  ctx.fillStyle = grad; ctx.fill();
+  ctx.restore();
+  ctx.beginPath(); ctx.roundRect(x, y, w, h, 14);
+  ctx.strokeStyle = 'rgba(200,160,75,0.55)'; ctx.lineWidth = 1; ctx.stroke();
+  ctx.beginPath(); ctx.roundRect(x + 5, y + 5, w - 10, h - 10, 10);
+  ctx.strokeStyle = 'rgba(200,160,75,0.22)'; ctx.stroke();
+  // olho pulsante
+  const cx = CANVAS_W / 2;
+  const pulse = 0.6 + 0.4 * Math.sin(performance.now() * 0.005);
+  const eg = ctx.createRadialGradient(cx, y + 24, 0, cx, y + 24, 16);
+  eg.addColorStop(0, `rgba(255,60,50,${0.55 * pulse})`);
+  eg.addColorStop(1, 'rgba(255,60,50,0)');
+  ctx.fillStyle = eg;
+  ctx.beginPath(); ctx.arc(cx, y + 24, 16, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#ff4a3d';
+  ctx.beginPath(); ctx.arc(cx, y + 24, 3.2, 0, Math.PI * 2); ctx.fill();
+  return { x, y };
+}
+
+function drawCardTitle(ctx: CanvasRenderingContext2D, title: string, y: number): void {
+  const cx = CANVAS_W / 2;
+  ctx.save();
+  ctx.shadowColor = 'rgba(90,160,255,0.65)';
+  ctx.shadowBlur = 16;
+  const grad = ctx.createLinearGradient(0, y - 24, 0, y + 6);
+  grad.addColorStop(0, '#ffffff');
+  grad.addColorStop(0.55, '#cfe4ff');
+  grad.addColorStop(1, '#7fb2ff');
+  ctx.fillStyle = grad;
+  ctx.font = 'bold 26px monospace';
+  ctx.textAlign = 'center';
+  ctx.fillText(t(title), cx, y);
+  ctx.restore();
+  const line = ctx.createLinearGradient(cx - 165, 0, cx + 165, 0);
+  line.addColorStop(0, 'rgba(255,70,60,0)');
+  line.addColorStop(0.5, 'rgba(255,70,60,0.75)');
+  line.addColorStop(1, 'rgba(255,70,60,0)');
+  ctx.strokeStyle = line;
+  ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.moveTo(cx - 165, y + 14); ctx.lineTo(cx + 165, y + 14); ctx.stroke();
+  ctx.lineWidth = 1;
+  ctx.textAlign = 'left';
+}
+
+function drawMenuButtons(ctx: CanvasRenderingContext2D, s: Fase2State, labels: string[]): void {
+  const btns = menuButtons(s.screen);
+  labels.forEach((label, i) => {
+    const b = btns[i];
+    const focused = s.menuFocus === i;
+    const g = ctx.createLinearGradient(0, b.y, 0, b.y + b.h);
+    if (focused) {
+      g.addColorStop(0, '#5db2ff'); g.addColorStop(0.5, '#2f7de1'); g.addColorStop(1, '#1d5fc0');
+    } else {
+      g.addColorStop(0, '#2c5ea8'); g.addColorStop(0.5, '#21497f'); g.addColorStop(1, '#18365f');
+    }
+    ctx.beginPath(); ctx.roundRect(b.x, b.y, b.w, b.h, 7);
+    ctx.fillStyle = g; ctx.fill();
+    ctx.beginPath(); ctx.roundRect(b.x + 2, b.y + 2, b.w - 4, b.h / 2 - 2, 5);
+    ctx.fillStyle = focused ? 'rgba(255,255,255,0.20)' : 'rgba(255,255,255,0.10)';
+    ctx.fill();
+    if (focused) {
+      ctx.save();
+      ctx.shadowColor = 'rgba(125,211,252,1)';
+      ctx.shadowBlur = 14;
+      ctx.strokeStyle = 'rgba(125,211,252,1)';
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.roundRect(b.x, b.y, b.w, b.h, 7); ctx.stroke();
+      ctx.restore();
+      ctx.fillStyle = '#ffffff';
+      ctx.font = '12px monospace';
+      ctx.fillText('▶', b.x + 14, b.y + b.h / 2 + 4);
+    }
+    ctx.fillStyle = focused ? '#ffffff' : '#eaf3ff';
+    ctx.font = 'bold 14px monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText(t(label), b.x + b.w / 2, b.y + b.h / 2 + 5);
+    ctx.textAlign = 'left';
+  });
+}
+
+function drawIntro(ctx: CanvasRenderingContext2D, s: Fase2State): void {
+  const page = INTRO_TEXT[Math.min(s.introPage, INTRO_PAGES - 1)];
+  const { y } = drawCard(ctx, 560, 330);
+  drawCardTitle(ctx, page.title, y + 74);
+  ctx.font = '14px monospace';
+  ctx.fillStyle = 'rgba(230,235,245,0.94)';
+  ctx.textAlign = 'center';
+  page.lines.forEach((line, i) => {
+    ctx.fillText(t(line), CANVAS_W / 2, y + 128 + i * 24);
+  });
+  // pontos de progresso
+  for (let i = 0; i < INTRO_PAGES; i++) {
+    ctx.fillStyle = i === s.introPage ? '#e8c87a' : 'rgba(200,190,170,0.35)';
+    ctx.beginPath();
+    ctx.arc(CANVAS_W / 2 + (i - 1) * 22, y + 288, 4, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.font = '10px monospace';
+  ctx.fillStyle = 'rgba(200,215,240,0.75)';
+  ctx.fillText(t('ESPAÇO / ENTER / TOQUE — CONTINUAR   |   ESC — PULAR'), CANVAS_W / 2, y + 314);
+  ctx.textAlign = 'left';
+}
+
+function drawPause2(ctx: CanvasRenderingContext2D, s: Fase2State): void {
+  const { y } = drawCard(ctx, 460, 330);
+  drawCardTitle(ctx, '⏸ PAUSADO', y + 74);
+  ctx.font = '11px monospace';
+  ctx.fillStyle = 'rgba(220,210,190,0.8)';
+  ctx.textAlign = 'center';
+  ctx.fillText('SANGUE FRIO', CANVAS_W / 2, y + 112);
+  ctx.textAlign = 'left';
+  drawMenuButtons(ctx, s, ['CONTINUAR', 'REINICIAR FASE', 'MENU INICIAL']);
+}
+
+function drawGameOver2(ctx: CanvasRenderingContext2D, s: Fase2State): void {
+  const { y } = drawCard(ctx, 460, 340);
+  drawCardTitle(ctx, 'CAPTURADO', y + 74);
+  ctx.font = '13px monospace';
+  ctx.fillStyle = 'rgba(230,235,245,0.92)';
+  ctx.textAlign = 'center';
+  ctx.fillText(t('"Se eu sumir agora → quem nota?"'), CANVAS_W / 2, y + 122);
+  ctx.font = '11px monospace';
+  ctx.fillStyle = 'rgba(200,215,240,0.75)';
+  ctx.fillText(`${t('TEMPO')} ${fmtTime(s.time)}   ·   ${t('REMÉDIOS')} ${s.packagesCollected}/5   ·   ${t('DETECTADO')} ${s.detectedCount}×`, CANVAS_W / 2, y + 152);
+  ctx.textAlign = 'left';
+  drawMenuButtons(ctx, s, ['TENTAR DE NOVO', 'MENU INICIAL']);
+}
+
+function drawFim(ctx: CanvasRenderingContext2D, s: Fase2State): void {
+  const { y } = drawCard(ctx, 500, 360);
+  drawCardTitle(ctx, 'SANGUE FRIO — concluído', y + 74);
+  const st = s.finalStats ?? { timeMs: s.time, packages: s.packagesCollected, detected: s.detectedCount };
+  ctx.textAlign = 'center';
+  ctx.font = '13px monospace';
+  ctx.fillStyle = 'rgba(230,235,245,0.92)';
+  ctx.fillText(t('A mochila chegou. Ninguém viu a gente sair.'), CANVAS_W / 2, y + 118);
+  ctx.font = 'bold 16px monospace';
+  ctx.fillStyle = '#f0e6d2';
+  ctx.fillText(`${t('TEMPO')}  ${fmtTime(st.timeMs)}`, CANVAS_W / 2, y + 150);
+  ctx.fillText(`${t('PACOTES ENTREGUES')}  ${st.packages}/5`, CANVAS_W / 2, y + 176);
+  ctx.fillText(`${t('VEZES DETECTADO')}  ${st.detected}`, CANVAS_W / 2, y + 202);
+  ctx.font = '10px monospace';
+  ctx.fillStyle = 'rgba(200,215,240,0.65)';
+  ctx.fillText(t('Protótipo — sem envio ao ranking nesta versão.'), CANVAS_W / 2, y + 228);
+  ctx.textAlign = 'left';
+  drawMenuButtons(ctx, s, ['JOGAR DE NOVO', 'MENU INICIAL']);
+}
