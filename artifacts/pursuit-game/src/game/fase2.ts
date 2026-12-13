@@ -384,6 +384,7 @@ export interface Fase2State {
   speechTriggers: SpeechTrigger[];
   patrolDrone: { x: number; dir: 1 | -1 };   // patrulha do trecho 1
   guards: { x: number; dir: 1 | -1; min: number; max: number; shootMs: number }[];
+  radioMs: number;   // guarda avistou: rádio -> tiro -> um drone
   scripted: { kind: 'beco' | 'guarda' | 'faca'; t: number } | null;
   becoDone: boolean;
   guardaDone: boolean;
@@ -431,6 +432,7 @@ export function createFase2State(
     },
     speech: null, speechTriggers: makeSpeech(),
     patrolDrone: { x: 2800, dir: 1 },
+    radioMs: 0,
     guards: [
       { x: 6400, dir: 1, min: 6150, max: 6650, shootMs: 0 },
       { x: 7250, dir: -1, min: 6850, max: 7500, shootMs: 0 },
@@ -569,7 +571,13 @@ export function updateAlert(s: Fase2State, dt: number, events: Fase2Event[]): vo
   if (s.alert >= 100 && !s.hostile && !s.fugaDrone) {
     s.hostile = true;
     s.detectedCount++;
-    s.droneActive = true;
+    if (s.trecho === 2) {
+      // Primeiro o rádio, depois o tiro, depois UM drone de reforço.
+      s.radioMs = 2100;
+      s.droneActive = false;
+    } else {
+      s.droneActive = true;
+    }
     // O drone hostil entra pela lateral mais próxima (posição real, sem
     // teleporte para cima do jogador).
     s.drone.x = s.player.x - 460;
@@ -819,9 +827,19 @@ export function updateFase2(
     if (s.patrolDrone.x < 2550) s.patrolDrone.dir = 1;
   }
 
-  // Guardas patrulham de um lado pro outro; se viram (hostile), metem
-  // bala e o reforço (drone) já vem pelo sistema de detecção.
-  if (s.trecho === 2) {
+  if (s.radioMs > 0) {
+    s.radioMs -= dt;
+    if (s.radioMs <= 0 && s.hostile && !s.droneActive) {
+      s.droneActive = true;
+      s.drone.x = p.x - 460;
+      s.drone.y = Math.max(40, p.y - 150);
+      s.drone.vx = 0; s.drone.vy = 0;
+      s.drone.shootTimer = 700;
+    }
+  }
+  // Guardas patrulham; avistando: rádio, depois tiro no lugar — nunca
+  // somem, mesmo com o drone em cena.
+  if (s.trecho === 2 || s.hostile) {
     for (const g of s.guards) {
       if (!s.hostile) {
         g.x += g.dir * dt * 0.085;
@@ -830,7 +848,7 @@ export function updateFase2(
       } else {
         g.dir = p.x >= g.x ? 1 : -1;
         g.shootMs -= dt;
-        if (g.shootMs <= 0 && Math.abs(p.x - g.x) < 620) {
+        if (s.radioMs < 900 && g.shootMs <= 0 && Math.abs(p.x - g.x) < 620) {
           g.shootMs = 850;
           const sx = g.x + g.dir * 26, sy = GY - 78;
           const tx = p.x + PLAYER_W / 2, ty = p.y + PLAYER_H / 2;
@@ -1763,11 +1781,6 @@ function drawWorld(ctx: CanvasRenderingContext2D, s: Fase2State, assets: Fase2Dr
     drawSimpleDrone(ctx, dx, dy, s.patrolDrone.dir);
   }
 
-  // Reforço: drones junto com os guardas (o guarda não some — atira
-  // no lugar e os drones chegam com ele)
-  if (s.trecho === 2 && s.hostile) {
-    drawSimpleDrone(ctx, s.player.x - 260, 92 + Math.sin(s.time * 0.003) * 6, 1);
-  }
   // Guardas de preto com balaclava e lanterna (área neutra)
   if (s.trecho === 2 && !s.hostile) {
     for (const g of s.guards) {
@@ -1784,6 +1797,13 @@ function drawWorld(ctx: CanvasRenderingContext2D, s: Fase2State, assets: Fase2Dr
       ctx.arc(g.x, GY - 72, 270, ang - 0.24, ang + 0.24);
       ctx.closePath(); ctx.fill();
       ctx.restore();
+      if (s.radioMs > 900) {
+        ctx.fillStyle = '#ffd34d';
+        ctx.font = 'bold 15px monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText(')))', g.x + 18, GY - 132);
+        ctx.textAlign = 'left';
+      }
       const sheet = assets.guardWalkSheet;
       if (sheet && sheet.complete && sheet.naturalWidth > 0) {
         const frame = s.hostile ? 1 : Math.floor(s.time / 160 + g.x / 40) % 4;
@@ -1791,7 +1811,7 @@ function drawWorld(ctx: CanvasRenderingContext2D, s: Fase2State, assets: Fase2Dr
         ctx.translate(g.x, GY);
         if (g.dir < 0) ctx.scale(-1, 1);
         ctx.imageSmoothingEnabled = false;
-        ctx.drawImage(sheet, frame * 106, 0, 106, 158, -80, -158, 160, 158);
+        ctx.drawImage(sheet, frame * 106, 0, 106, 158, -58, -116, 116, 116);
         ctx.imageSmoothingEnabled = true;
         ctx.restore();
         continue;
