@@ -1763,7 +1763,12 @@ function drawWorld(ctx: CanvasRenderingContext2D, s: Fase2State, assets: Fase2Dr
     drawSimpleDrone(ctx, dx, dy, s.patrolDrone.dir);
   }
 
-  // Guardas de preto com balaclava e lanterna (antes do galpão)
+  // Reforço: drones junto com os guardas (o guarda não some — atira
+  // no lugar e os drones chegam com ele)
+  if (s.trecho === 2 && s.hostile) {
+    drawSimpleDrone(ctx, s.player.x - 260, 92 + Math.sin(s.time * 0.003) * 6, 1);
+  }
+  // Guardas de preto com balaclava e lanterna (área neutra)
   if (s.trecho === 2 && !s.hostile) {
     for (const g of s.guards) {
       if (g.x < camX - 420 || g.x > camX + CANVAS_W + 420) continue;
