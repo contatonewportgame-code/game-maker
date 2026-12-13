@@ -1045,6 +1045,16 @@ function jayWallAhead(s: Fase2State, dir: number): { top: number; dist: number }
 
 /** Numa cobertura, o caminho até a próxima está livre do scan pelo tempo
  *  da corrida? Se não, ela espera abaixada — não atravessa a luz. */
+function jayPatrolDanger(s: Fase2State, cx: number): boolean {
+  if (s.trecho !== 1 || s.hostile) return false;
+  const dx = s.patrolDrone.x, dy = 88;
+  const ang = Math.PI / 2 + s.patrolDrone.dir * 0.38;
+  for (const probe of [cx - 40, cx, cx + 90, cx + 180]) {
+    if (pointInCone(dx, dy, ang, 360, 0.32, probe, GY - 25)) return true;
+  }
+  return false;
+}
+
 function jayDashUnsafe(s: Fase2State, cx: number): boolean {
   const here = COVERS.find(c => Math.abs(c.x + c.w / 2 - cx) < 92);
   if (!here) return false;
@@ -1054,6 +1064,18 @@ function jayDashUnsafe(s: Fase2State, cx: number): boolean {
   for (const cam of CAMERAS) {
     if (cam.kind !== 'camera' || cam.rate < 200) continue;
     if (Math.abs(cam.x - cx) > 900) continue;
+    if (s.trecho === 1 && !s.hostile) {
+      let px = s.patrolDrone.x, pdir = s.patrolDrone.dir;
+      const dashMsP = (targetX - cx) / 0.36;
+      for (let aheadMs = 0; aheadMs <= dashMsP; aheadMs += 90) {
+        const probe = cx + 0.36 * aheadMs;
+        const ang = Math.PI / 2 + pdir * 0.38;
+        if (pointInCone(px, 88, ang, 360, 0.32, probe, GY - 25)) return true;
+        px += pdir * 0.16 * 90;
+        if (px > 5500) pdir = -1;
+        if (px < 2550) pdir = 1;
+      }
+    }
     const dashMs = (targetX - cx) / 0.36; // corrida dela ~0.36px/ms
     for (let aheadMs = 0; aheadMs <= dashMs; aheadMs += 90) {
       const ang = cameraAngleAt(cam, s.time + aheadMs);
@@ -1157,7 +1179,8 @@ function updateJay(s: Fase2State, dt: number, deps: Fase2Deps): void {
   // na frente do cone. Só sai da cobertura com a travessia livre.
   const atCover = COVERS.some(c => Math.abs(c.x + c.w / 2 - cx) < 92);
   if (!beco && s.trecho <= 1 && Math.abs(feetY - GY) < 30 &&
-      (jayDashUnsafe(s, cx) || (!atCover && jayLightDanger(s, cx)))) {
+      (jayDashUnsafe(s, cx) || jayPatrolDanger(s, cx) ||
+       (!atCover && jayLightDanger(s, cx)))) {
     // Já numa cobertura: fica abaixada nela até a luz passar / caminho livre.
     const hereCover = COVERS.find(c => Math.abs(c.x + c.w / 2 - cx) < 92);
     if (hereCover) {
