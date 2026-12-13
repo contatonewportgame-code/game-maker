@@ -1980,7 +1980,7 @@ function drawCovers(ctx: CanvasRenderingContext2D, s: Fase2State, assets?: Fase2
       // mesmos pneus em pé do ferro-velho da fase 1, duas colunas
       ctx.imageSmoothingEnabled = true;
       const tw = assets.standingTire.naturalWidth, th = assets.standingTire.naturalHeight;
-      const cropY = th * 0.46; // só 4 pneus, base reta no chão
+      const cropY = th * 0.505; // só 4 pneus, base reta no chão
       ctx.drawImage(assets.standingTire, 0, cropY, tw, th - cropY, c.x, GY - 62, 78, 62);
       ctx.drawImage(assets.standingTire, 0, cropY, tw, th - cropY, c.x + 72, GY - 62, 78, 62);
       continue;
@@ -1992,7 +1992,7 @@ function drawCovers(ctx: CanvasRenderingContext2D, s: Fase2State, assets?: Fase2
       // Frente: afundadinha (pés de quem está atrás não aparecem).
       // Fundo: um pouco mais em cima, como objeto atrás dele.
       const sink = c.front
-        ? (c.kind === 'lixeira' ? 18 : c.kind === 'cacamba' ? 10 : 6)
+        ? (c.kind === 'lixeira' ? 18 : c.kind === 'cacamba' ? 10 : 16)
         : (c.kind === 'lixeira' ? 12 : 2);
       ctx.drawImage(img, c.x, GY - c.h + sink, c.w, c.h);
       ctx.imageSmoothingEnabled = true;
