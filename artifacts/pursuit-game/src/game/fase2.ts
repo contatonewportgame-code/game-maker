@@ -75,6 +75,7 @@ export interface Fase2DrawAssets {
   coverLixeira?: HTMLImageElement | null;
   coverCacamba?: HTMLImageElement | null;
   guardWalkSheet?: HTMLImageElement | null;
+  standingTire?: HTMLImageElement | null;
   drawPlatforms: (ctx: CanvasRenderingContext2D) => void;
   drawPlayer: (ctx: CanvasRenderingContext2D) => void;
   drawDrone: (ctx: CanvasRenderingContext2D) => void;
@@ -1137,9 +1138,6 @@ function jayDashUnsafe(s: Fase2State, cx: number): boolean {
   const next = COVERS.find(c => c.x + c.w / 2 > cx + 60);
   if (!next) return false;
   const targetX = next.x + next.w / 2;
-  for (const cam of CAMERAS) {
-    if (cam.kind !== 'camera' || cam.rate < 200) continue;
-    if (Math.abs(cam.x - cx) > 900) continue;
     if (s.trecho === 2 && !s.hostile) {
       for (const g of s.guards) {
         if (g.min > targetX + 60 || g.max < cx - 60) continue;
@@ -1155,6 +1153,9 @@ function jayDashUnsafe(s: Fase2State, cx: number): boolean {
         }
       }
     }
+  for (const cam of CAMERAS) {
+    if (cam.kind !== 'camera' || cam.rate < 200) continue;
+    if (Math.abs(cam.x - cx) > 900) continue;
     if (s.trecho === 1 && !s.hostile && cx < 5300) {
       let px = s.patrolDrone.x, pdir = s.patrolDrone.dir;
       const dashMsP = (targetX - cx) / 0.36;
@@ -1786,15 +1787,15 @@ function drawWorld(ctx: CanvasRenderingContext2D, s: Fase2State, assets: Fase2Dr
     for (const g of s.guards) {
       if (g.x < camX - 420 || g.x > camX + CANVAS_W + 420) continue;
       const ang = g.dir > 0 ? 0.38 : Math.PI - 0.38;
-      const grad = ctx.createRadialGradient(g.x, GY - 72, 6, g.x, GY - 72, 270);
+      const grad = ctx.createRadialGradient(g.x + g.dir * 52, GY - 78, 6, g.x + g.dir * 52, GY - 78, 270);
       grad.addColorStop(0, 'rgba(255,230,160,0.30)');
       grad.addColorStop(1, 'rgba(255,230,160,0)');
       ctx.fillStyle = grad;
       ctx.save();
       ctx.beginPath(); ctx.rect(g.x - 380, -240, 760, GY + 240); ctx.clip();
       ctx.beginPath();
-      ctx.moveTo(g.x, GY - 72);
-      ctx.arc(g.x, GY - 72, 270, ang - 0.24, ang + 0.24);
+      ctx.moveTo(g.x + g.dir * 52, GY - 78);
+      ctx.arc(g.x + g.dir * 52, GY - 78, 270, ang - 0.24, ang + 0.24);
       ctx.closePath(); ctx.fill();
       ctx.restore();
       if (s.radioMs > 900) {
@@ -1804,18 +1805,7 @@ function drawWorld(ctx: CanvasRenderingContext2D, s: Fase2State, assets: Fase2Dr
         ctx.fillText(')))', g.x + 18, GY - 132);
         ctx.textAlign = 'left';
       }
-      const sheet = assets.guardWalkSheet;
-      if (sheet && sheet.complete && sheet.naturalWidth > 0) {
-        const frame = s.hostile ? 1 : Math.floor(s.time / 160 + g.x / 40) % 4;
-        ctx.save();
-        ctx.translate(g.x, GY);
-        if (g.dir < 0) ctx.scale(-1, 1);
-        ctx.imageSmoothingEnabled = false;
-        ctx.drawImage(sheet, frame * 106, 0, 106, 158, -58, -116, 116, 116);
-        ctx.imageSmoothingEnabled = true;
-        ctx.restore();
-        continue;
-      }
+      if (assets.guardWalkSheet?.complete) continue; // sprite no 1º plano
       // corpo todo de preto, andando (pernas alternam)
       const step = Math.sin(s.time * 0.012 + g.x) * (s.hostile ? 0 : 7);
       ctx.fillStyle = '#101013';
@@ -1928,6 +1918,20 @@ function drawWorld(ctx: CanvasRenderingContext2D, s: Fase2State, assets: Fase2Dr
   ctx.save();
   ctx.translate(-camX, -camY);
   drawCovers(ctx, s, assets, true);
+  // Guardas passam NA FRENTE dos pneus (primeiro plano, nunca somem)
+  if ((s.trecho === 2 || s.hostile) && assets.guardWalkSheet?.complete) {
+    const sheet = assets.guardWalkSheet;
+    for (const g of s.guards) {
+      const frame = s.hostile ? 1 : Math.floor(s.time / 160 + g.x / 40) % 4;
+      ctx.save();
+      ctx.translate(g.x, GY);
+      if (g.dir < 0) ctx.scale(-1, 1);
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(sheet, frame * 106, 0, 106, 158, -65, -130, 130, 130);
+      ctx.imageSmoothingEnabled = true;
+      ctx.restore();
+    }
+  }
   // Mastro + carcaça da câmera de costas por cima dos objetos frontais:
   // o pneu está do outro lado do mastro.
   for (const cam of CAMERAS) {
@@ -1980,6 +1984,13 @@ function drawCovers(ctx: CanvasRenderingContext2D, s: Fase2State, assets?: Fase2
     ctx.beginPath();
     ctx.ellipse(c.x + c.w / 2, GY + 4, c.w / 2 + 22, 7, 0, 0, Math.PI * 2);
     ctx.fill();
+    if (c.kind === 'pneus' && c.front && c.x >= 6000 && assets?.standingTire?.complete) {
+      // mesmos pneus em pé do ferro-velho da fase 1, duas colunas
+      ctx.imageSmoothingEnabled = true;
+      ctx.drawImage(assets.standingTire, c.x, GY - 104, 78, 113);
+      ctx.drawImage(assets.standingTire, c.x + 72, GY - 104, 78, 113);
+      continue;
+    }
     const img = c.kind === 'pneus' ? assets?.coverPneus
       : c.kind === 'lixeira' ? assets?.coverLixeira : assets?.coverCacamba;
     if (img && img.complete && img.naturalWidth > 0) {

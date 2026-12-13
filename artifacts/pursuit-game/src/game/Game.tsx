@@ -7726,6 +7726,7 @@ export default function Game() {
           coverLixeira: coverLixeiraImgRef.current,
           coverCacamba: coverCacambaImgRef.current,
           guardWalkSheet: guardWalkSheetImgRef.current,
+          standingTire: standingTireImgRef.current,
           drawPlatforms: (c) => drawPlatforms(c, f2.platforms, f2.camera.x, null, carroImgRef.current),
           drawPlayer: (c) => {
             drawPlayer(c, synth, spriteImgRef.current, runSheetImgRef.current, idleImgRef.current, rollSheetImgRef.current, jumpSheetImgRef.current, diveSheetImgRef.current, wallRunSheetImgRef.current, mortalSheetImgRef.current, subidaSheetImgRef.current, sideFlipSheetImgRef.current, ladderClimbImgRef.current, ladderDescendImgRef.current, kongVaultStartImgRef.current, kongVaultAirImgRef.current, poseDisplayOverridesRef.current);
