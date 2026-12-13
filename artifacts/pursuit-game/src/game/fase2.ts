@@ -152,14 +152,14 @@ const CAMERAS: Fase2Camera[] = [
   // ao outro (scan lento). O caminho tem pneus/lixeiras/caçamba para
   // agachar atrás quando a luz passa — avançar com calma, de cobertura
   // em cobertura.
-  { x: 1700, y: GROUND_Y - 300, baseAngle: Math.PI / 2, amp: 0.85, speed: 0.00038, phase: 0, range: 580, halfAngle: 0.30, rate: 82, kind: 'camera' },
+  { x: 1700, y: GROUND_Y - 300, baseAngle: Math.PI / 2, amp: 0.85, speed: 0.00038, phase: 0, range: 580, halfAngle: 0.30, rate: 41, kind: 'camera' },
   // Trecho 1
-  { x: 3450, y: GROUND_Y - 215, baseAngle: Math.PI / 2, amp: 0.72, speed: 0.0008, phase: 1.2, range: 460, halfAngle: 0.36, rate: 58, kind: 'camera' },
-  { x: 5250, y: GROUND_Y - 205, baseAngle: Math.PI / 2, amp: 0.66, speed: 0.00095, phase: 3.1, range: 450, halfAngle: 0.36, rate: 58, kind: 'camera' },
+  { x: 3450, y: GROUND_Y - 215, baseAngle: Math.PI / 2, amp: 0.72, speed: 0.0008, phase: 1.2, range: 460, halfAngle: 0.36, rate: 29, kind: 'camera' },
+  { x: 5250, y: GROUND_Y - 205, baseAngle: Math.PI / 2, amp: 0.66, speed: 0.00095, phase: 3.1, range: 450, halfAngle: 0.36, rate: 29, kind: 'camera' },
   // Trecho 2 — luz da torre sobre o telhado (feixe pálido, sem cor neon)
-  { x: 7380, y: 26, baseAngle: Math.PI / 2, amp: 0.55, speed: 0.0007, phase: 0.6, range: 420, halfAngle: 0.30, rate: 66, kind: 'torre' },
+  { x: 7380, y: 26, baseAngle: Math.PI / 2, amp: 0.55, speed: 0.0007, phase: 0.6, range: 420, halfAngle: 0.30, rate: 33, kind: 'torre' },
   // Trecho 3 — interior
-  { x: 9250, y: 122, baseAngle: Math.PI / 2, amp: 0.8, speed: 0.00085, phase: 2.0, range: 430, halfAngle: 0.37, rate: 56, kind: 'camera' },
+  { x: 9250, y: 122, baseAngle: Math.PI / 2, amp: 0.8, speed: 0.00085, phase: 2.0, range: 430, halfAngle: 0.37, rate: 28, kind: 'camera' },
 ];
 
 const SENSORS: Fase2Sensor[] = [
