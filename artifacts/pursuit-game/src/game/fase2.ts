@@ -166,9 +166,9 @@ const COVERS: CoverProp[] = [
   { x: 5300, w: 150, h: 70, kind: 'pneus', front: true },
   { x: 5620, w: 190, h: 83, kind: 'cacamba', front: true },
   // Área neutra dos guardas (entre câmeras e galpão): só pneus da fase 1
-  { x: 6250, w: 150, h: 70, kind: 'pneus', front: true },
-  { x: 6700, w: 150, h: 70, kind: 'pneus', front: true },
-  { x: 7150, w: 150, h: 70, kind: 'pneus', front: true },
+  { x: 6250, w: 150, h: 70, kind: 'pneus' },
+  { x: 6700, w: 150, h: 70, kind: 'pneus' },
+  { x: 7150, w: 150, h: 70, kind: 'pneus' },
 ];
 
 const CAMERAS: Fase2Camera[] = [
@@ -543,7 +543,7 @@ export function detectionRateAt(s: Fase2State): number {
   // Lanterna dos guardas (antes do galpão): feixe na frente deles
   if (s.trecho === 2 && !s.hostile) {
     for (const g of s.guards) {
-      const ang = g.dir > 0 ? 0.38 : Math.PI - 0.38;
+      const ang = g.dir > 0 ? 0.10 : Math.PI - 0.10;
       if (pointInCone(g.x, GY - 72, ang, 270, 0.24, cx, cy) &&
           !segmentBlocked(g.x, GY - 72, cx, cy)) {
         rate = Math.max(rate, 320);
@@ -1109,7 +1109,7 @@ function jayWallAhead(s: Fase2State, dir: number): { top: number; dist: number }
 function jayGuardDanger(s: Fase2State, cx: number): boolean {
   if (s.trecho !== 2 || s.hostile) return false;
   for (const g of s.guards) {
-    const ang = g.dir > 0 ? 0.38 : Math.PI - 0.38;
+    const ang = g.dir > 0 ? 0.10 : Math.PI - 0.10;
     for (const probe of [cx, cx + 80]) {
       if (pointInCone(g.x, GY - 72, ang, 270, 0.24, probe, GY - 25)) return true;
     }
@@ -1140,7 +1140,7 @@ function jayDashUnsafe(s: Fase2State, cx: number): boolean {
         const dashMsG = Math.min(320, (targetX - cx) / 0.36);
         for (let aheadMs = 0; aheadMs <= dashMsG; aheadMs += 90) {
           const probe = cx + 0.36 * aheadMs;
-          const ang = gdir > 0 ? 0.38 : Math.PI - 0.38;
+          const ang = gdir > 0 ? 0.10 : Math.PI - 0.10;
           if (pointInCone(gx, GY - 72, ang, 270, 0.24, probe, GY - 25)) return true;
           gx += gdir * 0.085 * 90;
           if (gx > g.max) gdir = -1;
@@ -1781,7 +1781,7 @@ function drawWorld(ctx: CanvasRenderingContext2D, s: Fase2State, assets: Fase2Dr
   if (s.trecho === 2 && !s.hostile) {
     for (const g of s.guards) {
       if (g.x < camX - 420 || g.x > camX + CANVAS_W + 420) continue;
-      const ang = g.dir > 0 ? 0.38 : Math.PI - 0.38;
+      const ang = g.dir > 0 ? 0.10 : Math.PI - 0.10;
       const grad = ctx.createRadialGradient(g.x + g.dir * 52, GY - 78, 6, g.x + g.dir * 52, GY - 78, 270);
       grad.addColorStop(0, 'rgba(255,230,160,0.30)');
       grad.addColorStop(1, 'rgba(255,230,160,0)');
@@ -1800,7 +1800,18 @@ function drawWorld(ctx: CanvasRenderingContext2D, s: Fase2State, assets: Fase2Dr
         ctx.fillText(')))', g.x + 18, GY - 132);
         ctx.textAlign = 'left';
       }
-      if (assets.guardWalkSheet?.complete) continue; // sprite no 1º plano
+      const sheet = assets.guardWalkSheet;
+      if (sheet && sheet.complete && sheet.naturalWidth > 0) {
+        const frame = s.hostile ? 2 : Math.floor(s.time / 110 + g.x / 40) % 8;
+        ctx.save();
+        ctx.translate(g.x, GY);
+        if (g.dir < 0) ctx.scale(-1, 1);
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(sheet, frame * 190, 0, 190, 158, -71, -118, 142, 118);
+        ctx.imageSmoothingEnabled = true;
+        ctx.restore();
+        continue;
+      }
       // corpo todo de preto, andando (pernas alternam)
       const step = Math.sin(s.time * 0.012 + g.x) * (s.hostile ? 0 : 7);
       ctx.fillStyle = '#101013';
@@ -1913,20 +1924,6 @@ function drawWorld(ctx: CanvasRenderingContext2D, s: Fase2State, assets: Fase2Dr
   ctx.save();
   ctx.translate(-camX, -camY);
   drawCovers(ctx, s, assets, true);
-  // Guardas passam NA FRENTE dos pneus (primeiro plano, nunca somem)
-  if ((s.trecho === 2 || s.hostile) && assets.guardWalkSheet?.complete) {
-    const sheet = assets.guardWalkSheet;
-    for (const g of s.guards) {
-      const frame = s.hostile ? 2 : Math.floor(s.time / 110 + g.x / 40) % 8;
-      ctx.save();
-      ctx.translate(g.x, GY);
-      if (g.dir < 0) ctx.scale(-1, 1);
-      ctx.imageSmoothingEnabled = false;
-      ctx.drawImage(sheet, frame * 190, 0, 190, 158, -71, -118, 142, 118);
-      ctx.imageSmoothingEnabled = true;
-      ctx.restore();
-    }
-  }
   // Mastro + carcaça da câmera de costas por cima dos objetos frontais:
   // o pneu está do outro lado do mastro.
   for (const cam of CAMERAS) {
@@ -1979,7 +1976,7 @@ function drawCovers(ctx: CanvasRenderingContext2D, s: Fase2State, assets?: Fase2
     ctx.beginPath();
     ctx.ellipse(c.x + c.w / 2, GY + 4, c.w / 2 + 22, 7, 0, 0, Math.PI * 2);
     ctx.fill();
-    if (c.kind === 'pneus' && c.front && c.x >= 6000 && assets?.standingTire?.complete) {
+    if (c.kind === 'pneus' && c.x >= 6000 && assets?.standingTire?.complete) {
       // mesmos pneus em pé do ferro-velho da fase 1, duas colunas
       ctx.imageSmoothingEnabled = true;
       const tw = assets.standingTire.naturalWidth, th = assets.standingTire.naturalHeight;
