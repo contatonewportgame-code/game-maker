@@ -75,6 +75,7 @@ export interface Fase2DrawAssets {
   coverLixeira?: HTMLImageElement | null;
   coverCacamba?: HTMLImageElement | null;
   guardWalkSheet?: HTMLImageElement | null;
+  manCoatSheet?: HTMLImageElement | null;
   standingTire?: HTMLImageElement | null;
   drawPlatforms: (ctx: CanvasRenderingContext2D) => void;
   drawPlayer: (ctx: CanvasRenderingContext2D) => void;
@@ -392,6 +393,7 @@ export interface Fase2State {
   knifeDone: boolean;
   victimDown: boolean;        // homem de jaleco
   guardDown: boolean;
+  guardLeg: boolean;
   droneDown: { x: number; y: number } | null; // drone derrubado pela faca
   knife: { x: number; y: number; tx: number; ty: number; t: number } | null;
   menuFocus: number;          // pausa/gameover/fim
@@ -439,7 +441,7 @@ export function createFase2State(
       { x: 7250, dir: -1, min: 6850, max: 7500, shootMs: 0 },
     ],
     scripted: null, becoDone: false, guardaDone: false, knifeDone: false,
-    victimDown: false, guardDown: false, droneDown: null, knife: null,
+    victimDown: false, guardDown: false, guardLeg: false, droneDown: null, knife: null,
     menuFocus: 0, shake: 0, finalStats: null, doorMsgUntil: 0,
   };
 }
@@ -1024,11 +1026,17 @@ function updateScripted(
     }
   } else if (sc.kind === 'guarda') {
     if (prev < 450 && sc.t >= 450) {
-      s.guardDown = true;
+      s.guardLeg = true; // Jay acerta a perna: ele ajoelha
       events.push('guardShot');
+      for (let i = 0; i < 5; i++) spawnP(13850, GY - 30, '#ffd9a0');
+    }
+    if (prev < 1050 && sc.t >= 1050) {
+      s.guardDown = true; // depois a cabeça: ele cai
+      events.push('guardShot');
+      for (let i = 0; i < 6; i++) spawnP(13850, GY - 95, '#ffd9a0');
       say(s, 'CORRE!', 1800);
     }
-    if (sc.t >= 1150) {
+    if (sc.t >= 1750) {
       s.scripted = null;
       s.guardaDone = true;
       // Drone de apoio entra caçando — perseguição forçada até a faca.
@@ -1892,8 +1900,8 @@ function drawWorld(ctx: CanvasRenderingContext2D, s: Fase2State, assets: Fase2Dr
   drawCustomPlatforms(ctx, s);
 
   // Homem de jaleco (beco) e guarda (esquina)
-  drawManInCoat(ctx, 13150, s.victimDown);
-  if (s.trecho >= 4 && s.trecho <= 5) drawGuard(ctx, 13850, s.guardDown);
+  drawManInCoat(ctx, 13150, s.victimDown, assets);
+  if (s.trecho >= 4 && s.trecho <= 5) drawGuard(ctx, 13850, s.guardDown, s.guardLeg, assets);
 
   // Jay
   drawJay(ctx, s, assets);
@@ -1901,12 +1909,18 @@ function drawWorld(ctx: CanvasRenderingContext2D, s: Fase2State, assets: Fase2Dr
   // Drone derrubado + faca
   if (s.droneDown) drawSimpleDrone(ctx, s.droneDown.x + DRONE_W / 2, s.droneDown.y + DRONE_H / 2, 1, true);
   if (s.knife) {
-    ctx.strokeStyle = '#dfe6ee';
+    ctx.save();
+    ctx.translate(s.knife.x, s.knife.y);
+    ctx.rotate(s.time * 0.045); // faca curva girando no ar
+    ctx.strokeStyle = 'rgba(223,230,238,0.35)';
+    ctx.lineWidth = 5;
+    ctx.beginPath(); ctx.arc(0, 0, 13, 0, Math.PI * 1.4); ctx.stroke();
+    ctx.strokeStyle = '#e8eef6';
     ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.moveTo(s.knife.x - 9, s.knife.y + 4);
-    ctx.lineTo(s.knife.x + 9, s.knife.y - 4);
-    ctx.stroke();
+    ctx.beginPath(); ctx.arc(0, 0, 13, 0, Math.PI * 0.9); ctx.stroke();
+    ctx.fillStyle = '#8a5a34';
+    ctx.fillRect(-3, -3, 7, 6);
+    ctx.restore();
     ctx.lineWidth = 1;
   }
 
@@ -2263,7 +2277,14 @@ function drawSimpleDrone(ctx: CanvasRenderingContext2D, cx: number, cy: number, 
   ctx.restore();
 }
 
-function drawManInCoat(ctx: CanvasRenderingContext2D, x: number, down: boolean): void {
+function drawManInCoat(ctx: CanvasRenderingContext2D, x: number, down: boolean, assets?: Fase2DrawAssets): void {
+  const sheet = assets?.manCoatSheet;
+  if (sheet && sheet.complete && sheet.naturalWidth > 0) {
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(sheet, down ? 190 : 0, 0, 190, 158, x - 95, GY - 158, 190, 158);
+    ctx.imageSmoothingEnabled = true;
+    return;
+  }
   ctx.save();
   ctx.translate(x, GY);
   if (down) {
@@ -2288,7 +2309,25 @@ function drawManInCoat(ctx: CanvasRenderingContext2D, x: number, down: boolean):
   ctx.restore();
 }
 
-function drawGuard(ctx: CanvasRenderingContext2D, x: number, down: boolean): void {
+function drawGuard(ctx: CanvasRenderingContext2D, x: number, down: boolean, leg = false, assets?: Fase2DrawAssets): void {
+  const sheet = assets?.guardWalkSheet;
+  if (sheet && sheet.complete && sheet.naturalWidth > 0) {
+    ctx.save();
+    ctx.translate(x, GY);
+    ctx.scale(-1, 1); // virado para a Jay
+    ctx.imageSmoothingEnabled = false;
+    if (down) {
+      ctx.rotate(-Math.PI / 2);
+      ctx.drawImage(sheet, 2 * 190, 0, 190, 158, -20, -118, 142, 118);
+    } else if (leg) {
+      ctx.drawImage(sheet, 2 * 190, 0, 190, 158, -71, -86, 142, 86); // ajoelhado
+    } else {
+      ctx.drawImage(sheet, 2 * 190, 0, 190, 158, -71, -118, 142, 118);
+    }
+    ctx.imageSmoothingEnabled = true;
+    ctx.restore();
+    return;
+  }
   ctx.save();
   ctx.translate(x, GY);
   if (down) {

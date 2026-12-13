@@ -27,6 +27,7 @@ import coverPneusUrl from '/cover_pneus.webp';
 import coverLixeiraUrl from '/cover_lixeira.webp';
 import coverCacambaUrl from '/cover_cacamba.webp';
 import guardWalkSheetUrl from '/guard_walk_sheet.webp';
+import manCoatSheetUrl from '/man_coat_sheet.webp';
 import rollSheetUrl from '/roll_sheet.webp';
 import jumpSheetUrl from '/jump_sheet.webp';
 import diveJumpSheetUrl from '/dive_jump_sheet.webp';
@@ -1239,6 +1240,7 @@ export default function Game() {
   const coverLixeiraImgRef = useRef<HTMLImageElement | null>(null);
   const coverCacambaImgRef = useRef<HTMLImageElement | null>(null);
   const guardWalkSheetImgRef = useRef<HTMLImageElement | null>(null);
+  const manCoatSheetImgRef = useRef<HTMLImageElement | null>(null);
   const rollSheetImgRef = useRef<HTMLImageElement | null>(null);
   const jumpSheetImgRef = useRef<HTMLImageElement | null>(null);
   const diveSheetImgRef = useRef<HTMLImageElement | null>(null);
@@ -3112,6 +3114,7 @@ export default function Game() {
     loadImageWithRetry(coverLixeiraUrl, (img) => { coverLixeiraImgRef.current = img; });
     loadImageWithRetry(coverCacambaUrl, (img) => { coverCacambaImgRef.current = img; });
     loadImageWithRetry(guardWalkSheetUrl, (img) => { guardWalkSheetImgRef.current = img; });
+    loadImageWithRetry(manCoatSheetUrl, (img) => { manCoatSheetImgRef.current = img; });
 
     loadImageWithRetry(rollSheetUrl, (img) => { rollSheetImgRef.current = img; });
 
@@ -7726,6 +7729,7 @@ export default function Game() {
           coverLixeira: coverLixeiraImgRef.current,
           coverCacamba: coverCacambaImgRef.current,
           guardWalkSheet: guardWalkSheetImgRef.current,
+          manCoatSheet: manCoatSheetImgRef.current,
           standingTire: standingTireImgRef.current,
           drawPlatforms: (c) => drawPlatforms(c, f2.platforms, f2.camera.x, null, carroImgRef.current),
           drawPlayer: (c) => {
