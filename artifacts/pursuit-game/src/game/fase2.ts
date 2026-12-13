@@ -163,6 +163,7 @@ const COVERS: CoverProp[] = [
   { x: 5030, w: 120, h: 120, kind: 'lixeira', front: true },
   { x: 5300, w: 150, h: 70, kind: 'pneus', front: true },
   { x: 5620, w: 190, h: 83, kind: 'cacamba', front: true },
+  { x: 5900, w: 150, h: 70, kind: 'pneus', front: true },
 ];
 
 const CAMERAS: Fase2Camera[] = [
@@ -234,6 +235,7 @@ function makeSpeech(): SpeechTrigger[] {
     { x: 1050, text: 'Abaixa na frente dos pneus e das lixeiras quando a luz passar. Atravessar a luz, nem pensar.', shown: false },
     { x: 2450, text: 'Mais câmeras varrendo. De cobertura em cobertura — e os sensores piscam.', shown: false },
     { x: 4920, text: 'Essa câmera tá de costas. Aqui a gente passa por trás dos objetos.', shown: false },
+    { x: 5350, text: 'Guardas com lanterna. Atrás dos pneus quando o feixe passar.', shown: false },
     { x: 5750, text: 'Pela grade. O telhado é o caminho.', shown: false },
     { x: 7900, text: 'Cinco minutos, e a gente sai. Cinco pacotes.', shown: false },
     { x: 11950, text: 'Não para. Não olha pra trás.', shown: false },
@@ -377,6 +379,7 @@ export interface Fase2State {
   speech: { text: string; until: number } | null;
   speechTriggers: SpeechTrigger[];
   patrolDrone: { x: number; dir: 1 | -1 };   // patrulha do trecho 1
+  guards: { x: number; dir: 1 | -1; min: number; max: number; shootMs: number }[];
   scripted: { kind: 'beco' | 'guarda' | 'faca'; t: number } | null;
   becoDone: boolean;
   guardaDone: boolean;
@@ -424,6 +427,10 @@ export function createFase2State(
     },
     speech: null, speechTriggers: makeSpeech(),
     patrolDrone: { x: 2800, dir: 1 },
+    guards: [
+      { x: 5520, dir: 1, min: 5480, max: 5680, shootMs: 0 },
+      { x: 6020, dir: -1, min: 5860, max: 6070, shootMs: 0 },
+    ],
     scripted: null, becoDone: false, guardaDone: false, knifeDone: false,
     victimDown: false, guardDown: false, droneDown: null, knife: null,
     menuFocus: 0, shake: 0, finalStats: null, doorMsgUntil: 0,
@@ -524,6 +531,16 @@ export function detectionRateAt(s: Fase2State): number {
     const ang = Math.PI / 2 + s.patrolDrone.dir * 0.38;
     if (pointInCone(dx, dy, ang, 360, 0.32, cx, cy) && !segmentBlocked(dx, dy, cx, cy)) {
       rate = Math.max(rate, 72);
+    }
+  }
+  // Lanterna dos guardas (antes do galpão): feixe na frente deles
+  if (s.trecho === 1 && !s.hostile) {
+    for (const g of s.guards) {
+      const ang = g.dir > 0 ? 0.38 : Math.PI - 0.38;
+      if (pointInCone(g.x, GY - 72, ang, 270, 0.24, cx, cy) &&
+          !segmentBlocked(g.x, GY - 72, cx, cy)) {
+        rate = Math.max(rate, 320);
+      }
     }
   }
   if (s.aggressive && rate > 0) rate *= 1.6;
@@ -792,10 +809,36 @@ export function updateFase2(
   if (!s.scripted) updateAlert(s, dt, events);
 
   // Drone de patrulha cruza o céu do trecho 1
-  if (s.trecho === 1) {
+  if (s.trecho === 1 && !s.hostile) {
     s.patrolDrone.x += s.patrolDrone.dir * dt * 0.16;
     if (s.patrolDrone.x > 5500) s.patrolDrone.dir = -1;
     if (s.patrolDrone.x < 2550) s.patrolDrone.dir = 1;
+  }
+
+  // Guardas patrulham de um lado pro outro; se viram (hostile), metem
+  // bala e o reforço (drone) já vem pelo sistema de detecção.
+  if (s.trecho === 1) {
+    for (const g of s.guards) {
+      if (!s.hostile) {
+        g.x += g.dir * dt * 0.085;
+        if (g.x > g.max) g.dir = -1;
+        if (g.x < g.min) g.dir = 1;
+      } else {
+        g.dir = p.x >= g.x ? 1 : -1;
+        g.shootMs -= dt;
+        if (g.shootMs <= 0 && Math.abs(p.x - g.x) < 620) {
+          g.shootMs = 850;
+          const sx = g.x + g.dir * 26, sy = GY - 78;
+          const tx = p.x + PLAYER_W / 2, ty = p.y + PLAYER_H / 2;
+          const d = Math.max(1, Math.hypot(tx - sx, ty - sy));
+          s.bullets.push({
+            x: sx, y: sy, vx: ((tx - sx) / d) * 0.62, vy: ((ty - sy) / d) * 0.62,
+            age: 0,
+          });
+          events.push('shot');
+        }
+      }
+    }
   }
 
   // Drone hostil / de apoio: movimento e tiro do updateDrone da fase 1.
@@ -1045,6 +1088,17 @@ function jayWallAhead(s: Fase2State, dir: number): { top: number; dist: number }
 
 /** Numa cobertura, o caminho até a próxima está livre do scan pelo tempo
  *  da corrida? Se não, ela espera abaixada — não atravessa a luz. */
+function jayGuardDanger(s: Fase2State, cx: number): boolean {
+  if (s.trecho !== 1 || s.hostile) return false;
+  for (const g of s.guards) {
+    const ang = g.dir > 0 ? 0.38 : Math.PI - 0.38;
+    for (const probe of [cx, cx + 80]) {
+      if (pointInCone(g.x, GY - 72, ang, 270, 0.24, probe, GY - 25)) return true;
+    }
+  }
+  return false;
+}
+
 function jayPatrolDanger(s: Fase2State, cx: number): boolean {
   if (s.trecho !== 1 || s.hostile) return false;
   const dx = s.patrolDrone.x, dy = 88;
@@ -1065,6 +1119,21 @@ function jayDashUnsafe(s: Fase2State, cx: number): boolean {
     if (cam.kind !== 'camera' || cam.rate < 200) continue;
     if (Math.abs(cam.x - cx) > 900) continue;
     if (s.trecho === 1 && !s.hostile) {
+      for (const g of s.guards) {
+        if (g.min > targetX + 60 || g.max < cx - 60) continue;
+        let gx = g.x, gdir = g.dir;
+        const dashMsG = Math.min(320, (targetX - cx) / 0.36);
+        for (let aheadMs = 0; aheadMs <= dashMsG; aheadMs += 90) {
+          const probe = cx + 0.36 * aheadMs;
+          const ang = gdir > 0 ? 0.38 : Math.PI - 0.38;
+          if (pointInCone(gx, GY - 72, ang, 270, 0.24, probe, GY - 25)) return true;
+          gx += gdir * 0.085 * 90;
+          if (gx > g.max) gdir = -1;
+          if (gx < g.min) gdir = 1;
+        }
+      }
+    }
+    if (s.trecho === 1 && !s.hostile && cx < 5300) {
       let px = s.patrolDrone.x, pdir = s.patrolDrone.dir;
       const dashMsP = (targetX - cx) / 0.36;
       for (let aheadMs = 0; aheadMs <= dashMsP; aheadMs += 90) {
@@ -1076,6 +1145,7 @@ function jayDashUnsafe(s: Fase2State, cx: number): boolean {
         if (px < 2550) pdir = 1;
       }
     }
+    if (cx >= 5300) continue; // zona dos guardas: só a lanterna manda
     const dashMs = (targetX - cx) / 0.36; // corrida dela ~0.36px/ms
     for (let aheadMs = 0; aheadMs <= dashMs; aheadMs += 90) {
       const ang = cameraAngleAt(cam, s.time + aheadMs);
@@ -1179,7 +1249,7 @@ function updateJay(s: Fase2State, dt: number, deps: Fase2Deps): void {
   // na frente do cone. Só sai da cobertura com a travessia livre.
   const atCover = COVERS.some(c => Math.abs(c.x + c.w / 2 - cx) < 92);
   if (!beco && s.trecho <= 1 && Math.abs(feetY - GY) < 30 &&
-      (jayDashUnsafe(s, cx) || jayPatrolDanger(s, cx) ||
+      (jayDashUnsafe(s, cx) || jayPatrolDanger(s, cx) || (!atCover && jayGuardDanger(s, cx)) ||
        (!atCover && jayLightDanger(s, cx)))) {
     // Já numa cobertura: fica abaixada nela até a luz passar / caminho livre.
     const hereCover = COVERS.find(c => Math.abs(c.x + c.w / 2 - cx) < 92);
@@ -1687,6 +1757,49 @@ function drawWorld(ctx: CanvasRenderingContext2D, s: Fase2State, assets: Fase2Dr
     ctx.fill();
     ctx.restore();
     drawSimpleDrone(ctx, dx, dy, s.patrolDrone.dir);
+  }
+
+  // Guardas de preto com balaclava e lanterna (antes do galpão)
+  if (s.trecho === 1 && !s.hostile) {
+    for (const g of s.guards) {
+      if (g.x < camX - 420 || g.x > camX + CANVAS_W + 420) continue;
+      const ang = g.dir > 0 ? 0.38 : Math.PI - 0.38;
+      const grad = ctx.createRadialGradient(g.x, GY - 72, 6, g.x, GY - 72, 270);
+      grad.addColorStop(0, 'rgba(255,230,160,0.30)');
+      grad.addColorStop(1, 'rgba(255,230,160,0)');
+      ctx.fillStyle = grad;
+      ctx.save();
+      ctx.beginPath(); ctx.rect(g.x - 380, -240, 760, GY + 240); ctx.clip();
+      ctx.beginPath();
+      ctx.moveTo(g.x, GY - 72);
+      ctx.arc(g.x, GY - 72, 270, ang - 0.24, ang + 0.24);
+      ctx.closePath(); ctx.fill();
+      ctx.restore();
+      // corpo todo de preto, andando (pernas alternam)
+      const step = Math.sin(s.time * 0.012 + g.x) * (s.hostile ? 0 : 7);
+      ctx.fillStyle = '#101013';
+      ctx.fillRect(g.x - 9 + step * 0.4, GY - 52, 8, 52);   // perna
+      ctx.fillRect(g.x + 2 - step * 0.4, GY - 52, 8, 52);   // perna
+      ctx.fillRect(g.x - 13, GY - 104, 26, 56);             // tronco/colete
+      ctx.fillStyle = '#1c1c20';
+      ctx.fillRect(g.x - 13, GY - 92, 26, 20);              // colete
+      // balaclava: cabeça preta, só a fenda dos olhos
+      ctx.fillStyle = '#0b0b0d';
+      ctx.beginPath(); ctx.arc(g.x, GY - 116, 13, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#c9a184';
+      ctx.fillRect(g.x + (g.dir > 0 ? 2 : -11), GY - 120, 9, 5);
+      ctx.fillStyle = '#0b0b0d';
+      ctx.fillRect(g.x + (g.dir > 0 ? 7 : -9), GY - 119, 3, 3);
+      // fuzil + lanterna na frente
+      ctx.strokeStyle = '#26262b'; ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.moveTo(g.x + g.dir * 6, GY - 88);
+      ctx.lineTo(g.x + g.dir * 34, GY - 80);
+      ctx.stroke();
+      ctx.lineWidth = 1;
+      ctx.fillStyle = '#ffe9a8';
+      ctx.beginPath(); ctx.arc(g.x + g.dir * 30, GY - 74, 3.5, 0, Math.PI * 2); ctx.fill();
+    }
   }
 
   // Sensores: postes + feixe piscando
