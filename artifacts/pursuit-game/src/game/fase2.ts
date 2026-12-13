@@ -71,6 +71,9 @@ export interface Fase2DrawAssets {
   jayJumpSheet?: HTMLImageElement | null;
   jayRollSheet?: HTMLImageElement | null;
   jayClimbSheet?: HTMLImageElement | null;
+  coverPneus?: HTMLImageElement | null;
+  coverLixeira?: HTMLImageElement | null;
+  coverCacamba?: HTMLImageElement | null;
   drawPlatforms: (ctx: CanvasRenderingContext2D) => void;
   drawPlayer: (ctx: CanvasRenderingContext2D) => void;
   drawDrone: (ctx: CanvasRenderingContext2D) => void;
@@ -97,7 +100,7 @@ export interface TrechoDef {
 }
 
 export const TRECHOS: TrechoDef[] = [
-  { id: 0, startX: 0,     checkpointX: 140,   objective: 'Siga a Jay. Fique na frente da cobertura quando a luz passar.', jayRespawn: { x: 320, y: GROUND_Y } },
+  { id: 0, startX: 0,     checkpointX: 140,   objective: 'Siga a Jay. Abaixe na frente da cobertura quando a luz passar.', jayRespawn: { x: 320, y: GROUND_Y } },
   { id: 1, startX: 2300,  checkpointX: 2380,  objective: 'Atravesse o território cinza sem ser visto.', jayRespawn: { x: 2560, y: GROUND_Y } },
   { id: 2, startX: 5600,  checkpointX: 5680,  objective: 'Suba a grade e atravesse o telhado do galpão.', jayRespawn: { x: 5860, y: GROUND_Y } },
   { id: 3, startX: 7650,  checkpointX: 7820,  objective: 'Colete os 5 pacotes de remédios.', jayRespawn: { x: 10350, y: GROUND_Y } },
@@ -134,17 +137,19 @@ export interface Fase2Sensor {
 export interface Fase2Package { x: number; y: number; taken: boolean }
 export interface HideZone { x: number; y: number; w: number; h: number; label: 'lona' | 'sombra' | 'cobertura' }
 
-// Coberturas do tutorial (pneus/lixeira/caçamba): objetos de FUNDO no
-// caminho varrido pela câmera alta, sem colisão — como o pneu do
-// ferro-velho da fase 1 (o tiro acerta o pneu, não o Horácio), só que
-// invertido: o Prata passa NA FRENTE do objeto e, alinhado com ele, a
-// luz da câmera não o identifica. Fora do alinhamento, identifica rápido.
+// Coberturas do tutorial (pneus/lixeira/caçamba em pixel art): objetos de
+// FUNDO no caminho varrido pela câmera alta, sem colisão — como o pneu do
+// ferro-velho da fase 1 (o tiro acerta o pneu, não o Horácio), invertido:
+// o Prata passa NA FRENTE do objeto, mas só ABAIXADO a luz não o
+// identifica; em pé não adianta. E atravessar a luz não é opção: a taxa
+// é alta o bastante para a barra encher no meio da travessia — tem que
+// respeitar as coberturas e esperar a luz passar.
 export interface CoverProp { x: number; w: number; h: number; kind: 'pneus' | 'lixeira' | 'cacamba' }
 const COVERS: CoverProp[] = [
-  { x: 1300, w: 88, h: 48, kind: 'pneus' },
-  { x: 1540, w: 80, h: 60, kind: 'lixeira' },
-  { x: 1780, w: 88, h: 48, kind: 'pneus' },
-  { x: 2010, w: 116, h: 64, kind: 'cacamba' },
+  { x: 1240, w: 150, h: 70, kind: 'pneus' },
+  { x: 1490, w: 120, h: 120, kind: 'lixeira' },
+  { x: 1710, w: 150, h: 70, kind: 'pneus' },
+  { x: 1950, w: 190, h: 83, kind: 'cacamba' },
 ];
 
 const CAMERAS: Fase2Camera[] = [
@@ -152,7 +157,7 @@ const CAMERAS: Fase2Camera[] = [
   // ao outro (scan lento). O caminho tem pneus/lixeiras/caçamba para
   // agachar atrás quando a luz passa — avançar com calma, de cobertura
   // em cobertura.
-  { x: 1700, y: GROUND_Y - 300, baseAngle: Math.PI / 2, amp: 0.85, speed: 0.00038, phase: 0, range: 580, halfAngle: 0.30, rate: 41, kind: 'camera' },
+  { x: 1700, y: GROUND_Y - 300, baseAngle: Math.PI / 2, amp: 0.85, speed: 0.00038, phase: 0, range: 580, halfAngle: 0.30, rate: 240, kind: 'camera' },
   // Trecho 1
   { x: 3450, y: GROUND_Y - 215, baseAngle: Math.PI / 2, amp: 0.72, speed: 0.0008, phase: 1.2, range: 460, halfAngle: 0.36, rate: 29, kind: 'camera' },
   { x: 5250, y: GROUND_Y - 205, baseAngle: Math.PI / 2, amp: 0.66, speed: 0.00095, phase: 3.1, range: 450, halfAngle: 0.36, rate: 29, kind: 'camera' },
@@ -172,10 +177,10 @@ const SENSORS: Fase2Sensor[] = [
 // Esconderijos legíveis: dentro da zona (atrás de lona/sombra marcada)
 // nenhum cone/feixe enche o alerta. Desenhados como lona escura / sombra.
 const HIDE_ZONES: HideZone[] = [
-  // Tutorial: alinhado NA FRENTE de cada cobertura, a luz não identifica
-  // (em pé, correndo ou agachado — o objeto atrás "absorve" a leitura).
+  // Tutorial: ABAIXADO na frente de cada cobertura, a luz não identifica
+  // (em pé não adianta — a câmera vê por cima do objeto).
   ...COVERS.map(c => ({
-    x: c.x - 4, y: GROUND_Y - 76, w: c.w + 8, h: 76, label: 'cobertura' as const,
+    x: c.x - 4, y: GROUND_Y - 80, w: c.w + 8, h: 80, label: 'cobertura' as const,
   })),
   { x: 3005, y: GROUND_Y - 78, w: 150, h: 78, label: 'lona' },   // T1
   { x: 4420, y: GROUND_Y - 78, w: 150, h: 78, label: 'sombra' }, // T1 (após o buraco)
@@ -211,7 +216,7 @@ interface SpeechTrigger { x: number; text: string; shown: boolean }
 function makeSpeech(): SpeechTrigger[] {
   return [
     { x: 350, text: 'Cinéria. Setor 8. Fica atrás de mim.', shown: false },
-    { x: 1050, text: 'Câmera no alto varrendo a rua. Na frente dos pneus e das lixeiras, ela não te identifica.', shown: false },
+    { x: 1050, text: 'Abaixa na frente dos pneus e das lixeiras quando a luz passar. Atravessar a luz, nem pensar.', shown: false },
     { x: 2450, text: 'Sensores piscam. Agacha ou rola por baixo do feixe.', shown: false },
     { x: 5750, text: 'Pela grade. O telhado é o caminho.', shown: false },
     { x: 7900, text: 'Cinco minutos, e a gente sai. Cinco pacotes.', shown: false },
@@ -433,8 +438,9 @@ export function sensorActiveAt(sensor: Fase2Sensor, timeMs: number): boolean {
 
 export function playerHiddenAt(px: number, py: number, crouched = false): boolean {
   const cx = px + PLAYER_W / 2, cy = py + PLAYER_H / 2;
-  void crouched;
   return HIDE_ZONES.some(z =>
+    // Cobertura só esconde abaixado; lona/sombra escondem sempre.
+    (z.label !== 'cobertura' || crouched) &&
     cx >= z.x && cx <= z.x + z.w && cy >= z.y - 10 && cy <= z.y + z.h);
 }
 
@@ -1419,7 +1425,7 @@ function drawWorld(ctx: CanvasRenderingContext2D, s: Fase2State, assets: Fase2Dr
   }
 
   // Coberturas do tutorial no FUNDO: o Prata passa na frente delas
-  drawCovers(ctx, s);
+  drawCovers(ctx, s, assets);
 
   // Esconderijos (lona/sombra legível)
   for (const z of HIDE_ZONES) {
@@ -1603,7 +1609,7 @@ function drawWorld(ctx: CanvasRenderingContext2D, s: Fase2State, assets: Fase2Dr
 // Pneus, lixeira e caçamba do tutorial — FUNDO, sem colisão: o Prata
 // passa na frente e, alinhado, a câmera não o identifica (como o tiro
 // que acerta o pneu do ferro-velho na fase 1). Sombra marca a zona.
-function drawCovers(ctx: CanvasRenderingContext2D, s: Fase2State): void {
+function drawCovers(ctx: CanvasRenderingContext2D, s: Fase2State, assets?: Fase2DrawAssets): void {
   const camX = s.camera.x;
   for (const c of COVERS) {
     if (c.x + c.w < camX - 30 || c.x > camX + CANVAS_W + 30) continue;
@@ -1613,6 +1619,14 @@ function drawCovers(ctx: CanvasRenderingContext2D, s: Fase2State): void {
     ctx.beginPath();
     ctx.ellipse(c.x + c.w / 2, GY + 4, c.w / 2 + 22, 7, 0, 0, Math.PI * 2);
     ctx.fill();
+    const img = c.kind === 'pneus' ? assets?.coverPneus
+      : c.kind === 'lixeira' ? assets?.coverLixeira : assets?.coverCacamba;
+    if (img && img.complete && img.naturalWidth > 0) {
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(img, c.x, GY - c.h, c.w, c.h);
+      ctx.imageSmoothingEnabled = true;
+      continue;
+    }
     if (c.kind === 'pneus') {
       // pilha de pneus: dois embaixo, um em cima, borracha escura com aro
       const tire = (cx: number, cy: number, r: number) => {
