@@ -1206,8 +1206,10 @@ function updateJay(s: Fase2State, dt: number, deps: Fase2Deps): void {
   }
 
   const dx = wp.x - cx;
-  const dir = dx >= 0 ? 1 : -1;
-  const arrived = Math.abs(dx) < 16 && Math.abs(wp.y - feetY) < 60;
+  // Zona morta: perto do alvo ela para — sem oscilar de um lado pro outro
+  // (parecia duplicar) virando o sprite a cada frame.
+  const dir = Math.abs(dx) < 24 ? (b.facingRight ? 1 : -1) : (dx > 0 ? 1 : -1);
+  const arrived = Math.abs(dx) < (wp.y >= GY - 10 ? 28 : 16) && Math.abs(wp.y - feetY) < 60;
   // Não corre para longe do jogador: espera agachada no ponto seguro.
   // Na fuga (trecho 5) e no beco ela não espera — é urgência da cena.
   const waitForPlayer = !beco && s.trecho !== 5 && cx - p.x > 540 && b.onGround &&
