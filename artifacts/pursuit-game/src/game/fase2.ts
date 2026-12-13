@@ -392,6 +392,7 @@ export interface Fase2State {
   guardaDone: boolean;
   knifeDone: boolean;
   victimDown: boolean;        // homem de jaleco
+  victimStage: number;        // 0 em pé, 1 atingido, 2 joelhos, 3 caído
   guardDown: boolean;
   guardLeg: boolean;
   droneDown: { x: number; y: number } | null; // drone derrubado pela faca
@@ -441,7 +442,7 @@ export function createFase2State(
       { x: 7250, dir: -1, min: 6850, max: 7500, shootMs: 0 },
     ],
     scripted: null, becoDone: false, guardaDone: false, knifeDone: false,
-    victimDown: false, guardDown: false, guardLeg: false, droneDown: null, knife: null,
+    victimDown: false, victimStage: 0, guardDown: false, guardLeg: false, droneDown: null, knife: null,
     menuFocus: 0, shake: 0, finalStats: null, doorMsgUntil: 0,
   };
 }
@@ -1006,13 +1007,15 @@ function updateScripted(
     s.drone.y += (118 - s.drone.y) * 0.04;
     s.drone.propAngle += 0.4;
     if (prev < 1500 && sc.t >= 1500) {
-      // Sem gore: clarão, o corpo cai, silêncio.
-      s.victimDown = true;
+      // Sem gore: clarão, ele recua, cai de joelhos e depois no chão.
+      s.victimStage = 1;
       s.shake = Math.max(s.shake, 3);
       for (let i = 0; i < 6; i++) spawnP(13115 + DRONE_W / 2, 140, '#ffd9a0');
       events.push('execShot');
     }
-    if (prev < 2700 && sc.t >= 2700) {
+    if (prev < 1950 && sc.t >= 1950) s.victimStage = 2;
+    if (prev < 2400 && sc.t >= 2400) { s.victimStage = 3; s.victimDown = true; }
+    if (prev < 2900 && sc.t >= 2900) {
       say(s, 'Se continuar olhando, vai ser o próximo.', 3400);
     }
     if (sc.t >= 4300) {
@@ -1900,7 +1903,19 @@ function drawWorld(ctx: CanvasRenderingContext2D, s: Fase2State, assets: Fase2Dr
   drawCustomPlatforms(ctx, s);
 
   // Homem de jaleco (beco) e guarda (esquina)
-  drawManInCoat(ctx, 13150, s.victimDown, assets);
+  if (s.scripted?.kind === 'beco' && s.droneActive) {
+    const dx = s.drone.x + DRONE_W / 2, dy = s.drone.y + DRONE_H;
+    const grad = ctx.createRadialGradient(dx, dy, 8, dx, dy, 340);
+    grad.addColorStop(0, 'rgba(255,60,50,0.30)');
+    grad.addColorStop(1, 'rgba(255,60,50,0)');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.moveTo(dx, dy);
+    ctx.lineTo(13150 - 55, GY);
+    ctx.lineTo(13150 + 55, GY);
+    ctx.closePath(); ctx.fill();
+  }
+  drawManInCoat(ctx, 13150, s.victimStage, assets);
   if (s.trecho >= 4 && s.trecho <= 5) drawGuard(ctx, 13850, s.guardDown, s.guardLeg, assets);
 
   // Jay
@@ -2277,17 +2292,17 @@ function drawSimpleDrone(ctx: CanvasRenderingContext2D, cx: number, cy: number, 
   ctx.restore();
 }
 
-function drawManInCoat(ctx: CanvasRenderingContext2D, x: number, down: boolean, assets?: Fase2DrawAssets): void {
+function drawManInCoat(ctx: CanvasRenderingContext2D, x: number, stage: number, assets?: Fase2DrawAssets): void {
   const sheet = assets?.manCoatSheet;
   if (sheet && sheet.complete && sheet.naturalWidth > 0) {
     ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(sheet, down ? 190 : 0, 0, 190, 158, x - 95, GY - 158, 190, 158);
+    ctx.drawImage(sheet, stage * 190, 0, 190, 158, x - 95, GY - 158, 190, 158);
     ctx.imageSmoothingEnabled = true;
     return;
   }
   ctx.save();
   ctx.translate(x, GY);
-  if (down) {
+  if (stage >= 3) {
     // Corpo caído, sem gore: jaleco branco no chão, imóvel.
     ctx.fillStyle = '#cfc9ba';
     ctx.beginPath();
