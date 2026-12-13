@@ -1019,6 +1019,57 @@ function jayWallAhead(s: Fase2State, dir: number): { top: number; dist: number }
   return best;
 }
 
+/** Numa cobertura, o caminho até a próxima está livre do scan pelo tempo
+ *  da corrida? Se não, ela espera abaixada — não atravessa a luz. */
+function jayDashUnsafe(s: Fase2State, cx: number): boolean {
+  const here = COVERS.find(c => Math.abs(c.x + c.w / 2 - cx) < 92);
+  if (!here) return false;
+  const next = COVERS.find(c => c.x + c.w / 2 > cx + 60);
+  if (!next) return false;
+  const targetX = next.x + next.w / 2;
+  for (const cam of CAMERAS) {
+    if (cam.kind !== 'camera' || cam.rate < 200) continue;
+    if (Math.abs(cam.x - cx) > 900) continue;
+    const dashMs = (targetX - cx) * 2.6; // tempo da corrida até a próxima
+    for (let aheadMs = 0; aheadMs <= dashMs; aheadMs += 250) {
+      const ang = cameraAngleAt(cam, s.time + aheadMs);
+      for (let probe = cx; probe <= targetX; probe += 90) {
+        if (pointInCone(cam.x, cam.y, ang, cam.range, cam.halfAngle, probe, GY - 25)) {
+          return true;
+        }
+      }
+    }
+  }
+  return false;
+}
+
+/** Ela está dentro do cone agora (centro do corpo)? */
+function jayInCone(s: Fase2State, cx: number): boolean {
+  for (const cam of CAMERAS) {
+    if (cam.kind !== 'camera' || cam.rate < 200) continue;
+    if (Math.abs(cam.x - cx) > 720) continue;
+    if (pointInCone(cam.x, cam.y, cameraAngleAt(cam, s.time),
+        cam.range, cam.halfAngle, cx, GY - 25)) return true;
+  }
+  return false;
+}
+
+/** O scan de alguma câmera alta está sobre (ou chegando em) este x? */
+function jayLightDanger(s: Fase2State, cx: number): boolean {
+  for (const cam of CAMERAS) {
+    if (cam.kind !== 'camera' || cam.rate < 200) continue; // só os scans
+    if (Math.abs(cam.x - cx) > 720) continue;
+    const ang = cameraAngleAt(cam, s.time);
+    // centro dela ou um passo à frente/atrás dentro do cone = perigo
+    for (const probe of [cx - 60, cx, cx + 110, cx + 230]) {
+      if (pointInCone(cam.x, cam.y, ang, cam.range, cam.halfAngle, probe, GY - 25)) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
 function updateJay(s: Fase2State, dt: number, deps: Fase2Deps): void {
   const jay = s.jay;
   const b = jay.body;
@@ -1066,13 +1117,56 @@ function updateJay(s: Fase2State, dt: number, deps: Fase2Deps): void {
     wp = { x: DOOR_X - 110, y: GY };
   }
 
+  // Jay respeita a luz igual ao Prata: se o scan está sobre ela (ou
+  // chegando), ela vai para a cobertura mais próxima e abaixa na frente
+  // dela até a luz passar — nada de atravessar o cone na cara dura.
+  let jayHiding = false;
+  // Na zona de scan ela anda de cobertura em cobertura: o alvo temporário
+  // é sempre a próxima cobertura, e nela ela abaixa até o caminho liberar.
+  if (!beco && s.trecho <= 1 && Math.abs(feetY - GY) < 30) {
+    const nextCover = COVERS.find(c => c.x + c.w / 2 > cx + 30);
+    if (nextCover && nextCover.x + nextCover.w / 2 - cx < 680 &&
+        CAMERAS.some(cam => cam.rate >= 200 && Math.abs(cam.x - cx) < 880)) {
+      wp = { x: nextCover.x + nextCover.w / 2, y: GY };
+    }
+  }
+  if (!beco && s.trecho <= 1 && Math.abs(feetY - GY) < 30 &&
+      (jayLightDanger(s, cx) || jayDashUnsafe(s, cx))) {
+    // Já numa cobertura: fica abaixada nela até a luz passar / caminho livre.
+    const hereCover = COVERS.find(c => Math.abs(c.x + c.w / 2 - cx) < 92);
+    if (hereCover) {
+      wp = { x: hereCover.x + hereCover.w / 2, y: GY };
+      jayHiding = true;
+    }
+    // Só cobertura atual ou à frente: depois que ela sai de uma, não volta
+    // para trás no meio do scan (senão oscila e nunca atravessa).
+    let best: CoverProp | null = null;
+    let bestDist = Infinity;
+    for (const c of COVERS) {
+      const center = c.x + c.w / 2;
+      if (center < cx - 40) continue;
+      const d = Math.abs(center - cx);
+      if (d < bestDist) { bestDist = d; best = c; }
+    }
+    if (!hereCover && best && bestDist < 720) {
+      wp = { x: best.x + best.w / 2, y: GY };
+      jayHiding = bestDist < 30;
+      // Luz chegando e cobertura longe: abaixa onde está e espera passar,
+      // em vez de correr para dentro do cone.
+      if (bestDist > 190 && !jayInCone(s, cx)) {
+        wp = { x: cx, y: GY };
+        jayHiding = true;
+      }
+    }
+  }
+
   const dx = wp.x - cx;
   const dir = dx >= 0 ? 1 : -1;
   const arrived = Math.abs(dx) < 16 && Math.abs(wp.y - feetY) < 60;
   // Não corre para longe do jogador: espera agachada no ponto seguro.
   // Na fuga (trecho 5) e no beco ela não espera — é urgência da cena.
   const waitForPlayer = !beco && s.trecho !== 5 && cx - p.x > 540 && b.onGround;
-  const hold = (arrived && b.onGround) || waitForPlayer;
+  const hold = (arrived && b.onGround) || waitForPlayer || (jayHiding && b.onGround);
 
   const keys: Keys = {
     left: false, right: false, up: false, down: false,
@@ -1122,7 +1216,7 @@ function updateJay(s: Fase2State, dt: number, deps: Fase2Deps): void {
     }
   } else if (b.onGround) {
     // Esperando/chegou: agacha (ponto seguro) — no trecho 3, junto à saída.
-    keys.down = waitForPlayer || beco || s.trecho === 3;
+    keys.down = waitForPlayer || beco || s.trecho === 3 || jayHiding;
   }
 
   // Se o jogador disparou na frente, ela acelera o passo (dt maior = mesma
@@ -1474,11 +1568,16 @@ function drawWorld(ctx: CanvasRenderingContext2D, s: Fase2State, assets: Fase2Dr
     grad.addColorStop(0, base);
     grad.addColorStop(1, 'rgba(255,205,90,0)');
     ctx.fillStyle = grad;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(cam.x - cam.range - 20, -240, cam.range * 2 + 40, GY + 240);
+    ctx.clip(); // a luz para rente à base do chão, não entra na terra
     ctx.beginPath();
     ctx.moveTo(cam.x, cam.y);
     ctx.arc(cam.x, cam.y, cam.range, ang - cam.halfAngle, ang + cam.halfAngle);
     ctx.closePath();
     ctx.fill();
+    ctx.restore();
     // corpo da câmera / torre
     if (cam.kind === 'camera') {
       ctx.fillStyle = '#2c2c30';
@@ -1504,11 +1603,16 @@ function drawWorld(ctx: CanvasRenderingContext2D, s: Fase2State, assets: Fase2Dr
     grad.addColorStop(0, `rgba(255,215,130,${0.13 + alertF * 0.16})`);
     grad.addColorStop(1, 'rgba(255,215,130,0)');
     ctx.fillStyle = grad;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(dx - 380, -240, 760, GY + 240);
+    ctx.clip(); // idem: luz do patrulha para no chão
     ctx.beginPath();
     ctx.moveTo(dx, dy);
     ctx.arc(dx, dy, 360, ang - 0.32, ang + 0.32);
     ctx.closePath();
     ctx.fill();
+    ctx.restore();
     drawSimpleDrone(ctx, dx, dy, s.patrolDrone.dir);
   }
 
@@ -2034,7 +2138,7 @@ function drawSpeech(ctx: CanvasRenderingContext2D, s: Fase2State): void {
   const w = Math.min(CANVAS_W - 40, ctx.measureText(text).width + 26);
   let bx = s.jay.x - s.camera.x - w / 2;
   bx = Math.max(10, Math.min(CANVAS_W - w - 10, bx));
-  const by = Math.max(56, s.jay.y - s.camera.y - 118);
+  const by = Math.max(56, s.jay.y - s.camera.y - 198); // acima da cabeça, sem tapar
   ctx.fillStyle = 'rgba(10,13,24,0.92)';
   ctx.beginPath();
   ctx.roundRect(bx, by, w, 32, 8);
