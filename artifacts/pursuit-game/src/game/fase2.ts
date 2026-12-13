@@ -97,7 +97,7 @@ export interface TrechoDef {
 }
 
 export const TRECHOS: TrechoDef[] = [
-  { id: 0, startX: 0,     checkpointX: 140,   objective: 'Siga a Jay. Não entre no cone da câmera.', jayRespawn: { x: 320, y: GROUND_Y } },
+  { id: 0, startX: 0,     checkpointX: 140,   objective: 'Siga a Jay. Agache atrás da cobertura quando a luz passar.', jayRespawn: { x: 320, y: GROUND_Y } },
   { id: 1, startX: 2300,  checkpointX: 2380,  objective: 'Atravesse o território cinza sem ser visto.', jayRespawn: { x: 2560, y: GROUND_Y } },
   { id: 2, startX: 5600,  checkpointX: 5680,  objective: 'Suba a grade e atravesse o telhado do galpão.', jayRespawn: { x: 5860, y: GROUND_Y } },
   { id: 3, startX: 7650,  checkpointX: 7820,  objective: 'Colete os 5 pacotes de remédios.', jayRespawn: { x: 10350, y: GROUND_Y } },
@@ -132,11 +132,25 @@ export interface Fase2Sensor {
 }
 
 export interface Fase2Package { x: number; y: number; taken: boolean }
-export interface HideZone { x: number; y: number; w: number; h: number; label: 'lona' | 'sombra' }
+export interface HideZone { x: number; y: number; w: number; h: number; label: 'lona' | 'sombra' | 'cobertura' }
+
+// Coberturas baixas do tutorial (pneus/lixeira/caçamba): objetos sólidos no
+// caminho varrido pela câmera alta. Agachado atrás deles a luz não pega;
+// em pé, pega — é o "ir com calma" do trecho 0.
+export interface CoverProp { x: number; w: number; h: number; kind: 'pneus' | 'lixeira' | 'cacamba' }
+const COVERS: CoverProp[] = [
+  { x: 1300, w: 88, h: 48, kind: 'pneus' },
+  { x: 1540, w: 80, h: 60, kind: 'lixeira' },
+  { x: 1780, w: 88, h: 48, kind: 'pneus' },
+  { x: 2010, w: 116, h: 64, kind: 'cacamba' },
+];
 
 const CAMERAS: Fase2Camera[] = [
-  // Trecho 0 — tutorial: câmera lenta olhando para baixo-esquerda
-  { x: 1560, y: GROUND_Y - 195, baseAngle: 2.02, amp: 0.42, speed: 0.00045, phase: 0, range: 430, halfAngle: 0.34, rate: 34, kind: 'camera' },
+  // Trecho 0 — tutorial: câmera ALTA no poste, varrendo a rua de um lado
+  // ao outro (scan lento). O caminho tem pneus/lixeiras/caçamba para
+  // agachar atrás quando a luz passa — avançar com calma, de cobertura
+  // em cobertura.
+  { x: 1700, y: GROUND_Y - 300, baseAngle: Math.PI / 2, amp: 0.85, speed: 0.00038, phase: 0, range: 580, halfAngle: 0.30, rate: 38, kind: 'camera' },
   // Trecho 1
   { x: 3450, y: GROUND_Y - 215, baseAngle: Math.PI / 2, amp: 0.72, speed: 0.0008, phase: 1.2, range: 460, halfAngle: 0.36, rate: 58, kind: 'camera' },
   { x: 5250, y: GROUND_Y - 205, baseAngle: Math.PI / 2, amp: 0.66, speed: 0.00095, phase: 3.1, range: 450, halfAngle: 0.36, rate: 58, kind: 'camera' },
@@ -156,7 +170,10 @@ const SENSORS: Fase2Sensor[] = [
 // Esconderijos legíveis: dentro da zona (atrás de lona/sombra marcada)
 // nenhum cone/feixe enche o alerta. Desenhados como lona escura / sombra.
 const HIDE_ZONES: HideZone[] = [
-  { x: 1215, y: GROUND_Y - 78, w: 150, h: 78, label: 'lona' },   // tutorial
+  // Tutorial: atrás de cada cobertura (só esconde agachado/rolando)
+  ...COVERS.map(c => ({
+    x: c.x - 16, y: GROUND_Y - 72, w: c.w + 32, h: 72, label: 'cobertura' as const,
+  })),
   { x: 3005, y: GROUND_Y - 78, w: 150, h: 78, label: 'lona' },   // T1
   { x: 4420, y: GROUND_Y - 78, w: 150, h: 78, label: 'sombra' }, // T1 (após o buraco)
   { x: 4975, y: GROUND_Y - 78, w: 140, h: 78, label: 'lona' },   // T1, junto ao sensor
@@ -191,7 +208,7 @@ interface SpeechTrigger { x: number; text: string; shown: boolean }
 function makeSpeech(): SpeechTrigger[] {
   return [
     { x: 350, text: 'Cinéria. Setor 8. Fica atrás de mim.', shown: false },
-    { x: 1050, text: 'Espera o cone passar. Atrás da lona, ela não te vê.', shown: false },
+    { x: 1050, text: 'Câmera no alto varrendo a rua. Agacha atrás dos pneus e das lixeiras quando a luz passar.', shown: false },
     { x: 2450, text: 'Sensores piscam. Agacha ou rola por baixo do feixe.', shown: false },
     { x: 5750, text: 'Pela grade. O telhado é o caminho.', shown: false },
     { x: 7900, text: 'Cinco minutos, e a gente sai. Cinco pacotes.', shown: false },
@@ -220,6 +237,8 @@ export function generateFase2Level(): { platforms: Platform[]; door: Platform } 
     // ── Trecho 0 — tutorial ──
     P(620, GY - 52, 92, 52, 'box'),
     P(980, GY - 96, 210, 96, 'wall', { climbable: true }),   // contêiner
+    // Coberturas do scan da câmera (desenho próprio em drawCovers)
+    ...COVERS.map(c => P(c.x, GY - c.h, c.w, c.h, 'box', { hideRender: true })),
 
     // ── Trecho 1 — território cinza ──
     P(2750, GY - 96, 220, 96, 'wall', { climbable: true }),  // contêiner
@@ -411,9 +430,17 @@ export function sensorActiveAt(sensor: Fase2Sensor, timeMs: number): boolean {
   return cyc < 0.62;
 }
 
-export function playerHiddenAt(px: number, py: number): boolean {
+export function playerHiddenAt(px: number, py: number, crouched = false): boolean {
   const cx = px + PLAYER_W / 2, cy = py + PLAYER_H / 2;
-  return HIDE_ZONES.some(z => cx >= z.x && cx <= z.x + z.w && cy >= z.y - 10 && cy <= z.y + z.h);
+  return HIDE_ZONES.some(z =>
+    // Cobertura baixa só esconde agachado/rolando; lona/sombra, sempre.
+    (z.label !== 'cobertura' || crouched) &&
+    cx >= z.x && cx <= z.x + z.w && cy >= z.y - 10 && cy <= z.y + z.h);
+}
+
+function playerCrouched(s: Fase2State): boolean {
+  const p = s.player;
+  return p.isCrouching || p.forcedCrouch || p.isRolling;
 }
 
 // Segmento câmera→jogador bloqueado por contêiner/caixa alta (LOS simples).
@@ -445,7 +472,7 @@ export function detectionRateAt(s: Fase2State): number {
   const cx = p.x + PLAYER_W / 2;
   const ph = p.isRolling ? PLAYER_ROLL_H : PLAYER_H;
   const cy = p.y + ph / 2;
-  if (playerHiddenAt(p.x, p.y)) return 0;
+  if (playerHiddenAt(p.x, p.y, playerCrouched(s))) return 0;
   let rate = 0;
   for (const cam of CAMERAS) {
     if (Math.abs(cam.x - cx) > cam.range + 80) continue;
@@ -488,7 +515,7 @@ export function updateAlert(s: Fase2State, dt: number, events: Fase2Event[]): vo
   if (rate > 0) {
     s.alert = Math.min(100, s.alert + (rate * dt) / 1000);
   } else {
-    const decay = s.hostile ? 17 : playerHiddenAt(s.player.x, s.player.y) ? 46 : 27;
+    const decay = s.hostile ? 17 : playerHiddenAt(s.player.x, s.player.y, playerCrouched(s)) ? 46 : 27;
     s.alert = Math.max(0, s.alert - (decay * dt) / 1000);
   }
   if (s.alert >= 100 && !s.hostile && !s.fugaDrone) {
@@ -1393,6 +1420,7 @@ function drawWorld(ctx: CanvasRenderingContext2D, s: Fase2State, assets: Fase2Dr
 
   // Esconderijos (lona/sombra legível)
   for (const z of HIDE_ZONES) {
+    if (z.label === 'cobertura') continue; // desenhada em drawCovers
     if (z.x + z.w < camX - 30 || z.x > camX + CANVAS_W + 30) continue;
     if (z.label === 'lona') {
       ctx.fillStyle = 'rgba(24,30,26,0.92)';
@@ -1547,6 +1575,10 @@ function drawWorld(ctx: CanvasRenderingContext2D, s: Fase2State, assets: Fase2Dr
   drawContainerDetails(ctx, s);
   assets.drawPlayer(ctx);
   drawBackpack(ctx, s);
+  ctx.save();
+  ctx.translate(-camX, -camY);
+  drawCovers(ctx, s);
+  ctx.restore();
   if (s.droneActive) assets.drawDrone(ctx);
   assets.drawBullets(ctx);
   assets.drawParticles(ctx);
@@ -1566,6 +1598,83 @@ function drawWorld(ctx: CanvasRenderingContext2D, s: Fase2State, assets: Fase2Dr
   // Balão de fala da Jay
   if (s.speech && s.time < s.speech.until && s.screen === 'playing') {
     drawSpeech(ctx, s);
+  }
+}
+
+// Pneus, lixeira e caçamba do tutorial — primeiro plano, para quem agacha
+// atrás ficar visualmente coberto. Sombra no chão marca a zona segura.
+function drawCovers(ctx: CanvasRenderingContext2D, s: Fase2State): void {
+  const camX = s.camera.x;
+  for (const c of COVERS) {
+    if (c.x + c.w < camX - 30 || c.x > camX + CANVAS_W + 30) continue;
+    const top = GY - c.h;
+    // sombra/zona segura no chão
+    ctx.fillStyle = 'rgba(5,5,8,0.45)';
+    ctx.beginPath();
+    ctx.ellipse(c.x + c.w / 2, GY + 4, c.w / 2 + 22, 7, 0, 0, Math.PI * 2);
+    ctx.fill();
+    if (c.kind === 'pneus') {
+      // pilha de pneus: dois embaixo, um em cima, borracha escura com aro
+      const tire = (cx: number, cy: number, r: number) => {
+        ctx.fillStyle = '#17181c';
+        ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = 'rgba(150,150,160,0.35)';
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(cx, cy, r - 2, 0, Math.PI * 2); ctx.stroke();
+        ctx.fillStyle = '#26272c';
+        ctx.beginPath(); ctx.arc(cx, cy, r * 0.45, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#3a3b42';
+        ctx.beginPath(); ctx.arc(cx, cy, r * 0.18, 0, Math.PI * 2); ctx.fill();
+        ctx.lineWidth = 1;
+      };
+      tire(c.x + 24, GY - 16, 17);
+      tire(c.x + c.w - 24, GY - 16, 17);
+      tire(c.x + c.w / 2, GY - 40, 16);
+    } else if (c.kind === 'lixeira') {
+      // lixeira metálica enferrujada com tampa
+      ctx.fillStyle = '#2e3a34';
+      ctx.fillRect(c.x + 4, top + 10, c.w - 8, c.h - 10);
+      ctx.fillStyle = '#3d4c43';
+      ctx.fillRect(c.x, top + 2, c.w, 10); // tampa
+      ctx.fillStyle = 'rgba(190,120,70,0.35)'; // ferrugem
+      ctx.fillRect(c.x + 10, top + 26, 14, 20);
+      ctx.fillRect(c.x + c.w - 24, top + 38, 10, 14);
+      ctx.strokeStyle = 'rgba(160,175,160,0.35)';
+      ctx.strokeRect(c.x + 4, top + 10, c.w - 8, c.h - 10);
+      ctx.fillStyle = '#14161a';
+      ctx.beginPath(); ctx.arc(c.x + 16, GY - 4, 6, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(c.x + c.w - 16, GY - 4, 6, 0, Math.PI * 2); ctx.fill();
+    } else {
+      // caçamba de entulho
+      ctx.fillStyle = '#3a332a';
+      ctx.beginPath();
+      ctx.moveTo(c.x + 8, GY);
+      ctx.lineTo(c.x, top + 8);
+      ctx.lineTo(c.x + c.w, top + 8);
+      ctx.lineTo(c.x + c.w - 8, GY);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#4a4234';
+      ctx.fillRect(c.x - 2, top, c.w + 4, 9); // borda
+      ctx.fillStyle = 'rgba(190,120,70,0.30)';
+      ctx.fillRect(c.x + 18, top + 24, 26, 16);
+      ctx.fillRect(c.x + c.w - 44, top + 36, 18, 12);
+      ctx.strokeStyle = 'rgba(180,160,130,0.35)';
+      ctx.beginPath();
+      ctx.moveTo(c.x + 8, GY);
+      ctx.lineTo(c.x, top + 8);
+      ctx.lineTo(c.x + c.w, top + 8);
+      ctx.lineTo(c.x + c.w - 8, GY);
+      ctx.stroke();
+      // entulho espiando por cima
+      ctx.fillStyle = '#55483a';
+      ctx.beginPath();
+      ctx.moveTo(c.x + 16, top + 2);
+      ctx.lineTo(c.x + 44, top - 8);
+      ctx.lineTo(c.x + 72, top + 2);
+      ctx.closePath();
+      ctx.fill();
+    }
   }
 }
 
