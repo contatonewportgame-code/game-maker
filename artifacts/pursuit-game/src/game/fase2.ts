@@ -93,7 +93,7 @@ export const FASE2_LEVEL_MAX_X = 20000;
 const DOOR_X = 12280;                  // saída dos fundos do galpão
 const GALPAO_ENTRY_X = 9250;           // queda pela lateral do telhado
 const BECO_TRIGGER_X = 12400; // logo ao sair do galpão
-const GUARDA_TRIGGER_X = 13150; // automático ao pular a caixa, Jay toma a frente
+const GUARDA_TRIGGER_X = 13390; // depois da caixa (13280–13372): automático ao pular a caixa, Jay toma a frente
 const KNIFE_TRIGGER_X = 16280;
 const COUNTDOWN_MS = 5 * 60 * 1000;    // "cinco minutos, e a gente sai"
 
@@ -802,10 +802,10 @@ export function updateFase2(
     s.drone.vx = 0; s.drone.vy = 0;
     s.drone.propAngle += 0.4;
   }
-  if (!s.scripted && !s.becoDone && p.x >= BECO_TRIGGER_X && s.packagesCollected >= 5) {
+  if (!s.scripted && !s.becoDone && p.x >= BECO_TRIGGER_X && p.onGround && s.packagesCollected >= 5) { // onGround: sair pulando não congela o Prata no ar
     s.scripted = { kind: 'beco', t: 0 };
     say(s, 'Abaixa. Não faz barulho.', 2400);
-  } else if (!s.scripted && s.becoDone && !s.guardaDone && p.x >= GUARDA_TRIGGER_X) {
+  } else if (!s.scripted && s.becoDone && !s.guardaDone && p.x >= GUARDA_TRIGGER_X && p.onGround) { // onGround: pular a caixa não congela o Prata no ar
     s.scripted = { kind: 'guarda', t: 0 };
   } else if (!s.scripted && s.guardaDone && !s.knifeDone && p.x >= KNIFE_TRIGGER_X) {
     s.scripted = { kind: 'faca', t: 0 };
@@ -1261,6 +1261,23 @@ function updateJay(s: Fase2State, dt: number, deps: Fase2Deps): void {
   // chegar — congelar ao cruzar x=12350 a deixava longe do Prata, e o
   // retorno antecipado sem sincronizar a fachada mantinha jay.running
   // ligado: ela animava corrida parada no lugar.
+  if ((s.scripted as { kind: string } | null)?.kind === 'beco' &&
+      b.x + PLAYER_W / 2 < p.x - 110) {
+    // Gatilho logo na saída do galpão: se ela ainda vem atrás, caminha
+    // (física) até ao lado do Prata em vez de congelar onde estiver.
+    const keys: Keys = {
+      left: false, right: true, up: false, down: false,
+      space: false, shift: false, z: false, dive: false,
+    };
+    deps.updatePlayer(b, keys, s.platforms, dt,
+      (x, y, color) => deps.spawnParticle(s.particles, x, y, color));
+    jay.x = b.x + PLAYER_W / 2;
+    jay.y = b.y + PLAYER_H;
+    jay.facingRight = true;
+    jay.running = b.onGround && Math.abs(b.vx) > 1;
+    jay.crouching = false;
+    return;
+  }
   if ((s.scripted as { kind: string } | null)?.kind === 'beco') {
     b.vx = 0; b.vy = 0; b.y = GY - PLAYER_H; b.onGround = true;
     b.isRolling = false; b.forcedCrouch = true;
