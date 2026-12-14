@@ -166,6 +166,7 @@ const EN: Record<string, string> = {
   'Por aqui. O túnel leva pra fora.': 'This way. The tunnel leads out.',
   'Eu só tô cansada... de só sobreviver.': "I'm just tired... of only surviving.",
   'Abaixa. Não faz barulho.': 'Get down. No noise.',
+  'Não, por favor...': 'No, please...',
   'Se continuar olhando, vai ser o próximo.': "Keep looking and you'll be next.",
   'CORRE!': 'RUN!',
   'Sem olho, sem caça. Anda.': 'No eye, no hunt. Move.',

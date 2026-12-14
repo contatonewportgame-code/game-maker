@@ -1001,10 +1001,16 @@ function updateScripted(
 
   if (sc.kind === 'beco') {
     p.forcedCrouch = true;
-    // Drone da execução desce sobre o homem de jaleco (x=13150)
+    // O drone já está lá, mirando o homem quando eles chegam.
     s.droneActive = true;
-    s.drone.x += (13115 - s.drone.x) * 0.04;
-    s.drone.y += (118 - s.drone.y) * 0.04;
+    if (sc.t < 2400) {
+      s.drone.x += (13115 - s.drone.x) * 0.2;
+      s.drone.y += (118 - s.drone.y) * 0.2;
+    } else {
+      // Depois do tiro ele sai voando, sem ver Prata e Jay escondidos.
+      s.drone.x += dt * 0.55;
+      s.drone.y -= dt * 0.22;
+    }
     s.drone.propAngle += 0.4;
     if (prev < 1500 && sc.t >= 1500) {
       // Sem gore: clarão, ele recua, cai de joelhos e depois no chão.
@@ -1904,6 +1910,16 @@ function drawWorld(ctx: CanvasRenderingContext2D, s: Fase2State, assets: Fase2Dr
 
   // Homem de jaleco (beco) e guarda (esquina)
   drawManInCoat(ctx, 13150, s.victimStage, assets);
+  if (s.scripted?.kind === 'beco' && s.scripted.t < 1500) {
+    ctx.fillStyle = 'rgba(10,10,14,0.88)';
+    ctx.strokeStyle = 'rgba(255,211,77,0.7)';
+    ctx.beginPath(); ctx.roundRect(13055, GY - 205, 190, 34, 8); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#fff';
+    ctx.font = 'bold 15px monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText(t('Não, por favor...'), 13150, GY - 183);
+    ctx.textAlign = 'left';
+  }
   if (s.trecho >= 4 && s.trecho <= 5) drawGuard(ctx, 13850, s.guardDown, s.guardLeg, assets);
 
   // Jay
