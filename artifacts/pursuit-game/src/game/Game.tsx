@@ -7737,7 +7737,7 @@ export default function Game() {
           },
           drawDrone: (c) => drawDrone(c, synth,
             f2.scripted?.kind === 'beco' || f2.becoDroneWaiting
-              ? { ...synth.player, x: 13137, y: 360 }
+              ? { ...synth.player, x: 12967, y: 360 }
               : undefined,
             droneSkinRef.current),
           drawBullets: (c) => drawBullets(c, synth),

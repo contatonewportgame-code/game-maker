@@ -793,8 +793,8 @@ export function updateFase2(
     // saída voando dele não ser anulada quadro a quadro.
     s.becoDroneWaiting = true;
     s.droneActive = true;
-    s.drone.x = 13115;
-    s.drone.y = 118;
+    s.drone.x = 13240;
+    s.drone.y = 170;
     s.drone.vx = 0; s.drone.vy = 0;
     s.drone.propAngle += 0.4;
   }
@@ -969,7 +969,7 @@ export function updateFase2Bullets(
   const ph = p.isRolling ? PLAYER_ROLL_H : PLAYER_H;
   const surviving: Bullet[] = [];
   for (const b of s.bullets) {
-    b.x += b.vx * dt / 16.7; b.y += b.vy * dt / 16.7; b.age += dt; // tiro reto, sem cair
+    b.x += b.vx * dt / 16.7; b.y += b.vy * dt / 16.7; if (b.vy !== 0) b.vy += 0.00035 * dt; b.age += dt;
     if (b.age > 3000 || b.y > CANVAS_H + 50 || b.x < s.camera.x - 600) continue;
     let hit = false;
     for (const plat of s.platforms) {
@@ -1018,8 +1018,8 @@ function updateScripted(
     // O drone já está lá, mirando o homem quando eles chegam.
     s.droneActive = true;
     if (sc.t < 2400) {
-      s.drone.x += (13115 - s.drone.x) * 0.2;
-      s.drone.y += (118 - s.drone.y) * 0.2;
+      s.drone.x += (13240 - s.drone.x) * 0.2;
+      s.drone.y += (170 - s.drone.y) * 0.2;
     } else {
       // Depois do tiro ele sai voando, sem ver Prata e Jay escondidos.
       s.drone.x += dt * 0.55;
@@ -1030,7 +1030,7 @@ function updateScripted(
       // Sem gore: clarão, ele recua, cai de joelhos e depois no chão.
       s.victimStage = 1;
       s.shake = Math.max(s.shake, 3);
-      for (let i = 0; i < 6; i++) spawnP(13115 + DRONE_W / 2, 140, '#ffd9a0');
+      for (let i = 0; i < 6; i++) spawnP(12980, GY - 80, '#ffd9a0');
       events.push('execShot');
     }
     if (prev < 1950 && sc.t >= 1950) s.victimStage = 2;
@@ -1256,14 +1256,14 @@ function updateJay(s: Fase2State, dt: number, deps: Fase2Deps): void {
   const cx = b.x + PLAYER_W / 2;
 
   // Beco: ela corre (física) até o esconderijo e agacha ao lado do Prata.
-  const beco = s.scripted?.kind === 'beco';
+  const beco = s.scripted?.kind === 'beco' || (s.trecho === 4 && !s.becoDone);
   const target = beco
-    ? { x: 12695, y: GY }
+    ? { x: Math.min(p.x - 70, 12695), y: GY }
     : JAY_WAYPOINTS[Math.min(jay.wp, JAY_WAYPOINTS.length - 1)];
 
   // Avança de waypoint ao chegar perto (x e altura compatíveis), sem deixar
   // o jogador para trás: se ele atrasou muito, ela espera no ponto seguro.
-  const playerFarBehind = p.x < cx - 500;
+  const playerFarBehind = p.x < cx - 500 && !(s.trecho === 2 && cx > 7300);
   // Rota é sempre para a direita: passar do x do waypoint em chão firme
   // conta como chegada, mesmo se ela está sobre o contêiner/caixa do ponto
   // (pés acima do y do waypoint) — senão ela oscila sobre o objeto.
@@ -1924,15 +1924,15 @@ function drawWorld(ctx: CanvasRenderingContext2D, s: Fase2State, assets: Fase2Dr
   drawCustomPlatforms(ctx, s);
 
   // Homem de jaleco (beco) e guarda (esquina)
-  drawManInCoat(ctx, 13150, s.victimStage, assets);
+  drawManInCoat(ctx, 12980, s.victimStage, assets);
   if (s.scripted?.kind === 'beco' && s.scripted.t < 1500) {
     ctx.fillStyle = 'rgba(10,10,14,0.88)';
     ctx.strokeStyle = 'rgba(255,211,77,0.7)';
-    ctx.beginPath(); ctx.roundRect(13055, GY - 205, 190, 34, 8); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.roundRect(12885, GY - 205, 190, 34, 8); ctx.fill(); ctx.stroke();
     ctx.fillStyle = '#fff';
     ctx.font = 'bold 15px monospace';
     ctx.textAlign = 'center';
-    ctx.fillText(t('Não, por favor...'), 13150, GY - 183);
+    ctx.fillText(t('Não, por favor...'), 12980, GY - 183);
     ctx.textAlign = 'left';
   }
   if (s.trecho >= 4 && s.trecho <= 5) drawGuard(ctx, 13850, s.guardDown, s.guardLeg, assets);
