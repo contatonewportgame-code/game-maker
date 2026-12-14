@@ -1063,7 +1063,7 @@ function updateScripted(
     }
     if (prev < 1650 && sc.t >= 1650) {
       s.guardDown = true; // ela acerta a cabeça: ele cai de vez
-      deps.playShot?.();
+      events.push('guardShot');
       events.push('guardShot');
       for (let i = 0; i < 6; i++) spawnP(13850, GY - 95, '#ffd9a0');
       say(s, 'Ele chamou reforço. O drone vem logo atrás — CORRE!', 2600);

@@ -7266,7 +7266,6 @@ export default function Game() {
             (keys.down && (performance.now() - lastJumpPressTime.current) < DIVE_COMBO_WINDOW) ||
             (keys.space && (performance.now() - lastDownPressTime.current) < DIVE_COMBO_WINDOW);
           const { action, events } = updateFase2(f2, {
-            playShot,
             keys: _wDive ? { ...keys, dive: true } : keys,
             confirm: spaceJustPressed.current || enterJustPressed.current,
             esc: escJustPressed.current,
