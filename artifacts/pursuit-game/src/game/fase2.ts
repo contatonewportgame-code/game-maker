@@ -784,6 +784,12 @@ export function updateFase2(
   s.trecho = trNow;
 
   // Roteirizados disparam uma única vez
+  if (!s.becoDone && p.x >= BECO_TRIGGER_X - 900) {
+    // O drone já está lá com o homem antes de eles chegarem.
+    s.droneActive = true;
+    s.drone.x = 13115;
+    s.drone.y = 118;
+  }
   if (!s.scripted && !s.becoDone && p.x >= BECO_TRIGGER_X && s.packagesCollected >= 5) {
     s.scripted = { kind: 'beco', t: 0 };
     say(s, 'Abaixa. Não faz barulho.', 2400);
