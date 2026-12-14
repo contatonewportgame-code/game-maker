@@ -92,8 +92,8 @@ export const FASE2_END_X = 19450;      // trigger do fim (viaduto)
 export const FASE2_LEVEL_MAX_X = 20000;
 const DOOR_X = 12280;                  // saída dos fundos do galpão
 const GALPAO_ENTRY_X = 9250;           // queda pela lateral do telhado
-const BECO_TRIGGER_X = 12620;
-const GUARDA_TRIGGER_X = 13300;
+const BECO_TRIGGER_X = 12400; // logo ao sair do galpão
+const GUARDA_TRIGGER_X = 13150; // automático ao pular a caixa, Jay toma a frente
 const KNIFE_TRIGGER_X = 16280;
 const COUNTDOWN_MS = 5 * 60 * 1000;    // "cinco minutos, e a gente sai"
 
