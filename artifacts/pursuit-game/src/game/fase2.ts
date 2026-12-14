@@ -389,6 +389,7 @@ export interface Fase2State {
   radioMs: number;   // guarda avistou: rádio -> tiro -> um drone
   scripted: { kind: 'beco' | 'guarda' | 'faca'; t: number } | null;
   becoDone: boolean;
+  becoDroneWaiting: boolean; // drone da execução já posicionado, mirando o homem (não caça o Prata)
   guardaDone: boolean;
   knifeDone: boolean;
   victimDown: boolean;        // homem de jaleco
@@ -441,7 +442,7 @@ export function createFase2State(
       { x: 6400, dir: 1, min: 6150, max: 6650, shootMs: 0 },
       { x: 7250, dir: -1, min: 6850, max: 7500, shootMs: 0 },
     ],
-    scripted: null, becoDone: false, guardaDone: false, knifeDone: false,
+    scripted: null, becoDone: false, becoDroneWaiting: false, guardaDone: false, knifeDone: false,
     victimDown: false, victimStage: 0, guardDown: false, guardLeg: false, droneDown: null, knife: null,
     menuFocus: 0, shake: 0, finalStats: null, doorMsgUntil: 0,
   };
@@ -637,6 +638,7 @@ export function respawnAtCheckpoint(s: Fase2State): void {
   p.kongVaultPhase = null; p.facingRight = true; p.killedByFall = false;
   s.trecho = tr.id;
   s.alert = 0; s.seenNow = false; s.hostile = false;
+  s.becoDroneWaiting = false;
   s.bullets = [];
   if (s.fugaDrone && !s.knifeDone) {
     // Morreu na fuga: o drone de apoio volta a caçar a partir do checkpoint.
@@ -784,11 +786,17 @@ export function updateFase2(
   s.trecho = trNow;
 
   // Roteirizados disparam uma única vez
-  if (!s.becoDone && p.x >= BECO_TRIGGER_X - 900) {
-    // O drone já está lá com o homem antes de eles chegarem.
+  if (!s.becoDone && !s.scripted && p.x >= BECO_TRIGGER_X - 900) {
+    // O drone já está lá com o homem antes de eles chegarem, parado
+    // mirando nele: não entra no updateDrone hostil (que caçaria o
+    // Prata) e o reposicionamento para quando a cena começa, para a
+    // saída voando dele não ser anulada quadro a quadro.
+    s.becoDroneWaiting = true;
     s.droneActive = true;
     s.drone.x = 13115;
     s.drone.y = 118;
+    s.drone.vx = 0; s.drone.vy = 0;
+    s.drone.propAngle += 0.4;
   }
   if (!s.scripted && !s.becoDone && p.x >= BECO_TRIGGER_X && s.packagesCollected >= 5) {
     s.scripted = { kind: 'beco', t: 0 };
@@ -869,7 +877,7 @@ export function updateFase2(
   }
 
   // Drone hostil / de apoio: movimento e tiro do updateDrone da fase 1.
-  if (s.droneActive && !s.scripted) {
+  if (s.droneActive && !s.scripted && !s.becoDroneWaiting) {
     const bulletsBefore = s.bullets.length;
     const shake = deps.updateDrone(s.drone, p, s.bullets, dt, spawnP, s.platforms);
     if (s.bullets.length > bulletsBefore) {
@@ -1033,6 +1041,7 @@ function updateScripted(
     if (sc.t >= 4300) {
       s.scripted = null;
       s.becoDone = true;
+      s.becoDroneWaiting = false;
       p.forcedCrouch = false;
       s.droneActive = false;
       s.drone.x = -400;
