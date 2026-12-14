@@ -1245,7 +1245,7 @@ function updateJay(s: Fase2State, dt: number, deps: Fase2Deps): void {
   const b = jay.body;
   const p = s.player;
   jay.animTimer += dt;
-  if (s.scripted?.kind === 'beco') {
+  if ((s.scripted as { kind: string } | null)?.kind === 'beco') {
     b.vx = 0; b.isRolling = false; b.forcedCrouch = true;
     b.facingRight = true; b.state = 'idle';
     return;
