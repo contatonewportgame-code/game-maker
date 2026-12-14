@@ -1247,14 +1247,24 @@ function updateJay(s: Fase2State, dt: number, deps: Fase2Deps): void {
   const p = s.player;
   jay.animTimer += dt;
   if ((s.scripted as { kind: string } | null)?.kind === 'guarda') {
-    b.x += (13470 - b.x) * 0.08; b.vx = 0; b.isRolling = false;
-    b.forcedCrouch = true; b.facingRight = true; b.state = 'idle';
+    b.x += (13470 - b.x) * 0.08; b.vx = 0; b.vy = 0;
+    b.y = GY - PLAYER_H; b.onGround = true; b.isRolling = false;
+    b.forcedCrouch = false; b.facingRight = true; b.state = 'idle';
+    jay.x = b.x + PLAYER_W / 2; jay.y = GY; jay.facingRight = true;
+    jay.running = false; jay.crouching = false;
     return;
   }
-  if ((s.scripted as { kind: string } | null)?.kind === 'beco' || (s.trecho === 4 && !s.becoDone && b.x > 12350)) {
+  // Só congela quando a cena do beco começa. Antes disso ela caminha
+  // (física normal, alvo ao lado do Prata abaixo) e para agachada ao
+  // chegar — congelar ao cruzar x=12350 a deixava longe do Prata, e o
+  // retorno antecipado sem sincronizar a fachada mantinha jay.running
+  // ligado: ela animava corrida parada no lugar.
+  if ((s.scripted as { kind: string } | null)?.kind === 'beco') {
     b.vx = 0; b.vy = 0; b.y = GY - PLAYER_H; b.onGround = true;
     b.isRolling = false; b.forcedCrouch = true;
     b.facingRight = true; b.state = 'idle';
+    jay.x = b.x + PLAYER_W / 2; jay.y = GY; jay.facingRight = true;
+    jay.running = false; jay.crouching = true;
     return;
   }
 
@@ -1275,8 +1285,10 @@ function updateJay(s: Fase2State, dt: number, deps: Fase2Deps): void {
   // Beco: ela corre (física) até o esconderijo e agacha ao lado do Prata.
   const beco = s.scripted?.kind === 'beco' || (s.trecho === 4 && !s.becoDone);
   const target = beco
-    ? { x: Math.min(p.x - 70, 12695), y: GY }
-    : JAY_WAYPOINTS[Math.min(jay.wp, JAY_WAYPOINTS.length - 1)];
+    ? { x: Math.min(Math.max(p.x - 70, 12550), 12695), y: GY } // ao lado do Prata no gatilho (12620), sem voltar para trás
+    : (s.becoDone && !s.guardaDone && s.trecho >= 4)
+      ? { x: 13470, y: GY } // mantém a distância de tiro desde o início, sem colar no guarda
+      : JAY_WAYPOINTS[Math.min(jay.wp, JAY_WAYPOINTS.length - 1)];
 
   // Avança de waypoint ao chegar perto (x e altura compatíveis), sem deixar
   // o jogador para trás: se ele atrasou muito, ela espera no ponto seguro.
