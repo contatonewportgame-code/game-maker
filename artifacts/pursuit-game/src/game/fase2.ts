@@ -301,7 +301,7 @@ export function generateFase2Level(): { platforms: Platform[]; door: Platform } 
     P(11650, GY - 112, 96, 112, 'box'),
 
     // ── Trecho 4 — beco ──
-    P(12750, GY - 92, 170, 92, 'wall'),                       // caixas do esconderijo
+    P(12560, GY - 92, 170, 92, 'wall'),                       // caixas do esconderijo
     P(13280, GY - 58, 92, 58, 'box'),
 
     // ── Trecho 5 — fuga ──
@@ -1280,7 +1280,7 @@ function updateJay(s: Fase2State, dt: number, deps: Fase2Deps): void {
     return;
   }
   if ((s.scripted as { kind: string } | null)?.kind === 'beco') {
-    if (b.x > 12580) b.x = 12580; // atrás da caixa, assistindo com o Prata
+    if (b.x > 12460) b.x = 12460; // atrás da caixa, assistindo com o Prata
     b.vx = 0; b.vy = 0; b.y = GY - PLAYER_H; b.onGround = true;
     b.isRolling = false; b.forcedCrouch = true;
     b.facingRight = true; b.state = 'idle';
