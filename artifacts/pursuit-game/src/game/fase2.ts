@@ -1131,6 +1131,7 @@ function jaySupportAt(s: Fase2State, x: number, feetY: number): boolean {
 
 function jayWallAhead(s: Fase2State, dir: number): { top: number; dist: number } | null {
   const b = s.jay.body;
+  if (s.becoDone && !s.guardaDone && b.x > 13470) { b.x = 13470; b.vx = Math.min(b.vx, 0); }
   const feetY = b.y + (b.isRolling || b.forcedCrouch ? PLAYER_ROLL_H : PLAYER_H);
   let best: { top: number; dist: number } | null = null;
   for (const plat of s.platforms) {
@@ -1279,6 +1280,7 @@ function updateJay(s: Fase2State, dt: number, deps: Fase2Deps): void {
     return;
   }
   if ((s.scripted as { kind: string } | null)?.kind === 'beco') {
+    if (b.x > 12580) b.x = 12580; // atrás da caixa, assistindo com o Prata
     b.vx = 0; b.vy = 0; b.y = GY - PLAYER_H; b.onGround = true;
     b.isRolling = false; b.forcedCrouch = true;
     b.facingRight = true; b.state = 'idle';
