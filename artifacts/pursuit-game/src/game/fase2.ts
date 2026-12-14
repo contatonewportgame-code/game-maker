@@ -77,6 +77,7 @@ export interface Fase2DrawAssets {
   guardWalkSheet?: HTMLImageElement | null;
   manCoatSheet?: HTMLImageElement | null;
   guardDownSheet?: HTMLImageElement | null;
+  jayActionSheet?: HTMLImageElement | null;
   standingTire?: HTMLImageElement | null;
   drawPlatforms: (ctx: CanvasRenderingContext2D) => void;
   drawPlayer: (ctx: CanvasRenderingContext2D) => void;
@@ -1063,9 +1064,9 @@ function updateScripted(
       s.guardDown = true; // ela acerta a cabeça: ele cai de vez
       events.push('guardShot');
       for (let i = 0; i < 6; i++) spawnP(13850, GY - 95, '#ffd9a0');
-      say(s, 'CORRE!', 1800);
+      say(s, 'Ele chamou reforço. O drone vem logo atrás — CORRE!', 2600);
     }
-    if (sc.t >= 2350) {
+    if (sc.t >= 3200) {
       s.scripted = null;
       s.guardaDone = true;
       // Drone de apoio entra caçando — perseguição forçada até a faca.
@@ -1246,12 +1247,13 @@ function updateJay(s: Fase2State, dt: number, deps: Fase2Deps): void {
   const p = s.player;
   jay.animTimer += dt;
   if ((s.scripted as { kind: string } | null)?.kind === 'guarda') {
-    b.x += (13620 - b.x) * 0.08; b.vx = 0; b.isRolling = false;
+    b.x += (13470 - b.x) * 0.08; b.vx = 0; b.isRolling = false;
     b.forcedCrouch = true; b.facingRight = true; b.state = 'idle';
     return;
   }
   if ((s.scripted as { kind: string } | null)?.kind === 'beco' || (s.trecho === 4 && !s.becoDone && b.x > 12350)) {
-    b.vx = 0; b.isRolling = false; b.forcedCrouch = true;
+    b.vx = 0; b.vy = 0; b.y = GY - PLAYER_H; b.onGround = true;
+    b.isRolling = false; b.forcedCrouch = true;
     b.facingRight = true; b.state = 'idle';
     return;
   }
@@ -2427,6 +2429,15 @@ function drawJay(ctx: CanvasRenderingContext2D, s: Fase2State, assets: Fase2Draw
   let destYOffset = FOOT_OFFSET;
   let destXOffset = 0;
 
+  if (s.scripted?.kind === 'guarda' && assets.jayActionSheet?.complete) {
+    const t = s.scripted.t;
+    const frame = t < 450 ? 0 : t < 1650 ? 1 : 2; // saca, perna, cabeça
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(assets.jayActionSheet, frame * 190, 0, 190, 158,
+      b.x + PLAYER_W / 2 - 95, GY - 158, 190, 158);
+    ctx.imageSmoothingEnabled = true;
+    return;
+  }
   if (b.isWallClimbUp || b.isWallHanging || b.isClimbing || b.isWallRunning) {
     img = assets.jayClimbSheet;
     const climbT = b.wallClimbAdjustedDuration > 0
