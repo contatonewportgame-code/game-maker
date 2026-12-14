@@ -91,7 +91,7 @@ export const FASE2_LEVEL_MAX_X = 20000;
 const DOOR_X = 12280;                  // saída dos fundos do galpão
 const GALPAO_ENTRY_X = 9250;           // queda pela lateral do telhado
 const BECO_TRIGGER_X = 12620;
-const GUARDA_TRIGGER_X = 13680;
+const GUARDA_TRIGGER_X = 13300;
 const KNIFE_TRIGGER_X = 16280;
 const COUNTDOWN_MS = 5 * 60 * 1000;    // "cinco minutos, e a gente sai"
 
@@ -1245,7 +1245,12 @@ function updateJay(s: Fase2State, dt: number, deps: Fase2Deps): void {
   const b = jay.body;
   const p = s.player;
   jay.animTimer += dt;
-  if ((s.scripted as { kind: string } | null)?.kind === 'beco') {
+  if ((s.scripted as { kind: string } | null)?.kind === 'guarda') {
+    b.x += (13620 - b.x) * 0.08; b.vx = 0; b.isRolling = false;
+    b.forcedCrouch = true; b.facingRight = true; b.state = 'idle';
+    return;
+  }
+  if ((s.scripted as { kind: string } | null)?.kind === 'beco' || (s.trecho === 4 && !s.becoDone && b.x > 12350)) {
     b.vx = 0; b.isRolling = false; b.forcedCrouch = true;
     b.facingRight = true; b.state = 'idle';
     return;
