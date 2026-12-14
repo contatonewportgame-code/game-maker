@@ -54,6 +54,7 @@ export interface Fase2Input {
 }
 
 export interface Fase2Deps {
+  playShot?: () => void;
   updatePlayer: (p: Player, keys: Keys, platforms: Platform[], dt: number,
     spawnParticle: (x: number, y: number, color: string) => void) => void;
   updateDrone: (drone: Drone, player: Player, bullets: Bullet[], dt: number,
@@ -1062,6 +1063,7 @@ function updateScripted(
     }
     if (prev < 1650 && sc.t >= 1650) {
       s.guardDown = true; // ela acerta a cabeça: ele cai de vez
+      deps.playShot?.();
       events.push('guardShot');
       for (let i = 0; i < 6; i++) spawnP(13850, GY - 95, '#ffd9a0');
       say(s, 'Ele chamou reforço. O drone vem logo atrás — CORRE!', 2600);
@@ -2344,7 +2346,7 @@ function drawManInCoat(ctx: CanvasRenderingContext2D, x: number, stage: number, 
   const sheet = assets?.manCoatSheet;
   if (sheet && sheet.complete && sheet.naturalWidth > 0) {
     ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(sheet, stage * 260, 0, 260, 158, x - 130, GY - 158, 260, 158);
+    ctx.drawImage(sheet, stage * 320, 0, 320, 158, x - 160, GY - 158, 320, 158);
     ctx.imageSmoothingEnabled = true;
     return;
   }
@@ -2374,9 +2376,9 @@ function drawManInCoat(ctx: CanvasRenderingContext2D, x: number, stage: number, 
 
 function drawGuard(ctx: CanvasRenderingContext2D, x: number, down: boolean, leg = false, assets?: Fase2DrawAssets, aim = false): void {
   const downSheet = assets?.guardDownSheet;
-  if ((leg || aim) && !down && downSheet && downSheet.complete && downSheet.naturalWidth > 0) {
+  if ((leg || aim || down) && downSheet && downSheet.complete && downSheet.naturalWidth > 0) {
     ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(downSheet, aim ? 260 : 0, 0, 260, 158, x - 130, GY - 158, 260, 158);
+    ctx.drawImage(downSheet, down ? 520 : aim ? 260 : 0, 0, 260, 158, x - 130, GY - 158, 260, 158);
     ctx.imageSmoothingEnabled = true;
     return;
   }
