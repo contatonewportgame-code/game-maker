@@ -76,6 +76,7 @@ export interface Fase2DrawAssets {
   coverCacamba?: HTMLImageElement | null;
   guardWalkSheet?: HTMLImageElement | null;
   manCoatSheet?: HTMLImageElement | null;
+  guardDownSheet?: HTMLImageElement | null;
   standingTire?: HTMLImageElement | null;
   drawPlatforms: (ctx: CanvasRenderingContext2D) => void;
   drawPlayer: (ctx: CanvasRenderingContext2D) => void;
@@ -396,6 +397,7 @@ export interface Fase2State {
   victimStage: number;        // 0 em pé, 1 atingido, 2 joelhos, 3 caído
   guardDown: boolean;
   guardLeg: boolean;
+  guardAim: boolean;
   droneDown: { x: number; y: number } | null; // drone derrubado pela faca
   knife: { x: number; y: number; tx: number; ty: number; t: number } | null;
   menuFocus: number;          // pausa/gameover/fim
@@ -443,7 +445,7 @@ export function createFase2State(
       { x: 7250, dir: -1, min: 6850, max: 7500, shootMs: 0 },
     ],
     scripted: null, becoDone: false, becoDroneWaiting: false, guardaDone: false, knifeDone: false,
-    victimDown: false, victimStage: 0, guardDown: false, guardLeg: false, droneDown: null, knife: null,
+    victimDown: false, victimStage: 0, guardDown: false, guardLeg: false, guardAim: false, droneDown: null, knife: null,
     menuFocus: 0, shake: 0, finalStats: null, doorMsgUntil: 0,
   };
 }
@@ -1055,12 +1057,15 @@ function updateScripted(
       for (let i = 0; i < 5; i++) spawnP(13850, GY - 30, '#ffd9a0');
     }
     if (prev < 1050 && sc.t >= 1050) {
-      s.guardDown = true; // depois a cabeça: ele cai
+      s.guardAim = true; // caído, ele ameaça atirar nela
+    }
+    if (prev < 1650 && sc.t >= 1650) {
+      s.guardDown = true; // ela acerta a cabeça: ele cai de vez
       events.push('guardShot');
       for (let i = 0; i < 6; i++) spawnP(13850, GY - 95, '#ffd9a0');
       say(s, 'CORRE!', 1800);
     }
-    if (sc.t >= 1750) {
+    if (sc.t >= 2350) {
       s.scripted = null;
       s.guardaDone = true;
       // Drone de apoio entra caçando — perseguição forçada até a faca.
@@ -1240,6 +1245,11 @@ function updateJay(s: Fase2State, dt: number, deps: Fase2Deps): void {
   const b = jay.body;
   const p = s.player;
   jay.animTimer += dt;
+  if (s.scripted?.kind === 'beco') {
+    b.vx = 0; b.isRolling = false; b.forcedCrouch = true;
+    b.facingRight = true; b.state = 'idle';
+    return;
+  }
 
   // Queda em buraco (destroços/água): volta ao waypoint anterior, em chão
   // firme — ela não morre nem some; tenta o salto de novo.
@@ -1935,7 +1945,7 @@ function drawWorld(ctx: CanvasRenderingContext2D, s: Fase2State, assets: Fase2Dr
     ctx.fillText(t('Não, por favor...'), 12980, GY - 183);
     ctx.textAlign = 'left';
   }
-  if (s.trecho >= 4 && s.trecho <= 5) drawGuard(ctx, 13850, s.guardDown, s.guardLeg, assets);
+  if (s.trecho >= 4 && s.trecho <= 5) drawGuard(ctx, 13850, s.guardDown, s.guardLeg, assets, s.guardAim);
 
   // Jay
   drawJay(ctx, s, assets);
@@ -2343,7 +2353,14 @@ function drawManInCoat(ctx: CanvasRenderingContext2D, x: number, stage: number, 
   ctx.restore();
 }
 
-function drawGuard(ctx: CanvasRenderingContext2D, x: number, down: boolean, leg = false, assets?: Fase2DrawAssets): void {
+function drawGuard(ctx: CanvasRenderingContext2D, x: number, down: boolean, leg = false, assets?: Fase2DrawAssets, aim = false): void {
+  const downSheet = assets?.guardDownSheet;
+  if ((leg || aim) && !down && downSheet && downSheet.complete && downSheet.naturalWidth > 0) {
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(downSheet, aim ? 260 : 0, 0, 260, 158, x - 130, GY - 158, 260, 158);
+    ctx.imageSmoothingEnabled = true;
+    return;
+  }
   const sheet = assets?.guardWalkSheet;
   if (sheet && sheet.complete && sheet.naturalWidth > 0) {
     ctx.save();
