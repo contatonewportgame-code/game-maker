@@ -1903,18 +1903,6 @@ function drawWorld(ctx: CanvasRenderingContext2D, s: Fase2State, assets: Fase2Dr
   drawCustomPlatforms(ctx, s);
 
   // Homem de jaleco (beco) e guarda (esquina)
-  if (s.scripted?.kind === 'beco' && s.droneActive) {
-    const dx = s.drone.x + DRONE_W / 2, dy = s.drone.y + DRONE_H;
-    const grad = ctx.createRadialGradient(dx, dy, 8, dx, dy, 340);
-    grad.addColorStop(0, 'rgba(255,60,50,0.30)');
-    grad.addColorStop(1, 'rgba(255,60,50,0)');
-    ctx.fillStyle = grad;
-    ctx.beginPath();
-    ctx.moveTo(dx, dy);
-    ctx.lineTo(13150 - 55, GY);
-    ctx.lineTo(13150 + 55, GY);
-    ctx.closePath(); ctx.fill();
-  }
   drawManInCoat(ctx, 13150, s.victimStage, assets);
   if (s.trecho >= 4 && s.trecho <= 5) drawGuard(ctx, 13850, s.guardDown, s.guardLeg, assets);
 
@@ -2296,7 +2284,7 @@ function drawManInCoat(ctx: CanvasRenderingContext2D, x: number, stage: number, 
   const sheet = assets?.manCoatSheet;
   if (sheet && sheet.complete && sheet.naturalWidth > 0) {
     ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(sheet, stage * 190, 0, 190, 158, x - 95, GY - 158, 190, 158);
+    ctx.drawImage(sheet, stage * 260, 0, 260, 158, x - 130, GY - 158, 260, 158);
     ctx.imageSmoothingEnabled = true;
     return;
   }

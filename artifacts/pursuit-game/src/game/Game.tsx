@@ -7735,7 +7735,11 @@ export default function Game() {
           drawPlayer: (c) => {
             drawPlayer(c, synth, spriteImgRef.current, runSheetImgRef.current, idleImgRef.current, rollSheetImgRef.current, jumpSheetImgRef.current, diveSheetImgRef.current, wallRunSheetImgRef.current, mortalSheetImgRef.current, subidaSheetImgRef.current, sideFlipSheetImgRef.current, ladderClimbImgRef.current, ladderDescendImgRef.current, kongVaultStartImgRef.current, kongVaultAirImgRef.current, poseDisplayOverridesRef.current);
           },
-          drawDrone: (c) => drawDrone(c, synth, undefined, droneSkinRef.current),
+          drawDrone: (c) => drawDrone(c, synth,
+            f2.scripted?.kind === 'beco'
+              ? { ...synth.player, x: 13137, y: 360 }
+              : undefined,
+            droneSkinRef.current),
           drawBullets: (c) => drawBullets(c, synth),
           drawParticles: (c) => drawParticles(c, synth),
         });
