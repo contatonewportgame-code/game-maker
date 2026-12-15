@@ -1261,6 +1261,7 @@ function updateJay(s: Fase2State, dt: number, deps: Fase2Deps): void {
   const b = jay.body;
   const p = s.player;
   jay.animTimer += dt;
+  if (b.isRolling && b.rollTimer <= 0) { b.isRolling = false; b.forcedCrouch = false; } // nunca fica rolando travada
   if (s.becoDone && !s.guardaDone && !s.scripted) {
     // Espelha o Prata com ~180ms de atraso: esquerda, direita, pulo.
     while (jay.mirror.length > 1 && jay.mirror[1].t <= s.time - 180) jay.mirror.shift();
