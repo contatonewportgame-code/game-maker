@@ -2548,7 +2548,7 @@ function drawJay(ctx: CanvasRenderingContext2D, s: Fase2State, assets: Fase2Draw
     sx = frame * 106;
     dh = 120;
     dw = Math.round(dh * (106 / 150));
-    destYOffset = 55 + (frame === 0 ? 20 : 0); // anchor do rolamento (render.ts)
+    destYOffset = 30; // rolamento encostado no chão, sem afundar
   } else if (!b.onGround) {
     img = assets.jayJumpSheet;
     sx = (b.vy < 0 ? 0 : 1) * 212;
