@@ -100,7 +100,7 @@ const BECO_DRONE_X = 12980;   // drone da execução, já no beco mirando o home
 // então cabe até na largura lógica mínima do celular (700) com a câmera
 // centrada em 12720 — mover só a caixa não trazia o drone (13240) para a tela.
 const BECO_SCENE_CENTER_X = 12720;
-const GUARDA_TRIGGER_X = 13390; // depois da caixa (13280–13372): automático ao pular a caixa, Jay toma a frente
+const GUARDA_TRIGGER_X = 13180; // Prata para atrás da caixa e observa o guarda vindo // depois da caixa (13280–13372): automático ao pular a caixa, Jay toma a frente
 const KNIFE_TRIGGER_X = 16280;
 const COUNTDOWN_MS = 5 * 60 * 1000;    // "cinco minutos, e a gente sai"
 
@@ -812,7 +812,7 @@ export function updateFase2(
   if (!s.scripted && !s.becoDone && p.x >= BECO_TRIGGER_X && p.onGround && s.packagesCollected >= 5) { // onGround: sair pulando não congela o Prata no ar
     s.scripted = { kind: 'beco', t: 0 };
     say(s, 'Abaixa. Não faz barulho.', 2400);
-  } else if (!s.scripted && s.becoDone && !s.guardaDone && p.x >= GUARDA_TRIGGER_X && p.onGround) { // onGround: pular a caixa não congela o Prata no ar
+  } else if (!s.scripted && s.becoDone && !s.guardaDone && p.x >= GUARDA_TRIGGER_X) { // onGround: pular a caixa não congela o Prata no ar
     s.scripted = { kind: 'guarda', t: 0 };
   } else if (!s.scripted && s.guardaDone && !s.knifeDone && p.x >= KNIFE_TRIGGER_X) {
     s.scripted = { kind: 'faca', t: 0 };
@@ -2008,7 +2008,7 @@ function drawWorld(ctx: CanvasRenderingContext2D, s: Fase2State, assets: Fase2Dr
     ctx.fillText(t('Não, por favor...'), BECO_VICTIM_X, GY - 183);
     ctx.textAlign = 'left';
   }
-  if (s.trecho >= 4 && s.trecho <= 5) drawGuard(ctx, 13850, s.guardDown, s.guardLeg, assets, s.guardAim);
+  if (s.trecho >= 4 && s.trecho <= 5) drawGuard(ctx, s.scripted?.kind === 'guarda' ? Math.max(13650, 13850 - s.scripted.t * 0.25) : 13850, s.guardDown, s.guardLeg, assets, s.guardAim);
 
   // Jay
   drawJay(ctx, s, assets);
