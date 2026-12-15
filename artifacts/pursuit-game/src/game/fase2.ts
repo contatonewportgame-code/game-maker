@@ -1260,7 +1260,18 @@ function updateJay(s: Fase2State, dt: number, deps: Fase2Deps): void {
   const p = s.player;
   jay.animTimer += dt;
   if (s.becoDone && !s.guardaDone && b.x > 13470) { b.x = 13470; b.vx = Math.min(b.vx, 0); }
-  if (!s.becoDone && s.trecho >= 4 && b.x > p.x + 30) { b.x = p.x + 30; b.vx = Math.min(b.vx, 0); } // sai junto com o Prata, sem disparar na frente
+  if (s.doorOpen && !s.becoDone && p.x > DOOR_X - 300) {
+    // Desde que a porta abre, ela sai da IA solta: caminha no chão ao
+    // lado do Prata (sem pular) e para atrás da caixa com ele.
+    const tx = Math.min(p.x - 70, 12460);
+    b.x += Math.max(-2.2, Math.min(2.2, tx - b.x));
+    b.vx = 0; b.vy = 0; b.y = GY - PLAYER_H; b.onGround = true;
+    b.isRolling = false; b.forcedCrouch = Math.abs(tx - b.x) < 8;
+    b.facingRight = true; b.state = 'idle';
+    jay.x = b.x + PLAYER_W / 2; jay.y = GY; jay.facingRight = true;
+    jay.running = Math.abs(tx - b.x) >= 8; jay.crouching = b.forcedCrouch;
+    return;
+  }
   if ((s.scripted as { kind: string } | null)?.kind === 'guarda') {
     b.x += (13470 - b.x) * 0.08; b.vx = 0; b.vy = 0;
     b.y = GY - PLAYER_H; b.onGround = true; b.isRolling = false;
