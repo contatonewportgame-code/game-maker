@@ -1289,11 +1289,12 @@ function updateJay(s: Fase2State, dt: number, deps: Fase2Deps): void {
   }
   if ((s.scripted as { kind: string } | null)?.kind === 'guarda') {
     const gt = (s.scripted as { t: number }).t;
-    if (gt < 900) { // vem correndo, pula o caixote e cai do outro lado
-      b.x += Math.min(6.5, 13470 - b.x);
-      const k = Math.max(0, Math.min(1, (b.x - 13200) / 270));
-      b.y = GY - PLAYER_H - Math.sin(k * Math.PI) * 90;
-      b.onGround = k <= 0 || k >= 1;
+    if (gt < 900) { // corre, pula POR CIMA do caixote (13280–13372) e cai do outro lado
+      const k = Math.max(0, Math.min(1, gt / 900));
+      b.x = 13050 + k * 420;
+      b.y = GY - PLAYER_H - Math.sin(k * Math.PI) * 110;
+      b.onGround = k >= 1;
+      jay.running = k < 0.35;
     } else { b.x = 13470; b.y = GY - PLAYER_H; b.onGround = true; }
     b.vx = 0; b.vy = 0; b.isRolling = false;
     b.forcedCrouch = false; b.facingRight = true; b.state = 'idle';
