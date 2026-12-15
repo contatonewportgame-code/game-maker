@@ -815,7 +815,7 @@ export function updateFase2(
     say(s, 'Abaixa. Não faz barulho.', 2400);
   } else if (!s.scripted && s.becoDone && !s.guardaDone && p.x >= GUARDA_TRIGGER_X) { // onGround: pular a caixa não congela o Prata no ar
     s.scripted = { kind: 'guarda', t: 0 };
-  } else if (!s.scripted && s.guardaDone && !s.knifeDone && p.x >= KNIFE_TRIGGER_X) {
+  } else if (!s.scripted && s.guardaDone && !s.knifeDone && p.x >= KNIFE_TRIGGER_X && p.onGround) { // onGround: cruzar pulando não congela o Prata no ar
     s.scripted = { kind: 'faca', t: 0 };
     s.knife = { x: s.jay.x, y: s.jay.y - 40, tx: s.drone.x + DRONE_W / 2, ty: s.drone.y + DRONE_H / 2, t: 0 };
   }
@@ -1105,9 +1105,14 @@ function updateScripted(
       }
     }
     if (sc.t >= 460) {
-      // Drone cai girando até o chão
+      // Drone cai girando até o chão, com a faca cravada na lente:
+      // ela acompanha a queda, não fica flutuando no ponto do impacto.
       s.drone.y = Math.min(GY - DRONE_H, s.drone.y + dt * 0.42);
       s.drone.x += dt * 0.08;
+      if (s.knife) {
+        s.knife.x = s.drone.x + DRONE_W / 2;
+        s.knife.y = s.drone.y + DRONE_H / 2;
+      }
       s.drone.wobble = Math.sin(sc.t * 0.05) * 0.7;
       s.drone.propAngle += 0.08;
       if (Math.floor(sc.t / 120) !== Math.floor(prev / 120)) {
@@ -1121,7 +1126,10 @@ function updateScripted(
       s.hostile = false;
       s.droneActive = false;
       s.droneDown = { x: s.drone.x, y: GY - DRONE_H };
-      s.knife = null;
+      if (s.knife) { // cravada no destroço, parada
+        s.knife.x = s.drone.x + DRONE_W / 2;
+        s.knife.y = GY - DRONE_H / 2;
+      }
       s.bullets = [];
       s.alert = Math.min(s.alert, 20);
       s.checkpointTrecho = Math.max(s.checkpointTrecho, 6);
@@ -1309,6 +1317,17 @@ function updateJay(s: Fase2State, dt: number, deps: Fase2Deps): void {
   // chegar — congelar ao cruzar x=12350 a deixava longe do Prata, e o
   // retorno antecipado sem sincronizar a fachada mantinha jay.running
   // ligado: ela animava corrida parada no lugar.
+  if ((s.scripted as { kind: string } | null)?.kind === 'faca' && b.onGround) {
+    // Cena da faca é dela: para onde está, de frente pro drone, sem a
+    // IA solta sair correndo pro próximo waypoint durante o arremesso.
+    b.vx = 0; b.vy = 0; b.isRolling = false; b.forcedCrouch = false;
+    b.facingRight = s.drone.x + DRONE_W / 2 >= b.x + PLAYER_W / 2;
+    b.state = 'idle';
+    jay.x = b.x + PLAYER_W / 2; jay.y = b.y + PLAYER_H;
+    jay.facingRight = b.facingRight;
+    jay.running = false; jay.crouching = false;
+    return;
+  }
   if ((s.scripted as { kind: string } | null)?.kind === 'beco' &&
       b.x + PLAYER_W / 2 < p.x - 110) {
     // Gatilho logo na saída do galpão: se ela ainda vem atrás, caminha
@@ -2042,7 +2061,7 @@ function drawWorld(ctx: CanvasRenderingContext2D, s: Fase2State, assets: Fase2Dr
   if (s.knife) {
     ctx.save();
     ctx.translate(s.knife.x, s.knife.y);
-    ctx.rotate(s.time * 0.045); // faca curva girando no ar
+    ctx.rotate(s.scripted?.kind === 'faca' && s.scripted.t < 460 ? s.time * 0.045 : -0.6); // gira voando; cravada, parada
     ctx.strokeStyle = 'rgba(223,230,238,0.35)';
     ctx.lineWidth = 5;
     ctx.beginPath(); ctx.arc(0, 0, 13, 0, Math.PI * 1.4); ctx.stroke();
