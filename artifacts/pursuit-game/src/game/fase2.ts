@@ -1142,8 +1142,6 @@ function jaySupportAt(s: Fase2State, x: number, feetY: number): boolean {
 
 function jayWallAhead(s: Fase2State, dir: number): { top: number; dist: number } | null {
   const b = s.jay.body;
-  if (s.becoDone && !s.guardaDone && b.x > 13470) { b.x = 13470; b.vx = Math.min(b.vx, 0); }
-  if (!s.becoDone && s.trecho >= 4 && b.x > p.x + 30) { b.x = p.x + 30; b.vx = Math.min(b.vx, 0); } // sai junto com o Prata, sem disparar na frente
   const feetY = b.y + (b.isRolling || b.forcedCrouch ? PLAYER_ROLL_H : PLAYER_H);
   let best: { top: number; dist: number } | null = null;
   for (const plat of s.platforms) {
@@ -1261,6 +1259,8 @@ function updateJay(s: Fase2State, dt: number, deps: Fase2Deps): void {
   const b = jay.body;
   const p = s.player;
   jay.animTimer += dt;
+  if (s.becoDone && !s.guardaDone && b.x > 13470) { b.x = 13470; b.vx = Math.min(b.vx, 0); }
+  if (!s.becoDone && s.trecho >= 4 && b.x > p.x + 30) { b.x = p.x + 30; b.vx = Math.min(b.vx, 0); } // sai junto com o Prata, sem disparar na frente
   if ((s.scripted as { kind: string } | null)?.kind === 'guarda') {
     b.x += (13470 - b.x) * 0.08; b.vx = 0; b.vy = 0;
     b.y = GY - PLAYER_H; b.onGround = true; b.isRolling = false;
