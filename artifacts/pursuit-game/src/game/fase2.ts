@@ -1064,22 +1064,22 @@ function updateScripted(
       events.push('execEnd', 'checkpoint');
     }
   } else if (sc.kind === 'guarda') {
-    if (prev < 450 && sc.t >= 450) {
+    if (prev < 1100 && sc.t >= 1100) {
       s.guardLeg = true; // Jay acerta a perna: ele ajoelha
       events.push('guardShot');
       for (let i = 0; i < 5; i++) spawnP(13850, GY - 30, '#ffd9a0');
     }
-    if (prev < 1050 && sc.t >= 1050) {
+    if (prev < 1700 && sc.t >= 1700) {
       s.guardAim = true; // caído, ele ameaça atirar nela
     }
-    if (prev < 1650 && sc.t >= 1650) {
+    if (prev < 2300 && sc.t >= 2300) {
       s.guardDown = true; // ela acerta a cabeça: ele cai de vez
       events.push('guardShot');
       events.push('guardShot');
       for (let i = 0; i < 6; i++) spawnP(13850, GY - 95, '#ffd9a0');
       say(s, 'Ele chamou reforço. O drone vem logo atrás — CORRE!', 2600);
     }
-    if (sc.t >= 3200) {
+    if (sc.t >= 3900) {
       s.scripted = null;
       s.guardaDone = true;
       // Drone de apoio entra caçando — perseguição forçada até a faca.
@@ -1273,8 +1273,14 @@ function updateJay(s: Fase2State, dt: number, deps: Fase2Deps): void {
     return;
   }
   if ((s.scripted as { kind: string } | null)?.kind === 'guarda') {
-    b.x += (13470 - b.x) * 0.08; b.vx = 0; b.vy = 0;
-    b.y = GY - PLAYER_H; b.onGround = true; b.isRolling = false;
+    const gt = (s.scripted as { t: number }).t;
+    if (gt < 900) { // vem correndo, pula o caixote e cai do outro lado
+      b.x += Math.min(6.5, 13470 - b.x);
+      const k = Math.max(0, Math.min(1, (b.x - 13200) / 270));
+      b.y = GY - PLAYER_H - Math.sin(k * Math.PI) * 90;
+      b.onGround = k <= 0 || k >= 1;
+    } else { b.x = 13470; b.y = GY - PLAYER_H; b.onGround = true; }
+    b.vx = 0; b.vy = 0; b.isRolling = false;
     b.forcedCrouch = false; b.facingRight = true; b.state = 'idle';
     jay.x = b.x + PLAYER_W / 2; jay.y = GY; jay.facingRight = true;
     jay.running = false; jay.crouching = false;
