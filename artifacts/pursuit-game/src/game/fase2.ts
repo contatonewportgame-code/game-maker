@@ -93,6 +93,13 @@ export const FASE2_LEVEL_MAX_X = 20000;
 const DOOR_X = 12280;                  // saída dos fundos do galpão
 const GALPAO_ENTRY_X = 9250;           // queda pela lateral do telhado
 const BECO_TRIGGER_X = 12400; // logo ao sair do galpão
+const BECO_BOX_X = 12560;     // caixas atrás das quais Prata e Jay assistem
+const BECO_VICTIM_X = 12860;  // homem de jaleco (centro do sprite)
+const BECO_DRONE_X = 12980;   // drone da execução, já no beco mirando o homem
+// Enquadramento da cena: de Prata/Jay (12400) ao drone (13044) são ~644px,
+// então cabe até na largura lógica mínima do celular (700) com a câmera
+// centrada em 12720 — mover só a caixa não trazia o drone (13240) para a tela.
+const BECO_SCENE_CENTER_X = 12720;
 const GUARDA_TRIGGER_X = 13390; // depois da caixa (13280–13372): automático ao pular a caixa, Jay toma a frente
 const KNIFE_TRIGGER_X = 16280;
 const COUNTDOWN_MS = 5 * 60 * 1000;    // "cinco minutos, e a gente sai"
@@ -110,7 +117,7 @@ export const TRECHOS: TrechoDef[] = [
   { id: 1, startX: 2300,  checkpointX: 2380,  objective: 'Atravesse o território cinza sem ser visto.', jayRespawn: { x: 2560, y: GROUND_Y } },
   { id: 2, startX: 5600,  checkpointX: 5680,  objective: 'Passe pelos guardas sem ser visto.', jayRespawn: { x: 5860, y: GROUND_Y } },
   { id: 3, startX: 9250,  checkpointX: 9420,  objective: 'Colete os 5 pacotes de remédios.', jayRespawn: { x: 11950, y: GROUND_Y } },
-  { id: 4, startX: 12400, checkpointX: 12500, objective: 'Saia pelos fundos com a mochila cheia.', jayRespawn: { x: 12695, y: GROUND_Y } },
+  { id: 4, startX: 12400, checkpointX: 12500, objective: 'Saia pelos fundos com a mochila cheia.', jayRespawn: { x: 12473, y: GROUND_Y } },
   { id: 5, startX: 13450, checkpointX: 13500, objective: 'CORRE!', jayRespawn: { x: 13700, y: GROUND_Y } },
   { id: 6, startX: 16500, checkpointX: 16580, objective: 'Atravesse o túnel. Agache sob os canos.', jayRespawn: { x: 16800, y: GROUND_Y } },
   { id: 7, startX: 18250, checkpointX: 18330, objective: 'Caminhe com a Jay até o fim do viaduto.', jayRespawn: { x: 18550, y: GROUND_Y } },
@@ -231,7 +238,7 @@ const JAY_WAYPOINTS: { x: number; y: number }[] = [
   { x: 8050, y: GROUND_Y - 124 }, { x: 8660, y: 150 }, { x: 9120, y: 150 }, // caixas → canos → telhado
   { x: 9420, y: GROUND_Y },                                             // cai p/ dentro
   { x: 11950, y: GROUND_Y },                                            // T3 espera na saída
-  { x: 12695, y: GROUND_Y },                                            // T4 ao lado do Prata, atrás das caixas
+  { x: 12473, y: GROUND_Y },                                            // T4 ao lado do Prata, atrás das caixas
   { x: 13760, y: GROUND_Y }, { x: 15600, y: GROUND_Y }, { x: 16360, y: GROUND_Y }, // T5 fuga
   { x: 17000, y: GROUND_Y }, { x: 17950, y: GROUND_Y },                 // T6 túnel
   { x: 18850, y: GROUND_Y }, { x: 19360, y: GROUND_Y },                 // T7 viaduto
@@ -301,7 +308,7 @@ export function generateFase2Level(): { platforms: Platform[]; door: Platform } 
     P(11650, GY - 112, 96, 112, 'box'),
 
     // ── Trecho 4 — beco ──
-    P(12560, GY - 92, 170, 92, 'wall'),                       // caixas do esconderijo
+    P(BECO_BOX_X, GY - 92, 170, 92, 'wall'),                       // caixas do esconderijo
     P(13280, GY - 58, 92, 58, 'box'),
 
     // ── Trecho 5 — fuga ──
@@ -510,7 +517,7 @@ const LOS_BLOCKERS = [
   { x: 4700, y: GY - 96, w: 240, h: 96 },
   { x: 10450, y: GY - 112, w: 96, h: 112 },
   { x: 11650, y: GY - 112, w: 96, h: 112 },
-  { x: 12750, y: GY - 92, w: 170, h: 92 },
+  { x: BECO_BOX_X, y: GY - 92, w: 170, h: 92 },
   { x: 14200, y: GY - 96, w: 220, h: 96 },
   { x: 15200, y: GY - 96, w: 220, h: 96 },
 ];
@@ -797,7 +804,7 @@ export function updateFase2(
     // saída voando dele não ser anulada quadro a quadro.
     s.becoDroneWaiting = true;
     s.droneActive = true;
-    s.drone.x = 13240;
+    s.drone.x = BECO_DRONE_X;
     s.drone.y = 170;
     s.drone.vx = 0; s.drone.vy = 0;
     s.drone.propAngle += 0.4;
@@ -935,7 +942,11 @@ export function updateFase2(
 
 function updateCamera(s: Fase2State, _dt: number): void {
   const p = s.player;
-  const targetX = p.x - CANVAS_W * CAMERA_LEAD_X;
+  // Na cena do beco a câmera enquadra a cena inteira (Prata/Jay atrás da
+  // caixa, homem e drone), inclusive no celular; fora dela, lead normal.
+  const targetX = s.scripted?.kind === 'beco'
+    ? BECO_SCENE_CENTER_X - CANVAS_W / 2
+    : p.x - CANVAS_W * CAMERA_LEAD_X;
   s.camera.x += (targetX - s.camera.x) * 0.12;
   if (s.camera.x < 0) s.camera.x = 0;
   const maxCam = FASE2_LEVEL_MAX_X - CANVAS_W;
@@ -1022,7 +1033,7 @@ function updateScripted(
     // O drone já está lá, mirando o homem quando eles chegam.
     s.droneActive = true;
     if (sc.t < 2400) {
-      s.drone.x += (13240 - s.drone.x) * 0.2;
+      s.drone.x += (BECO_DRONE_X - s.drone.x) * 0.2;
       s.drone.y += (170 - s.drone.y) * 0.2;
     } else {
       // Depois do tiro ele sai voando, sem ver Prata e Jay escondidos.
@@ -1034,7 +1045,7 @@ function updateScripted(
       // Sem gore: clarão, ele recua, cai de joelhos e depois no chão.
       s.victimStage = 1;
       s.shake = Math.max(s.shake, 3);
-      for (let i = 0; i < 6; i++) spawnP(12980, GY - 80, '#ffd9a0');
+      for (let i = 0; i < 6; i++) spawnP(BECO_VICTIM_X, GY - 80, '#ffd9a0');
       events.push('execShot');
     }
     if (prev < 1950 && sc.t >= 1950) s.victimStage = 2;
@@ -1306,7 +1317,7 @@ function updateJay(s: Fase2State, dt: number, deps: Fase2Deps): void {
   // Beco: ela corre (física) até o esconderijo e agacha ao lado do Prata.
   const beco = s.scripted?.kind === 'beco' || (s.trecho === 4 && !s.becoDone);
   const target = beco
-    ? { x: Math.min(Math.max(p.x - 70, 12550), 12695), y: GY } // ao lado do Prata no gatilho (12620), sem voltar para trás
+    ? { x: 12473, y: GY } // atrás da caixa (12560), ao lado do Prata — alvo dentro da caixa a fazia colar nela e teleportar para trás ao congelar
     : (s.becoDone && !s.guardaDone && s.trecho >= 4)
       ? { x: 13470, y: GY } // mantém a distância de tiro desde o início, sem colar no guarda
       : JAY_WAYPOINTS[Math.min(jay.wp, JAY_WAYPOINTS.length - 1)];
@@ -1974,15 +1985,15 @@ function drawWorld(ctx: CanvasRenderingContext2D, s: Fase2State, assets: Fase2Dr
   drawCustomPlatforms(ctx, s);
 
   // Homem de jaleco (beco) e guarda (esquina)
-  drawManInCoat(ctx, 12980, s.victimStage, assets);
+  drawManInCoat(ctx, BECO_VICTIM_X, s.victimStage, assets);
   if (s.scripted?.kind === 'beco' && s.scripted.t < 1500) {
     ctx.fillStyle = 'rgba(10,10,14,0.88)';
     ctx.strokeStyle = 'rgba(255,211,77,0.7)';
-    ctx.beginPath(); ctx.roundRect(12885, GY - 205, 190, 34, 8); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.roundRect(BECO_VICTIM_X - 95, GY - 205, 190, 34, 8); ctx.fill(); ctx.stroke();
     ctx.fillStyle = '#fff';
     ctx.font = 'bold 15px monospace';
     ctx.textAlign = 'center';
-    ctx.fillText(t('Não, por favor...'), 12980, GY - 183);
+    ctx.fillText(t('Não, por favor...'), BECO_VICTIM_X, GY - 183);
     ctx.textAlign = 'left';
   }
   if (s.trecho >= 4 && s.trecho <= 5) drawGuard(ctx, 13850, s.guardDown, s.guardLeg, assets, s.guardAim);
@@ -2196,7 +2207,7 @@ function drawCustomPlatforms(ctx: CanvasRenderingContext2D, s: Fase2State): void
       }
       continue;
     }
-    if ((plat.type === 'box' && plat.w < 150) || (plat.type === 'wall' && plat.x === 12750)) {
+    if ((plat.type === 'box' && plat.w < 150) || (plat.type === 'wall' && plat.x === BECO_BOX_X)) {
       // Caixas empilhadas ocupando a hitbox inteira, base rente ao chão
       const numCrates = Math.max(1, Math.round(plat.h / 55));
       const crateH = plat.h / numCrates;
