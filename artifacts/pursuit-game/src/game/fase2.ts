@@ -2509,6 +2509,14 @@ function drawJay(ctx: CanvasRenderingContext2D, s: Fase2State, assets: Fase2Draw
   let destYOffset = FOOT_OFFSET;
   let destXOffset = 0;
 
+  if (s.scripted?.kind === 'guarda' && s.scripted.t < 900 && assets.jayJumpSheet?.complete) {
+    const frame = s.scripted.t < 450 ? 0 : 1;
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(assets.jayJumpSheet, frame * 212, 0, 212, 150,
+      b.x + PLAYER_W / 2 - 88, b.y + PLAYER_H - 125, 177, 125);
+    ctx.imageSmoothingEnabled = true;
+    return;
+  }
   if (s.scripted?.kind === 'guarda' && s.scripted.t >= 900 && assets.jayActionSheet?.complete) { // antes: sprite de corrida/pulo, sem deslizar
     const t = s.scripted.t;
     const frame = t < 1100 ? 0 : t < 2300 ? 1 : 2; // saca, perna, cabeça
@@ -2538,7 +2546,7 @@ function drawJay(ctx: CanvasRenderingContext2D, s: Fase2State, assets: Fase2Draw
     const progress = Math.max(0, Math.min(1, 1 - b.rollTimer / 300));
     const frame = Math.min(3, Math.floor(progress * 4));
     sx = frame * 106;
-    dh = 175;
+    dh = 120;
     dw = Math.round(dh * (106 / 150));
     destYOffset = 55 + (frame === 0 ? 20 : 0); // anchor do rolamento (render.ts)
   } else if (!b.onGround) {
