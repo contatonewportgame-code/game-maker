@@ -391,6 +391,7 @@ export interface Fase2State {
     crouching: boolean; running: boolean; animTimer: number;
     body: Player; stuckMs: number; lastX: number; falls: number;
     hideMs: number; dashMs: number;
+    mirror: { t: number; keys: Keys }[];
   };
   speech: { text: string; until: number } | null;
   speechTriggers: SpeechTrigger[];
@@ -444,7 +445,7 @@ export function createFase2State(
     countdownMs: COUNTDOWN_MS, countdownStarted: false, aggressive: false,
     jay: {
       x: 320, y: GY, wp: 0, facingRight: true, crouching: false, running: false,
-      animTimer: 0, body: jayBody, stuckMs: 0, lastX: 320, falls: 0, hideMs: 0, dashMs: 0,
+      animTimer: 0, body: jayBody, stuckMs: 0, lastX: 320, falls: 0, hideMs: 0, dashMs: 0, mirror: [],
     },
     speech: null, speechTriggers: makeSpeech(),
     patrolDrone: { x: 2800, dir: 1 },
@@ -824,6 +825,7 @@ export function updateFase2(
   } else {
     // Combo dive ↓+Espaço é injetado pelo Game (mesmo da fase 1/treino).
     deps.updatePlayer(p, input.keys, s.platforms, dt, spawnP);
+    if (s.becoDone && !s.guardaDone) s.jay.mirror.push({ t: s.time, keys: { ...input.keys } });
     applyOil(s, dt);
   }
 
@@ -1259,6 +1261,19 @@ function updateJay(s: Fase2State, dt: number, deps: Fase2Deps): void {
   const b = jay.body;
   const p = s.player;
   jay.animTimer += dt;
+  if (s.becoDone && !s.guardaDone && !s.scripted) {
+    // Espelha o Prata com ~180ms de atraso: esquerda, direita, pulo.
+    while (jay.mirror.length > 1 && jay.mirror[1].t <= s.time - 180) jay.mirror.shift();
+    const mk = jay.mirror[0]?.t <= s.time - 180 ? jay.mirror[0].keys
+      : { left: false, right: false, up: false, down: false, space: false, shift: false, z: false, dive: false };
+    deps.updatePlayer(b, mk, s.platforms, dt,
+      (x, y, color) => deps.spawnParticle(s.particles, x, y, color));
+    jay.x = b.x + PLAYER_W / 2; jay.y = b.y + PLAYER_H;
+    jay.facingRight = b.facingRight;
+    jay.running = b.onGround && Math.abs(b.vx) > 1;
+    jay.crouching = b.forcedCrouch || b.isRolling;
+    return;
+  }
   if (s.becoDone && !s.guardaDone && b.x > 13470) { b.x = 13470; b.vx = Math.min(b.vx, 0); }
   if (s.doorOpen && !s.becoDone && p.x > DOOR_X - 300) {
     // Desde que a porta abre, ela sai da IA solta: caminha no chão ao
