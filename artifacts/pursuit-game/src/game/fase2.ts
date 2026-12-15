@@ -2546,9 +2546,9 @@ function drawJay(ctx: CanvasRenderingContext2D, s: Fase2State, assets: Fase2Draw
     const progress = Math.max(0, Math.min(1, 1 - b.rollTimer / 300));
     const frame = Math.min(3, Math.floor(progress * 4));
     sx = frame * 106;
-    dh = 120;
+    dh = 175; // igual ao rolamento do Prata
     dw = Math.round(dh * (106 / 150));
-    destYOffset = 30; // rolamento encostado no chão, sem afundar
+    destYOffset = 55 + (frame === 0 ? 20 : 0); // mesmo anchor do Prata
   } else if (!b.onGround) {
     img = assets.jayJumpSheet;
     sx = (b.vy < 0 ? 0 : 1) * 212;
