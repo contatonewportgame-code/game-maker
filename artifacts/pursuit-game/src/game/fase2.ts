@@ -1294,7 +1294,8 @@ function updateJay(s: Fase2State, dt: number, deps: Fase2Deps): void {
       b.x = 13050 + k * 420;
       b.y = GY - PLAYER_H - Math.sin(k * Math.PI) * 110;
       b.onGround = k >= 1;
-      jay.running = k < 0.35;
+      jay.running = k < 0.35; b.vy = k < 0.5 ? -5 : 5;
+      jay.x = b.x + PLAYER_W / 2; jay.y = b.y + PLAYER_H; jay.crouching = false;
     } else { b.x = 13470; b.y = GY - PLAYER_H; b.onGround = true; }
     b.vx = 0; b.vy = 0; b.isRolling = false;
     b.forcedCrouch = false; b.facingRight = true; b.state = 'idle';
@@ -2507,9 +2508,9 @@ function drawJay(ctx: CanvasRenderingContext2D, s: Fase2State, assets: Fase2Draw
   let destYOffset = FOOT_OFFSET;
   let destXOffset = 0;
 
-  if (s.scripted?.kind === 'guarda' && assets.jayActionSheet?.complete) {
+  if (s.scripted?.kind === 'guarda' && s.scripted.t >= 900 && assets.jayActionSheet?.complete) { // antes: sprite de corrida/pulo, sem deslizar
     const t = s.scripted.t;
-    const frame = t < 450 ? 0 : t < 1650 ? 1 : 2; // saca, perna, cabeça
+    const frame = t < 1100 ? 0 : t < 2300 ? 1 : 2; // saca, perna, cabeça
     ctx.imageSmoothingEnabled = false;
     ctx.drawImage(assets.jayActionSheet, frame * 190, 0, 190, 158,
       b.x + PLAYER_W / 2 - 95, GY - 158, 190, 158);
