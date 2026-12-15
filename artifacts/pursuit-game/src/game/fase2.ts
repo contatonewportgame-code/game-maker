@@ -1263,7 +1263,7 @@ function updateJay(s: Fase2State, dt: number, deps: Fase2Deps): void {
   if (s.doorOpen && !s.becoDone && p.x > DOOR_X - 300) {
     // Desde que a porta abre, ela sai da IA solta: caminha no chão ao
     // lado do Prata (sem pular) e para atrás da caixa com ele.
-    const tx = Math.min(p.x - 70, 12460);
+    const tx = 12460; // ponto fixo atrás da caixa: vai andando e espera o Prata
     b.x += Math.max(-2.2, Math.min(2.2, tx - b.x));
     b.vx = 0; b.vy = 0; b.y = GY - PLAYER_H; b.onGround = true;
     b.isRolling = false; b.forcedCrouch = Math.abs(tx - b.x) < 8;
