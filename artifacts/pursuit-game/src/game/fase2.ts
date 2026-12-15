@@ -1264,7 +1264,7 @@ function updateJay(s: Fase2State, dt: number, deps: Fase2Deps): void {
     // Desde que a porta abre, ela sai da IA solta: caminha no chão ao
     // lado do Prata (sem pular) e para atrás da caixa com ele.
     const tx = 12460; // ponto fixo atrás da caixa: vai andando e espera o Prata
-    b.x += Math.max(-5, Math.min(5, tx - b.x)); // corre na velocidade das pernas, sem escorregar
+    b.x += Math.max(-6.5, Math.min(6.5, tx - b.x)); // corre na velocidade das pernas, sem escorregar
     b.vx = 0; b.vy = 0; b.y = GY - PLAYER_H; b.onGround = true;
     b.isRolling = false; b.forcedCrouch = Math.abs(tx - b.x) < 8;
     b.facingRight = true; b.state = 'idle';
