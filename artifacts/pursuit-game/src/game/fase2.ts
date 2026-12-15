@@ -1072,9 +1072,9 @@ function updateScripted(
       for (let i = 0; i < 5; i++) spawnP(13850, GY - 30, '#ffd9a0');
     }
     if (prev < 1700 && sc.t >= 1700) {
-      s.guardAim = true; // caído, ele ameaça atirar nela
+      // continua ajoelhado: o segundo tiro é nessa posição
     }
-    if (prev < 2300 && sc.t >= 2300) {
+    if (prev < 1900 && sc.t >= 1900) {
       s.guardDown = true; // ela acerta a cabeça: ele cai de vez
       events.push('guardShot');
       events.push('guardShot');
