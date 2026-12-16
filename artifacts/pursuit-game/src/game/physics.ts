@@ -285,7 +285,7 @@ function resolvePlayerPlatform(
 
   // Canos baixos: em pé bate (hitbox), rolando/agachado passa por baixo.
   if (plat.isRollUnder) {
-    if (p.isRolling || p.forcedCrouch || p.isCrouching) return false;
+    if (p.isRolling) return false; // só rolando passa; em pé/agachado trava
     // em pé dentro da faixa do cano: empurra de volta p/ lado de onde veio
     if (p.x + p.w / 2 < hit.x + hit.w / 2) { p.x = hit.x - p.w; }
     else { p.x = hit.x + hit.w; }
