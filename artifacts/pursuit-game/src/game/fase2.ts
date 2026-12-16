@@ -955,7 +955,7 @@ export function updateFase2(
         if (s.radioMs < 900 && g.shootMs <= 0 && Math.abs(p.x - g.x) < 620) {
           g.shootMs = 850;
           const sx = g.x + g.dir * 26, sy = GY - 62;
-          s.bullets.push({ x: sx, y: sy, vx: g.dir * 9, vy: 0, age: 0 });
+          s.bullets.push({ x: sx, y: sy, vx: g.dir * 11, vy: 0, age: 0 });
           events.push('shot');
         }
       }
