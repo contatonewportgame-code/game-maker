@@ -381,13 +381,13 @@ export function generateFase2Level(): { platforms: Platform[]; door: Platform } 
 
     // ── Trecho 6 — túnel ──
     // Canos baixos: hitbox deixa 40px de folga — rolar/agachar passa.
-    P(16800, GY - 125, 260, 62, 'platform', {
-      isRollUnder: true, collisionBoxes: [{ x: 0, y: 0, w: 260, h: 85 }],
+    P(17300, GY - 125, 260, 62, 'platform', {
+      isRollUnder: true, collisionBoxes: [{ x: 0, y: 0, w: 260, h: 91 }], // só rolando/agachado
     }),
     P(17120, GY - 224, 54, 224, 'wall', { isLadder: true, hideRender: true }), // escada manutenção
     P(17060, GY - 224, 280, 14, 'platform', { oneWay: true }),
-    P(17700, GY - 125, 300, 62, 'platform', {
-      isRollUnder: true, collisionBoxes: [{ x: 0, y: 0, w: 300, h: 85 }],
+    P(18000, GY - 125, 300, 62, 'platform', {
+      isRollUnder: true, collisionBoxes: [{ x: 0, y: 0, w: 300, h: 91 }], // só rolando/agachado
     }),
 
     // ── Trecho 7 — viaduto ──
