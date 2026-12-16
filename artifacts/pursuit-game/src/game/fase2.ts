@@ -888,6 +888,16 @@ export function updateFase2(
   } else {
     // Combo dive ↓+Espaço é injetado pelo Game (mesmo da fase 1/treino).
     deps.updatePlayer(p, input.keys, s.platforms, dt, spawnP);
+    // Tubos do túnel: em pé bate de cara e para; só rolando passa.
+    if (!p.isRolling && p.y + PLAYER_H > GY - 40) {
+      for (const plat of s.platforms) {
+        if (plat.collisionH !== 85) continue;
+        if (p.x + PLAYER_W > plat.x && p.x < plat.x + plat.w) {
+          p.x = p.vx >= 0 ? plat.x - PLAYER_W : plat.x + plat.w;
+          p.vx = 0;
+        }
+      }
+    }
     if (s.becoDone && !s.guardaDone) s.jay.mirror.push({ t: s.time, keys: { ...input.keys } });
     applyOil(s, dt);
   }
