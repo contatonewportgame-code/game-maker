@@ -181,7 +181,7 @@ export const TRECHOS: TrechoDef[] = [
   { id: 4, startX: 12400, checkpointX: 12500, objective: 'Saia pelos fundos com a mochila cheia.', jayRespawn: { x: 12473, y: GROUND_Y } },
   { id: 5, startX: 13450, checkpointX: 13500, objective: 'CORRE!', jayRespawn: { x: 13700, y: GROUND_Y } },
   { id: 6, startX: 16500, checkpointX: 16580, objective: 'Atravesse o túnel. Role sob os canos.', jayRespawn: { x: 16800, y: GROUND_Y } },
-  { id: 7, startX: 18250, checkpointX: 18330, objective: 'Caminhe com a Jay até o fim do viaduto.', jayRespawn: { x: 18550, y: GROUND_Y } },
+  { id: 7, startX: 18650, checkpointX: 18720, objective: 'Caminhe com a Jay até o fim do viaduto.', jayRespawn: { x: 18850, y: GROUND_Y } }, // depois do 2º tubo (18300–18600): checkpoint em chão firme, fora da hitbox
 ];
 
 export function trechoAtX(x: number): number {
@@ -363,8 +363,10 @@ export function generateFase2Level(): { platforms: Platform[]; door: Platform } 
     P(10750, GY - 120, 420, 14, 'platform', { oneWay: true }),
     P(11300, GY - 212, 420, 14, 'platform', { oneWay: true }),
     P(11750, GY - 120, 380, 14, 'platform', { oneWay: true }),
-    P(10200, 196, 760, 14, 'platform', { oneWay: true }),     // mezanino
-    P(11200, 196, 760, 14, 'platform', { oneWay: true }),     // mezanino (vão no meio)
+    P(9900, 150, 300, 14, 'platform', { oneWay: true }),      // prateleiras altas intercaladas
+    P(10450, 150, 300, 14, 'platform', { oneWay: true }),
+    P(11000, 150, 300, 14, 'platform', { oneWay: true }),
+    P(11550, 150, 300, 14, 'platform', { oneWay: true }),
     P(9850, GY - 72, 96, 72, 'box'),                          // pilhas sob lona
     P(10450, GY - 112, 96, 112, 'box'),
     P(11050, GY - 72, 96, 72, 'box'),
@@ -1842,6 +1844,22 @@ function drawWorld(ctx: CanvasRenderingContext2D, s: Fase2State, assets: Fase2Dr
       ctx.beginPath(); ctx.moveTo(fx, 92); ctx.lineTo(fx, GY); ctx.stroke();
     }
   }
+  // Túnel: parede de ferrugem ao fundo
+  if (camX + CANVAS_W > 16450 && camX < 18700) {
+    ctx.fillStyle = '#2a1c12';
+    ctx.fillRect(16450, 60, 2250, GY - 60);
+    for (let fx = 16450; fx < 18700; fx += 90) {
+      ctx.fillStyle = (fx / 90) % 2 ? 'rgba(150,80,35,0.20)' : 'rgba(90,45,20,0.25)';
+      ctx.fillRect(fx, 60, 88, GY - 60);
+      ctx.fillStyle = 'rgba(190,110,50,0.16)';
+      ctx.fillRect(fx + 12, 120 + ((fx * 7) % 160), 40, 26);
+      ctx.fillRect(fx + 40, 240 + ((fx * 11) % 120), 30, 20);
+    }
+    ctx.strokeStyle = 'rgba(60,35,18,0.6)';
+    for (let fx = 16450; fx < 18700; fx += 90) {
+      ctx.beginPath(); ctx.moveTo(fx, 60); ctx.lineTo(fx, GY); ctx.stroke();
+    }
+  }
   // Túnel: teto baixo e arcos
   if (camX + CANVAS_W > 16300 && camX < 18400) {
     ctx.fillStyle = '#0b0a09';
@@ -2226,7 +2244,7 @@ function drawWorld(ctx: CanvasRenderingContext2D, s: Fase2State, assets: Fase2Dr
     const py = s.player.y - camY + PLAYER_H / 2;
     const vg = ctx.createRadialGradient(px, py, 90, px, py, 460);
     vg.addColorStop(0, 'rgba(0,0,0,0)');
-    vg.addColorStop(1, 'rgba(0,0,0,0.62)');
+    vg.addColorStop(1, 'rgba(0,0,0,0.22)');
     ctx.fillStyle = vg;
     ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
   }

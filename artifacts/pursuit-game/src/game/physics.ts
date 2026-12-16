@@ -286,6 +286,10 @@ function resolvePlayerPlatform(
   // Canos baixos: em pé bate (hitbox), só rolando passa por baixo.
   if (plat.isRollUnder) {
     if (p.isRolling) return false; // só rolando passa; em pé trava
+    // Agachado sob o cano (parou de rolar embaixo): sem empurrão p/ a ponta
+    // (era teleporte de até ~130px ao fim do rolamento); fica agachado e só
+    // sai rolando — o movimento agachado é barrado no updatePlayer.
+    if (p.forcedCrouch) return false;
     // Caindo sobre o cano: pousa em cima (sem empurrar p/ a ponta = teleporte).
     if (minOverlap === overlapTop && p.vy >= 0) {
       p.y = hit.y - ph;
@@ -565,7 +569,14 @@ export function updatePlayer(
 
   // ForcedCrouch: verifica a cada frame se ainda há bloqueio acima
   if (p.forcedCrouch) {
-    if (!prevOnGround) {
+    // Sob cano baixo, o frame em que o rolamento acaba deixa os pés acima do
+    // chão (y restaurado) — sem isto o agachamento caía nesse frame e a
+    // colisão do tubo empurrava o personagem p/ a ponta (teleporte).
+    const underPipe = platforms.some(plat => plat.isRollUnder &&
+      getPlatformCollisionRects(plat).some((hit) =>
+        rectOverlap(p.x + 1, p.y - (PLAYER_H - PLAYER_ROLL_H), p.w - 2, PLAYER_H, hit.x, hit.y, hit.w, hit.h)
+      ));
+    if (!prevOnGround && !underPipe) {
       p.forcedCrouch = false;
     } else {
       const expandH = PLAYER_H - PLAYER_ROLL_H;
@@ -885,9 +896,20 @@ export function updatePlayer(
       // During dive jump: maintain boosted speed with minimal deceleration
       p.vx *= 0.995;
     } else if (!p.isRolling) {
+      // Agachado sob cano baixo (tubo do túnel): direção sozinha não anda —
+      // só sai rolando (↓+frente ou shift+frente), senão o obstáculo de
+      // rolar vira passagem agachada na velocidade de corrida.
+      const crouchUnderPipe = p.forcedCrouch && platforms.some(plat =>
+        plat.isRollUnder && getPlatformCollisionRects(plat).some((hit) =>
+          rectOverlap(p.x + 1, p.y - (PLAYER_H - PLAYER_ROLL_H), p.w - 2, PLAYER_H, hit.x, hit.y, hit.w, hit.h)
+        ));
       // Velocidade máxima reduzida após escalar parede alta (penalidade de esforço)
       const effectiveSpeed = PLAYER_SPEED * p.wallClimbJumpPenalty;
-      if (keys.left) {
+      if (crouchUnderPipe) {
+        p.vx = 0;
+        if (keys.left) p.facingRight = false;
+        else if (keys.right) p.facingRight = true;
+      } else if (keys.left) {
         p.vx = -effectiveSpeed;
         p.facingRight = false;
       } else if (keys.right) {
@@ -1010,6 +1032,12 @@ export function updatePlayer(
     if (keys.down && prevOnGround && !p.isRolling && !p.isClimbing &&
         (p.state as string) !== 'hurt' && (p.state as string) !== 'dead' &&
         (keys.left || keys.right || Math.abs(p.vx) > 1)) {
+      // Saindo do agachamento sob o tubo parado: o autoRoll preserva o
+      // momento (zero) — sem impulso ele rolaria no lugar, preso.
+      if (p.forcedCrouch && Math.abs(p.vx) < PLAYER_SPEED && (keys.left || keys.right)) {
+        p.vx = keys.right ? PLAYER_SPEED : -PLAYER_SPEED;
+        p.facingRight = keys.right;
+      }
       p.forcedCrouch = false;
       p.y += PLAYER_H - PLAYER_ROLL_H;
       p.isRolling = true;
