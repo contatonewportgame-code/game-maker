@@ -261,7 +261,7 @@ const CAMERAS: Fase2Camera[] = [
   // Trecho 2 — luz da torre sobre o telhado (feixe pálido, sem cor neon)
   { x: 8980, y: 26, baseAngle: Math.PI / 2, amp: 0.55, speed: 0.0007, phase: 0.6, range: 420, halfAngle: 0.30, rate: 700, kind: 'torre' },
   // Trecho 3 — interior
-  { x: 10850, y: 122, baseAngle: Math.PI / 2, amp: 0.8, speed: 0.00085, phase: 2.0, range: 430, halfAngle: 0.37, rate: 700, kind: 'camera' },
+  { x: 10850, y: 122, baseAngle: Math.PI / 2, amp: 0.8, speed: 0.00085, phase: 2.0, range: 430, halfAngle: 0.37, rate: 110, kind: 'camera' } // galpão: dá pra atravessar correndo,
 ];
 
 const SENSORS: Fase2Sensor[] = [
@@ -608,7 +608,7 @@ export function detectionRateAt(s: Fase2State): number {
     const crouched = p.isCrouching || p.forcedCrouch;
     const effTop = crouched ? GY - 30 : top;
     if (cx >= sen.x1 && cx <= sen.x2 && effTop <= sen.y && p.y + PLAYER_H >= sen.y) {
-      rate = Math.max(rate, 1000);
+      rate = Math.max(rate, sen.x1 > 9000 ? 110 : 1000); // laser do galpão menos agressivo
     }
   }
   // Drone de patrulha (trecho 1): luz de busca apontada p/ baixo-frente
