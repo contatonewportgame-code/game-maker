@@ -198,7 +198,7 @@ export interface Fase2Sensor {
   period: number; phase: number;      // pisca: ativo 62% do ciclo
 }
 
-export interface Fase2Package { x: number; y: number; taken: boolean }
+export interface Fase2Package { x: number; y: number; taken: boolean; daJay?: boolean }
 export interface HideZone { x: number; y: number; w: number; h: number; label: 'lona' | 'sombra' | 'cobertura' }
 
 // Coberturas do tutorial (pneus/lixeira/caçamba em pixel art): objetos de
@@ -351,6 +351,8 @@ export function generateFase2Level(): { platforms: Platform[]; door: Platform } 
     P(10750, GY - 120, 420, 14, 'platform', { oneWay: true }),
     P(11300, GY - 212, 420, 14, 'platform', { oneWay: true }),
     P(11750, GY - 120, 380, 14, 'platform', { oneWay: true }),
+    P(10200, 196, 760, 14, 'platform', { oneWay: true }),     // mezanino
+    P(11200, 196, 760, 14, 'platform', { oneWay: true }),     // mezanino (vão no meio)
     P(9850, GY - 72, 96, 72, 'box'),                          // pilhas sob lona
     P(10450, GY - 112, 96, 112, 'box'),
     P(11050, GY - 72, 96, 72, 'box'),
@@ -398,8 +400,8 @@ function makePackages(): Fase2Package[] {
   return [
     { x: 9750, y: GY - 26, taken: false },        // chão, atrás das caixas
     { x: 9960, y: GY - 120 - 26, taken: false },  // prateleira baixa
-    { x: 10480, y: GY - 212 - 26, taken: false },  // prateleira alta
-    { x: 11460, y: GY - 212 - 26, taken: false },  // prateleira alta
+    { x: 10480, y: GY - 212 - 26, taken: false, daJay: true },  // prateleira alta (Jay)
+    { x: 11460, y: GY - 212 - 26, taken: false, daJay: true },  // prateleira alta (Jay)
     { x: 11920, y: GY - 120 - 26, taken: false }, // perto da saída
   ];
 }
@@ -664,8 +666,10 @@ export function collectPackagesNear(s: Fase2State, events: Fase2Event[]): void {
   const p = s.player;
   for (const pkg of s.packages) {
     if (pkg.taken) continue;
-    if (Math.abs(p.x + PLAYER_W / 2 - (pkg.x + 14)) < 34 &&
-        Math.abs(p.y + PLAYER_H / 2 - (pkg.y + 13)) < 46) {
+    // Jay recolhe os kits dela quando passa perto, deixando os do Prata.
+    const quem = pkg.daJay ? s.jay.body : p;
+    if (Math.abs(quem.x + PLAYER_W / 2 - (pkg.x + 14)) < 34 &&
+        Math.abs(quem.y + PLAYER_H / 2 - (pkg.y + 13)) < 46) {
       pkg.taken = true;
       s.packagesCollected++;
       events.push('collect');
@@ -2074,7 +2078,7 @@ function drawWorld(ctx: CanvasRenderingContext2D, s: Fase2State, assets: Fase2Dr
     ctx.fillRect(pkg.x, pkg.y + bob, 28, 24);
     ctx.strokeStyle = '#8a7a5c';
     ctx.strokeRect(pkg.x, pkg.y + bob, 28, 24);
-    ctx.fillStyle = '#b03a30';
+    ctx.fillStyle = pkg.daJay ? '#c9a24a' : '#b03a30';
     ctx.fillRect(pkg.x + 11, pkg.y + 5 + bob, 6, 14);
     ctx.fillRect(pkg.x + 7, pkg.y + 9 + bob, 14, 6);
     ctx.fillStyle = 'rgba(255,220,150,0.85)';
