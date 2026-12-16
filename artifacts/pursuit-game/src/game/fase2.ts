@@ -973,6 +973,10 @@ export function updateFase2(
   if (s.droneActive && !s.scripted && !s.becoDroneWaiting && !s.knifeDone) { // destroço não persegue
     const bulletsBefore = s.bullets.length;
     const shake = deps.updateDrone(s.drone, p, s.bullets, dt, spawnP, s.platforms);
+    for (let bi = bulletsBefore; bi < s.bullets.length; bi++) {
+      const nb = s.bullets[bi]; const sp = Math.hypot(nb.vx, nb.vy) || 1;
+      nb.vx = nb.vx / sp * 15; nb.vy = nb.vy / sp * 15; // tiro do drone fase 2: 15
+    }
     if (s.bullets.length > bulletsBefore) {
       events.push('shot');
       if (s.hostile && !s.fugaDrone && !s.aggressive) s.drone.shootTimer += 450;
