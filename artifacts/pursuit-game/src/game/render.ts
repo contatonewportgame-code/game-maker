@@ -3679,7 +3679,7 @@ export function drawPlayer(
   }
 
   // Same-level landing/manual crouch — frame 0 of roll sheet, no roll
-  if (!p.autoRoll && (p.landingCrouch || p.isCrouching) && rollSheetImg && rollSheetImg.complete && rollSheetImg.naturalWidth > 0) {
+  if (!p.autoRoll && (p.landingCrouch || p.isCrouching || p.forcedCrouch) && rollSheetImg && rollSheetImg.complete && rollSheetImg.naturalWidth > 0) {
     const ovCr = poseOverrides?.crouch;
     const dh = ovCr?.dh ?? ROLL_SHEET.displayH;
     const dw = ovCr?.dw ?? ROLL_SHEET.displayW;

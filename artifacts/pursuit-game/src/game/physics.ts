@@ -543,10 +543,11 @@ export function updatePlayer(
         if (blocker?.isRollUnder && (keys.left || keys.right) && Math.abs(p.vx) > 1) {
           p.isRolling = true;
           p.autoRoll = true;
-          p.rollTimer = 120;
+          p.rollTimer = 300; // frames mais lentos sob o tubo
           p.state = 'roll';
         } else if (blocker) {
           p.forcedCrouch = true;
+          p.y -= expandH; // agachado sem afundar
           p.vx = 0;
           p.state = 'idle';
         } else {
