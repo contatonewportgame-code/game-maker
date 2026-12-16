@@ -363,10 +363,6 @@ export function generateFase2Level(): { platforms: Platform[]; door: Platform } 
     P(10750, GY - 120, 420, 14, 'platform', { oneWay: true }),
     P(11300, GY - 212, 420, 14, 'platform', { oneWay: true }),
     P(11750, GY - 120, 380, 14, 'platform', { oneWay: true }),
-    P(9900, 150, 300, 14, 'platform', { oneWay: true }),      // prateleiras altas intercaladas
-    P(10450, 150, 300, 14, 'platform', { oneWay: true }),
-    P(11000, 150, 300, 14, 'platform', { oneWay: true }),
-    P(11550, 150, 300, 14, 'platform', { oneWay: true }),
     P(9850, GY - 72, 96, 72, 'box'),                          // pilhas sob lona
     P(10450, GY - 112, 96, 112, 'box'),
     P(11050, GY - 72, 96, 72, 'box'),
