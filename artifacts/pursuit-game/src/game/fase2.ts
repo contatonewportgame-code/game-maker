@@ -884,7 +884,7 @@ export function updateFase2(
 
   // Porta dos fundos desliza quando liberada; mensagem se tentar antes.
   if (s.doorOpen && s.door.y > 108 - (GY - 108)) {
-    s.door.y = Math.max(108 - (GY - 108), s.door.y - dt * 0.22);
+    s.door.y = Math.max(92 - (GY - 92), s.door.y - dt * 0.22);
   }
   if (!s.doorOpen && p.x > DOOR_X - 240 && s.time > s.doorMsgUntil) {
     s.doorMsgUntil = s.time + 4200;
