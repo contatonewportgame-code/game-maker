@@ -151,6 +151,17 @@ const JALECO_T = {
 } as const;
 const GUARDA_TRIGGER_X = 13180; // Prata para atrás da caixa e observa o guarda vindo // depois da caixa (13280–13372): automático ao pular a caixa, Jay toma a frente
 const KNIFE_TRIGGER_X = 16280;
+// Linha do tempo (ms) da cena da faca no drone de apoio.
+const FACA_T = {
+  draw: 0,        // Jay saca a faca
+  windup: 350,    // arma o braço
+  release: 650,   // solta a faca
+  impact: 1150,   // faca crava na lente
+  fall: 1250,     // drone começa a cair girando
+  dead: 2300,     // destroço no chão, faca cravada
+  line: 2450,     // fala da Jay
+  end: 3400,
+} as const;
 const COUNTDOWN_MS = 5 * 60 * 1000;    // "cinco minutos, e a gente sai"
 
 export interface TrechoDef {
@@ -872,7 +883,7 @@ export function updateFase2(
     s.scripted = { kind: 'guarda', t: 0 };
   } else if (!s.scripted && s.guardaDone && !s.knifeDone && p.x >= KNIFE_TRIGGER_X && p.onGround) { // onGround: cruzar pulando não congela o Prata no ar
     s.scripted = { kind: 'faca', t: 0 };
-    s.knife = { x: s.jay.x, y: s.jay.y - 40, tx: s.drone.x + DRONE_W / 2, ty: s.drone.y + DRONE_H / 2, t: 0 };
+    s.knife = null; // nasce na mão dela no FACA_T.release
   }
 
   if (s.scripted) {
@@ -945,7 +956,7 @@ export function updateFase2(
   }
 
   // Drone hostil / de apoio: movimento e tiro do updateDrone da fase 1.
-  if (s.droneActive && !s.scripted && !s.becoDroneWaiting) {
+  if (s.droneActive && !s.scripted && !s.becoDroneWaiting && !s.knifeDone) { // destroço não persegue
     const bulletsBefore = s.bullets.length;
     const shake = deps.updateDrone(s.drone, p, s.bullets, dt, spawnP, s.platforms);
     if (s.bullets.length > bulletsBefore) {
@@ -1156,47 +1167,44 @@ function updateScripted(
       s.drone.shootTimer = 900;
     }
   } else if (sc.kind === 'faca') {
-    if (s.knife) {
-      s.knife.t += dt;
-      const f = Math.min(1, s.knife.t / 420);
-      s.knife.x += (s.knife.tx - s.knife.x) * 0.22;
-      s.knife.y += (s.knife.ty - s.knife.y) * 0.22;
-      if (f >= 1 && prev < 460) {
-        events.push('knife');
-        s.shake = Math.max(s.shake, 5);
-        for (let i = 0; i < 10; i++) spawnP(s.drone.x + DRONE_W / 2, s.drone.y + DRONE_H / 2, '#ffb060');
-      }
+    if (prev < FACA_T.release && sc.t >= FACA_T.release) {
+      s.knife = { x: s.jay.body.x + PLAYER_W / 2 + 30, y: GY - 92, tx: s.drone.x + DRONE_W / 2, ty: s.drone.y + DRONE_H / 2, t: 0 };
     }
-    if (sc.t >= 460) {
-      // Drone cai girando até o chão, com a faca cravada na lente:
-      // ela acompanha a queda, não fica flutuando no ponto do impacto.
+    if (s.knife && sc.t < FACA_T.impact) {
+      const k = Math.max(0, Math.min(1, (sc.t - FACA_T.release) / (FACA_T.impact - FACA_T.release)));
+      const sx = s.jay.body.x + PLAYER_W / 2 + 30, sy = GY - 92;
+      s.knife.x = sx + (s.knife.tx - sx) * k;
+      s.knife.y = sy + (s.knife.ty - sy) * k - Math.sin(k * Math.PI) * 26; // arco leve
+    }
+    if (prev < FACA_T.impact && sc.t >= FACA_T.impact) {
+      events.push('knife');
+      s.shake = Math.max(s.shake, 5);
+      for (let i = 0; i < 12; i++) spawnP(s.drone.x + DRONE_W / 2, s.drone.y + DRONE_H / 2, '#ffb060');
+    }
+    if (sc.t >= FACA_T.fall && sc.t < FACA_T.dead) {
       s.drone.y = Math.min(GY - DRONE_H, s.drone.y + dt * 0.42);
       s.drone.x += dt * 0.08;
-      if (s.knife) {
-        s.knife.x = s.drone.x + DRONE_W / 2;
-        s.knife.y = s.drone.y + DRONE_H / 2;
-      }
       s.drone.wobble = Math.sin(sc.t * 0.05) * 0.7;
       s.drone.propAngle += 0.08;
+      if (s.knife) { s.knife.x = s.drone.x + DRONE_W / 2; s.knife.y = s.drone.y + DRONE_H / 2; }
       if (Math.floor(sc.t / 120) !== Math.floor(prev / 120)) {
         spawnP(s.drone.x + DRONE_W / 2, s.drone.y, 'rgba(90,90,95,0.9)');
       }
     }
-    if (sc.t >= 1750) {
+    if (prev < FACA_T.line && sc.t >= FACA_T.line) say(s, 'Sem olho, sem caça. Anda.', 3000);
+    if (sc.t >= FACA_T.end) {
       s.scripted = null;
       s.knifeDone = true;
       s.fugaDrone = false;
       s.hostile = false;
-      s.droneActive = false;
+      // Mesmo drone, agora destroço no chão (desenhado pelo drawDrone real)
+      s.drone.y = GY - DRONE_H;
+      s.drone.wobble = 0.45;
       s.droneDown = { x: s.drone.x, y: GY - DRONE_H };
-      if (s.knife) { // cravada no destroço, parada
-        s.knife.x = s.drone.x + DRONE_W / 2;
-        s.knife.y = GY - DRONE_H / 2;
-      }
+      if (s.knife) { s.knife.x = s.drone.x + DRONE_W / 2; s.knife.y = GY - DRONE_H / 2; }
       s.bullets = [];
       s.alert = Math.min(s.alert, 20);
       s.checkpointTrecho = Math.max(s.checkpointTrecho, 6);
-      say(s, 'Sem olho, sem caça. Anda.', 3000);
       events.push('checkpoint');
     }
   }
@@ -2158,11 +2166,11 @@ function drawWorld(ctx: CanvasRenderingContext2D, s: Fase2State, assets: Fase2Dr
   drawJay(ctx, s, assets);
 
   // Drone derrubado + faca
-  if (s.droneDown) drawSimpleDrone(ctx, s.droneDown.x + DRONE_W / 2, s.droneDown.y + DRONE_H / 2, 1, true);
+  if (s.droneDown && !s.droneActive) { /* destroço desenhado pelo drawDrone real */ }
   if (s.knife) {
     ctx.save();
     ctx.translate(s.knife.x, s.knife.y);
-    ctx.rotate(s.scripted?.kind === 'faca' && s.scripted.t < 460 ? s.time * 0.045 : -0.6); // gira voando; cravada, parada
+    ctx.rotate(s.scripted?.kind === 'faca' && s.scripted.t < FACA_T.impact ? s.time * 0.045 : -0.6); // gira voando; cravada, parada
     ctx.strokeStyle = 'rgba(223,230,238,0.35)';
     ctx.lineWidth = 5;
     ctx.beginPath(); ctx.arc(0, 0, 13, 0, Math.PI * 1.4); ctx.stroke();
@@ -2688,6 +2696,14 @@ function drawJay(ctx: CanvasRenderingContext2D, s: Fase2State, assets: Fase2Draw
       const [mx, my] = flashLow ? JAY_MUZZLE_LOW : JAY_MUZZLE_HIGH;
       drawMuzzleFlash(ctx, dx + mx, dy + my, flashLow ? 0.35 : 0);
     }
+    return;
+  }
+  if (s.scripted?.kind === 'faca' && assets.jayActionSheet?.complete) {
+    const frame = s.scripted.t < FACA_T.windup ? 0 : s.scripted.t < FACA_T.release ? 1 : 2;
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(assets.jayActionSheet, frame * 190, 0, 190, 158,
+      b.x + PLAYER_W / 2 - 95, GY - 158, 190, 158);
+    ctx.imageSmoothingEnabled = true;
     return;
   }
   if (b.isWallClimbUp || b.isWallHanging || b.isClimbing || b.isWallRunning) {
