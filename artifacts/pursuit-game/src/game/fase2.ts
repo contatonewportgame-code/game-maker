@@ -689,7 +689,7 @@ export function collectPackagesNear(s: Fase2State, events: Fase2Event[]): void {
       pkg.taken = true;
       s.packagesCollected++;
       events.push('collect');
-      if (s.packagesCollected >= 5 && !s.doorOpen) {
+      if (s.packagesCollected >= 5 && !s.doorOpen && Math.abs(s.jay.body.x - DOOR_X) < 420) {
         s.doorOpen = true;
         events.push('door');
         say(s, 'Mochila cheia. Sai pelos fundos — agora.', 3400);
@@ -902,6 +902,10 @@ export function updateFase2(
   if (s.doorOpen && s.door.y > 108 - (GY - 108)) {
     s.door.y = Math.max(92 - (GY - 92), s.door.y - dt * 0.22);
   }
+  if (!s.doorOpen && s.packagesCollected >= 5 && Math.abs(s.jay.body.x - DOOR_X) < 420) {
+    s.doorOpen = true; events.push('door');
+    say(s, 'Mochila cheia. Sai pelos fundos — agora.', 3400);
+  }
   if (!s.doorOpen && p.x > DOOR_X - 240 && s.time > s.doorMsgUntil) {
     s.doorMsgUntil = s.time + 4200;
     say(s, `${t('Ainda faltam')} ${5 - s.packagesCollected} ${t('pacotes. Não saio sem todos.')}`, 3000);
@@ -951,7 +955,7 @@ export function updateFase2(
         if (s.radioMs < 900 && g.shootMs <= 0 && Math.abs(p.x - g.x) < 620) {
           g.shootMs = 850;
           const sx = g.x + g.dir * 26, sy = GY - 62;
-          s.bullets.push({ x: sx, y: sy, vx: g.dir * 1.4, vy: 0, age: 0 });
+          s.bullets.push({ x: sx, y: sy, vx: g.dir * 9, vy: 0, age: 0 });
           events.push('shot');
         }
       }
