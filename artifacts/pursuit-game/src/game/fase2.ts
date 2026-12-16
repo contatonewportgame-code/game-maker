@@ -973,9 +973,13 @@ export function updateFase2(
   if (s.droneActive && !s.scripted && !s.becoDroneWaiting && !s.knifeDone) { // destroço não persegue
     const bulletsBefore = s.bullets.length;
     const shake = deps.updateDrone(s.drone, p, s.bullets, dt, spawnP, s.platforms);
+    // Drone fase 2 mais rápido/agressivo: perseguição extra + tiro frequente
+    s.drone.x += Math.sign(p.x - s.drone.x) * Math.min(Math.abs(p.x - s.drone.x), dt * 0.09);
+    s.drone.y += Math.sign((p.y - 130) - s.drone.y) * Math.min(Math.abs((p.y - 130) - s.drone.y), dt * 0.05);
+    s.drone.shootTimer -= dt * 0.7;
     for (let bi = bulletsBefore; bi < s.bullets.length; bi++) {
       const nb = s.bullets[bi]; const sp = Math.hypot(nb.vx, nb.vy) || 1;
-      nb.vx = nb.vx / sp * 15; nb.vy = nb.vy / sp * 15; // tiro do drone fase 2: 15
+      nb.vx = nb.vx / sp * 15 + p.vx * 0.35; nb.vy = nb.vy / sp * 15; // 15 + mira preditiva
     }
     if (s.bullets.length > bulletsBefore) {
       events.push('shot');
