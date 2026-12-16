@@ -2097,15 +2097,15 @@ function drawWorld(ctx: CanvasRenderingContext2D, s: Fase2State, assets: Fase2Dr
     const gx = s.guardLeg || s.guardDown ? GUARD_STOP_X
       : gsc ? Math.max(GUARD_STOP_X, 13850 - gsc.t * (200 / GUARDA_T.shot1)) : 13850;
     drawGuard(ctx, gx, s.guardDown, s.guardLeg, assets, s.guardAim, guardKillFrame(s), walking ? 13850 - gx : 0);
-    if (gsc && gsc.t >= GUARDA_T.aim + 100 && gsc.t < GUARDA_T.shot2) {
-      // Ajoelhado, ele aponta o fuzil para a Jay
+    if (gsc && gsc.t >= 500 && gsc.t < GUARDA_T.shot1) { // ele avista a Jay e manda parar, antes de levar o tiro
+      // Vindo, ele avista a Jay e manda ela parar
       ctx.fillStyle = 'rgba(10,10,14,0.88)';
       ctx.strokeStyle = 'rgba(255,211,77,0.7)';
       ctx.beginPath(); ctx.roundRect(GUARD_STOP_X - 80, GY - 165, 160, 34, 8); ctx.fill(); ctx.stroke();
       ctx.fillStyle = '#fff';
       ctx.font = 'bold 15px monospace';
       ctx.textAlign = 'center';
-      ctx.fillText(t('Fica parada!'), GUARD_STOP_X, GY - 143);
+      ctx.fillText(t('Não se mexa!'), GUARD_STOP_X, GY - 143);
       ctx.textAlign = 'left';
     }
   }

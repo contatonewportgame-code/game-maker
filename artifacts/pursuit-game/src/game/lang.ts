@@ -168,7 +168,7 @@ const EN: Record<string, string> = {
   'Abaixa. Não faz barulho.': 'Get down. No noise.',
   'Não, por favor...': 'No, please...',
   'Se continuar olhando, vai ser o próximo.': "Keep looking and you'll be next.",
-  'Fica parada!': 'Freeze!',
+  'Não se mexa!': "Don't move!",
   'Ele chamou reforço. O drone vem logo atrás — CORRE!': 'He called backup. The drone is right behind us — RUN!',
   'CORRE!': 'RUN!',
   'Sem olho, sem caça. Anda.': 'No eye, no hunt. Move.',
