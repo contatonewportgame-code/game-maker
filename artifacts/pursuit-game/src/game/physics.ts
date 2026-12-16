@@ -283,6 +283,14 @@ function resolvePlayerPlatform(
     return false;
   }
 
+  // Canos baixos: em pé bate (hitbox), rolando/agachado passa por baixo.
+  if (plat.isRollUnder) {
+    if (p.isRolling || p.forcedCrouch || p.isCrouching) return false;
+    if (minOverlap === overlapLeft && p.vx >= 0) { p.x = hit.x - p.w; p.vx = 0; p.touchingWall = true; }
+    else if (minOverlap === overlapRight && p.vx <= 0) { p.x = hit.x + hit.w; p.vx = 0; p.touchingWall = true; }
+    return false;
+  }
+
   // Plataformas one-way: colisão apenas pelo topo (fundo e lados são transparentes).
   // Usado em lajes de telhado para que o jogador possa pular de baixo e pousar em cima.
   if (plat.oneWay) {

@@ -301,7 +301,7 @@ const JAY_WAYPOINTS: { x: number; y: number }[] = [
   { x: 11950, y: GROUND_Y },                                            // T3 espera na saída
   { x: 12473, y: GROUND_Y },                                            // T4 ao lado do Prata, atrás das caixas
   { x: 13760, y: GROUND_Y }, { x: 15600, y: GROUND_Y }, { x: 16360, y: GROUND_Y }, // T5 fuga
-  { x: 17000, y: GROUND_Y }, { x: 17950, y: GROUND_Y },                 // T6 túnel
+  { x: 17000, y: GROUND_Y }, { x: 18150, y: GROUND_Y },                 // T6 túnel (pula a água)
   { x: 18850, y: GROUND_Y }, { x: 19360, y: GROUND_Y },                 // T7 viaduto
 ];
 
@@ -1547,7 +1547,7 @@ function updateJay(s: Fase2State, dt: number, deps: Fase2Deps): void {
     } else if (b.onGround && wp.y < feetY - 36 && Math.abs(dx) < 210) {
       keys.space = true; // alvo acima (canos/telhado/prateleira)
     } else if (b.onGround && wp.y <= feetY + 24 &&
-               !jaySupportAt(s, cx + dir * 46, feetY)) {
+               !jaySupportAt(s, cx + dir * 72, feetY)) {
       keys.space = true; // buraco à frente: pula (não despenca)
     }
     // No ar encostada na parede: segura ↑+frente — wall-run vira escalada
