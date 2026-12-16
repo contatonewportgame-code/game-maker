@@ -2096,7 +2096,7 @@ function drawWorld(ctx: CanvasRenderingContext2D, s: Fase2State, assets: Fase2Dr
     const walking = !!gsc && gsc.t < GUARDA_T.shot1 && !s.guardLeg && !s.guardDown;
     const gx = s.guardLeg || s.guardDown ? GUARD_STOP_X
       : gsc ? Math.max(GUARD_STOP_X, 13850 - gsc.t * (200 / GUARDA_T.shot1)) : 13850;
-    drawGuard(ctx, gx, s.guardDown, s.guardLeg, assets, s.guardAim, guardKillFrame(s), walking ? gsc!.t + 1 : 0);
+    drawGuard(ctx, gx, s.guardDown, s.guardLeg, assets, s.guardAim, guardKillFrame(s), walking ? 13850 - gx : 0);
     if (gsc && gsc.t >= GUARDA_T.aim + 100 && gsc.t < GUARDA_T.shot2) {
       // Ajoelhado, ele aponta o fuzil para a Jay
       ctx.fillStyle = 'rgba(10,10,14,0.88)';
@@ -2553,7 +2553,7 @@ function drawGuard(ctx: CanvasRenderingContext2D, x: number, down: boolean, leg 
     ctx.translate(x, GY);
     ctx.scale(-1, 1); // virado para a Jay
     ctx.imageSmoothingEnabled = false;
-    const walkFrame = walkT > 0 ? Math.floor(walkT / 110) % 8 : 2; // anda até a Jay
+    const walkFrame = walkT > 0 ? Math.floor(walkT / 9.4) % 8 : 2; // walkT = px andados; passada casada com o corpo
     if (down) {
       ctx.rotate(-Math.PI / 2);
       ctx.drawImage(sheet, 2 * 190, 0, 190, 158, -20, -118, 142, 118);
