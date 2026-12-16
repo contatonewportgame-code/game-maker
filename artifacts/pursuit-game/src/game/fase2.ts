@@ -381,14 +381,10 @@ export function generateFase2Level(): { platforms: Platform[]; door: Platform } 
 
     // ── Trecho 6 — túnel ──
     // Canos baixos: hitbox deixa 40px de folga — rolar/agachar passa.
-    P(17300, GY - 125, 260, 62, 'platform', {
-      isRollUnder: true, collisionBoxes: [{ x: 0, y: 0, w: 260, h: 91 }], // só rolando/agachado
-    }),
+    P(17300, GY - 125, 260, 62, 'platform', { collisionH: 85 }), // igual sacada fase 1: fundo GY-40, só rolando
     P(17120, GY - 224, 54, 224, 'wall', { isLadder: true, hideRender: true }), // escada manutenção
     P(17060, GY - 224, 280, 14, 'platform', { oneWay: true }),
-    P(18300, GY - 125, 300, 62, 'platform', {
-      isRollUnder: true, collisionBoxes: [{ x: 0, y: 0, w: 300, h: 91 }], // só rolando/agachado
-    }),
+    P(18300, GY - 125, 300, 62, 'platform', { collisionH: 85 }), // igual sacada fase 1
 
     // ── Trecho 7 — viaduto ──
     P(19000, GY - 46, 120, 46, 'obstacle'),                   // destroço no deck
@@ -1535,7 +1531,7 @@ function updateJay(s: Fase2State, dt: number, deps: Fase2Deps): void {
     const wall = jayWallAhead(s, dir);
     const wallH = wall ? feetY - wall.top : 0;
     // Cano baixo do túnel à frente/sobre ela: rola por baixo (↓+frente).
-    const lowPipe = s.platforms.some(plat => plat.isRollUnder &&
+    const lowPipe = s.platforms.some(plat => plat.collisionH === 85 &&
       cx + dir * 54 >= plat.x && cx + dir * 54 <= plat.x + plat.w &&
       Math.abs(feetY - GY) < 30);
     if (lowPipe && b.onGround && !b.isRolling) {
@@ -2436,7 +2432,7 @@ function drawCustomPlatforms(ctx: CanvasRenderingContext2D, s: Fase2State): void
       continue;
     }
     if (plat.type !== 'platform') continue;
-    if (plat.isRollUnder) {
+    if (plat.isRollUnder || plat.collisionH === 85) {
       // Canos baixos do túnel
       for (const off of [8, 34]) {
         ctx.fillStyle = '#33302c';
