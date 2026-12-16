@@ -1169,11 +1169,11 @@ function updateScripted(
     }
   } else if (sc.kind === 'faca') {
     if (prev < FACA_T.release && sc.t >= FACA_T.release) {
-      s.knife = { x: s.jay.body.x + PLAYER_W / 2 - 30, y: GY - 92, tx: s.drone.x + DRONE_W / 2, ty: s.drone.y + DRONE_H / 2, t: 0 };
+      s.knife = { x: s.jay.body.x + PLAYER_W / 2 + (s.drone.x + DRONE_W / 2 >= s.jay.body.x + PLAYER_W / 2 ? 58 : -58), y: GY - 80, tx: s.drone.x + DRONE_W / 2, ty: s.drone.y + DRONE_H / 2, t: 0 };
     }
     if (s.knife && sc.t < FACA_T.impact) {
       const k = Math.max(0, Math.min(1, (sc.t - FACA_T.release) / (FACA_T.impact - FACA_T.release)));
-      const sx = s.jay.body.x + PLAYER_W / 2 - 30, sy = GY - 92;
+      const sx = s.jay.body.x + PLAYER_W / 2 + (s.drone.x + DRONE_W / 2 >= s.jay.body.x + PLAYER_W / 2 ? 58 : -58), sy = GY - 80;
       s.knife.x = sx + (s.knife.tx - sx) * k;
       s.knife.y = sy + (s.knife.ty - sy) * k - Math.sin(k * Math.PI) * 26; // arco leve
     }
@@ -2171,7 +2171,7 @@ function drawWorld(ctx: CanvasRenderingContext2D, s: Fase2State, assets: Fase2Dr
   if (s.knife) {
     ctx.save();
     ctx.translate(s.knife.x, s.knife.y);
-    ctx.rotate(s.scripted?.kind === 'faca' && s.scripted.t < FACA_T.impact ? s.time * 0.045 : -0.6); // gira voando; cravada, parada
+    ctx.rotate(s.scripted?.kind === 'faca' && s.scripted.t < FACA_T.impact ? (s.scripted.t - FACA_T.release) * 0.025 : -0.6); // gira voando; cravada, parada
     // lâmina curva + cabo (não um círculo)
     ctx.fillStyle = '#dfe7f2';
     ctx.beginPath();
@@ -2698,12 +2698,12 @@ function drawJay(ctx: CanvasRenderingContext2D, s: Fase2State, assets: Fase2Draw
     }
     return;
   }
-  if (s.scripted?.kind === 'faca' && assets.jayThrowSheet?.complete) {
+  if (s.scripted?.kind === 'faca' && s.scripted.t < FACA_T.impact + 500 && assets.jayThrowSheet?.complete) {
     const frame = s.scripted.t < FACA_T.windup ? 0 : s.scripted.t < FACA_T.release ? 1 : s.scripted.t < FACA_T.impact ? 2 : 3;
     ctx.imageSmoothingEnabled = false;
     ctx.save();
-    ctx.translate(b.x + PLAYER_W / 2, GY - 158);
-    ctx.scale(-1, 1); // virada para o drone, à esquerda
+    ctx.translate(b.x + PLAYER_W / 2, b.y + PLAYER_H - 158);
+    ctx.scale(s.drone.x + DRONE_W / 2 >= b.x + PLAYER_W / 2 ? 1 : -1, 1); // virada para o drone
     ctx.drawImage(assets.jayThrowSheet, frame * 190, 0, 190, 158, -95, 0, 190, 158);
     ctx.restore();
     ctx.imageSmoothingEnabled = true;
