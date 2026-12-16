@@ -135,6 +135,20 @@ function drawMuzzleFlash(ctx: CanvasRenderingContext2D, x: number, y: number, an
   ctx.fillRect(0, -2, 9, 4);
   ctx.restore();
 }
+// Linha do tempo (ms) da execução do homem de jaleco no beco.
+const JALECO_T = {
+  plead: 0,       // mãos pra cima: "Não, por favor..."
+  tremble: 900,   // recua tremendo, drone mirando
+  shot: 1500,     // clarão do tiro
+  clutch: 1750,   // mão no peito, cambaleando
+  buckle: 2050,   // joelhos cedendo
+  kneel: 2350,    // de joelhos, cabeça baixa
+  topple: 2700,   // tombando de lado
+  dead: 3050,     // caído
+  droneLeave: 3200, // drone sai voando sem vê-los
+  line: 3400,     // fala da Jay
+  end: 5000,
+} as const;
 const GUARDA_TRIGGER_X = 13180; // Prata para atrás da caixa e observa o guarda vindo // depois da caixa (13280–13372): automático ao pular a caixa, Jay toma a frente
 const KNIFE_TRIGGER_X = 16280;
 const COUNTDOWN_MS = 5 * 60 * 1000;    // "cinco minutos, e a gente sai"
@@ -439,7 +453,7 @@ export interface Fase2State {
   guardaDone: boolean;
   knifeDone: boolean;
   victimDown: boolean;        // homem de jaleco
-  victimStage: number;        // 0 em pé, 1 atingido, 2 joelhos, 3 caído
+  victimStage: number;        // quadro da folha do jaleco (0 mãos pra cima … 6 caído)
   guardDown: boolean;
   guardLeg: boolean;
   guardAim: boolean;
@@ -1069,7 +1083,7 @@ function updateScripted(
     p.forcedCrouch = true;
     // O drone já está lá, mirando o homem quando eles chegam.
     s.droneActive = true;
-    if (sc.t < 2400) {
+    if (sc.t < JALECO_T.droneLeave) {
       s.drone.x += (BECO_DRONE_X - s.drone.x) * 0.2;
       s.drone.y += (170 - s.drone.y) * 0.2;
     } else {
@@ -1078,19 +1092,22 @@ function updateScripted(
       s.drone.y -= dt * 0.22;
     }
     s.drone.propAngle += 0.4;
-    if (prev < 1500 && sc.t >= 1500) {
+    if (prev < JALECO_T.tremble && sc.t >= JALECO_T.tremble) s.victimStage = 1;
+    if (prev < JALECO_T.shot && sc.t >= JALECO_T.shot) {
       // Sem gore: clarão, ele recua, cai de joelhos e depois no chão.
-      s.victimStage = 1;
+      s.victimStage = 2;
       s.shake = Math.max(s.shake, 3);
       for (let i = 0; i < 6; i++) spawnP(BECO_VICTIM_X, GY - 80, '#ffd9a0');
       events.push('execShot');
     }
-    if (prev < 1950 && sc.t >= 1950) s.victimStage = 2;
-    if (prev < 2400 && sc.t >= 2400) { s.victimStage = 3; s.victimDown = true; }
-    if (prev < 2900 && sc.t >= 2900) {
+    if (prev < JALECO_T.buckle && sc.t >= JALECO_T.buckle) s.victimStage = 3;
+    if (prev < JALECO_T.kneel && sc.t >= JALECO_T.kneel) s.victimStage = 4;
+    if (prev < JALECO_T.topple && sc.t >= JALECO_T.topple) s.victimStage = 5;
+    if (prev < JALECO_T.dead && sc.t >= JALECO_T.dead) { s.victimStage = 6; s.victimDown = true; }
+    if (prev < JALECO_T.line && sc.t >= JALECO_T.line) {
       say(s, 'Se continuar olhando, vai ser o próximo.', 3400);
     }
-    if (sc.t >= 4300) {
+    if (sc.t >= JALECO_T.end) {
       s.scripted = null;
       s.becoDone = true;
       s.becoDroneWaiting = false;
@@ -2494,7 +2511,7 @@ function drawManInCoat(ctx: CanvasRenderingContext2D, x: number, stage: number, 
   }
   ctx.save();
   ctx.translate(x, GY);
-  if (stage >= 3) {
+  if (stage >= 6) {
     // Corpo caído, sem gore: jaleco branco no chão, imóvel.
     ctx.fillStyle = '#cfc9ba';
     ctx.beginPath();
