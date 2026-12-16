@@ -1625,7 +1625,7 @@ export function debugWarpFase2(s: Fase2State, x: number): void {
   s.player.x = x;
   s.player.y = GY - PLAYER_H;
   const jr = TRECHOS[tr].jayRespawn;
-  let jx = Math.max(jr.x, x + 240);
+  let jx = x - 80; // Jay nasce junto do Prata no atalho de teste
   if (jx > 4200 && jx < 4360) jx = 4400;       // não nasce sobre o buraco
   if (jx > 17450 && jx < 17630) jx = 17670;    // idem, água do túnel
   placeJay(s, jx, GY);
