@@ -2098,6 +2098,10 @@ function drawWorld(ctx: CanvasRenderingContext2D, s: Fase2State, assets: Fase2Dr
 
   // Homem de jaleco (beco) e guarda (esquina)
   drawManInCoat(ctx, BECO_VICTIM_X, s.victimStage, assets);
+  if (s.scripted?.kind === 'beco' && s.scripted.t >= JALECO_T.shot && s.scripted.t < JALECO_T.shot + SHOT_FLASH_MS) {
+    const mx = s.drone.x + DRONE_W / 2, my = s.drone.y + DRONE_H / 2;
+    drawMuzzleFlash(ctx, mx, my, Math.atan2((GY - 80) - my, BECO_VICTIM_X - mx));
+  }
   if (s.scripted?.kind === 'beco' && s.scripted.t < 1500) {
     ctx.fillStyle = 'rgba(10,10,14,0.88)';
     ctx.strokeStyle = 'rgba(255,211,77,0.7)';
@@ -2505,7 +2509,13 @@ function drawManInCoat(ctx: CanvasRenderingContext2D, x: number, stage: number, 
   const sheet = assets?.manCoatSheet;
   if (sheet && sheet.complete && sheet.naturalWidth > 0) {
     ctx.imageSmoothingEnabled = false;
+    // A folha nova é de perfil para a esquerda; o drone fica à direita dele,
+    // então espelha para ele implorar/cair de frente para o drone.
+    ctx.save();
+    ctx.translate(2 * x, 0);
+    ctx.scale(-1, 1);
     ctx.drawImage(sheet, stage * 320, 0, 320, 158, x - 160, GY - 158, 320, 158);
+    ctx.restore();
     ctx.imageSmoothingEnabled = true;
     return;
   }
