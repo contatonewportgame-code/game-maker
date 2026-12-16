@@ -248,20 +248,20 @@ const CAMERAS: Fase2Camera[] = [
   // ao outro (scan lento). O caminho tem pneus/lixeiras/caçamba para
   // agachar atrás quando a luz passa — avançar com calma, de cobertura
   // em cobertura.
-  { x: 1700, y: GROUND_Y - 300, baseAngle: Math.PI / 2, amp: 0.85, speed: 0.00052, phase: 0, range: 580, halfAngle: 0.30, rate: 240, kind: 'camera' },
+  { x: 1700, y: GROUND_Y - 300, baseAngle: Math.PI / 2, amp: 0.85, speed: 0.00052, phase: 0, range: 580, halfAngle: 0.30, rate: 1000, kind: 'camera' },
   // Trecho 1 — mais câmeras altas de scan, mesmo detector do tutorial:
   // atravessar a luz enche a barra; abaixar na frente da cobertura salva.
-  { x: 3300, y: GROUND_Y - 300, baseAngle: Math.PI / 2, amp: 0.85, speed: 0.00057, phase: 1.2, range: 580, halfAngle: 0.30, rate: 240, kind: 'camera' },
-  { x: 4450, y: GROUND_Y - 300, baseAngle: Math.PI / 2, amp: 0.85, speed: 0.00062, phase: 3.4, range: 580, halfAngle: 0.30, rate: 240, kind: 'camera' },
+  { x: 3300, y: GROUND_Y - 300, baseAngle: Math.PI / 2, amp: 0.85, speed: 0.00057, phase: 1.2, range: 580, halfAngle: 0.30, rate: 1000, kind: 'camera' },
+  { x: 4450, y: GROUND_Y - 300, baseAngle: Math.PI / 2, amp: 0.85, speed: 0.00062, phase: 3.4, range: 580, halfAngle: 0.30, rate: 1000, kind: 'camera' },
   // Última do trecho 1: câmera DE COSTAS para a tela escaneando — a lente
   // não aparece, só a luz atrás dela. Aqui o esconderijo inverte: os
   // objetos ficam em primeiro plano e eles passam POR TRÁS, como o
   // Horácio atrás dos pneus do ferro-velho na fase 1.
-  { x: 5450, y: GROUND_Y - 300, baseAngle: Math.PI / 2, amp: 0.85, speed: 0.00068, phase: 5.1, range: 580, halfAngle: 0.30, rate: 240, kind: 'camera', back: true },
+  { x: 5450, y: GROUND_Y - 300, baseAngle: Math.PI / 2, amp: 0.85, speed: 0.00068, phase: 5.1, range: 580, halfAngle: 0.30, rate: 1000, kind: 'camera', back: true },
   // Trecho 2 — luz da torre sobre o telhado (feixe pálido, sem cor neon)
-  { x: 8980, y: 26, baseAngle: Math.PI / 2, amp: 0.55, speed: 0.0007, phase: 0.6, range: 420, halfAngle: 0.30, rate: 33, kind: 'torre' },
+  { x: 8980, y: 26, baseAngle: Math.PI / 2, amp: 0.55, speed: 0.0007, phase: 0.6, range: 420, halfAngle: 0.30, rate: 700, kind: 'torre' },
   // Trecho 3 — interior
-  { x: 10850, y: 122, baseAngle: Math.PI / 2, amp: 0.8, speed: 0.00085, phase: 2.0, range: 430, halfAngle: 0.37, rate: 28, kind: 'camera' },
+  { x: 10850, y: 122, baseAngle: Math.PI / 2, amp: 0.8, speed: 0.00085, phase: 2.0, range: 430, halfAngle: 0.37, rate: 700, kind: 'camera' },
 ];
 
 const SENSORS: Fase2Sensor[] = [
@@ -608,7 +608,7 @@ export function detectionRateAt(s: Fase2State): number {
     const crouched = p.isCrouching || p.forcedCrouch;
     const effTop = crouched ? GY - 30 : top;
     if (cx >= sen.x1 && cx <= sen.x2 && effTop <= sen.y && p.y + PLAYER_H >= sen.y) {
-      rate = Math.max(rate, 95);
+      rate = Math.max(rate, 1000);
     }
   }
   // Drone de patrulha (trecho 1): luz de busca apontada p/ baixo-frente
@@ -616,7 +616,7 @@ export function detectionRateAt(s: Fase2State): number {
     const dx = s.patrolDrone.x, dy = 88;
     const ang = Math.PI / 2 + s.patrolDrone.dir * 0.38;
     if (pointInCone(dx, dy, ang, 360, 0.32, cx, cy) && !segmentBlocked(dx, dy, cx, cy)) {
-      rate = Math.max(rate, 72);
+      rate = Math.max(rate, 1000);
     }
   }
   // Lanterna dos guardas (antes do galpão): feixe na frente deles
@@ -625,8 +625,10 @@ export function detectionRateAt(s: Fase2State): number {
       const ang = g.dir > 0 ? 0.10 : Math.PI - 0.10;
       if (pointInCone(g.x, GY - 72, ang, 270, 0.24, cx, cy) &&
           !segmentBlocked(g.x, GY - 72, cx, cy)) {
-        rate = Math.max(rate, 320);
+        rate = Math.max(rate, 1000);
       }
+      // Pular por cima do guarda também é detectado
+      if (Math.abs(cx - g.x) < 110 && cy < GY - 30) rate = Math.max(rate, 1000);
     }
   }
   if (s.aggressive && rate > 0) rate *= 1.6;
@@ -949,7 +951,7 @@ export function updateFase2(
         if (s.radioMs < 900 && g.shootMs <= 0 && Math.abs(p.x - g.x) < 620) {
           g.shootMs = 850;
           const sx = g.x + g.dir * 26, sy = GY - 62;
-          s.bullets.push({ x: sx, y: sy, vx: g.dir * 0.62, vy: 0, age: 0 });
+          s.bullets.push({ x: sx, y: sy, vx: g.dir * 1.4, vy: 0, age: 0 });
           events.push('shot');
         }
       }
@@ -1068,7 +1070,7 @@ export function updateFase2Bullets(
     if (hit) continue;
     if (!p.invincible && !p.sideFlipImmune && p.state !== 'dead' &&
         b.x + 4 > p.x && b.x - 4 < p.x + p.w && b.y + 4 > p.y && b.y - 4 < p.y + ph) {
-      p.health--;
+      p.health = 0; // drones/guardas especiais: mata na hora
       p.invincible = true;
       p.invincibleTimer = HIT_INVINCIBILITY;
       p.hurtStunTimer = HIT_STUN_DURATION;
@@ -2010,7 +2012,16 @@ function drawWorld(ctx: CanvasRenderingContext2D, s: Fase2State, assets: Fase2Dr
     ctx.closePath();
     ctx.fill();
     ctx.restore();
-    drawSimpleDrone(ctx, dx, dy, s.patrolDrone.dir);
+    // sentinela detalhado (modelo especial)
+    ctx.save(); ctx.translate(dx, dy);
+    ctx.fillStyle = '#20242c'; ctx.beginPath(); ctx.ellipse(0, 0, 34, 16, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#4a5568'; ctx.lineWidth = 3;
+    for (const sx2 of [-42, 42]) { ctx.beginPath(); ctx.moveTo(sx2 - 18, -16); ctx.lineTo(sx2 + 18, -16); ctx.stroke(); ctx.beginPath(); ctx.moveTo(0, -6); ctx.lineTo(sx2, -14); ctx.stroke(); }
+    ctx.fillStyle = '#c9a24a'; ctx.fillRect(-30, 8, 60, 4);
+    ctx.fillStyle = '#ff3040'; ctx.beginPath(); ctx.arc(s.patrolDrone.dir * 14, 2, 7, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(s.patrolDrone.dir * 16, 0, 2.5, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#14181f'; ctx.fillRect(-6, 14, 12, 12);
+    ctx.restore();
   }
 
   // Guardas de preto com balaclava e lanterna (área neutra)
