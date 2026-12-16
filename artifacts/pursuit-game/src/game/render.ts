@@ -4749,11 +4749,11 @@ export function drawBullets(
     const sy = b.y;
 
     // Trail
-    ctx.strokeStyle = laser ? 'rgba(255,60,40,0.95)' : COLORS.bulletTrail;
-    ctx.lineWidth = laser ? 3.5 : 2;
+    ctx.strokeStyle = laser && b.vy !== 0 ? 'rgba(255,60,40,0.95)' : COLORS.bulletTrail; // laser só drone; guarda normal
+    ctx.lineWidth = laser && b.vy !== 0 ? 3.5 : 2;
     ctx.beginPath();
     ctx.moveTo(sx, sy);
-    ctx.lineTo(sx - b.vx * (laser ? 9 : 4), sy - b.vy * (laser ? 9 : 4));
+    ctx.lineTo(sx - b.vx * (laser && b.vy !== 0 ? 9 : 4), sy - b.vy * (laser && b.vy !== 0 ? 9 : 4));
     ctx.stroke();
 
     // Glow
