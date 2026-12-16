@@ -286,8 +286,10 @@ function resolvePlayerPlatform(
   // Canos baixos: em pé bate (hitbox), rolando/agachado passa por baixo.
   if (plat.isRollUnder) {
     if (p.isRolling || p.forcedCrouch || p.isCrouching) return false;
-    if (minOverlap === overlapLeft && p.vx >= 0) { p.x = hit.x - p.w; p.vx = 0; p.touchingWall = true; }
-    else if (minOverlap === overlapRight && p.vx <= 0) { p.x = hit.x + hit.w; p.vx = 0; p.touchingWall = true; }
+    // em pé dentro da faixa do cano: empurra de volta p/ lado de onde veio
+    if (p.x + p.w / 2 < hit.x + hit.w / 2) { p.x = hit.x - p.w; }
+    else { p.x = hit.x + hit.w; }
+    p.vx = 0; p.touchingWall = true;
     return false;
   }
 
