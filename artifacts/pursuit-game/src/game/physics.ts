@@ -1956,7 +1956,7 @@ export function updateDrone(
         x: drone.x + drone.w / 2,
         y: drone.y + drone.h / 2,
         vx: (pdx / pdist) * bulletSpeed,
-        vy: (pdy / pdist) * bulletSpeed * 0.5,
+        vy: (pdy / pdist) * bulletSpeed, // mira de verdade: metade da queda fazia errar por cima
         age: 0,
       });
       shakeAmount = 2;

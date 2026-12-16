@@ -6351,8 +6351,7 @@ export default function Game() {
 
         const now = performance.now();
         const windowDive =
-          (keys.down && (now - lastJumpPressTime.current) < DIVE_COMBO_WINDOW) ||
-          (keys.space && (now - lastDownPressTime.current) < DIVE_COMBO_WINDOW);
+          (keys.down && keys.space);
         const effectiveKeys = windowDive ? { ...keys, dive: true } : keys;
 
         // Consulta grade espacial: só plataformas próximas ao jogador (~±900px)
