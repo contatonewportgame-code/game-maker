@@ -2098,9 +2098,26 @@ function drawWorld(ctx: CanvasRenderingContext2D, s: Fase2State, assets: Fase2Dr
 
   // Homem de jaleco (beco) e guarda (esquina)
   drawManInCoat(ctx, BECO_VICTIM_X, s.victimStage, assets);
-  if (s.scripted?.kind === 'beco' && s.scripted.t >= JALECO_T.shot && s.scripted.t < JALECO_T.shot + SHOT_FLASH_MS) {
+  if (s.scripted?.kind === 'beco' && s.scripted.t >= JALECO_T.shot && s.scripted.t < JALECO_T.shot + 260) {
+    // Tiro visível: clarão no drone e projétil traçante até o peito dele.
     const mx = s.drone.x + DRONE_W / 2, my = s.drone.y + DRONE_H / 2;
-    drawMuzzleFlash(ctx, mx, my, Math.atan2((GY - 80) - my, BECO_VICTIM_X - mx));
+    const tx = BECO_VICTIM_X, ty = GY - 80;
+    const k = Math.min(1, (s.scripted.t - JALECO_T.shot) / 140);
+    const bx = mx + (tx - mx) * k, by = my + (ty - my) * k;
+    const tail = Math.max(0, k - 0.45);
+    ctx.save();
+    ctx.strokeStyle = 'rgba(255,211,77,0.85)';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(mx + (tx - mx) * tail, my + (ty - my) * tail);
+    ctx.lineTo(bx, by);
+    ctx.stroke();
+    ctx.fillStyle = '#fff6d0';
+    ctx.beginPath(); ctx.arc(bx, by, 3.5, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+    if (s.scripted.t < JALECO_T.shot + SHOT_FLASH_MS) {
+      drawMuzzleFlash(ctx, mx, my, Math.atan2(ty - my, tx - mx));
+    }
   }
   if (s.scripted?.kind === 'beco' && s.scripted.t < 1500) {
     ctx.fillStyle = 'rgba(10,10,14,0.88)';
