@@ -78,7 +78,9 @@ export interface Fase2DrawAssets {
   guardWalkSheet?: HTMLImageElement | null;
   manCoatSheet?: HTMLImageElement | null;
   guardDownSheet?: HTMLImageElement | null;
+  guardKillSheet?: HTMLImageElement | null;
   jayActionSheet?: HTMLImageElement | null;
+  jayShootSheet?: HTMLImageElement | null;
   standingTire?: HTMLImageElement | null;
   drawPlatforms: (ctx: CanvasRenderingContext2D) => void;
   drawPlayer: (ctx: CanvasRenderingContext2D) => void;
@@ -100,6 +102,39 @@ const BECO_DRONE_X = 12980;   // drone da execução, já no beco mirando o home
 // então cabe até na largura lógica mínima do celular (700) com a câmera
 // centrada em 12720 — mover só a caixa não trazia o drone (13240) para a tela.
 const BECO_SCENE_CENTER_X = 12720;
+// Linha do tempo (ms) da cena em que a Jay derruba o guarda.
+const GUARDA_T = {
+  land: 900,      // Jay termina o pulo do caixote e saca
+  lowAim: 1150,   // mira baixa (pernas)
+  shot1: 1300,    // tiro na perna
+  hitEnd: 1550,   // fim do tranco: começa a cair de joelho
+  kneel: 1850,    // ajoelhado segurando a perna
+  aim: 2150,      // ergue o fuzil para a Jay
+  highAim: 2550,  // Jay sobe a mira para a cabeça
+  shot2: 3050,    // tiro na cabeça
+  topple: 3300,   // tomba
+  dead: 3600,     // caído
+  line: 3750,     // fala do Prata
+  end: 5400,
+} as const;
+const GUARD_STOP_X = 13650; // onde o guarda para quando leva o primeiro tiro
+const SHOT_FLASH_MS = 90;
+// Ponta do cano da Jay dentro do frame de 190×158 (mira baixa / mira alta)
+const JAY_MUZZLE_LOW: [number, number] = [128, 112]; // já com o recuo
+const JAY_MUZZLE_HIGH: [number, number] = [149, 60];
+
+function drawMuzzleFlash(ctx: CanvasRenderingContext2D, x: number, y: number, angle: number): void {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(angle);
+  ctx.fillStyle = 'rgba(255,200,90,0.35)';
+  ctx.beginPath(); ctx.arc(6, 0, 14, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#ffd34d';
+  ctx.beginPath(); ctx.moveTo(0, -5); ctx.lineTo(20, 0); ctx.lineTo(0, 5); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#fff6d0';
+  ctx.fillRect(0, -2, 9, 4);
+  ctx.restore();
+}
 const GUARDA_TRIGGER_X = 13180; // Prata para atrás da caixa e observa o guarda vindo // depois da caixa (13280–13372): automático ao pular a caixa, Jay toma a frente
 const KNIFE_TRIGGER_X = 16280;
 const COUNTDOWN_MS = 5 * 60 * 1000;    // "cinco minutos, e a gente sai"
@@ -1066,22 +1101,27 @@ function updateScripted(
       events.push('execEnd', 'checkpoint');
     }
   } else if (sc.kind === 'guarda') {
-    if (prev < 1100 && sc.t >= 1100) {
-      s.guardLeg = true; // Jay acerta a perna: ele ajoelha
+    // Coreografia (ver GUARDA_T): tiro na perna → ele trava e cai de joelho →
+    // ajoelhado, ergue o fuzil para a Jay ("Fica parada!") → ela sobe a mira
+    // e acerta a cabeça → ele tomba. Sem gore: clarão, faíscas e recuo.
+    if (prev < GUARDA_T.shot1 && sc.t >= GUARDA_T.shot1) {
+      s.guardLeg = true; // Jay acerta a perna
       events.push('guardShot');
-      for (let i = 0; i < 5; i++) spawnP(13850, GY - 30, '#ffd9a0');
+      s.shake = Math.max(s.shake, 2);
+      for (let i = 0; i < 6; i++) spawnP(GUARD_STOP_X - 10, GY - 34, '#ffd9a0');
     }
-    if (prev < 1700 && sc.t >= 1700) {
-      // continua ajoelhado: o segundo tiro é nessa posição
+    if (prev < GUARDA_T.aim && sc.t >= GUARDA_T.aim) s.guardAim = true; // ameaça a Jay
+    if (prev < GUARDA_T.shot2 && sc.t >= GUARDA_T.shot2) {
+      s.guardAim = false;
+      events.push('guardShot');
+      s.shake = Math.max(s.shake, 4);
+      for (let i = 0; i < 8; i++) spawnP(GUARD_STOP_X - 6, GY - 92, '#ffd9a0');
     }
-    if (prev < 1900 && sc.t >= 1900) {
-      s.guardDown = true; // ela acerta a cabeça: ele cai de vez
-      events.push('guardShot');
-      events.push('guardShot');
-      for (let i = 0; i < 6; i++) spawnP(13850, GY - 95, '#ffd9a0');
+    if (prev < GUARDA_T.dead && sc.t >= GUARDA_T.dead) s.guardDown = true; // caído de vez
+    if (prev < GUARDA_T.line && sc.t >= GUARDA_T.line) {
       say(s, 'Ele chamou reforço. O drone vem logo atrás — CORRE!', 2600);
     }
-    if (sc.t >= 3900) {
+    if (sc.t >= GUARDA_T.end) {
       s.scripted = null;
       s.guardaDone = true;
       // Drone de apoio entra caçando — perseguição forçada até a faca.
@@ -2051,7 +2091,24 @@ function drawWorld(ctx: CanvasRenderingContext2D, s: Fase2State, assets: Fase2Dr
     ctx.fillText(t('Não, por favor...'), BECO_VICTIM_X, GY - 183);
     ctx.textAlign = 'left';
   }
-  if (s.trecho >= 4 && s.trecho <= 5) drawGuard(ctx, s.guardLeg || s.guardDown ? 13650 : s.scripted?.kind === 'guarda' ? Math.max(13650, 13850 - s.scripted.t * 0.25) : 13850, s.guardDown, s.guardLeg, assets, s.guardAim);
+  if (s.trecho >= 4 && s.trecho <= 5) {
+    const gsc = s.scripted?.kind === 'guarda' ? s.scripted : null;
+    const walking = !!gsc && gsc.t < GUARDA_T.shot1 && !s.guardLeg && !s.guardDown;
+    const gx = s.guardLeg || s.guardDown ? GUARD_STOP_X
+      : gsc ? Math.max(GUARD_STOP_X, 13850 - gsc.t * (200 / GUARDA_T.shot1)) : 13850;
+    drawGuard(ctx, gx, s.guardDown, s.guardLeg, assets, s.guardAim, guardKillFrame(s), walking ? gsc!.t + 1 : 0);
+    if (gsc && gsc.t >= GUARDA_T.aim + 100 && gsc.t < GUARDA_T.shot2) {
+      // Ajoelhado, ele aponta o fuzil para a Jay
+      ctx.fillStyle = 'rgba(10,10,14,0.88)';
+      ctx.strokeStyle = 'rgba(255,211,77,0.7)';
+      ctx.beginPath(); ctx.roundRect(GUARD_STOP_X - 80, GY - 165, 160, 34, 8); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#fff';
+      ctx.font = 'bold 15px monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText(t('Fica parada!'), GUARD_STOP_X, GY - 143);
+      ctx.textAlign = 'left';
+    }
+  }
 
   // Jay
   drawJay(ctx, s, assets);
@@ -2459,7 +2516,30 @@ function drawManInCoat(ctx: CanvasRenderingContext2D, x: number, stage: number, 
   ctx.restore();
 }
 
-function drawGuard(ctx: CanvasRenderingContext2D, x: number, down: boolean, leg = false, assets?: Fase2DrawAssets, aim = false): void {
+// Frame da folha guard_kill_sheet (7 × 260×158, virado para a esquerda, pés
+// na base): 0 tranco na perna, 1 caindo de joelho, 2 ajoelhado, 3 ajoelhado
+// mirando, 4 tiro na cabeça, 5 tombando, 6 caído. -1 = ainda andando.
+function guardKillFrame(s: Fase2State): number {
+  if (s.scripted?.kind !== 'guarda') return s.guardDown ? 6 : s.guardLeg ? 2 : -1;
+  const t = s.scripted.t;
+  if (t < GUARDA_T.shot1) return -1;
+  if (t < GUARDA_T.hitEnd) return 0;
+  if (t < GUARDA_T.kneel) return 1;
+  if (t < GUARDA_T.aim) return 2;
+  if (t < GUARDA_T.shot2) return 3;
+  if (t < GUARDA_T.topple) return 4;
+  if (t < GUARDA_T.dead) return 5;
+  return 6;
+}
+
+function drawGuard(ctx: CanvasRenderingContext2D, x: number, down: boolean, leg = false, assets?: Fase2DrawAssets, aim = false, killFrame = -1, walkT = 0): void {
+  const killSheet = assets?.guardKillSheet;
+  if (killFrame >= 0 && killSheet && killSheet.complete && killSheet.naturalWidth > 0) {
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(killSheet, killFrame * 260, 0, 260, 158, x - 130, GY - 158, 260, 158);
+    ctx.imageSmoothingEnabled = true;
+    return;
+  }
   const downSheet = assets?.guardDownSheet;
   if ((leg || aim || down) && downSheet && downSheet.complete && downSheet.naturalWidth > 0) {
     ctx.imageSmoothingEnabled = false;
@@ -2473,13 +2553,14 @@ function drawGuard(ctx: CanvasRenderingContext2D, x: number, down: boolean, leg 
     ctx.translate(x, GY);
     ctx.scale(-1, 1); // virado para a Jay
     ctx.imageSmoothingEnabled = false;
+    const walkFrame = walkT > 0 ? Math.floor(walkT / 110) % 8 : 2; // anda até a Jay
     if (down) {
       ctx.rotate(-Math.PI / 2);
       ctx.drawImage(sheet, 2 * 190, 0, 190, 158, -20, -118, 142, 118);
     } else if (leg) {
       ctx.drawImage(sheet, 2 * 190, 0, 190, 158, -71, -86, 142, 86); // ajoelhado
     } else {
-      ctx.drawImage(sheet, 2 * 190, 0, 190, 158, -71, -118, 142, 118);
+      ctx.drawImage(sheet, walkFrame * 190, 0, 190, 158, -71, -118, 142, 118);
     }
     ctx.imageSmoothingEnabled = true;
     ctx.restore();
@@ -2538,11 +2619,25 @@ function drawJay(ctx: CanvasRenderingContext2D, s: Fase2State, assets: Fase2Draw
   }
   if (s.scripted?.kind === 'guarda' && s.scripted.t >= 900 && assets.jayActionSheet?.complete) { // antes: sprite de corrida/pulo, sem deslizar
     const t = s.scripted.t;
-    const frame = t < 1100 ? 0 : t < 2300 ? 1 : 2; // saca, perna, cabeça
+    // jay_shoot_sheet (5 × 190×158): 0 saca, 1 mira baixa, 2 mira alta,
+    // 3 recuo baixo, 4 recuo alto. Sem ela, cai nos 3 frames antigos.
+    const shoot = assets.jayShootSheet?.complete && assets.jayShootSheet.naturalWidth > 0 ? assets.jayShootSheet : null;
+    const recoil1 = t >= GUARDA_T.shot1 && t < GUARDA_T.shot1 + 160;
+    const recoil2 = t >= GUARDA_T.shot2 && t < GUARDA_T.shot2 + 160;
+    let frame = t < GUARDA_T.lowAim ? 0 : t < GUARDA_T.highAim ? 1 : 2;
+    if (shoot && recoil1) frame = 3;
+    if (shoot && recoil2) frame = 4;
+    const dx = b.x + PLAYER_W / 2 - 95, dy = GY - 158;
     ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(assets.jayActionSheet, frame * 190, 0, 190, 158,
-      b.x + PLAYER_W / 2 - 95, GY - 158, 190, 158);
+    ctx.drawImage(shoot ?? assets.jayActionSheet, frame * 190, 0, 190, 158, dx, dy, 190, 158);
     ctx.imageSmoothingEnabled = true;
+    // Clarão do disparo na ponta do cano
+    const flashLow = t >= GUARDA_T.shot1 && t < GUARDA_T.shot1 + SHOT_FLASH_MS;
+    const flashHigh = t >= GUARDA_T.shot2 && t < GUARDA_T.shot2 + SHOT_FLASH_MS;
+    if (flashLow || flashHigh) {
+      const [mx, my] = flashLow ? JAY_MUZZLE_LOW : JAY_MUZZLE_HIGH;
+      drawMuzzleFlash(ctx, dx + mx, dy + my, flashLow ? 0.35 : 0);
+    }
     return;
   }
   if (b.isWallClimbUp || b.isWallHanging || b.isClimbing || b.isWallRunning) {
