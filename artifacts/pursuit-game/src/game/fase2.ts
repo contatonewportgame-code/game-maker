@@ -1102,7 +1102,7 @@ export function updateFase2Bullets(
       ? feetY - 30 : p.y - 40;
     if (!p.invincible && !p.sideFlipImmune && p.state !== 'dead' &&
         b.x + 4 > p.x && b.x - 4 < p.x + p.w && b.y + 4 > bodyTop && b.y - 4 < p.y + ph) {
-      p.health = 0; // drones/guardas especiais: mata na hora
+      p.health = s.fugaDrone && b.vy !== 0 ? Math.max(0, p.health - 2) : 0; // drone final: 2 HP; resto mata na hora
       p.invincible = true;
       p.invincibleTimer = HIT_INVINCIBILITY;
       p.hurtStunTimer = HIT_STUN_DURATION;
@@ -2924,7 +2924,7 @@ function drawHUD2(ctx: CanvasRenderingContext2D, s: Fase2State): void {
   ctx.strokeStyle = 'rgba(200,160,75,0.45)'; ctx.stroke();
   ctx.font = 'bold 10px monospace';
   ctx.fillStyle = 'rgba(232,200,122,0.9)';
-  ctx.fillText('PRATA', PX + 12, PY + 20);
+  ctx.fillText('HP', PX + 12, PY + 20);
   ctx.fillText(t('VIDAS'), PX + 12, PY + 48);
   for (let i = 0; i < PLAYER_MAX_HEALTH; i++) {
     const x = PX + 62 + i * 32;
