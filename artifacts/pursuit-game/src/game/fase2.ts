@@ -721,13 +721,20 @@ export function respawnAtCheckpoint(s: Fase2State): void {
   s.alert = 0; s.seenNow = false; s.hostile = false;
   s.becoDroneWaiting = false;
   s.bullets = [];
-  if (s.fugaDrone && !s.knifeDone) {
-    // Morreu na fuga: o drone de apoio volta a caçar a partir do checkpoint.
+  if (s.fugaDrone && !s.knifeDone && s.checkpointTrecho >= 5) {
+    // Warp de teste na fuga: o drone de apoio volta a caçar do checkpoint.
     s.drone.x = tr.checkpointX - 520;
     s.drone.y = 100; s.drone.vx = 0; s.drone.vy = 0;
     s.droneActive = true;
   } else {
     s.droneActive = false;
+    if (s.fugaDrone && !s.knifeDone) {
+      // Morreu na fuga e voltou ao galpão (só 2 checkpoints): o drone não
+      // caça dentro do galpão; a cena do guarda rearma e ele reentra depois.
+      s.fugaDrone = false;
+      s.guardaDone = false;
+      s.guardDown = false; s.guardLeg = false; s.guardAim = false;
+    }
   }
   // Jay reposiciona no ponto seguro do trecho (só no respawn).
   placeJay(s, tr.jayRespawn.x, tr.jayRespawn.y);
@@ -1159,8 +1166,7 @@ function updateScripted(
       p.forcedCrouch = false;
       s.droneActive = false;
       s.drone.x = -400;
-      s.checkpointTrecho = Math.max(s.checkpointTrecho, 5);
-      events.push('execEnd', 'checkpoint');
+      events.push('execEnd'); // só 2 checkpoints: sem checkpoint novo no beco
     }
   } else if (sc.kind === 'guarda') {
     // Coreografia (ver GUARDA_T): tiro na perna → ele trava e cai de joelho →
@@ -1232,8 +1238,7 @@ function updateScripted(
       if (s.knife) { s.knife.x = s.drone.x + DRONE_W / 2; s.knife.y = GY - DRONE_H / 2; }
       s.bullets = [];
       s.alert = Math.min(s.alert, 20);
-      s.checkpointTrecho = Math.max(s.checkpointTrecho, 6);
-      events.push('checkpoint');
+      // só 2 checkpoints: sem checkpoint novo depois da faca
     }
   }
 }
