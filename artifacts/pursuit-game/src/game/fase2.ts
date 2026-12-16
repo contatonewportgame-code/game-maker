@@ -1094,12 +1094,12 @@ function updateScripted(
     s.drone.propAngle += 0.4;
     if (prev < JALECO_T.tremble && sc.t >= JALECO_T.tremble) s.victimStage = 1;
     if (prev < JALECO_T.shot && sc.t >= JALECO_T.shot) {
-      // Sem gore: clarão, ele recua, cai de joelhos e depois no chão.
-      s.victimStage = 2;
+      // Sem gore: clarão e projétil primeiro; o tranco vem depois do impacto.
       s.shake = Math.max(s.shake, 3);
       for (let i = 0; i < 6; i++) spawnP(BECO_VICTIM_X, GY - 80, '#ffd9a0');
       events.push('execShot');
     }
+    if (prev < JALECO_T.clutch && sc.t >= JALECO_T.clutch) s.victimStage = 2;
     if (prev < JALECO_T.buckle && sc.t >= JALECO_T.buckle) s.victimStage = 3;
     if (prev < JALECO_T.kneel && sc.t >= JALECO_T.kneel) s.victimStage = 4;
     if (prev < JALECO_T.topple && sc.t >= JALECO_T.topple) s.victimStage = 5;
