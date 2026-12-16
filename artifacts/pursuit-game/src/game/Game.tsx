@@ -7268,8 +7268,7 @@ export default function Game() {
         const f2 = fase2Ref.current;
         if (f2) {
           const _wDive =
-            (keys.down && (performance.now() - lastJumpPressTime.current) < DIVE_COMBO_WINDOW) ||
-            (keys.space && (performance.now() - lastDownPressTime.current) < DIVE_COMBO_WINDOW);
+            (keys.down && keys.space);
           const { action, events } = updateFase2(f2, {
             keys: _wDive ? { ...keys, dive: true } : keys,
             confirm: spaceJustPressed.current || enterJustPressed.current,
@@ -7337,8 +7336,7 @@ export default function Game() {
           const spawnP = (x: number, y: number, color: string) =>
             spawnParticleHelper(gs.particles, x, y, color);
           const _wDive =
-            (keys.down && (performance.now() - lastJumpPressTime.current) < DIVE_COMBO_WINDOW) ||
-            (keys.space && (performance.now() - lastDownPressTime.current) < DIVE_COMBO_WINDOW);
+            (keys.down && keys.space);
           const _effKeys = _wDive ? { ...keys, dive: true } : keys;
           updatePlayer(gs.player, _effKeys, trainingPlatformsRef.current, dt, spawnP);
           gs.player.diveEnergy = DIVE_ENERGY_MAX; // ilimitado na sala de treino
