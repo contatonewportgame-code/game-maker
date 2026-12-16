@@ -332,8 +332,8 @@ export function generateFase2Level(): { platforms: Platform[]; door: Platform } 
   const platforms: Platform[] = [
     // Chão com dois buracos (destroços no T1, água no túnel)
     P(-400, GY, 4600, 90, 'ground'),            // -400..4200
-    P(4360, GY, 13690, 90, 'ground'),           // 4360..18050
-    P(18230, GY, 1770, 90, 'ground'),           // 18230..18400 (água 18050..18230)
+    P(4360, GY, 13440, 90, 'ground'),           // 4360..17800
+    P(17980, GY, 2020, 90, 'ground'),           // 17980..20000 (água 17800..17980)
     P(-80, -200, 40, GY + 200, 'wall'),         // parede inicial
     P(19900, -200, 60, GY + 200, 'wall'),       // fim do viaduto
 
@@ -386,7 +386,7 @@ export function generateFase2Level(): { platforms: Platform[]; door: Platform } 
     }),
     P(17120, GY - 224, 54, 224, 'wall', { isLadder: true, hideRender: true }), // escada manutenção
     P(17060, GY - 224, 280, 14, 'platform', { oneWay: true }),
-    P(18000, GY - 125, 300, 62, 'platform', {
+    P(18300, GY - 125, 300, 62, 'platform', {
       isRollUnder: true, collisionBoxes: [{ x: 0, y: 0, w: 300, h: 91 }], // só rolando/agachado
     }),
 
@@ -1638,7 +1638,7 @@ export function debugWarpFase2(s: Fase2State, x: number): void {
   const jr = TRECHOS[tr].jayRespawn;
   let jx = x - 80; // Jay nasce junto do Prata no atalho de teste
   if (jx > 4200 && jx < 4360) jx = 4400;       // não nasce sobre o buraco
-  if (jx > 18050 && jx < 18230) jx = 18270;    // idem, água do túnel
+  if (jx > 17800 && jx < 17980) jx = 18020;    // idem, água do túnel
   placeJay(s, jx, GY);
   s.camera.x = Math.max(0, x - CANVAS_W * CAMERA_LEAD_X);
 }
@@ -1804,9 +1804,9 @@ function drawWorld(ctx: CanvasRenderingContext2D, s: Fase2State, assets: Fase2Dr
   }
   // Buracos: água escura no túnel, vazio nos destroços
   ctx.fillStyle = 'rgba(30,50,60,0.85)';
-  ctx.fillRect(18050, GY + 34, 180, 56);
+  ctx.fillRect(17800, GY + 34, 180, 56);
   ctx.fillStyle = 'rgba(140,180,200,0.25)';
-  ctx.fillRect(18050, GY + 34, 180, 3);
+  ctx.fillRect(17800, GY + 34, 180, 3);
 
   // Fachada do galpão + símbolo farmacêutico desbotado
   ctx.fillStyle = '#23201d';
