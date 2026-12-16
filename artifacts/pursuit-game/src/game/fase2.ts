@@ -302,7 +302,7 @@ function makeSpeech(): SpeechTrigger[] {
     { x: 4920, text: 'Essa câmera tá de costas. Aqui a gente passa por trás dos objetos.', shown: false },
     { x: 5950, text: 'Guardas com lanterna. Atrás dos pneus quando o feixe passar.', shown: false },
     { x: 7450, text: 'Pela grade. O telhado é o caminho.', shown: false },
-    { x: 9500, text: 'Cinco minutos, e a gente sai. Cinco pacotes.', shown: false },
+    { x: 9500, text: 'Cinco minutos, cinco pacotes. Cruz dourada eu pego, vermelhos são seus.', shown: false },
     { x: 13550, text: 'Não para. Não olha pra trás.', shown: false },
     { x: 16650, text: 'Por aqui. O túnel leva pra fora.', shown: false },
     { x: 18600, text: 'Eu só tô cansada... de só sobreviver.', shown: false },
@@ -667,7 +667,8 @@ export function collectPackagesNear(s: Fase2State, events: Fase2Event[]): void {
   for (const pkg of s.packages) {
     if (pkg.taken) continue;
     // Jay recolhe os kits dela quando passa perto, deixando os do Prata.
-    const quem = pkg.daJay && Math.abs(s.jay.body.x - pkg.x) < Math.abs(p.x - pkg.x) ? s.jay.body : p;
+    const jayPerto = Math.abs(s.jay.body.x - pkg.x) < 260;
+    const quem = pkg.daJay ? (jayPerto ? s.jay.body : p) : p;
     const raio = pkg.daJay ? 70 : 34;
     if (Math.abs(quem.x + PLAYER_W / 2 - (pkg.x + 14)) < raio &&
         Math.abs(quem.y + PLAYER_H / 2 - (pkg.y + 13)) < (pkg.daJay ? 90 : 46)) {
