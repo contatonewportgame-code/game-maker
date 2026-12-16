@@ -855,7 +855,7 @@ export function updateFase2(
     s.becoDroneWaiting = true;
     s.droneActive = true;
     s.drone.x = BECO_DRONE_X;
-    s.drone.y = 170;
+    s.drone.y = 260; // mais baixo: tiro de frente no peito dele
     s.drone.vx = 0; s.drone.vy = 0;
     s.drone.propAngle += 0.4;
   }
@@ -1085,7 +1085,7 @@ function updateScripted(
     s.droneActive = true;
     if (sc.t < JALECO_T.droneLeave) {
       s.drone.x += (BECO_DRONE_X - s.drone.x) * 0.2;
-      s.drone.y += (170 - s.drone.y) * 0.2;
+      s.drone.y += (260 - s.drone.y) * 0.2;
     } else {
       // Depois do tiro ele sai voando, sem ver Prata e Jay escondidos.
       s.drone.x += dt * 0.55;
@@ -2101,7 +2101,7 @@ function drawWorld(ctx: CanvasRenderingContext2D, s: Fase2State, assets: Fase2Dr
   if (s.scripted?.kind === 'beco' && s.scripted.t >= JALECO_T.shot && s.scripted.t < JALECO_T.shot + 260) {
     // Tiro visível: clarão no drone e projétil traçante até o peito dele.
     const mx = s.drone.x + DRONE_W / 2, my = s.drone.y + DRONE_H / 2;
-    const tx = BECO_VICTIM_X, ty = GY - 80;
+    const tx = BECO_VICTIM_X + 6, ty = GY - 85; // peito dele
     const k = Math.min(1, (s.scripted.t - JALECO_T.shot) / 140);
     const bx = mx + (tx - mx) * k, by = my + (ty - my) * k;
     const tail = Math.max(0, k - 0.45);
