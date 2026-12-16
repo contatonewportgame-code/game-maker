@@ -884,6 +884,10 @@ export function updateFase2(
   } else if (!s.scripted && s.guardaDone && !s.knifeDone && p.x >= KNIFE_TRIGGER_X && p.onGround) { // onGround: cruzar pulando não congela o Prata no ar
     s.scripted = { kind: 'faca', t: 0 };
     s.knife = null; // nasce na mão dela no FACA_T.release
+    // Enquadramento: drone à esquerda, Prata no meio, Jay à direita
+    s.drone.x = p.x - 300; s.drone.y = 210;
+    s.jay.body.x = p.x + 190; s.jay.body.y = GY - PLAYER_H;
+    s.jay.body.vx = 0; s.jay.body.vy = 0; s.jay.body.facingRight = false;
   }
 
   if (s.scripted) {
@@ -1014,6 +1018,8 @@ function updateCamera(s: Fase2State, _dt: number): void {
   // caixa, homem e drone), inclusive no celular; fora dela, lead normal.
   const targetX = s.scripted?.kind === 'beco'
     ? BECO_SCENE_CENTER_X - CANVAS_W / 2
+    : s.scripted?.kind === 'faca'
+      ? p.x + PLAYER_W / 2 - CANVAS_W / 2
     : p.x - CANVAS_W * CAMERA_LEAD_X;
   s.camera.x += (targetX - s.camera.x) * 0.12;
   if (s.camera.x < 0) s.camera.x = 0;
@@ -1168,11 +1174,11 @@ function updateScripted(
     }
   } else if (sc.kind === 'faca') {
     if (prev < FACA_T.release && sc.t >= FACA_T.release) {
-      s.knife = { x: s.jay.body.x + PLAYER_W / 2 + 30, y: GY - 92, tx: s.drone.x + DRONE_W / 2, ty: s.drone.y + DRONE_H / 2, t: 0 };
+      s.knife = { x: s.jay.body.x + PLAYER_W / 2 - 30, y: GY - 92, tx: s.drone.x + DRONE_W / 2, ty: s.drone.y + DRONE_H / 2, t: 0 };
     }
     if (s.knife && sc.t < FACA_T.impact) {
       const k = Math.max(0, Math.min(1, (sc.t - FACA_T.release) / (FACA_T.impact - FACA_T.release)));
-      const sx = s.jay.body.x + PLAYER_W / 2 + 30, sy = GY - 92;
+      const sx = s.jay.body.x + PLAYER_W / 2 - 30, sy = GY - 92;
       s.knife.x = sx + (s.knife.tx - sx) * k;
       s.knife.y = sy + (s.knife.ty - sy) * k - Math.sin(k * Math.PI) * 26; // arco leve
     }
@@ -2701,8 +2707,11 @@ function drawJay(ctx: CanvasRenderingContext2D, s: Fase2State, assets: Fase2Draw
   if (s.scripted?.kind === 'faca' && assets.jayActionSheet?.complete) {
     const frame = s.scripted.t < FACA_T.windup ? 0 : s.scripted.t < FACA_T.release ? 1 : 2;
     ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(assets.jayActionSheet, frame * 190, 0, 190, 158,
-      b.x + PLAYER_W / 2 - 95, GY - 158, 190, 158);
+    ctx.save();
+    ctx.translate(b.x + PLAYER_W / 2, GY - 158);
+    ctx.scale(-1, 1); // virada para o drone, à esquerda
+    ctx.drawImage(assets.jayActionSheet, frame * 190, 0, 190, 158, -95, 0, 190, 158);
+    ctx.restore();
     ctx.imageSmoothingEnabled = true;
     return;
   }
