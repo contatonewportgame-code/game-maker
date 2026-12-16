@@ -119,6 +119,7 @@ export interface Player {
   landingCrouchTimer: number;
   isCrouching: boolean;
   forcedCrouch: boolean;
+  onRollUnderTop?: boolean; // pousado sobre cano baixo (sem auto-roll através dele)
   isDivejumping: boolean;
   isWallRunning: boolean;
   wallRunTimer: number;

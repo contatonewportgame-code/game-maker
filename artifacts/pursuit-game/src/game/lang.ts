@@ -153,7 +153,7 @@ const EN: Record<string, string> = {
   'Suba a grade e atravesse o telhado do galpão.': 'Climb the fence and cross the warehouse roof.',
   'Colete os 5 pacotes de remédios.': 'Collect the 5 medicine packages.',
   'Saia pelos fundos com a mochila cheia.': 'Leave through the back with a full backpack.',
-  'Atravesse o túnel. Agache sob os canos.': 'Cross the tunnel. Crouch under the pipes.',
+  'Atravesse o túnel. Role sob os canos.': 'Cross the tunnel. Roll under the pipes.',
   'Caminhe com a Jay até o fim do viaduto.': 'Walk with Jay to the end of the viaduct.',
   'Cinéria. Setor 8. Fica atrás de mim.': 'Cinéria. Sector 8. Stay behind me.',
   'Abaixa na frente dos pneus e das lixeiras quando a luz passar. Atravessar a luz, nem pensar.': 'Crouch in front of the tires and bins when the light passes. Crossing the light is not an option.',

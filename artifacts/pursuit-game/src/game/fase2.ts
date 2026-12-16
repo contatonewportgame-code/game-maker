@@ -180,7 +180,7 @@ export const TRECHOS: TrechoDef[] = [
   { id: 3, startX: 9250,  checkpointX: 9420,  objective: 'Colete os 5 pacotes de remédios.', jayRespawn: { x: 11950, y: GROUND_Y } },
   { id: 4, startX: 12400, checkpointX: 12500, objective: 'Saia pelos fundos com a mochila cheia.', jayRespawn: { x: 12473, y: GROUND_Y } },
   { id: 5, startX: 13450, checkpointX: 13500, objective: 'CORRE!', jayRespawn: { x: 13700, y: GROUND_Y } },
-  { id: 6, startX: 16500, checkpointX: 16580, objective: 'Atravesse o túnel. Agache sob os canos.', jayRespawn: { x: 16800, y: GROUND_Y } },
+  { id: 6, startX: 16500, checkpointX: 16580, objective: 'Atravesse o túnel. Role sob os canos.', jayRespawn: { x: 16800, y: GROUND_Y } },
   { id: 7, startX: 18250, checkpointX: 18330, objective: 'Caminhe com a Jay até o fim do viaduto.', jayRespawn: { x: 18550, y: GROUND_Y } },
 ];
 
@@ -381,10 +381,16 @@ export function generateFase2Level(): { platforms: Platform[]; door: Platform } 
 
     // ── Trecho 6 — túnel ──
     // Canos baixos: hitbox deixa 40px de folga — rolar/agachar passa.
-    P(17300, GY - 125, 260, 62, 'platform', { collisionH: 85 }), // igual sacada fase 1: fundo GY-40, só rolando
+    P(17300, GY - 125, 260, 62, 'platform', {
+      // freeHitbox: sem ele o clampBox corta a hitbox p/ h=62 (fundo GY-63,
+      // acima da cabeça em pé GY-50) e o Prata atravessa em pé.
+      isRollUnder: true, freeHitbox: true, collisionBoxes: [{ x: 0, y: 0, w: 260, h: 91 }], // só rolando
+    }),
     P(17120, GY - 224, 54, 224, 'wall', { isLadder: true, hideRender: true }), // escada manutenção
     P(17060, GY - 224, 280, 14, 'platform', { oneWay: true }),
-    P(18300, GY - 125, 300, 62, 'platform', { collisionH: 85 }), // igual sacada fase 1
+    P(18300, GY - 125, 300, 62, 'platform', {
+      isRollUnder: true, freeHitbox: true, collisionBoxes: [{ x: 0, y: 0, w: 300, h: 91 }], // só rolando
+    }),
 
     // ── Trecho 7 — viaduto ──
     P(19000, GY - 46, 120, 46, 'obstacle'),                   // destroço no deck
@@ -888,16 +894,6 @@ export function updateFase2(
   } else {
     // Combo dive ↓+Espaço é injetado pelo Game (mesmo da fase 1/treino).
     deps.updatePlayer(p, input.keys, s.platforms, dt, spawnP);
-    // Tubos do túnel: em pé bate de cara e para; só rolando passa.
-    if (!p.isRolling && p.y + PLAYER_H > GY - 40) {
-      for (const plat of s.platforms) {
-        if (plat.collisionH !== 85) continue;
-        if (p.x + PLAYER_W > plat.x && p.x < plat.x + plat.w) {
-          p.x = p.vx >= 0 ? plat.x - PLAYER_W : plat.x + plat.w;
-          p.vx = 0;
-        }
-      }
-    }
     if (s.becoDone && !s.guardaDone) s.jay.mirror.push({ t: s.time, keys: { ...input.keys } });
     applyOil(s, dt);
   }
@@ -1541,7 +1537,7 @@ function updateJay(s: Fase2State, dt: number, deps: Fase2Deps): void {
     const wall = jayWallAhead(s, dir);
     const wallH = wall ? feetY - wall.top : 0;
     // Cano baixo do túnel à frente/sobre ela: rola por baixo (↓+frente).
-    const lowPipe = s.platforms.some(plat => plat.collisionH === 85 &&
+    const lowPipe = s.platforms.some(plat => plat.isRollUnder &&
       cx + dir * 54 >= plat.x && cx + dir * 54 <= plat.x + plat.w &&
       Math.abs(feetY - GY) < 30);
     if (lowPipe && b.onGround && !b.isRolling) {
@@ -2442,7 +2438,7 @@ function drawCustomPlatforms(ctx: CanvasRenderingContext2D, s: Fase2State): void
       continue;
     }
     if (plat.type !== 'platform') continue;
-    if (plat.isRollUnder || plat.collisionH === 85) {
+    if (plat.isRollUnder) {
       // Canos baixos do túnel
       for (const off of [8, 34]) {
         ctx.fillStyle = '#33302c';

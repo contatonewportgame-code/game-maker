@@ -283,11 +283,27 @@ function resolvePlayerPlatform(
     return false;
   }
 
-  // Canos baixos: em pé bate (hitbox), rolando/agachado passa por baixo.
+  // Canos baixos: em pé bate (hitbox), só rolando passa por baixo.
   if (plat.isRollUnder) {
-    if (p.isRolling) return false; // só rolando passa; em pé/agachado trava
-    // em pé dentro da faixa do cano: empurra de volta p/ lado de onde veio
-    if (p.x + p.w / 2 < hit.x + hit.w / 2) { p.x = hit.x - p.w; }
+    if (p.isRolling) return false; // só rolando passa; em pé trava
+    // Caindo sobre o cano: pousa em cima (sem empurrar p/ a ponta = teleporte).
+    if (minOverlap === overlapTop && p.vy >= 0) {
+      p.y = hit.y - ph;
+      p.vy = 0;
+      p.onGround = true;
+      p.coyoteTime = 6;
+      p.onRollUnderTop = true;
+      return true;
+    }
+    // Batendo por baixo (pulo sob o cano): para a subida.
+    if (minOverlap === overlapBottom && p.vy < 0) {
+      p.y = hit.y + hit.h;
+      p.vy = 0;
+      return false;
+    }
+    // De frente: empurra de volta pelo lado de onde veio (menor penetração),
+    // nunca pelo centro — penetração profunda não vira teleporte p/ outro lado.
+    if (overlapLeft <= overlapRight) { p.x = hit.x - p.w; }
     else { p.x = hit.x + hit.w; }
     p.vx = 0; p.touchingWall = true;
     return false;
@@ -451,6 +467,7 @@ export function updatePlayer(
   const prevTouchingWall = p.touchingWall;
   const prevOnTictacWall = p.onTictacWall;
   p.onGround = false;
+  p.onRollUnderTop = false;
   p.touchingWall = false;
   p.touchingLadder = false;
   p.onLadder = false;
@@ -509,17 +526,26 @@ export function updatePlayer(
       p.autoRoll = false;
       p.diveLandingRoll = false;
       p.landingRollFrame = 0;
-      p.state = p.onGround ? 'idle' : 'fall';
+      p.state = prevOnGround ? 'idle' : 'fall';
       // Se ainda está no chão e tem plataforma bloqueando ao levantar, entra em forcedCrouch
-      if (p.onGround) {
+      // (prevOnGround: p.onGround já foi resetado no início do update)
+      if (prevOnGround) {
         const expandH = PLAYER_H - PLAYER_ROLL_H;
-        const blockedAbove = platforms.some(plat => {
+        const blocker = platforms.find(plat => {
           if (plat.type === 'ground' || plat.type === 'tireHideout') return false;
           return getPlatformCollisionRects(plat).some((hit) =>
             rectOverlap(p.x + 1, p.y - expandH, p.w - 2, PLAYER_H, hit.x, hit.y, hit.w, hit.h)
           );
         });
-        if (blockedAbove) {
+        // Sob cano baixo (tubo longo do túnel: 260/300px > alcance de um
+        // rolamento, ~117px): mantém rolando enquanto houver direção, em vez
+        // de levantar dentro da hitbox e ser empurrado de volta p/ a entrada.
+        if (blocker?.isRollUnder && (keys.left || keys.right) && Math.abs(p.vx) > 1) {
+          p.isRolling = true;
+          p.autoRoll = true;
+          p.rollTimer = 120;
+          p.state = 'roll';
+        } else if (blocker) {
           p.forcedCrouch = true;
           p.vx = 0;
           p.state = 'idle';
@@ -538,7 +564,7 @@ export function updatePlayer(
 
   // ForcedCrouch: verifica a cada frame se ainda há bloqueio acima
   if (p.forcedCrouch) {
-    if (!p.onGround) {
+    if (!prevOnGround) {
       p.forcedCrouch = false;
     } else {
       const expandH = PLAYER_H - PLAYER_ROLL_H;
@@ -1415,7 +1441,7 @@ export function updatePlayer(
       for (let i = 0; i < 14; i++) {
         spawnParticle(p.x + p.w / 2, p.y + PLAYER_ROLL_H, i % 2 === 0 ? '#808090' : '#555060');
       }
-    } else if (droppedDown && !p.isRolling && !p.justLandedOnNoRollSlope && p.state !== 'hurt') {
+    } else if (droppedDown && !p.isRolling && !p.justLandedOnNoRollSlope && !p.onRollUnderTop && p.state !== 'hurt') {
       // Fell to a lower surface — full auto-roll
       p.isRolling = true;
       p.autoRoll = true;
