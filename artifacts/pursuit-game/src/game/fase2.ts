@@ -855,8 +855,10 @@ export function updateFase2(
 
   // Trecho / checkpoint (só avança; respawn usa o último alcançado)
   const trNow = trechoAtX(p.x);
-  if (trNow > s.checkpointTrecho) {
-    s.checkpointTrecho = trNow;
+  // Só 2 checkpoints: início da fase e início do galpão.
+  const cpNow = trNow >= 3 ? 3 : 0;
+  if (cpNow > s.checkpointTrecho) {
+    s.checkpointTrecho = cpNow;
     events.push('checkpoint');
   }
   if (trNow === 1 && s.trecho !== 1) {
