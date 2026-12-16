@@ -2051,7 +2051,7 @@ function drawWorld(ctx: CanvasRenderingContext2D, s: Fase2State, assets: Fase2Dr
     ctx.fillText(t('Não, por favor...'), BECO_VICTIM_X, GY - 183);
     ctx.textAlign = 'left';
   }
-  if (s.trecho >= 4 && s.trecho <= 5) drawGuard(ctx, s.scripted?.kind === 'guarda' ? Math.max(13650, 13850 - s.scripted.t * 0.25) : 13850, s.guardDown, s.guardLeg, assets, s.guardAim);
+  if (s.trecho >= 4 && s.trecho <= 5) drawGuard(ctx, s.guardLeg || s.guardDown ? 13650 : s.scripted?.kind === 'guarda' ? Math.max(13650, 13850 - s.scripted.t * 0.25) : 13850, s.guardDown, s.guardLeg, assets, s.guardAim);
 
   // Jay
   drawJay(ctx, s, assets);
