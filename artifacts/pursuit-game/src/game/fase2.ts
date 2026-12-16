@@ -884,10 +884,6 @@ export function updateFase2(
   } else if (!s.scripted && s.guardaDone && !s.knifeDone && p.x >= KNIFE_TRIGGER_X && p.onGround) { // onGround: cruzar pulando não congela o Prata no ar
     s.scripted = { kind: 'faca', t: 0 };
     s.knife = null; // nasce na mão dela no FACA_T.release
-    // Enquadramento: drone à esquerda, Prata no meio, Jay à direita
-    s.drone.x = p.x - 300; s.drone.y = 210;
-    s.jay.body.x = p.x + 190; s.jay.body.y = GY - PLAYER_H;
-    s.jay.body.vx = 0; s.jay.body.vy = 0; s.jay.body.facingRight = false;
   }
 
   if (s.scripted) {
@@ -1018,8 +1014,6 @@ function updateCamera(s: Fase2State, _dt: number): void {
   // caixa, homem e drone), inclusive no celular; fora dela, lead normal.
   const targetX = s.scripted?.kind === 'beco'
     ? BECO_SCENE_CENTER_X - CANVAS_W / 2
-    : s.scripted?.kind === 'faca'
-      ? p.x + PLAYER_W / 2 - CANVAS_W / 2
     : p.x - CANVAS_W * CAMERA_LEAD_X;
   s.camera.x += (targetX - s.camera.x) * 0.12;
   if (s.camera.x < 0) s.camera.x = 0;
