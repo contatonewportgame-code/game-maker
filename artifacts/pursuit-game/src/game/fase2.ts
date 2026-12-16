@@ -81,6 +81,7 @@ export interface Fase2DrawAssets {
   guardKillSheet?: HTMLImageElement | null;
   jayActionSheet?: HTMLImageElement | null;
   jayShootSheet?: HTMLImageElement | null;
+  jayThrowSheet?: HTMLImageElement | null;
   standingTire?: HTMLImageElement | null;
   drawPlatforms: (ctx: CanvasRenderingContext2D) => void;
   drawPlayer: (ctx: CanvasRenderingContext2D) => void;
@@ -2171,14 +2172,13 @@ function drawWorld(ctx: CanvasRenderingContext2D, s: Fase2State, assets: Fase2Dr
     ctx.save();
     ctx.translate(s.knife.x, s.knife.y);
     ctx.rotate(s.scripted?.kind === 'faca' && s.scripted.t < FACA_T.impact ? s.time * 0.045 : -0.6); // gira voando; cravada, parada
-    ctx.strokeStyle = 'rgba(223,230,238,0.35)';
-    ctx.lineWidth = 5;
-    ctx.beginPath(); ctx.arc(0, 0, 13, 0, Math.PI * 1.4); ctx.stroke();
-    ctx.strokeStyle = '#e8eef6';
-    ctx.lineWidth = 3;
-    ctx.beginPath(); ctx.arc(0, 0, 13, 0, Math.PI * 0.9); ctx.stroke();
+    // lâmina curva + cabo (não um círculo)
+    ctx.fillStyle = '#dfe7f2';
+    ctx.beginPath();
+    ctx.moveTo(-16, 3); ctx.quadraticCurveTo(2, -7, 18, -2);
+    ctx.quadraticCurveTo(4, 3, -12, 7); ctx.closePath(); ctx.fill();
     ctx.fillStyle = '#8a5a34';
-    ctx.fillRect(-3, -3, 7, 6);
+    ctx.fillRect(-22, 1, 8, 5);
     ctx.restore();
     ctx.lineWidth = 1;
   }
@@ -2698,13 +2698,13 @@ function drawJay(ctx: CanvasRenderingContext2D, s: Fase2State, assets: Fase2Draw
     }
     return;
   }
-  if (s.scripted?.kind === 'faca' && assets.jayActionSheet?.complete) {
-    const frame = s.scripted.t < FACA_T.windup ? 0 : s.scripted.t < FACA_T.release ? 1 : 2;
+  if (s.scripted?.kind === 'faca' && assets.jayThrowSheet?.complete) {
+    const frame = s.scripted.t < FACA_T.windup ? 0 : s.scripted.t < FACA_T.release ? 1 : s.scripted.t < FACA_T.impact ? 2 : 3;
     ctx.imageSmoothingEnabled = false;
     ctx.save();
     ctx.translate(b.x + PLAYER_W / 2, GY - 158);
     ctx.scale(-1, 1); // virada para o drone, à esquerda
-    ctx.drawImage(assets.jayActionSheet, frame * 190, 0, 190, 158, -95, 0, 190, 158);
+    ctx.drawImage(assets.jayThrowSheet, frame * 190, 0, 190, 158, -95, 0, 190, 158);
     ctx.restore();
     ctx.imageSmoothingEnabled = true;
     return;

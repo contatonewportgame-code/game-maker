@@ -32,6 +32,7 @@ import guardDownSheetUrl from '/guard_down_sheet.webp';
 import jayActionSheetUrl from '/jay_action_sheet.webp';
 import guardKillSheetUrl from '/guard_kill_sheet.webp';
 import jayShootSheetUrl from '/jay_shoot_sheet.webp';
+import jayThrowSheetUrl from '/jay_throw_sheet.webp';
 import rollSheetUrl from '/roll_sheet.webp';
 import jumpSheetUrl from '/jump_sheet.webp';
 import diveJumpSheetUrl from '/dive_jump_sheet.webp';
@@ -1249,6 +1250,7 @@ export default function Game() {
   const jayActionSheetImgRef = useRef<HTMLImageElement | null>(null);
   const guardKillSheetImgRef = useRef<HTMLImageElement | null>(null);
   const jayShootSheetImgRef = useRef<HTMLImageElement | null>(null);
+  const jayThrowSheetImgRef = useRef<HTMLImageElement | null>(null);
   const rollSheetImgRef = useRef<HTMLImageElement | null>(null);
   const jumpSheetImgRef = useRef<HTMLImageElement | null>(null);
   const diveSheetImgRef = useRef<HTMLImageElement | null>(null);
@@ -3127,6 +3129,7 @@ export default function Game() {
     loadImageWithRetry(jayActionSheetUrl, (img) => { jayActionSheetImgRef.current = img; });
     loadImageWithRetry(guardKillSheetUrl, (img) => { guardKillSheetImgRef.current = img; });
     loadImageWithRetry(jayShootSheetUrl, (img) => { jayShootSheetImgRef.current = img; });
+    loadImageWithRetry(jayThrowSheetUrl, (img) => { jayThrowSheetImgRef.current = img; });
 
     loadImageWithRetry(rollSheetUrl, (img) => { rollSheetImgRef.current = img; });
 
@@ -7743,6 +7746,7 @@ export default function Game() {
           jayActionSheet: jayActionSheetImgRef.current,
           guardKillSheet: guardKillSheetImgRef.current,
           jayShootSheet: jayShootSheetImgRef.current,
+          jayThrowSheet: jayThrowSheetImgRef.current,
           standingTire: standingTireImgRef.current,
           drawPlatforms: (c) => drawPlatforms(c, f2.platforms, f2.camera.x, null, carroImgRef.current),
           drawPlayer: (c) => {
