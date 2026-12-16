@@ -400,8 +400,8 @@ function makePackages(): Fase2Package[] {
   return [
     { x: 9750, y: GY - 26, taken: false },        // chão, atrás das caixas
     { x: 9960, y: GY - 120 - 26, taken: false },  // prateleira baixa
-    { x: 10220, y: GY - 26, taken: false, daJay: true },  // chão, no caminho da Jay
-    { x: 11220, y: GY - 26, taken: false, daJay: true },  // chão, no caminho da Jay
+    { x: 10080, y: GY - 26, taken: false, daJay: true },  // chão, no caminho da Jay
+    { x: 10880, y: GY - 26, taken: false, daJay: true },  // chão, no caminho da Jay
     { x: 11920, y: GY - 120 - 26, taken: false }, // perto da saída
   ];
 }
@@ -668,8 +668,9 @@ export function collectPackagesNear(s: Fase2State, events: Fase2Event[]): void {
     if (pkg.taken) continue;
     // Jay recolhe os kits dela quando passa perto, deixando os do Prata.
     const quem = pkg.daJay && Math.abs(s.jay.body.x - pkg.x) < Math.abs(p.x - pkg.x) ? s.jay.body : p;
-    if (Math.abs(quem.x + PLAYER_W / 2 - (pkg.x + 14)) < 34 &&
-        Math.abs(quem.y + PLAYER_H / 2 - (pkg.y + 13)) < 46) {
+    const raio = pkg.daJay ? 70 : 34;
+    if (Math.abs(quem.x + PLAYER_W / 2 - (pkg.x + 14)) < raio &&
+        Math.abs(quem.y + PLAYER_H / 2 - (pkg.y + 13)) < (pkg.daJay ? 90 : 46)) {
       pkg.taken = true;
       s.packagesCollected++;
       events.push('collect');
