@@ -908,7 +908,12 @@ export function updateFase2(
   }
   if (!s.doorOpen && p.x > DOOR_X - 240 && s.time > s.doorMsgUntil) {
     s.doorMsgUntil = s.time + 4200;
-    say(s, `${t('Ainda faltam')} ${5 - s.packagesCollected} ${t('pacotes. Não saio sem todos.')}`, 3000);
+    if (s.packagesCollected >= 5) {
+      // Pacotes completos, mas a Jay ainda não chegou: é ela quem abre.
+      say(s, 'Espera a Jay — é ela quem sabe abrir essa porta.', 3000);
+    } else {
+      say(s, `${t('Ainda faltam')} ${5 - s.packagesCollected} ${t('pacotes. Não saio sem todos.')}`, 3000);
+    }
   }
 
   collectPackagesNear(s, events);
@@ -1072,8 +1077,14 @@ export function updateFase2Bullets(
       }
     }
     if (hit) continue;
+    // Topo real do corpo desenhado: em pé o sprite tem ~118px (a hitbox
+    // de 50px deixava o tiro do guarda, a GY-62, passar por cima dele);
+    // agachado/rolando o topo desce e o tiro passa por cima.
+    const feetY = p.y + PLAYER_H;
+    const bodyTop = (p.isRolling || p.isCrouching || p.forcedCrouch)
+      ? feetY - 30 : p.y - 40;
     if (!p.invincible && !p.sideFlipImmune && p.state !== 'dead' &&
-        b.x + 4 > p.x && b.x - 4 < p.x + p.w && b.y + 4 > p.y && b.y - 4 < p.y + ph) {
+        b.x + 4 > p.x && b.x - 4 < p.x + p.w && b.y + 4 > bodyTop && b.y - 4 < p.y + ph) {
       p.health = 0; // drones/guardas especiais: mata na hora
       p.invincible = true;
       p.invincibleTimer = HIT_INVINCIBILITY;

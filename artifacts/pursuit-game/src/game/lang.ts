@@ -174,6 +174,7 @@ const EN: Record<string, string> = {
   'CORRE!': 'RUN!',
   'Sem olho, sem caça. Anda.': 'No eye, no hunt. Move.',
   'Mochila cheia. Sai pelos fundos — agora.': 'Backpack full. Out the back — now.',
+  'Espera a Jay — é ela quem sabe abrir essa porta.': 'Wait for Jay — she is the one who knows how to open this door.',
   'Acabou o tempo. Eles vão apertar a patrulha.': "Time is up. They will tighten the patrol.",
   'ESCONDERIJO': 'HIDEOUT',
   'SOMBRA': 'SHADOW',
