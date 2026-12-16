@@ -4741,18 +4741,19 @@ export function drawDrone(
 
 export function drawBullets(
   ctx: CanvasRenderingContext2D,
-  gs: GameState
+  gs: GameState,
+  laser = false
 ): void {
   for (const b of gs.bullets) {
     const sx = b.x - gs.camera.x;
     const sy = b.y;
 
     // Trail
-    ctx.strokeStyle = COLORS.bulletTrail;
-    ctx.lineWidth = 2;
+    ctx.strokeStyle = laser ? 'rgba(255,60,40,0.95)' : COLORS.bulletTrail;
+    ctx.lineWidth = laser ? 3.5 : 2;
     ctx.beginPath();
     ctx.moveTo(sx, sy);
-    ctx.lineTo(sx - b.vx * 4, sy - b.vy * 4);
+    ctx.lineTo(sx - b.vx * (laser ? 9 : 4), sy - b.vy * (laser ? 9 : 4));
     ctx.stroke();
 
     // Glow

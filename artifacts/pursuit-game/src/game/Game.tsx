@@ -7756,8 +7756,8 @@ export default function Game() {
             f2.scripted?.kind === 'beco' || f2.becoDroneWaiting
               ? { ...synth.player, x: 12840, y: 325 } // alvo = homem de jaleco
               : undefined,
-            droneSkinRef.current),
-          drawBullets: (c) => drawBullets(c, synth),
+            3), // fase 2: modelo branco/azul policial
+          drawBullets: (c) => drawBullets(c, synth, true),
           drawParticles: (c) => drawParticles(c, synth),
         });
       } else if (gs.gamePhase === 'training') {
