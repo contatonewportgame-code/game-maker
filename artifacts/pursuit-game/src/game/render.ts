@@ -4753,7 +4753,8 @@ export function drawBullets(
     ctx.lineWidth = laser && b.vy !== 0 ? 3.5 : 2;
     ctx.beginPath();
     ctx.moveTo(sx, sy);
-    ctx.lineTo(sx - b.vx * (laser && b.vy !== 0 ? 9 : 4), sy - b.vy * (laser && b.vy !== 0 ? 9 : 4));
+    const trail = laser && b.vy !== 0 ? Math.min(9, b.age / 28) : 4; // rastro nasce com o tiro
+    ctx.lineTo(sx - b.vx * trail, sy - b.vy * trail);
     ctx.stroke();
 
     // Glow
