@@ -4649,6 +4649,9 @@ export function drawDrone(
   ctx.closePath();
   ctx.fill();
 
+  // Olho/canhão virados para o alvo (o desenho nasce virado p/ direita)
+  if (bdx < 0) ctx.scale(-1, 1);
+
   if (skin > 0) {
     drawDroneSkin(ctx, skin, d.propAngle);
     ctx.restore();

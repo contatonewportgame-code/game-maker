@@ -139,7 +139,7 @@ function drawMuzzleFlash(ctx: CanvasRenderingContext2D, x: number, y: number, an
 const JALECO_T = {
   plead: 0,       // mãos pra cima: "Não, por favor..."
   tremble: 900,   // recua tremendo, drone mirando
-  shot: 1500,     // clarão do tiro
+  shot: 1380,     // clarão do tiro (antes do tranco)
   clutch: 1750,   // mão no peito, cambaleando
   buckle: 2050,   // joelhos cedendo
   kneel: 2350,    // de joelhos, cabeça baixa
@@ -2102,7 +2102,7 @@ function drawWorld(ctx: CanvasRenderingContext2D, s: Fase2State, assets: Fase2Dr
     // Tiro visível: clarão no drone e projétil traçante até o peito dele.
     const mx = s.drone.x + DRONE_W / 2, my = s.drone.y + DRONE_H / 2;
     const tx = BECO_VICTIM_X + 6, ty = GY - 85; // peito dele
-    const k = Math.min(1, (s.scripted.t - JALECO_T.shot) / 140);
+    const k = Math.min(1, (s.scripted.t - JALECO_T.shot) / 70);
     const bx = mx + (tx - mx) * k, by = my + (ty - my) * k;
     const tail = Math.max(0, k - 0.45);
     ctx.save();
