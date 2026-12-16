@@ -391,7 +391,7 @@ export function generateFase2Level(): { platforms: Platform[]; door: Platform } 
     if (plat.type === 'wall' && plat.w >= 150) plat.hideRender = true; // contêineres/beco
     if (plat.x === 9180) plat.hideRender = true; // parede lateral do galpão
   }
-  const door = P(DOOR_X, 108, 26, GY - 108, 'wall');
+  const door = P(DOOR_X, 92, 26, GY - 92, 'wall'); // até o teto, sem vão
   platforms.push(door);
   return { platforms, door };
 }
@@ -863,7 +863,7 @@ export function updateFase2(
     s.drone.vx = 0; s.drone.vy = 0;
     s.drone.propAngle += 0.4;
   }
-  if (!s.scripted && !s.becoDone && p.x >= BECO_TRIGGER_X && p.onGround && s.packagesCollected >= 5) { // onGround: sair pulando não congela o Prata no ar
+  if (!s.scripted && !s.becoDone && s.doorOpen && p.x >= BECO_TRIGGER_X && p.x < BECO_BOX_X && p.onGround && p.y > GY - PLAYER_H - 4 && s.packagesCollected >= 5) { // onGround: sair pulando não congela o Prata no ar
     s.scripted = { kind: 'beco', t: 0 };
     say(s, 'Abaixa. Não faz barulho.', 2400);
   } else if (!s.scripted && s.becoDone && !s.guardaDone && p.x >= GUARDA_TRIGGER_X) { // onGround: pular a caixa não congela o Prata no ar
@@ -1606,7 +1606,7 @@ export function debugWarpFase2(s: Fase2State, x: number): void {
     s.packages.forEach(pkg => { pkg.taken = true; });
     s.packagesCollected = 5;
     s.doorOpen = true;
-    s.door.y = 108 - (GY - 108);
+    s.door.y = 92 - (GY - 92);
   }
   if (x >= GALPAO_ENTRY_X) s.countdownStarted = true;
   if (x > 13450) { s.becoDone = true; s.victimDown = true; }
