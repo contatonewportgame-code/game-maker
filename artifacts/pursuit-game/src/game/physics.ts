@@ -435,6 +435,13 @@ function resolvePlayerPlatform(
     return true;
   }
 
+  // Teto largo (galpão): cabeça dentro dele nunca empurra p/ a ponta
+  // (teleporte) — só desce de volta, mesmo no ápice do pulo (vy>=0).
+  if (p.y < hit.y + hit.h && p.y + ph > hit.y + hit.h && overlapBottom <= 30) {
+    p.y = hit.y + hit.h;
+    if (p.vy < 1) p.vy = 1;
+    return false;
+  }
   if (minOverlap === overlapTop && p.vy >= 0) {
     p.y = hit.y - ph;
     p.vy = 0;
