@@ -1180,13 +1180,16 @@ function updateScripted(
     }
   } else if (sc.kind === 'fim') {
     // Pulam a grade do viaduto e somem do outro lado
-    const k = Math.min(1, sc.t / 1600);
-    p.x += dt * 0.28;
-    p.y = GY - PLAYER_H - Math.sin(k * Math.PI) * 130;
-    p.state = 'jump';
+    const k = Math.min(1, sc.t / 1400);
+    p.facingRight = true;
+    p.x += dt * 0.34;
+    p.y = GY - PLAYER_H - Math.sin(k * Math.PI) * 150 + Math.max(0, sc.t - 1400) * 0.12;
+    p.state = k < 0.5 ? 'jump' : 'fall';
     const jb = s.jay.body;
-    jb.x += dt * 0.28;
-    jb.y = GY - PLAYER_H - Math.sin(Math.max(0, Math.min(1, (sc.t - 180) / 1600)) * Math.PI) * 130;
+    jb.facingRight = true;
+    jb.x += dt * 0.34;
+    const jk = Math.max(0, Math.min(1, (sc.t - 180) / 1400));
+    jb.y = GY - PLAYER_H - Math.sin(jk * Math.PI) * 150 + Math.max(0, sc.t - 1580) * 0.12;
   } else if (sc.kind === 'guarda') {
     // Coreografia (ver GUARDA_T): tiro na perna → ele trava e cai de joelho →
     // ajoelhado, ergue o fuzil para a Jay ("Fica parada!") → ela sobe a mira
@@ -1294,7 +1297,7 @@ function jayGuardDanger(s: Fase2State, cx: number): boolean {
   if (s.trecho !== 2 || s.hostile) return false;
   for (const g of s.guards) {
     const ang = g.dir > 0 ? 0.10 : Math.PI - 0.10;
-    for (const probe of [cx, cx + 80]) {
+    for (const probe of [cx - 40, cx, cx + 80, cx + 160, cx + 240]) {
       if (pointInCone(g.x, GY - 72, ang, 270, 0.24, probe, GY - 25)) return true;
     }
   }
@@ -1571,7 +1574,7 @@ function updateJay(s: Fase2State, dt: number, deps: Fase2Deps): void {
   const arrived = Math.abs(dx) < (wp.y >= GY - 10 ? 28 : 16) && Math.abs(wp.y - feetY) < 60;
   // Não corre para longe do jogador: espera agachada no ponto seguro.
   // Na fuga (trecho 5) e no beco ela não espera — é urgência da cena.
-  const waitForPlayer = !beco && s.trecho !== 5 && ((cx - p.x > 540) || (cx > 9300 && p.x < 9250)) && b.onGround && // Jay espera dentro do galpão
+  const waitForPlayer = !beco && s.trecho !== 5 && ((cx - p.x > 540) || (cx > 9300 && p.x < 9250) || (cx > 7820 && cx < 8600 && p.x < 7720)) && b.onGround &&
     // na zona de scan, só espera abaixada numa cobertura — nunca exposta
     (s.trecho > 2 || COVERS.some(c => Math.abs(c.x + c.w / 2 - cx) < 60));
   const hold = (arrived && b.onGround) || waitForPlayer || (jayHiding && b.onGround);
