@@ -2146,7 +2146,7 @@ export default function Game() {
     clearKeys();
     if (!menuMutedRef.current) {
       stopBeat();
-      setMusicType(phaseMusicType());
+      setMusicType('suspense');
       startBeat();
     }
     gsRef.current = {
@@ -2175,7 +2175,7 @@ export default function Game() {
         case 'death': playDeath(); break;
         case 'execShot': stopBeat(); playShot(0.8); break; // silêncio no beco
         case 'execEnd':
-          if (!menuMutedRef.current) { setMusicType(phaseMusicType()); startBeat(); }
+          if (!menuMutedRef.current) { setMusicType('suspense'); startBeat(); }
           break;
         case 'guardShot': playShot(0.7); break;
         case 'knife': playHit(0.7); break;

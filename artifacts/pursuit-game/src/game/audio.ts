@@ -575,6 +575,7 @@ const BEAT_VOL = 0.40;
 const BEAT_MP3_URL = '/music/beat_original.mp3';
 export const PIXEL_PURSUIT_URL = '/music/pixel_pursuit.mp3';
 export const INTROPORTGAME_URL = '/music/introportgame.mp3';
+export const SUSPENSE_URL = '/music/suspense_fase2.mp3';
 
 // ── Volume de música (barra do editor) + abaixamento durante a pausa ────────
 const _MUSIC_VOL_KEY = 'pursuit_music_volume';
@@ -689,7 +690,7 @@ export function duckMusic(active: boolean) {
 // Tipo activo — alterado pelo painel de opções, persistido em localStorage
 const _MUSIC_KEY = 'pursuit_music_type';
 const _saved = localStorage.getItem(_MUSIC_KEY);
-export type MusicType = 'chiptune' | 'mp3' | 'pixel' | 'intro';
+export type MusicType = 'chiptune' | 'mp3' | 'pixel' | 'intro' | 'suspense';
 let _musicType: MusicType = _saved === 'chiptune' ? 'chiptune' : 'mp3';
 export function setMusicType(t: MusicType) {
   _musicType = t;
@@ -1239,6 +1240,8 @@ export async function startBeat() {
     await _startMP3(BEAT_MP3_URL);
   } else if (_musicType === 'pixel') {
     await _startMP3(PIXEL_PURSUIT_URL);
+  } else if (_musicType === 'suspense') {
+    await _startMP3(SUSPENSE_URL);
   } else if (_musicType === 'intro') {
     await _startMP3(INTROPORTGAME_URL);
   } else {
