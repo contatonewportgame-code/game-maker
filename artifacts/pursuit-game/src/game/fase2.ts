@@ -236,7 +236,7 @@ const COVERS: CoverProp[] = [
   // Zona da câmera de costas: objetos em PRIMEIRO PLANO (passar por trás)
   { x: 5030, w: 120, h: 120, kind: 'lixeira', front: true },
   { x: 5300, w: 150, h: 70, kind: 'pneus', front: true },
-  { x: 5560, w: 190, h: 83, kind: 'cacamba', front: true }, // mais à esquerda: esconde sem cair no cone
+  { x: 5620, w: 190, h: 83, kind: 'cacamba', front: true }, // mais à esquerda: esconde sem cair no cone
   // Área neutra dos guardas (entre câmeras e galpão): só pneus da fase 1
   { x: 6250, w: 150, h: 70, kind: 'pneus' },
   { x: 6700, w: 150, h: 70, kind: 'pneus' },
@@ -1325,7 +1325,7 @@ function jayDashUnsafe(s: Fase2State, cx: number): boolean {
   const next = COVERS.find(c => c.x + c.w / 2 > cx + 60);
   if (!next) return false;
   const targetX = next.x + next.w / 2;
-    if (s.trecho === 2 && !s.hostile && cx > 5800) { // caçamba: sai quando luz câmera passa
+    if (s.trecho === 2 && !s.hostile) {
       for (const g of s.guards) {
         if (g.min > targetX + 60 || g.max < cx - 60) continue;
         let gx = g.x, gdir = g.dir;
@@ -1552,7 +1552,7 @@ function updateJay(s: Fase2State, dt: number, deps: Fase2Deps): void {
     const nextCover = COVERS.find(c => c.x + c.w / 2 > cx + 30);
     if (nextCover && nextCover.x + nextCover.w / 2 - cx < 680 &&
         CAMERAS.some(cam => cam.rate >= 200 && Math.abs(cam.x - cx) < 880)) {
-      wp = { x: nextCover.front ? nextCover.x + 30 : nextCover.x + nextCover.w / 2, y: GY };
+      wp = { x: nextCover.x + nextCover.w / 2, y: GY };
     }
   }
   // Regra: ela SEMPRE espera a luz passar para atravessar — nunca corre
@@ -1564,7 +1564,7 @@ function updateJay(s: Fase2State, dt: number, deps: Fase2Deps): void {
     // Já numa cobertura: fica abaixada nela até a luz passar / caminho livre.
     const hereCover = COVERS.find(c => Math.abs(c.x + c.w / 2 - cx) < 92);
     if (hereCover) {
-      wp = { x: hereCover.front ? hereCover.x + 30 : hereCover.x + hereCover.w / 2, y: GY };
+      wp = { x: hereCover.x + hereCover.w / 2, y: GY };
       jayHiding = true;
     }
     // Só cobertura atual ou à frente: depois que ela sai de uma, não volta
