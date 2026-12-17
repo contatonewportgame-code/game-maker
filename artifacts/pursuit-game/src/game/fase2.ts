@@ -1302,7 +1302,7 @@ function jayGuardDanger(s: Fase2State, cx: number): boolean {
   if (s.trecho !== 2 || s.hostile) return false;
   for (const g of s.guards) {
     const ang = g.dir > 0 ? 0.10 : Math.PI - 0.10;
-    for (const probe of [cx - 40, cx, cx + 80, cx + 160, cx + 240]) {
+    for (const probe of [cx, cx + 80]) {
       if (pointInCone(g.x, GY - 72, ang, 270, 0.24, probe, GY - 25)) return true;
     }
   }
