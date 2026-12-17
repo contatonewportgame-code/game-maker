@@ -261,7 +261,7 @@ const CAMERAS: Fase2Camera[] = [
   // Trecho 2 — luz da torre sobre o telhado (feixe pálido, sem cor neon)
   { x: 8980, y: 26, baseAngle: Math.PI / 2, amp: 0.55, speed: 0.0007, phase: 0.6, range: 420, halfAngle: 0.30, rate: 260, kind: 'torre' },
   // Trecho 3 — interior
-  { x: 10850, y: 122, baseAngle: Math.PI / 2, amp: 0.8, speed: 0.00085, phase: 2.0, range: 430, halfAngle: 0.37, rate: 110, kind: 'camera' } // galpão: dá pra atravessar correndo,
+  { x: 10850, y: 122, baseAngle: Math.PI / 2, amp: 0.8, speed: 0.00085, phase: 2.0, range: 430, halfAngle: 0.37, rate: 260, kind: 'camera' } // galpão: só dive roll,
 ];
 
 const SENSORS: Fase2Sensor[] = [
@@ -461,7 +461,7 @@ export interface Fase2State {
   patrolDrone: { x: number; dir: 1 | -1 };   // patrulha do trecho 1
   guards: { x: number; dir: 1 | -1; min: number; max: number; shootMs: number }[];
   radioMs: number;   // guarda avistou: rádio -> tiro -> um drone
-  scripted: { kind: 'beco' | 'guarda' | 'faca'; t: number } | null;
+  scripted: { kind: 'beco' | 'guarda' | 'faca' | 'fim'; t: number } | null;
   becoDone: boolean;
   becoDroneWaiting: boolean; // drone da execução já posicionado, mirando o homem (não caça o Prata)
   guardaDone: boolean;
@@ -608,7 +608,7 @@ export function detectionRateAt(s: Fase2State): number {
     const crouched = p.isCrouching || p.forcedCrouch;
     const effTop = crouched ? GY - 30 : top;
     if (cx >= sen.x1 && cx <= sen.x2 && effTop <= sen.y && p.y + PLAYER_H >= sen.y) {
-      rate = Math.max(rate, sen.x1 > 9000 ? 110 : 1000); // laser do galpão menos agressivo
+      rate = Math.max(rate, sen.x1 > 9000 ? 260 : 1000); // laser galpão dive-only
     }
   }
   // Drone de patrulha (trecho 1): luz de busca apontada p/ baixo-frente
@@ -634,7 +634,7 @@ export function detectionRateAt(s: Fase2State): number {
   // Torre da entrada: só dive roll (rápido) atravessa; abaixo, é pego
   if (cx > 8400 && cx < 9600 && rate > 0 && Math.abs(p.vx) >= 9) rate *= 0.25;
   const noGalpao = cx > 9000 && cx < 12500;
-  if (noGalpao && rate > 0 && rate <= 110 && Math.abs(p.vx) >= 5) rate *= 0.45;
+  if (noGalpao && rate > 0 && rate <= 260 && Math.abs(p.vx) >= 9) rate *= 0.25; // só dive roll
   if (s.aggressive && rate > 0) rate *= 1.6;
   return rate;
 }
@@ -1029,7 +1029,12 @@ export function updateFase2(
   }
 
   // Fim do viaduto
-  if (p.x >= FASE2_END_X) {
+  if (p.x >= FASE2_END_X && !s.scripted) {
+    s.scripted = { kind: 'fim', t: 0 };
+    return { action: 'none', events };
+  }
+  if (s.scripted?.kind === 'fim' && s.scripted.t >= 2200) {
+    s.scripted = null;
     s.screen = 'fim';
     s.menuFocus = 0;
     s.finalStats = { timeMs: s.time, packages: s.packagesCollected, detected: s.detectedCount };
@@ -1173,6 +1178,15 @@ function updateScripted(
       s.drone.x = -400;
       events.push('execEnd'); // só 2 checkpoints: sem checkpoint novo no beco
     }
+  } else if (sc.kind === 'fim') {
+    // Pulam a grade do viaduto e somem do outro lado
+    const k = Math.min(1, sc.t / 1600);
+    p.x += dt * 0.28;
+    p.y = GY - PLAYER_H - Math.sin(k * Math.PI) * 130;
+    p.state = 'jump';
+    const jb = s.jay.body;
+    jb.x += dt * 0.28;
+    jb.y = GY - PLAYER_H - Math.sin(Math.max(0, Math.min(1, (sc.t - 180) / 1600)) * Math.PI) * 130;
   } else if (sc.kind === 'guarda') {
     // Coreografia (ver GUARDA_T): tiro na perna → ele trava e cai de joelho →
     // ajoelhado, ergue o fuzil para a Jay ("Fica parada!") → ela sobe a mira
