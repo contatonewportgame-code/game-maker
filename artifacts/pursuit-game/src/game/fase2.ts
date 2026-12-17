@@ -579,6 +579,7 @@ const LOS_BLOCKERS = [
   { x: 980, y: GY - 96, w: 210, h: 96 },
   { x: 2750, y: GY - 96, w: 220, h: 96 },
   { x: 4700, y: GY - 96, w: 240, h: 96 },
+  { x: 7720, y: GY - 170, w: 18, h: 170 }, // muro/grade dos guardas bloqueia luz
   { x: 10450, y: GY - 112, w: 96, h: 112 },
   { x: 11650, y: GY - 112, w: 96, h: 112 },
   { x: BECO_BOX_X, y: GY - 92, w: 170, h: 92 },
@@ -1576,7 +1577,7 @@ function updateJay(s: Fase2State, dt: number, deps: Fase2Deps): void {
   // Na fuga (trecho 5) e no beco ela não espera — é urgência da cena.
   const waitForPlayer = !beco && s.trecho !== 5 && ((cx - p.x > 540) || (cx > 9300 && p.x < 9250) || (cx > 7820 && cx < 8600 && p.x < 7720)) && b.onGround &&
     // na zona de scan, só espera abaixada numa cobertura — nunca exposta
-    (s.trecho > 2 || COVERS.some(c => Math.abs(c.x + c.w / 2 - cx) < 60));
+    ((cx > 7820 && cx < 8600 && p.x < 7720) || s.trecho > 2 || COVERS.some(c => Math.abs(c.x + c.w / 2 - cx) < 60));
   const hold = (arrived && b.onGround) || waitForPlayer || (jayHiding && b.onGround);
 
   const keys: Keys = {
