@@ -355,6 +355,7 @@ export function generateFase2Level(): { platforms: Platform[]; door: Platform } 
     P(8250, GY - 192, 320, 14, 'platform', { oneWay: true }),// canos
     P(8550, 150, 720, 18, 'platform'),                        // telhado do galpão
     P(9180, 168, 24, GY - 168, 'wall'),                       // parede lateral (entrada é por cima)
+    P(12280, -200, 26, 292, 'wall', { hideRender: true }),    // fim do telhado: obriga voltar e entrar
 
     // ── Trecho 3 — interior ──
     P(9500, 92, DOOR_X + 26 - 9500, 16, 'platform'),          // teto interno
@@ -1802,7 +1803,7 @@ function drawBackdrop(ctx: CanvasRenderingContext2D, s: Fase2State): void {
   }
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
-  if (zone === 'interior' || zone === 'tunel') return;
+  if (zone === 'tunel') return; // exterior aparece mesmo dentro do galpão
 
   // Parallax: fábricas, chaminés e torres de vigilância (determinístico)
   const rand = (i: number, seed: number) => {
