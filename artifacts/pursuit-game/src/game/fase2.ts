@@ -236,7 +236,7 @@ const COVERS: CoverProp[] = [
   // Zona da câmera de costas: objetos em PRIMEIRO PLANO (passar por trás)
   { x: 5030, w: 120, h: 120, kind: 'lixeira', front: true },
   { x: 5300, w: 150, h: 70, kind: 'pneus', front: true },
-  { x: 5400, w: 190, h: 83, kind: 'cacamba', front: true }, // mais à esquerda: esconde sem cair no cone
+  { x: 5560, w: 190, h: 83, kind: 'cacamba', front: true }, // mais à esquerda: esconde sem cair no cone
   // Área neutra dos guardas (entre câmeras e galpão): só pneus da fase 1
   { x: 6250, w: 150, h: 70, kind: 'pneus' },
   { x: 6700, w: 150, h: 70, kind: 'pneus' },
