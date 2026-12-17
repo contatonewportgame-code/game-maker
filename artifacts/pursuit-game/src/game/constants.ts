@@ -12,7 +12,7 @@ export const PLAYER_SPEED = 6.5;
 export const ROLL_SPEED = 12;
 export const ROLL_DURATION = 190; // um toque = um giro; segurado repete
 export const LANDING_ROLL_THRESHOLD = 10.5; // vy ≈ sqrt(2 * GRAVITY * 100px) — 2× player height
-export const LANDING_ROLL_DURATION = 300;
+export const LANDING_ROLL_DURATION = 190;
 export const CLIMB_SPEED = 6.4;
 export const MAX_FALL_SPEED = 18;
 

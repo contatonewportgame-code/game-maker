@@ -1325,7 +1325,7 @@ function jayDashUnsafe(s: Fase2State, cx: number): boolean {
   const next = COVERS.find(c => c.x + c.w / 2 > cx + 60);
   if (!next) return false;
   const targetX = next.x + next.w / 2;
-    if (s.trecho === 2 && !s.hostile) {
+    if (s.trecho === 2 && !s.hostile && cx > 5800) { // caçamba: sai quando luz câmera passa
       for (const g of s.guards) {
         if (g.min > targetX + 60 || g.max < cx - 60) continue;
         let gx = g.x, gdir = g.dir;
