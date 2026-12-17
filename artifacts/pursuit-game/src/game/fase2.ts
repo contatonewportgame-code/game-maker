@@ -251,7 +251,10 @@ const CAMERAS: Fase2Camera[] = [
   { x: 1700, y: GROUND_Y - 300, baseAngle: Math.PI / 2, amp: 0.85, speed: 0.00052, phase: 0, range: 580, halfAngle: 0.30, rate: 1000, kind: 'camera' },
   // Trecho 1 — mais câmeras altas de scan, mesmo detector do tutorial:
   // atravessar a luz enche a barra; abaixar na frente da cobertura salva.
-  { x: 3300, y: GROUND_Y - 300, baseAngle: Math.PI / 2, amp: 0.85, speed: 0.00057, phase: 1.2, range: 580, halfAngle: 0.30, rate: 1000, kind: 'camera' },
+  // amp maior nesta câmera: com 0.85 o cone nunca abria janela limpa entre
+  // a lixeira (3030) e os pneus (3400) — travessia sem entrar no feixe era
+  // impossível e a Jay ficava esperando na lixeira sem avançar.
+  { x: 3300, y: GROUND_Y - 300, baseAngle: Math.PI / 2, amp: 0.96, speed: 0.00057, phase: 1.2, range: 580, halfAngle: 0.30, rate: 1000, kind: 'camera' },
   { x: 4450, y: GROUND_Y - 300, baseAngle: Math.PI / 2, amp: 0.85, speed: 0.00062, phase: 3.4, range: 580, halfAngle: 0.30, rate: 1000, kind: 'camera' },
   // Última do trecho 1: câmera DE COSTAS para a tela escaneando — a lente
   // não aparece, só a luz atrás dela. Aqui o esconderijo inverte: os
@@ -1585,17 +1588,35 @@ function updateJay(s: Fase2State, dt: number, deps: Fase2Deps): void {
     }
   }
 
+  // Não corre para longe do jogador: espera agachada no ponto seguro.
+  // Na fuga (trecho 5) e no beco ela não espera — é urgência da cena.
+  // Histerese na cobertura: disparou a espera (>540), ela centra e continua
+  // esperando até o jogador chegar a 420 — sem isto, centrar liberava a
+  // espera e o alvo seguinte a puxava de volta, oscilando na borda exposta.
+  const waitForPlayer = !beco && s.trecho !== 5 && ((cx - p.x > 540) ||
+    (cx - p.x > 420 && COVERS.some(c => Math.abs(c.x + c.w / 2 - cx) < 60)) ||
+    (cx > 9300 && p.x < 9250) || (cx > 7820 && cx < 8600 && p.x < 7720)) && b.onGround &&
+    // na zona de scan, só espera abaixada numa cobertura — nunca exposta
+    ((cx > 7820 && cx < 8600 && p.x < 7720) || s.trecho > 2 || COVERS.some(c => Math.abs(c.x + c.w / 2 - cx) < 60));
+  // Escondendo/esperando numa cobertura, o alvo é o CENTRO dela: sem isto
+  // ela congelava onde o perigo disparasse — até 92px do centro, que numa
+  // lixeira estreita é fora da zona segura e dentro do cone (agachada à
+  // direita da lixeira, no feixe). Ela volta ao centro e só então abaixa.
+  const nearCover = !beco && s.trecho <= 2 && (jayHiding || waitForPlayer)
+    ? COVERS.find(c => Math.abs(c.x + c.w / 2 - cx) < 92)
+    : undefined;
+  if (nearCover) wp = { x: nearCover.x + nearCover.w / 2, y: GY };
+
   const dx = wp.x - cx;
   // Zona morta: perto do alvo ela para — sem oscilar de um lado pro outro
   // (parecia duplicar) virando o sprite a cada frame.
   const dir = Math.abs(dx) < 24 ? (b.facingRight ? 1 : -1) : (dx > 0 ? 1 : -1);
   const arrived = Math.abs(dx) < (wp.y >= GY - 10 ? 28 : 16) && Math.abs(wp.y - feetY) < 60;
-  // Não corre para longe do jogador: espera agachada no ponto seguro.
-  // Na fuga (trecho 5) e no beco ela não espera — é urgência da cena.
-  const waitForPlayer = !beco && s.trecho !== 5 && ((cx - p.x > 540) || (cx > 9300 && p.x < 9250) || (cx > 7820 && cx < 8600 && p.x < 7720)) && b.onGround &&
-    // na zona de scan, só espera abaixada numa cobertura — nunca exposta
-    ((cx > 7820 && cx < 8600 && p.x < 7720) || s.trecho > 2 || COVERS.some(c => Math.abs(c.x + c.w / 2 - cx) < 60));
-  const hold = (arrived && b.onGround) || waitForPlayer || (jayHiding && b.onGround);
+  // Na zona de scan, esconder/esperar só segura ela já centrada no alvo;
+  // longe do centro ela anda até lá em vez de congelar exposta na borda.
+  const hold = (arrived && b.onGround) ||
+    ((waitForPlayer || (jayHiding && b.onGround)) &&
+     (!nearCover || Math.abs(dx) < 28));
 
   const keys: Keys = {
     left: false, right: false, up: false, down: false,
