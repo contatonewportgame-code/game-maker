@@ -259,7 +259,7 @@ const CAMERAS: Fase2Camera[] = [
   // Horácio atrás dos pneus do ferro-velho na fase 1.
   { x: 5450, y: GROUND_Y - 300, baseAngle: Math.PI / 2, amp: 0.85, speed: 0.00068, phase: 5.1, range: 580, halfAngle: 0.30, rate: 1000, kind: 'camera', back: true },
   // Trecho 2 — luz da torre sobre o telhado (feixe pálido, sem cor neon)
-  { x: 8980, y: 26, baseAngle: Math.PI / 2, amp: 0.55, speed: 0.0007, phase: 0.6, range: 420, halfAngle: 0.30, rate: 700, kind: 'torre' },
+  { x: 8980, y: 26, baseAngle: Math.PI / 2, amp: 0.55, speed: 0.0007, phase: 0.6, range: 420, halfAngle: 0.30, rate: 260, kind: 'torre' },
   // Trecho 3 — interior
   { x: 10850, y: 122, baseAngle: Math.PI / 2, amp: 0.8, speed: 0.00085, phase: 2.0, range: 430, halfAngle: 0.37, rate: 110, kind: 'camera' } // galpão: dá pra atravessar correndo,
 ];
@@ -631,6 +631,8 @@ export function detectionRateAt(s: Fase2State): number {
       if (Math.abs(cx - g.x) < 110 && cy < GY - 30) rate = Math.max(rate, 1000);
     }
   }
+  // Torre da entrada: só dive roll (rápido) atravessa; abaixo, é pego
+  if (cx > 8400 && cx < 9600 && rate > 0 && Math.abs(p.vx) >= 9) rate *= 0.25;
   const noGalpao = cx > 9000 && cx < 12500;
   if (noGalpao && rate > 0 && rate <= 110 && Math.abs(p.vx) >= 5) rate *= 0.45;
   if (s.aggressive && rate > 0) rate *= 1.6;
@@ -1130,8 +1132,9 @@ function updateScripted(
   const p = s.player;
   // Controle pausado: o Prata fica onde está (atrás das caixas no beco).
   p.vx = 0;
+  if (!p.onGround && p.y < GY - PLAYER_H) { p.vy += dt * 0.03; p.y = Math.min(GY - PLAYER_H, p.y + p.vy); if (p.y >= GY - PLAYER_H) { p.onGround = true; p.vy = 0; } }
   if (p.onGround) p.vy = 0;
-  p.state = 'idle';
+  p.state = p.onGround ? 'idle' : 'fall';
 
   if (sc.kind === 'beco') {
     p.forcedCrouch = true;
@@ -1554,7 +1557,7 @@ function updateJay(s: Fase2State, dt: number, deps: Fase2Deps): void {
   const arrived = Math.abs(dx) < (wp.y >= GY - 10 ? 28 : 16) && Math.abs(wp.y - feetY) < 60;
   // Não corre para longe do jogador: espera agachada no ponto seguro.
   // Na fuga (trecho 5) e no beco ela não espera — é urgência da cena.
-  const waitForPlayer = !beco && s.trecho !== 5 && cx - p.x > 540 && b.onGround &&
+  const waitForPlayer = !beco && s.trecho !== 5 && ((cx - p.x > 540) || (cx > 9300 && p.x < 9250)) && b.onGround && // Jay espera dentro do galpão
     // na zona de scan, só espera abaixada numa cobertura — nunca exposta
     (s.trecho > 2 || COVERS.some(c => Math.abs(c.x + c.w / 2 - cx) < 60));
   const hold = (arrived && b.onGround) || waitForPlayer || (jayHiding && b.onGround);
