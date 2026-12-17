@@ -1552,7 +1552,7 @@ function updateJay(s: Fase2State, dt: number, deps: Fase2Deps): void {
     const nextCover = COVERS.find(c => c.x + c.w / 2 > cx + 30);
     if (nextCover && nextCover.x + nextCover.w / 2 - cx < 680 &&
         CAMERAS.some(cam => cam.rate >= 200 && Math.abs(cam.x - cx) < 880)) {
-      wp = { x: nextCover.x + nextCover.w / 2, y: GY };
+      wp = { x: nextCover.front ? nextCover.x + 30 : nextCover.x + nextCover.w / 2, y: GY };
     }
   }
   // Regra: ela SEMPRE espera a luz passar para atravessar — nunca corre
@@ -1564,7 +1564,7 @@ function updateJay(s: Fase2State, dt: number, deps: Fase2Deps): void {
     // Já numa cobertura: fica abaixada nela até a luz passar / caminho livre.
     const hereCover = COVERS.find(c => Math.abs(c.x + c.w / 2 - cx) < 92);
     if (hereCover) {
-      wp = { x: hereCover.x + hereCover.w / 2, y: GY };
+      wp = { x: hereCover.front ? hereCover.x + 30 : hereCover.x + hereCover.w / 2, y: GY };
       jayHiding = true;
     }
     // Só cobertura atual ou à frente: depois que ela sai de uma, não volta
