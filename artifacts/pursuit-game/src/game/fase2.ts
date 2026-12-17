@@ -355,7 +355,7 @@ export function generateFase2Level(): { platforms: Platform[]; door: Platform } 
     P(8250, GY - 192, 320, 14, 'platform', { oneWay: true }),// canos
     P(8550, 150, 720, 18, 'platform'),                        // telhado do galpão
     P(9180, 168, 24, GY - 168, 'wall'),                       // parede lateral (entrada é por cima)
-    P(12280, -200, 26, 292, 'wall', { hideRender: true }),    // fim do telhado: obriga voltar e entrar
+    P(12280, 92, 26, 58, 'wall'),    // muro visível fim do telhado
 
     // ── Trecho 3 — interior ──
     P(9500, 92, DOOR_X + 26 - 9500, 16, 'platform'),          // teto interno
@@ -1646,6 +1646,7 @@ function updateJay(s: Fase2State, dt: number, deps: Fase2Deps): void {
   } else if (b.onGround) {
     // Esperando/chegou: agacha (ponto seguro) — no trecho 3, junto à saída.
     keys.down = waitForPlayer || beco || s.trecho === 3 || jayHiding;
+    b.vx = 0; b.facingRight = true; // esperando: parada, sem girar
   }
 
   // Se o jogador disparou na frente, ela acelera o passo (dt maior = mesma
