@@ -1322,51 +1322,54 @@ function jayPatrolDanger(s: Fase2State, cx: number): boolean {
   return false;
 }
 
-function jayDashUnsafe(s: Fase2State, cx: number): boolean {
-  const here = COVERS.find(c => Math.abs(c.x + c.w / 2 - cx) < 92);
-  if (!here) return false;
-  const next = COVERS.find(c => c.x + c.w / 2 > cx + 60);
-  if (!next) return false;
-  const targetX = next.x + next.w / 2;
-    if (s.trecho === 2 && !s.hostile) {
-      for (const g of s.guards) {
-        if (g.min > targetX + 60 || g.max < cx - 60) continue;
-        let gx = g.x, gdir = g.dir;
-        const dashMsG = Math.min(320, (targetX - cx) / 0.36);
-        for (let aheadMs = 0; aheadMs <= dashMsG; aheadMs += 90) {
-          const probe = cx + 0.36 * aheadMs;
-          const ang = gdir > 0 ? 0.10 : Math.PI - 0.10;
-          if (pointInCone(gx, GY - 72, ang, 270, 0.24, probe, GY - 25)) return true;
-          gx += gdir * 0.085 * 90;
-          if (gx > g.max) gdir = -1;
-          if (gx < g.min) gdir = 1;
-        }
-      }
+function jayDashUnsafe(s: Fase2State, cx: number, targetArg?: number): boolean {
+  let targetX = targetArg;
+  if (targetX === undefined) {
+    const here = COVERS.find(c => Math.abs(c.x + c.w / 2 - cx) < 92);
+    if (!here) return false;
+    const next = COVERS.find(c => c.x + c.w / 2 > cx + 60);
+    // Depois dos últimos pneus dos guardas (7225) não há outra cobertura:
+    // o alvo é a base do muro (7600), e ela só sai com a lanterna livre.
+    if (!next && cx <= 7000) return false;
+    targetX = next ? next.x + next.w / 2 : 7600;
+  }
+  // Trajetória real quadro a quadro (6,5px/quadro, velocidade instantânea
+  // da física): se em qualquer quadro ela cair num cone de câmera, no
+  // feixe do drone de patrulha ou na lanterna de um guarda, a travessia
+  // não é limpa e ela espera. Sondas espaçadas deixavam passar exposições
+  // de 13–19 quadros, e sem exceção a partir de 5300: a câmera de costas
+  // (5450) continua varrendo pneus/caçamba a caminho dos guardas.
+  // Margem de 0,015 rad no cone: janela no fio da navalha não conta, para
+  // um quadro de atraso ao levantar não virar exposição.
+  let px = s.patrolDrone.x, pdir = s.patrolDrone.dir;
+  const guards = s.guards.map(g => ({ ...g }));
+  let x = cx;
+  for (let f = 0; f < 240; f++) {
+    x += 6.5;
+    const t = s.time + f * (1000 / 60);
+    for (const cam of CAMERAS) {
+      if (cam.kind !== 'camera' || cam.rate < 200) continue;
+      if (Math.abs(cam.x - x) > 720) continue;
+      if (pointInCone(cam.x, cam.y, cameraAngleAt(cam, t),
+          cam.range, cam.halfAngle + 0.015, x, GY - 25)) return true;
     }
-  for (const cam of CAMERAS) {
-    if (cam.kind !== 'camera' || cam.rate < 200) continue;
-    if (Math.abs(cam.x - cx) > 900) continue;
     if (s.trecho === 1 && !s.hostile && cx < 5300) {
-      let px = s.patrolDrone.x, pdir = s.patrolDrone.dir;
-      const dashMsP = (targetX - cx) / 0.36;
-      for (let aheadMs = 0; aheadMs <= dashMsP; aheadMs += 90) {
-        const probe = cx + 0.36 * aheadMs;
-        const ang = Math.PI / 2 + pdir * 0.38;
-        if (pointInCone(px, 88, ang, 360, 0.32, probe, GY - 25)) return true;
-        px += pdir * 0.16 * 90;
-        if (px > 5500) pdir = -1;
-        if (px < 2550) pdir = 1;
+      const ang = Math.PI / 2 + pdir * 0.38;
+      if (pointInCone(px, 88, ang, 360, 0.32 + 0.015, x, GY - 25)) return true;
+      px += pdir * 0.16 * (1000 / 60);
+      if (px > 5500) pdir = -1;
+      if (px < 2550) pdir = 1;
+    }
+    if (s.trecho === 2 && !s.hostile) {
+      for (const g of guards) {
+        const ang = g.dir > 0 ? 0.10 : Math.PI - 0.10;
+        if (pointInCone(g.x, GY - 72, ang, 270, 0.24 + 0.015, x, GY - 25)) return true;
+        g.x += g.dir * 0.085 * (1000 / 60);
+        if (g.x > g.max) g.dir = -1;
+        if (g.x < g.min) g.dir = 1;
       }
     }
-    if (cx >= 5300) continue; // zona dos guardas: só a lanterna manda
-    const dashMs = (targetX - cx) / 0.36; // corrida dela ~0.36px/ms
-    for (let aheadMs = 0; aheadMs <= dashMs; aheadMs += 90) {
-      const ang = cameraAngleAt(cam, s.time + aheadMs);
-      const probe = cx + 0.36 * aheadMs; // onde ela estará nesse instante
-      if (pointInCone(cam.x, cam.y, ang, cam.range, cam.halfAngle, probe, GY - 25)) {
-        return true;
-      }
-    }
+    if (x >= targetX) break;
   }
   return false;
 }
@@ -1393,6 +1396,22 @@ function jayLightDanger(s: Fase2State, cx: number): boolean {
       if (pointInCone(cam.x, cam.y, ang, cam.range, cam.halfAngle, probe, GY - 25)) {
         return true;
       }
+    }
+  }
+  return false;
+}
+
+/** Ela já está dentro de algum feixe agora? (Aí o certo é correr p/ cobertura.) */
+function jayInBeam(s: Fase2State, cx: number): boolean {
+  if (jayInCone(s, cx)) return true;
+  if (s.trecho === 1 && !s.hostile) {
+    const ang = Math.PI / 2 + s.patrolDrone.dir * 0.38;
+    if (pointInCone(s.patrolDrone.x, 88, ang, 360, 0.32, cx, GY - 25)) return true;
+  }
+  if (s.trecho === 2 && !s.hostile) {
+    for (const g of s.guards) {
+      const ang = g.dir > 0 ? 0.10 : Math.PI - 0.10;
+      if (pointInCone(g.x, GY - 72, ang, 270, 0.24, cx, GY - 25)) return true;
     }
   }
   return false;
@@ -1565,7 +1584,11 @@ function updateJay(s: Fase2State, dt: number, deps: Fase2Deps): void {
       (jayDashUnsafe(s, cx) || jayPatrolDanger(s, cx) || (!atCover && jayGuardDanger(s, cx)) ||
        (!atCover && jayLightDanger(s, cx)))) {
     // Já numa cobertura: fica abaixada nela até a luz passar / caminho livre.
-    const hereCover = COVERS.find(c => Math.abs(c.x + c.w / 2 - cx) < 92);
+    // Mas se já saiu correndo dela (passou do centro), completa a travessia
+    // até a próxima — voltar atrás na borda fazia ela oscilar exposta em pé
+    // na lateral da cobertura, sem avançar nem se esconder.
+    const hereCover = COVERS.find(c => Math.abs(c.x + c.w / 2 - cx) < 92 &&
+      (cx <= c.x + c.w / 2 + 30 || jay.crouching));
     if (hereCover) {
       wp = { x: hereCover.x + hereCover.w / 2, y: GY };
       jayHiding = true;
@@ -1594,7 +1617,14 @@ function updateJay(s: Fase2State, dt: number, deps: Fase2Deps): void {
   // esperando até o jogador chegar a 420 — sem isto, centrar liberava a
   // espera e o alvo seguinte a puxava de volta, oscilando na borda exposta.
   const waitForPlayer = !beco && s.trecho !== 5 && ((cx - p.x > 540) ||
-    (cx - p.x > 420 && COVERS.some(c => Math.abs(c.x + c.w / 2 - cx) < 60)) ||
+    // histerese só centrando ou já centrada na cobertura — no meio da
+    // travessia, passar a 57px do centro com o jogador 423 atrás disparava
+    // a espera e ela oscilava na lateral da lixeira, exposta em pé
+    (cx - p.x > 420 && COVERS.some(c => {
+      const center = c.x + c.w / 2;
+      return Math.abs(center - cx) < 60 &&
+        (Math.abs(center - cx) < 28 || (center - cx) * b.vx > 0 || Math.abs(b.vx) < 0.6);
+    })) ||
     (cx > 9300 && p.x < 9250) || (cx > 7820 && cx < 8600 && p.x < 7720)) && b.onGround &&
     // na zona de scan, só espera abaixada numa cobertura — nunca exposta
     ((cx > 7820 && cx < 8600 && p.x < 7720) || s.trecho > 2 || COVERS.some(c => Math.abs(c.x + c.w / 2 - cx) < 60));
@@ -1612,9 +1642,22 @@ function updateJay(s: Fase2State, dt: number, deps: Fase2Deps): void {
   // (parecia duplicar) virando o sprite a cada frame.
   const dir = Math.abs(dx) < 24 ? (b.facingRight ? 1 : -1) : (dx > 0 ? 1 : -1);
   const arrived = Math.abs(dx) < (wp.y >= GY - 10 ? 28 : 16) && Math.abs(wp.y - feetY) < 60;
+  // Ainda sem cobertura (ex.: chegando aos primeiros pneus do tutorial) e
+  // com feixe logo à frente: para ANTES de entrar nele, em pé, esperando
+  // passar — nunca atravessa o holofote para alcançar a cobertura. Se já
+  // estiver dentro do feixe, aí sim corre para a cobertura.
+  const coverAhead = COVERS.find(c => c.x + c.w / 2 > cx + 30);
+  // Só espera no aberto se ainda não saiu (antes da primeira cobertura ou
+  // já parada): no meio da travessia, parar no aberto deixa o cone varrer
+  // até ela — aí o certo é completar até a cobertura.
+  const jayWaitBeam = !beco && s.trecho <= 2 && b.onGround &&
+    Math.abs(feetY - GY) < 30 && !atCover && dx > 0 &&
+    coverAhead !== undefined && coverAhead.x + coverAhead.w / 2 - cx >= 92 &&
+    !jayInBeam(s, cx) && (cx < 1315 || Math.abs(b.vx) < 0.6) &&
+    jayDashUnsafe(s, cx, coverAhead.x + coverAhead.w / 2);
   // Na zona de scan, esconder/esperar só segura ela já centrada no alvo;
   // longe do centro ela anda até lá em vez de congelar exposta na borda.
-  const hold = (arrived && b.onGround) ||
+  const hold = (arrived && b.onGround) || jayWaitBeam ||
     ((waitForPlayer || (jayHiding && b.onGround)) &&
      (!nearCover || Math.abs(dx) < 28));
 
@@ -1666,7 +1709,8 @@ function updateJay(s: Fase2State, dt: number, deps: Fase2Deps): void {
     }
   } else if (b.onGround) {
     // Esperando/chegou: agacha (ponto seguro) — no trecho 3, junto à saída.
-    keys.down = waitForPlayer || beco || s.trecho === 3 || jayHiding;
+    // Esperando o feixe passar sem cobertura, fica em pé: nunca agacha exposta.
+    keys.down = !jayWaitBeam && (waitForPlayer || beco || s.trecho === 3 || jayHiding);
     b.vx = 0; b.facingRight = true; // esperando: parada, sem girar
   }
 
