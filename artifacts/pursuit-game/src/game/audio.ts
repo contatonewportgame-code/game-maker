@@ -723,7 +723,7 @@ async function _ensureMP3(url: string = BEAT_MP3_URL): Promise<AudioBuffer | nul
 }
 
 let _mp3Gen = 0;
-async function _startMP3(url: string = BEAT_MP3_URL) {
+async function _startMP3(url: string = BEAT_MP3_URL, volFactor = 0.75) {
   const gen = ++_mp3Gen;
   const buf = await _ensureMP3(url);
   // Se outra música foi pedida/parada enquanto esta carregava, desiste:
@@ -732,7 +732,7 @@ async function _startMP3(url: string = BEAT_MP3_URL) {
   if (!buf || !_beatOn || gen !== _mp3Gen) return;
   const a = ac();
   const g = a.createGain();
-  g.gain.value = BEAT_VOL * 0.75;
+  g.gain.value = BEAT_VOL * volFactor;
   g.connect(musicBus());
   const src = a.createBufferSource();
   src.buffer = buf; src.loop = true; src.connect(g); src.start();
@@ -1231,6 +1231,7 @@ export async function preloadBeat(): Promise<void> {
   _ensureMP3(); // background — elimina latência ao trocar para MP3 depois
   _ensureMP3(INTROPORTGAME_URL);
   _ensureMP3(PIXEL_PURSUIT_URL);
+  _ensureMP3(SUSPENSE_URL); // fase 2 entra sem silêncio esperando fetch/decode
 }
 
 export async function startBeat() {
@@ -1241,7 +1242,7 @@ export async function startBeat() {
   } else if (_musicType === 'pixel') {
     await _startMP3(PIXEL_PURSUIT_URL);
   } else if (_musicType === 'suspense') {
-    await _startMP3(SUSPENSE_URL);
+    await _startMP3(SUSPENSE_URL, 1.25); // arquivo ~6dB abaixo; +4,4dB, ainda abaixo da fase 1
   } else if (_musicType === 'intro') {
     await _startMP3(INTROPORTGAME_URL);
   } else {

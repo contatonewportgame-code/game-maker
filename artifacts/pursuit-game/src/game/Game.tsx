@@ -7285,6 +7285,7 @@ export default function Game() {
             spawnParticle: spawnParticleHelper,
           });
           handleFase2Events(events);
+          duckMusic(f2.screen === 'paused');
           // Sincroniza a casca (drawPlayer/drawDrone leem o gs)
           gs.bullets = f2.bullets;
           gs.particles = f2.particles;
@@ -7292,11 +7293,16 @@ export default function Game() {
           gs.lives = f2.lives;
           gs.screenShake = f2.shake;
           if (action === 'restart') {
+            duckMusic(false);
             startFase2(true);
           } else if (action === 'menu') {
             fase2Ref.current = null;
             menuFocusRef.current = 0;
             resetToMenu();
+            // Para o suspense antes de pedir a música do menu: sem isto
+            // startBeat() retorna cedo (_beatOn) e o suspense vaza p/ o menu.
+            stopBeat();
+            duckMusic(false);
             if (!menuMutedRef.current) {
               setMusicType(menuMusicType());
               startBeat();
