@@ -355,7 +355,7 @@ export function generateFase2Level(): { platforms: Platform[]; door: Platform } 
     P(8250, GY - 192, 320, 14, 'platform', { oneWay: true }),// canos
     P(8550, 150, 720, 18, 'platform'),                        // telhado do galpão
     P(9180, 168, 24, GY - 168, 'wall'),                       // parede lateral (entrada é por cima)
-    P(12280, 92, 26, 58, 'wall'),    // muro visível fim do telhado
+    P(12280, -100, 26, 250, 'wall'),    // muro visível fim do telhado
 
     // ── Trecho 3 — interior ──
     P(9500, 92, DOOR_X + 26 - 9500, 16, 'platform'),          // teto interno
