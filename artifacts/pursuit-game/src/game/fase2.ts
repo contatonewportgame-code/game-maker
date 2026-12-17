@@ -259,7 +259,7 @@ const CAMERAS: Fase2Camera[] = [
   // Horácio atrás dos pneus do ferro-velho na fase 1.
   { x: 5450, y: GROUND_Y - 300, baseAngle: Math.PI / 2, amp: 0.85, speed: 0.00068, phase: 5.1, range: 580, halfAngle: 0.30, rate: 1000, kind: 'camera', back: true },
   // Trecho 2 — luz da torre sobre o telhado (feixe pálido, sem cor neon)
-  { x: 8980, y: 26, baseAngle: Math.PI / 2, amp: 0.55, speed: 0.0007, phase: 0.6, range: 420, halfAngle: 0.30, rate: 260, kind: 'torre' },
+  { x: 8980, y: 26, baseAngle: Math.PI / 2, amp: 0.55, speed: 0.0007, phase: 0.6, range: 420, halfAngle: 0.30, rate: 520, kind: 'torre' },
   // Trecho 3 — interior
   { x: 10850, y: 122, baseAngle: Math.PI / 2, amp: 0.8, speed: 0.00085, phase: 2.0, range: 430, halfAngle: 0.37, rate: 260, kind: 'camera' } // galpão: só dive roll,
 ];
@@ -633,9 +633,9 @@ export function detectionRateAt(s: Fase2State): number {
     }
   }
   // Torre da entrada: só dive roll (rápido) atravessa; abaixo, é pego
-  if (cx > 8400 && cx < 9600 && rate > 0 && Math.abs(p.vx) >= 9) rate *= 0.25;
+  if (cx > 8400 && cx < 9600 && rate > 0 && Math.abs(p.vx) >= 13) rate *= 0.25;
   const noGalpao = cx > 9000 && cx < 12500;
-  if (noGalpao && rate > 0 && rate <= 260 && Math.abs(p.vx) >= 9) rate *= 0.25; // só dive roll
+  if (noGalpao && rate > 0 && rate <= 260 && Math.abs(p.vx) >= 13) rate *= 0.25; // só dive roll
   if (s.aggressive && rate > 0) rate *= 1.6;
   return rate;
 }
@@ -1030,7 +1030,7 @@ export function updateFase2(
   }
 
   // Fim do viaduto
-  if (p.x >= FASE2_END_X && !s.scripted) {
+  if (p.x >= FASE2_END_X && !s.scripted && p.onGround && s.jay.body.onGround) { // os dois no chão: sem snap se cruzar pulando
     s.scripted = { kind: 'fim', t: 0 };
     return { action: 'none', events };
   }
@@ -1184,13 +1184,16 @@ function updateScripted(
     const k = Math.min(1, sc.t / 1400);
     p.facingRight = true;
     p.x += dt * 0.34;
-    p.y = GY - PLAYER_H - Math.sin(k * Math.PI) * 150 + Math.max(0, sc.t - 1400) * 0.12;
+    p.y = GY - PLAYER_H - Math.sin(k * Math.PI) * 150 + Math.max(0, p.x - 19880) * 0.3; // só cai atrás da grade, já fora do deck
     p.state = k < 0.5 ? 'jump' : 'fall';
     const jb = s.jay.body;
     jb.facingRight = true;
-    jb.x += dt * 0.34;
+    // Se ela vem atrás, o salto dela acelera o bastante p/ sair junto —
+    // sem teleporte e sem ficar visível afundando no deck.
+    const jaySpeed = Math.max(0.34, (20100 - jb.x) / Math.max(1, 2100 - sc.t));
+    jb.x += dt * jaySpeed;
     const jk = Math.max(0, Math.min(1, (sc.t - 180) / 1400));
-    jb.y = GY - PLAYER_H - Math.sin(jk * Math.PI) * 150 + Math.max(0, sc.t - 1580) * 0.12;
+    jb.y = GY - PLAYER_H - Math.sin(jk * Math.PI) * 150 + Math.max(0, jb.x - 19880) * 0.3;
   } else if (sc.kind === 'guarda') {
     // Coreografia (ver GUARDA_T): tiro na perna → ele trava e cai de joelho →
     // ajoelhado, ergue o fuzil para a Jay ("Fica parada!") → ela sobe a mira
@@ -1421,6 +1424,19 @@ function updateJay(s: Fase2State, dt: number, deps: Fase2Deps): void {
     b.facingRight = true; b.state = 'idle';
     jay.x = b.x + PLAYER_W / 2; jay.y = GY; jay.facingRight = true;
     jay.running = Math.abs(tx - b.x) >= 8; jay.crouching = b.forcedCrouch;
+    return;
+  }
+  if ((s.scripted as { kind: string } | null)?.kind === 'fim') {
+    // Cena final é dela também: sem IA solta correndo de volta ao waypoint
+    // contra o salto roteirizado (ela ficava no lugar, virava de costas e
+    // teleportava ao afundar no chão). Só sincroniza a fachada p/ desenho.
+    const ft = (s.scripted as { t: number }).t;
+    b.vx = 0; b.isRolling = false; b.forcedCrouch = false;
+    b.facingRight = true; b.onGround = false;
+    b.vy = ft < 880 ? -1 : 1; // quadro do sprite de pulo: subida/descida
+    b.state = ft < 880 ? 'jump' : 'fall';
+    jay.x = b.x + PLAYER_W / 2; jay.y = b.y + PLAYER_H;
+    jay.facingRight = true; jay.running = false; jay.crouching = false;
     return;
   }
   if ((s.scripted as { kind: string } | null)?.kind === 'guarda') {
@@ -2087,7 +2103,7 @@ function drawWorld(ctx: CanvasRenderingContext2D, s: Fase2State, assets: Fase2Dr
       grad.addColorStop(1, 'rgba(255,230,160,0)');
       ctx.fillStyle = grad;
       ctx.save();
-      ctx.beginPath(); ctx.rect(g.x - 380, -240, 760, GY + 240); ctx.clip();
+      ctx.beginPath(); ctx.rect(g.dir > 0 ? g.x - 380 : 7720, -240, g.dir > 0 ? 7720 - (g.x - 380) : 760, GY + 240); ctx.clip(); // luz para no muro
       ctx.beginPath();
       ctx.moveTo(g.x + g.dir * 52, GY - 78);
       ctx.arc(g.x + g.dir * 52, GY - 78, 270, ang - 0.24, ang + 0.24);
