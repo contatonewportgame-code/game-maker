@@ -1045,7 +1045,7 @@ export function updatePlayer(
     // para que a hitbox reduzida já esteja ativa ao resolver colisões com sacadas
     if (keys.down && rollKeyAllowed && prevOnGround && !p.isRolling && !p.isClimbing &&
         (p.state as string) !== 'hurt' && (p.state as string) !== 'dead' &&
-        (keys.left || keys.right || Math.abs(p.vx) > 1)) {
+        (keys.left || keys.right)) { // ↓ sozinho não dá impulso extra
       // Saindo do agachamento sob o tubo parado: o autoRoll preserva o
       // momento (zero) — sem impulso ele rolaria no lugar, preso.
       if (p.forcedCrouch && Math.abs(p.vx) < PLAYER_SPEED && (keys.left || keys.right)) {
@@ -1324,7 +1324,7 @@ export function updatePlayer(
   }
 
   if (keys.down && p.onGround && !p.isRolling && !p.isClimbing && !p.isDivejumping && p.state !== 'hurt') {
-    if (rollKeyAllowed && (keys.left || keys.right || Math.abs(p.vx) > 3) && Math.abs(p.vx) > 1) {
+    if (rollKeyAllowed && (keys.left || keys.right) && Math.abs(p.vx) > 1) {
       p.y += PLAYER_H - PLAYER_ROLL_H; // ajusta y para manter os pés no chão imediatamente
       p.isRolling = true;
       p.autoRoll = true;
