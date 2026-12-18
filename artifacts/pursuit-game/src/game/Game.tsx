@@ -798,6 +798,9 @@ export default function Game() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const gsRef = useRef<GameState | null>(null);
   const keysRef = useRef<Keys>({ left: false, right: false, up: false, down: false, space: false, shift: false, z: false, dive: false });
+  // ?rolllog=1 — gravador de diagnóstico do rolamento: R inicia/para e baixa
+  // um JSON com comandos + estado do Prata quadro a quadro.
+  const rollLogRef = useRef<{ on: boolean; frames: any[] }>({ on: false, frames: [] });
   const playerFlashTimerRef = useRef(0); // ms — flash verde no jogador (dive roll / side flip)
   const playerFlashCanvasRef = useRef<HTMLCanvasElement | null>(null); // offscreen para flash corpo inteiro
   const playerDiveFlashPlayedRef = useRef(false); // flag one-shot: evita re-disparo do dive roll enquanto isDivejumping continua true
@@ -845,6 +848,44 @@ export default function Game() {
   const storyFocusRef = useRef(0);
   // Fase 2 — Sangue Frio: estado próprio (precedente = sala de treino)
   const fase2Ref = useRef<Fase2State | null>(null);
+  useEffect(() => {
+    if (!new URLSearchParams(window.location.search).has('rolllog')) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.code !== 'KeyR' || e.repeat) return;
+      const rec = rollLogRef.current;
+      if (!rec.on) { rec.on = true; rec.frames = []; return; }
+      rec.on = false;
+      const blob = new Blob([JSON.stringify(rec.frames)], { type: 'application/json' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'rolllog.json';
+      a.click();
+      URL.revokeObjectURL(a.href);
+    };
+    window.addEventListener('keydown', onKey);
+    const iv = window.setInterval(() => {
+      const rec = rollLogRef.current;
+      if (!rec.on) return;
+      const gs = gsRef.current;
+      const f2 = fase2Ref.current;
+      const pl: any = f2 ? f2.player : gs?.player;
+      if (!pl) return;
+      const k = keysRef.current;
+      rec.frames.push({
+        t: Math.round(performance.now()),
+        phase: f2 ? 'fase2' : gs?.gamePhase,
+        keys: { left: k.left, right: k.right, down: k.down, up: k.up, space: k.space },
+        x: Math.round(pl.x), y: Math.round(pl.y),
+        vx: Math.round(pl.vx * 10) / 10, vy: Math.round(pl.vy * 10) / 10,
+        state: pl.state, rolling: !!pl.isRolling,
+        rollTimer: Math.round(pl.rollTimer || 0),
+        crouch: !!pl.isCrouching, forcedCrouch: !!pl.forcedCrouch,
+        heldMs: Math.round(pl.rollKeyHeldMs || 0),
+        ground: !!pl.onGround,
+      });
+    }, 16);
+    return () => { window.removeEventListener('keydown', onKey); window.clearInterval(iv); };
+  }, []);
   const fase2ClickRef = useRef<{ x: number; y: number } | null>(null);
   // ── Corrida 1v1 ao vivo (Cloudflare PartyServer) ───────────────────────
   // racePlayerRef vira o oponente remoto quando onlineActiveRef está ligado:
