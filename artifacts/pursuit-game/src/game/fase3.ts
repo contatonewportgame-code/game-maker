@@ -28,10 +28,13 @@
 // destroços das ruínas) e HUD/balão/cartões seguem os padrões da Fase 2. Personagens
 // novos são DERIVADOS das folhas existentes com recolor que preserva a
 // pele (mesma técnica do convidado online): inimigos/capanga da folha do
-// guarda, Palito das folhas do Prata em verde (+ guarda deitado p/ o
-// rifle), Kadu do guarda em oliva militar, Dente do guarda em roxo
-// escuro com sobretudo desenhado atrás e o dente de ouro. Folhas
-// próprias para eles ficam para uma rodada seguinte.
+// guarda, Kadu do guarda em oliva militar, Dente do guarda em roxo
+// escuro com sobretudo desenhado atrás e o dente de ouro. O PALITO
+// ganhou folhas próprias em 2026-12-18 (pedido do Cris, conforme o
+// livro: magro e esbugalhado, olhos que não param, mãos de graxa,
+// alicate/fios no cinto, colete remendado, rifle improvisado) no
+// mesmo pixel art e tamanho do Prata/Jay; folhas próprias para
+// Dente/Kadu ficam para uma rodada seguinte.
 //
 // Regras do Cris aplicadas: cenas com linha do tempo nomeada, poses
 // dedicadas, clarão de disparo, respiro/diálogo entre batidas, ordem causal
@@ -296,8 +299,10 @@ function fireBullet(
 function muzzleOf(a: Actor): { x: number; y: number } {
   // Origem medida nos sprites de exibição: pistola do Prata/Jay ~52px à
   // frente e 92px acima dos pés; rifle deitado do Palito ~70px à frente.
-  if (a.pose === 'prone') return { x: a.x + a.face * 70, y: a.feetY - 26 };
-  if (a.kind === 'palito') return { x: a.x + a.face * 72, y: a.feetY - 84 }; // rifle
+  // Palito (folhas próprias): ponta do cano medida nos sprites —
+  // deitado +86px/30px acima dos pés; em pé mirando +69px/85px.
+  if (a.pose === 'prone') return { x: a.x + a.face * 86, y: a.feetY - 30 };
+  if (a.kind === 'palito') return { x: a.x + a.face * 69, y: a.feetY - 85 }; // rifle
   const h = a.pose === 'crouch' || a.pose === 'aimCrouch' ? 72 : 84;
   return { x: a.x + a.face * 54, y: a.feetY - h };
 }
@@ -1348,6 +1353,12 @@ export interface Fase3DrawAssets {
   jayCrouch?: HTMLImageElement | null;
   jayRun?: HTMLImageElement | null;
   jayShoot?: HTMLImageElement | null;
+  palitoIdle?: HTMLImageElement | null;
+  palitoRun?: HTMLImageElement | null;
+  palitoCrouch?: HTMLImageElement | null;
+  palitoAim?: HTMLImageElement | null;
+  palitoProne?: HTMLImageElement | null;
+  palitoDown?: HTMLImageElement | null;
   guardWalk?: HTMLImageElement | null;
   guardDown?: HTMLImageElement | null;
   manCoat?: HTMLImageElement | null;
@@ -1484,9 +1495,20 @@ function drawActor(
       ctx.imageSmoothingEnabled = true;
       return;
     }
+    if (a.kind === 'palito') {
+      if (!imgOk(assets.palitoDown)) { drawSilhouette(ctx, a, camX); return; }
+      // palito_down 520×316 exibido a 260×158, corpo no chão
+      ctx.save();
+      if (a.face < 0) { ctx.translate(x, 0); ctx.scale(-1, 1); ctx.translate(-x, 0); }
+      ctx.imageSmoothingEnabled = false;
+      if (a.flash > 0) ctx.filter = 'brightness(2.1) saturate(0.35)';
+      ctx.drawImage(assets.palitoDown, 0, 0, 520, 316, x - 130, feet - 156, 260, 158);
+      ctx.restore();
+      ctx.imageSmoothingEnabled = true;
+      return;
+    }
     const down = a.kind === 'dente' ? tinted(assets.guardDown, 275, 0.5, 0.22)
       : a.kind === 'capanga' ? tinted(assets.guardDown, 28, 0.78, 0.3)
-      : a.kind === 'palito' ? tinted(assets.guardDown, 100, 0.75, 0.2)
       : imgOk(assets.guardDown) ? assets.guardDown : null;
     if (!down) { drawSilhouette(ctx, a, camX); return; }
     // guard_down frame 2 = caído (260×158, pés na base, como na Fase 2)
@@ -1504,35 +1526,63 @@ function drawActor(
     return;
   }
 
-  // ── Deitado com rifle (Palito) ──
+  // ── Deitado com rifle (Palito, folha própria) ──
   if (a.pose === 'prone') {
-    const down = tinted(assets.guardDown, 100, 0.75, 0.2);
-    if (!down) { drawSilhouette(ctx, a, camX); return; }
+    if (!imgOk(assets.palitoProne)) { drawSilhouette(ctx, a, camX); return; }
+    // palito_prone 520×316 exibido a 260×158, corpo inteiro no chão,
+    // cabeça erguida atrás da mira; clarão na ponta medida do cano.
     ctx.save();
     if (a.face < 0) { ctx.translate(x, 0); ctx.scale(-1, 1); ctx.translate(-x, 0); }
     ctx.imageSmoothingEnabled = false;
     if (a.flash > 0) ctx.filter = 'brightness(2.1) saturate(0.35)';
-    ctx.drawImage(down, 260, 0, 260, 158, x - 130, feet - 158, 260, 158);
+    ctx.drawImage(assets.palitoProne, 0, 0, 520, 316, x - 130, feet - 156, 260, 158);
     ctx.restore();
     ctx.imageSmoothingEnabled = true;
-    if (a.muzzle > 0) drawMuzzleFlash3(ctx, x + a.face * 70, feet - 26, a.face);
+    if (a.muzzle > 0) drawMuzzleFlash3(ctx, x + a.face * 86, feet - 30, a.face);
     return;
   }
 
-  // ── Prata (sprites reais) e Palito (mesmas folhas, recolor verde) ──
-  if (a.kind === 'prata' || a.kind === 'palito') {
-    const green = a.kind === 'palito';
+  // ── Palito (folhas próprias, mesmo tamanho do Prata/Jay) ──
+  if (a.kind === 'palito') {
     if (a.pose === 'run') {
-      const sheet = green ? tinted(assets.prataRun, 100, 0.75, 0.2) : imgOk(assets.prataRun) ? assets.prataRun : null;
+      if (!imgOk(assets.palitoRun)) { drawSilhouette(ctx, a, camX); return; }
+      // folha 4 quadros 212×316, rifle nas costas, exibida a 160px
+      drawFrame(ctx, assets.palitoRun, runFrame * 212, 212, 316, x, feet, 160, a.face, 0, a.flash);
+      return;
+    }
+    if (a.pose === 'aim') {
+      if (!imgOk(assets.palitoAim)) { drawSilhouette(ctx, a, camX); return; }
+      // palito_aim 380×316 exibido a 190×158 (como a folha de tiro da Jay)
+      ctx.save();
+      if (a.face < 0) { ctx.translate(x, 0); ctx.scale(-1, 1); ctx.translate(-x, 0); }
+      ctx.imageSmoothingEnabled = false;
+      if (a.flash > 0) ctx.filter = 'brightness(2.1) saturate(0.35)';
+      ctx.drawImage(assets.palitoAim, 0, 0, 380, 316, x - 95, feet - 156, 190, 158);
+      ctx.restore();
+      ctx.imageSmoothingEnabled = true;
+      if (a.muzzle > 0) drawMuzzleFlash3(ctx, x + a.face * 69, feet - 85, a.face);
+      return;
+    }
+    // parado / agachado / aimCrouch / reach: idle ou agachado com o
+    // rifle no peito (216×270 exibidos a 131px, como o idle da Jay)
+    const img = a.pose === 'crouch' || a.pose === 'aimCrouch' ? assets.palitoCrouch : assets.palitoIdle;
+    if (!imgOk(img)) { drawSilhouette(ctx, a, camX); return; }
+    drawFrame(ctx, img, 0, 216, 270, x, feet, 131, a.face, 0, a.flash);
+    return;
+  }
+
+  // ── Prata (sprites reais) ──
+  if (a.kind === 'prata') {
+    if (a.pose === 'run') {
+      const sheet = imgOk(assets.prataRun) ? assets.prataRun : null;
       if (!sheet) { drawSilhouette(ctx, a, camX); return; }
       drawFrame(ctx, sheet, runFrame * 106, 106, 158, x, feet, 160, a.face, 0, a.flash);
       return;
     }
-    const idle = green ? tinted(assets.prataIdle, 100, 0.75, 0.2) : imgOk(assets.prataIdle) ? assets.prataIdle : null;
+    const idle = imgOk(assets.prataIdle) ? assets.prataIdle : null;
     if (!idle) { drawSilhouette(ctx, a, camX); return; }
     const crouch = a.pose === 'crouch' || a.pose === 'aimCrouch';
     drawFrame(ctx, idle, 0, 108, 135, x, feet, 131, a.face, crouch ? -6 : 0, a.flash);
-    if (a.muzzle > 0 && a.kind === 'palito') drawMuzzleFlash3(ctx, x + a.face * 72, feet - 84, a.face);
     if (a.pose === 'aim' || a.pose === 'aimCrouch' || a.pose === 'reach') {
       // pistola na mão estendida (o sprite idle não tem arma);
       // 'reach' é a mão estendida sem arma (aperto de mão / criança)
@@ -1541,7 +1591,7 @@ function drawActor(
       ctx.translate(x, 0);
       ctx.scale(a.face, 1);
       // braço estendido até a pistola (o sprite idle não tem arma)
-      ctx.strokeStyle = a.kind === 'palito' ? '#2e4030' : '#2a2c34';
+      ctx.strokeStyle = '#2a2c34';
       ctx.lineWidth = 9;
       ctx.lineCap = 'round';
       ctx.beginPath();
@@ -1551,25 +1601,16 @@ function drawActor(
       ctx.lineWidth = 1;
       if (a.pose !== 'reach') {
         ctx.fillStyle = '#191b20';
-        if (a.kind === 'palito') {
-          // rifle improvisado comprido (alcance longo, cadência lenta)
-          ctx.fillRect(18, gy - 3, 52, 6);
-          ctx.fillRect(24, gy + 2, 7, 13);
-          ctx.fillRect(62, gy - 8, 4, 6);
-          ctx.fillStyle = '#2c2f36';
-          ctx.fillRect(18, gy - 3, 52, 2);
-        } else {
-          ctx.fillRect(24, gy - 3, 28, 6);
-          ctx.fillRect(26, gy + 2, 7, 13);
-          ctx.fillStyle = '#2c2f36';
-          ctx.fillRect(24, gy - 3, 28, 2);
-        }
+        ctx.fillRect(24, gy - 3, 28, 6);
+        ctx.fillRect(26, gy + 2, 7, 13);
+        ctx.fillStyle = '#2c2f36';
+        ctx.fillRect(24, gy - 3, 28, 2);
       } else {
         ctx.fillStyle = '#c8956c'; // mão aberta
         ctx.beginPath(); ctx.arc(33, gy + 2, 6, 0, Math.PI * 2); ctx.fill();
       }
       ctx.restore();
-      if (a.muzzle > 0 && a.kind !== 'palito') drawMuzzleFlash3(ctx, x + a.face * 54, gy, a.face);
+      if (a.muzzle > 0) drawMuzzleFlash3(ctx, x + a.face * 54, gy, a.face);
     }
     return;
   }

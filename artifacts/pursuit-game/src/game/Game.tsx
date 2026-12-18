@@ -35,6 +35,12 @@ import guardDownSheetUrl from '/guard_down_sheet.webp';
 import jayActionSheetUrl from '/jay_action_sheet.webp';
 import guardKillSheetUrl from '/guard_kill_sheet.webp';
 import jayShootSheetUrl from '/jay_shoot_sheet.webp';
+import palitoIdleUrl from '/palito_idle.webp';
+import palitoRunSheetUrl from '/palito_run_sheet.webp';
+import palitoCrouchUrl from '/palito_crouch.webp';
+import palitoAimUrl from '/palito_aim.webp';
+import palitoProneUrl from '/palito_prone.webp';
+import palitoDownUrl from '/palito_down.webp';
 import jayThrowSheetUrl from '/jay_throw_sheet.webp';
 import rollSheetUrl from '/roll_sheet.webp';
 import jumpSheetUrl from '/jump_sheet.webp';
@@ -1317,6 +1323,12 @@ export default function Game() {
   const jayActionSheetImgRef = useRef<HTMLImageElement | null>(null);
   const guardKillSheetImgRef = useRef<HTMLImageElement | null>(null);
   const jayShootSheetImgRef = useRef<HTMLImageElement | null>(null);
+  const palitoIdleImgRef = useRef<HTMLImageElement | null>(null);
+  const palitoRunSheetImgRef = useRef<HTMLImageElement | null>(null);
+  const palitoCrouchImgRef = useRef<HTMLImageElement | null>(null);
+  const palitoAimImgRef = useRef<HTMLImageElement | null>(null);
+  const palitoProneImgRef = useRef<HTMLImageElement | null>(null);
+  const palitoDownImgRef = useRef<HTMLImageElement | null>(null);
   const jayThrowSheetImgRef = useRef<HTMLImageElement | null>(null);
   const rollSheetImgRef = useRef<HTMLImageElement | null>(null);
   const jumpSheetImgRef = useRef<HTMLImageElement | null>(null);
@@ -3269,6 +3281,12 @@ export default function Game() {
     loadImageWithRetry(jayActionSheetUrl, (img) => { jayActionSheetImgRef.current = img; });
     loadImageWithRetry(guardKillSheetUrl, (img) => { guardKillSheetImgRef.current = img; });
     loadImageWithRetry(jayShootSheetUrl, (img) => { jayShootSheetImgRef.current = img; });
+    loadImageWithRetry(palitoIdleUrl, (img) => { palitoIdleImgRef.current = img; });
+    loadImageWithRetry(palitoRunSheetUrl, (img) => { palitoRunSheetImgRef.current = img; });
+    loadImageWithRetry(palitoCrouchUrl, (img) => { palitoCrouchImgRef.current = img; });
+    loadImageWithRetry(palitoAimUrl, (img) => { palitoAimImgRef.current = img; });
+    loadImageWithRetry(palitoProneUrl, (img) => { palitoProneImgRef.current = img; });
+    loadImageWithRetry(palitoDownUrl, (img) => { palitoDownImgRef.current = img; });
     loadImageWithRetry(jayThrowSheetUrl, (img) => { jayThrowSheetImgRef.current = img; });
 
     loadImageWithRetry(rollSheetUrl, (img) => { rollSheetImgRef.current = img; });
@@ -7962,6 +7980,12 @@ export default function Game() {
           jayCrouch: jayCrouchImgRef.current,
           jayRun: jayRunSheetImgRef.current,
           jayShoot: jayShootSheetImgRef.current,
+          palitoIdle: palitoIdleImgRef.current,
+          palitoRun: palitoRunSheetImgRef.current,
+          palitoCrouch: palitoCrouchImgRef.current,
+          palitoAim: palitoAimImgRef.current,
+          palitoProne: palitoProneImgRef.current,
+          palitoDown: palitoDownImgRef.current,
           guardWalk: guardWalkSheetImgRef.current,
           guardDown: guardDownSheetImgRef.current,
           manCoat: manCoatSheetImgRef.current,
