@@ -177,7 +177,7 @@ export const TRECHOS: TrechoDef[] = [
   { id: 0, startX: 0,     checkpointX: 140,   objective: 'Siga a Jay. Abaixe na frente da cobertura quando a luz passar.', jayRespawn: { x: 320, y: GROUND_Y } },
   { id: 1, startX: 2300,  checkpointX: 2380,  objective: 'Atravesse o território cinza sem ser visto.', jayRespawn: { x: 2560, y: GROUND_Y } },
   { id: 2, startX: 5600,  checkpointX: 5680,  objective: 'Passe pelos guardas sem ser visto.', jayRespawn: { x: 5860, y: GROUND_Y } },
-  { id: 3, startX: 9250,  checkpointX: 9420,  objective: 'Colete os 5 pacotes de remédios.', jayRespawn: { x: 11950, y: GROUND_Y } },
+  { id: 3, startX: 9250,  checkpointX: 9420,  objective: 'Colete os 5 pacotes de remédios.', jayRespawn: { x: 9340, y: GROUND_Y } }, // Jay junto do Prata no início do galpão, não na porta longe dele
   { id: 4, startX: 12400, checkpointX: 12500, objective: 'Saia pelos fundos com a mochila cheia.', jayRespawn: { x: 12473, y: GROUND_Y } },
   { id: 5, startX: 13450, checkpointX: 13500, objective: 'CORRE!', jayRespawn: { x: 13700, y: GROUND_Y } },
   { id: 6, startX: 16500, checkpointX: 16580, objective: 'Atravesse o túnel. Role sob os canos.', jayRespawn: { x: 16800, y: GROUND_Y } },
@@ -713,7 +713,13 @@ export function say(s: Fase2State, text: string, ms = 3200): void {
 
 /** Respawn no checkpoint do trecho, preservando pacotes/tempo/detectado. */
 export function respawnAtCheckpoint(s: Fase2State): void {
+  // Só 2 checkpoints, sempre: início da fase ou início do galpão.
+  // Qualquer outro valor (atalho de teste, estado antigo) é clampado.
+  s.checkpointTrecho = s.checkpointTrecho >= 3 ? 3 : 0;
   const tr = TRECHOS[s.checkpointTrecho];
+  s.scripted = null; // morrer no meio de cena não deixa a cena rodando no respawn
+  s.knife = null;
+  s.jay.mirror = [];
   const p = s.player;
   p.x = tr.checkpointX;
   p.y = GY - PLAYER_H;
@@ -1791,7 +1797,7 @@ function updateJay(s: Fase2State, dt: number, deps: Fase2Deps): void {
 export function debugWarpFase2(s: Fase2State, x: number): void {
   s.screen = 'playing';
   const tr = trechoAtX(x);
-  s.checkpointTrecho = tr;
+  s.checkpointTrecho = tr >= 3 ? 3 : 0; // atalho não cria checkpoint escondido
   s.trecho = tr;
   if (x > DOOR_X) {
     s.packages.forEach(pkg => { pkg.taken = true; });
