@@ -5768,7 +5768,7 @@ export function drawMenuScreen(
     const storyItems = [
       { label: 'FASE 1', sub: 'O PREÇO DA ORDEM — Cap. 1' },
       { label: 'FASE 2 — SANGUE FRIO', sub: 'Cinéria, setor 8 · protótipo' },
-      { label: 'FASE 3 — O PESO DO GATILHO', sub: 'Tamaré · Cap. 5 · protótipo' },
+      { label: 'FASE 3 — O PESO DO GATILHO', sub: 'Tamaré · Cap. 5' },
     ];
     storyItems.forEach((item, index) => {
       const y = cy - 52 + index * 56;

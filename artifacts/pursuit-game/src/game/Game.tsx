@@ -904,7 +904,7 @@ export default function Game() {
     return () => { window.removeEventListener('keydown', onKey); window.removeEventListener('keyup', onKey); window.clearInterval(iv); badge.remove(); };
   }, []);
   const fase2ClickRef = useRef<{ x: number; y: number } | null>(null);
-  // Fase 3 (protótipo cap. 5) — estado próprio, mesmo padrão da fase 2
+  // Fase 3 (cap. 5) — estado próprio, mesmo padrão da fase 2
   const fase3Ref = useRef<Fase3State | null>(null);
   // ── Corrida 1v1 ao vivo (Cloudflare PartyServer) ───────────────────────
   // racePlayerRef vira o oponente remoto quando onlineActiveRef está ligado:
@@ -2268,9 +2268,9 @@ export default function Game() {
     return () => window.clearInterval(id);
   }, [startFase2]);
 
-  // ── Fase 3 (protótipo) — O Peso do Gatilho ─────────────────────────────
+  // ── Fase 3 — O Peso do Gatilho ──────────────────────────────────────────
   // Acesso pela seleção do Modo História (Fase 3, aberta p/ teste como a
-  // Fase 2) e pelo atalho ?fase3=1 (&act=tiroteio|dente p/ pular direto
+  // Fase 2) e pelo atalho ?fase3=1 (&act=tiroteio|dente|kadu|libertacao
   // ao trecho). Sem envio ao ranking. Fase 1/fase 2/online intocados.
   const startFase3 = useCallback((act: string | null = null) => {
     const f3 = createFase3State();
@@ -2310,9 +2310,12 @@ export default function Game() {
         case 'finish': stopBeat(); break;
       }
     }
-    // música volta depois do flash (o ato já mudou p/ tiroteio)
+    // música volta depois do flash e no interlúdio do Kadu (combate);
+    // chegada/libertação ficam no silêncio do galpão
     const f3 = fase3Ref.current;
-    if (f3 && f3.act === 'tiroteio' && events.includes('flash') === false && f3.flashDone && !menuMutedRef.current) {
+    if (f3 && (f3.act === 'kadu'
+      || (f3.act === 'tiroteio' && events.includes('flash') === false && f3.flashDone))
+      && !menuMutedRef.current) {
       // startBeat é idempotente via _beatOn; só religa se estava parado
       startBeat();
     }
@@ -7454,7 +7457,7 @@ export default function Game() {
         gJustPressed.current = false;
         rJustPressed.current = false;
       } else if (gs.gamePhase === 'fase3') {
-        // ── Fase 3 (protótipo cap. 5) — estado/update próprios em fase3.ts ──
+        // ── Fase 3 (cap. 5) — estado/update próprios em fase3.ts ──
         const f3 = fase3Ref.current;
         if (f3) {
           const { action, events } = updateFase3(f3, {
@@ -7944,6 +7947,7 @@ export default function Game() {
           jayShoot: jayShootSheetImgRef.current,
           guardWalk: guardWalkSheetImgRef.current,
           guardDown: guardDownSheetImgRef.current,
+          manCoat: manCoatSheetImgRef.current,
           coverPneus: coverPneusImgRef.current,
           coverLixeira: coverLixeiraImgRef.current,
           coverCacamba: coverCacambaImgRef.current,

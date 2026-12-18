@@ -130,7 +130,7 @@ const EN: Record<string, string> = {
   'FASE 1': 'LEVEL 1',
   'FASE 2 — SANGUE FRIO': 'LEVEL 2 — COLD BLOOD',
   'FASE 3 — O PESO DO GATILHO': 'LEVEL 3 — THE WEIGHT OF THE TRIGGER',
-  'Tamaré · Cap. 5 · protótipo': 'Tamaré · Ch. 5 · prototype',
+  'Tamaré · Cap. 5': 'Tamaré · Ch. 5',
   'MODO HISTÓRIA — ESCOLHA A FASE': 'STORY MODE — CHOOSE LEVEL',
   '↑ ↓  ESCOLHER   |   ESPAÇO / ENTER  JOGAR   |   ESC  VOLTAR': '↑ ↓  CHOOSE   |   SPACE / ENTER  PLAY   |   ESC  BACK',
   'O REFÚGIO': 'THE REFUGE',
