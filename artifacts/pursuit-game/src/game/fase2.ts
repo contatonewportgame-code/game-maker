@@ -1879,6 +1879,32 @@ const INTRO_TEXT: { title: string; lines: string[] }[] = [
   },
 ];
 
+// Grade do viaduto + borda do deck. No salto final ela é redesenhada
+// DEPOIS dos dois: eles caem ATRÁS do cenário, não na frente.
+function drawViaductRail(ctx: CanvasRenderingContext2D, front = false): void {
+  if (front) {
+    ctx.fillStyle = '#17141a';
+    ctx.fillRect(18250, GY, 19900 - 18250, 90); // face do deck oculta a queda
+    ctx.fillStyle = 'rgba(130,115,95,0.35)';
+    ctx.fillRect(18250, GY, 19900 - 18250, 3);
+  }
+  ctx.strokeStyle = 'rgba(130,115,95,0.55)';
+  ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.moveTo(18250, GY - 64); ctx.lineTo(19900, GY - 64); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(18250, GY - 34); ctx.lineTo(19900, GY - 34); ctx.stroke();
+  ctx.lineWidth = 2;
+  for (let rx = 18260; rx < 19900; rx += 46) {
+    ctx.beginPath(); ctx.moveTo(rx, GY - 64); ctx.lineTo(rx, GY); ctx.stroke();
+  }
+  if (!front) {
+    ctx.fillStyle = '#141114';
+    for (let px = 18400; px < 19900; px += 420) {
+      ctx.fillRect(px, GY + 20, 44, 90);
+    }
+  }
+  ctx.lineWidth = 1;
+}
+
 export function drawFase2(
   ctx: CanvasRenderingContext2D,
   s: Fase2State,
@@ -2057,21 +2083,7 @@ function drawWorld(ctx: CanvasRenderingContext2D, s: Fase2State, assets: Fase2Dr
     ctx.lineWidth = 1;
   }
   // Viaduto: grade e pilares
-  if (camX + CANVAS_W > 18100) {
-    ctx.strokeStyle = 'rgba(130,115,95,0.55)';
-    ctx.lineWidth = 3;
-    ctx.beginPath(); ctx.moveTo(18250, GY - 64); ctx.lineTo(19900, GY - 64); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(18250, GY - 34); ctx.lineTo(19900, GY - 34); ctx.stroke();
-    ctx.lineWidth = 2;
-    for (let rx = 18260; rx < 19900; rx += 46) {
-      ctx.beginPath(); ctx.moveTo(rx, GY - 64); ctx.lineTo(rx, GY); ctx.stroke();
-    }
-    ctx.fillStyle = '#141114';
-    for (let px = 18400; px < 19900; px += 420) {
-      ctx.fillRect(px, GY + 20, 44, 90);
-    }
-    ctx.lineWidth = 1;
-  }
+  if (camX + CANVAS_W > 18100) drawViaductRail(ctx);
 
   // Óleo/graxa
   for (const z of OIL_ZONES) {
@@ -2425,6 +2437,13 @@ function drawWorld(ctx: CanvasRenderingContext2D, s: Fase2State, assets: Fase2Dr
     for (let vx = -11; vx <= 11; vx += 6) ctx.fillRect(cam.x + vx, cam.y - 8, 3, 12);
   }
   ctx.restore();
+  if (s.scripted?.kind === 'fim') {
+    // Salto final: grade e deck na frente — os dois caem atrás do cenário.
+    ctx.save();
+    ctx.translate(-camX, -camY);
+    drawViaductRail(ctx, true);
+    ctx.restore();
+  }
   if (s.droneActive) assets.drawDrone(ctx);
   assets.drawBullets(ctx);
   assets.drawParticles(ctx);
@@ -2941,9 +2960,9 @@ function drawJay(ctx: CanvasRenderingContext2D, s: Fase2State, assets: Fase2Draw
     const progress = Math.max(0, Math.min(1, 1 - b.rollTimer / 300));
     const frame = Math.min(3, Math.floor(progress * 4));
     sx = frame * 106;
-    dh = 140;
+    dh = 175; // mesmo displayH do rolamento do Prata (ROLL_SHEET)
     dw = Math.round(dh * (106 / 150));
-    destYOffset = 19; // base do corpo na mesma linha dos pés da corrida, sem afundar
+    destYOffset = 24; // base do corpo na mesma linha dos pés da corrida, sem afundar
   } else if (!b.onGround) {
     img = assets.jayJumpSheet;
     sx = (b.vy < 0 ? 0 : 1) * 212;
