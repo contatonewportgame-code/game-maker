@@ -3709,7 +3709,7 @@ export function drawPlayer(
   // Auto landing roll — sprite sheet
   if (p.autoRoll && p.isRolling && rollSheetImg && rollSheetImg.complete && rollSheetImg.naturalWidth > 0) {
     const ovRoll = poseOverrides?.roll;
-    const rollProgress = Math.max(0, Math.min(1, 1 - p.rollTimer / 300));
+    const rollProgress = Math.max(0, Math.min(1, 1 - p.rollTimer / 450));
     const frame = Math.min(ROLL_SHEET.frameCount - 1, Math.floor(rollProgress * ROLL_SHEET.frameCount));
     const dh = ovRoll?.dh ?? ROLL_SHEET.displayH;
     const dw = ovRoll?.dw ?? ROLL_SHEET.displayW;

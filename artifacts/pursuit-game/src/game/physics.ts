@@ -471,11 +471,11 @@ export function updatePlayer(
   prioritizeUpperJunkyardBox = false,
 ): void {
   // Toque x segurar no rolamento: um toque humano dura mais que os 190ms
-  // do giro antigo e emendava 2-3 giros. O giro manual dura 300ms (folha
-  // inteira); toque até 300ms = um giro só, segurando além emenda direto.
+  // do giro antigo e emendava 2-3 giros. O giro manual dura 450ms;
+  // toque até 900ms = um giro só, segurando além disso emenda direto.
   const rollKeyDown = keys.down || keys.shift || keys.z;
   p.rollKeyHeldMs = rollKeyDown ? (p.rollKeyHeldMs ?? 0) + dt : 0;
-  const rollKeyAllowed = p.rollKeyHeldMs <= dt * 1.5 || p.rollKeyHeldMs > 300;
+  const rollKeyAllowed = p.rollKeyHeldMs <= dt * 1.5 || p.rollKeyHeldMs > 900;
   const prevOnGround = p.onGround;
   const previousWallSide = p.wallSide;
   const previousWallX = p.wallX;
@@ -1056,7 +1056,7 @@ export function updatePlayer(
       p.isRolling = true;
       p.autoRoll = true;
       p.diveLandingRoll = false;
-      p.rollTimer = 300; // giro manual completo: toque = um giro só
+      p.rollTimer = 450; // giro manual completo: toque = um giro só
       p.landingRollFrame = 0;
       p.landingCrouch = false;
       p.landingCrouchTimer = 0;
@@ -1327,7 +1327,7 @@ export function updatePlayer(
       p.isRolling = true;
       p.autoRoll = true;
       p.diveLandingRoll = false;
-      p.rollTimer = 300; // giro manual completo: toque = um giro só
+      p.rollTimer = 450; // giro manual completo: toque = um giro só
       p.landingRollFrame = 0;
       p.landingCrouch = false;
       p.landingCrouchTimer = 0;
