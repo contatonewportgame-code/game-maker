@@ -7472,13 +7472,16 @@ export default function Game() {
         // ── Fase 3 (cap. 5) — estado/update próprios em fase3.ts ──
         const f3 = fase3Ref.current;
         if (f3) {
+          // dt do passo fixo vem em MILISSEGUNDOS (STEP_MS); a Fase 3
+          // integra em SEGUNDOS — converter aqui. Sem isto ela rodava
+          // ~3x acelerada (teto de 0,05s por passo de 16,7ms).
           const { action, events } = updateFase3(f3, {
             keys,
             confirm: spaceJustPressed.current || enterJustPressed.current,
             esc: escJustPressed.current,
             reload: rJustPressed.current,
             swap: cJustPressed.current,
-          }, dt);
+          }, dt / 1000);
           handleFase3Events(events);
           gs.screenShake = f3.shake;
           if (action === 'restart') {

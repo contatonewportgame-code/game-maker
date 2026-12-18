@@ -313,7 +313,7 @@ function moveToward(a: Actor, tx: number, speed: number, dt: number): boolean {
   a.face = dx > 0 ? 1 : -1;
   a.pose = 'run';
   a.x += Math.sign(dx) * Math.min(Math.abs(dx), speed * dt);
-  a.anim += dt * speed * 0.09;
+  a.anim += dt * speed * 0.041; // pernas casadas com o chão (32,5px/quadro, como na Fase 1)
   return false;
 }
 
@@ -593,16 +593,14 @@ function updateAbertura(s: Fase3State, input: Fase3Input, dt: number, events: Fa
 // Negociação: andar livre até o trio, depois cena roteirizada
 function updateNegociacao(s: Fase3State, input: Fase3Input, dtRaw: number, events: Fase3Event[]): void {
   const scripted = s.beatsFired.has('cena-inicio');
-  // segurar Espaço adianta a cena (sem pular batidas)
-  const dt = scripted && input.keys.space ? dtRaw * 2.4 : dtRaw;
-  if (scripted && input.keys.space) s.actT += dtRaw * 1.4; // adianta as batidas junto
+  const dt = dtRaw; // cena no tempo nominal; Espaço é tiro, não acelera
   if (!scripted) {
     const dir = (input.keys.right ? 1 : 0) - (input.keys.left ? 1 : 0);
     if (dir !== 0) {
       s.prata.face = dir as 1 | -1;
       s.prata.pose = 'run';
       s.prata.x = Math.max(WORLD_MIN, Math.min(405, s.prata.x + dir * 185 * dt));
-      s.prata.anim += dt * 16;
+      s.prata.anim += dt * 185 * 0.041; // pernas casadas com o chão
     } else if (s.prata.pose === 'run') s.prata.pose = 'stand';
     if (s.prata.x >= 400) {
       s.beatsFired.add('cena-inicio');
@@ -737,7 +735,7 @@ function updateHeroCombat(
     p.face = dir as 1 | -1;
     p.x = Math.max(WORLD_MIN, Math.min(maxX, p.x + dir * (crouching ? prof.crouchSpeed : prof.speed) * dt));
     p.pose = crouching ? (p.kind === 'palito' ? 'prone' : 'crouch') : 'run';
-    p.anim += dt * (crouching ? 8 : 17);
+    p.anim += dt * (crouching ? prof.crouchSpeed : prof.speed) * 0.041; // pernas casadas com o chão
   } else if (crouching) {
     p.pose = p.kind === 'palito' ? 'prone' : 'crouch';
   } else {
@@ -1032,11 +1030,10 @@ function updateFlash(s: Fase3State, dt: number, events: Fase3Event[]): void {
 // jogador. Linha do tempo nomeada, ordem causal: Dente surge e provoca,
 // Jay/Palito contidos atrás (ela vê de longe e não intervém, livro),
 // Prata sai da cobertura, mira com a mão tremendo, respiro, hesitação,
-// UM tiro seco — o único dele na fase — e o silêncio. Segurar Espaço
-// adianta as falas sem pular batidas, como nas outras cenas.
+// UM tiro seco — o único dele na fase — e o silêncio.
 function updateDente(s: Fase3State, input: Fase3Input, dtRaw: number, events: Fase3Event[]): void {
-  const dt = (input.keys.space || input.keys.z) ? dtRaw * 2.2 : dtRaw;
-  if (input.keys.space || input.keys.z) s.actT += dtRaw * 1.2;
+  void input;
+  const dt = dtRaw; // cena no tempo nominal; Espaço/Z não aceleram
   const t = s.actT;
   const prata = s.prata;
   const dente = s.dente;
@@ -1152,11 +1149,10 @@ function updateKadu(s: Fase3State, input: Fase3Input, dt: number, events: Fase3E
 }
 
 // Chegada do trio: anda até o Kadu sentado e o diálogo do livro roda em
-// balões, com respiro entre as falas (segurar Espaço adianta, sem pular).
+// balões, com respiro entre as falas.
 function updateChegada(s: Fase3State, input: Fase3Input, dtRaw: number, events: Fase3Event[]): void {
-  void events;
-  const dt = input.keys.space ? dtRaw * 2.2 : dtRaw;
-  if (input.keys.space) s.actT += dtRaw * 1.2;
+  void events; void input;
+  const dt = dtRaw; // cena no tempo nominal; Espaço não acelera
   const t = s.actT;
   if (t < 2.6) {
     moveToward(s.prata, 1880, 200, dt);
@@ -1237,7 +1233,7 @@ function updateLibertacao(s: Fase3State, input: Fase3Input, dt: number, events: 
     p.face = dir as 1 | -1;
     p.pose = 'run';
     p.x = Math.max(WORLD_MIN, Math.min(2445, p.x + dir * 210 * dt));
-    p.anim += dt * 15;
+    p.anim += dt * 210 * 0.041; // pernas casadas com o chão
   } else if (p.pose === 'run') p.pose = 'stand';
 
   const step = LIBER_STEPS[s.liberStep];
