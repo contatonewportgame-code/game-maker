@@ -472,10 +472,11 @@ export function updatePlayer(
 ): void {
   // Toque x segurar no rolamento: um toque humano dura mais que os 190ms
   // do giro antigo e emendava 2-3 giros. O giro manual dura 450ms;
-  // um giro por aperto da combinação, sem repetir segurando.
+  // toque = um giro só; segurando além de 900ms, repete.
   const rollKeyDown = (keys.down || keys.shift || keys.z) && (keys.left || keys.right);
   p.rollKeyHeldMs = rollKeyDown ? (p.rollKeyHeldMs ?? 0) + dt : 0;
-  const rollKeyAllowed = p.rollKeyHeldMs <= dt * 1.5;
+  const rollKeyAllowed = p.rollKeyHeldMs <= dt * 1.5 || p.rollKeyHeldMs > 900;
+  p.rollCooldownMs = Math.max(0, (p.rollCooldownMs ?? 0) - dt);
   const prevOnGround = p.onGround;
   const previousWallSide = p.wallSide;
   const previousWallX = p.wallX;
@@ -1057,6 +1058,7 @@ export function updatePlayer(
       p.autoRoll = true;
       p.diveLandingRoll = false;
       p.rollTimer = 450; // giro manual completo: toque = um giro só
+      p.rollCooldownMs = 850;
       p.landingRollFrame = 0;
       p.landingCrouch = false;
       p.landingCrouchTimer = 0;
@@ -1328,6 +1330,7 @@ export function updatePlayer(
       p.autoRoll = true;
       p.diveLandingRoll = false;
       p.rollTimer = 450; // giro manual completo: toque = um giro só
+      p.rollCooldownMs = 850;
       p.landingRollFrame = 0;
       p.landingCrouch = false;
       p.landingCrouchTimer = 0;
@@ -1483,7 +1486,7 @@ export function updatePlayer(
       for (let i = 0; i < 14; i++) {
         spawnParticle(p.x + p.w / 2, p.y + PLAYER_ROLL_H, i % 2 === 0 ? '#808090' : '#555060');
       }
-    } else if (droppedDown && !p.isRolling && !p.justLandedOnNoRollSlope && !p.onRollUnderTop && p.state !== 'hurt') {
+    } else if (droppedDown && !p.isRolling && (p.rollCooldownMs ?? 0) <= 0 && !p.justLandedOnNoRollSlope && !p.onRollUnderTop && p.state !== 'hurt') {
       // Fell to a lower surface — full auto-roll
       p.isRolling = true;
       p.autoRoll = true;

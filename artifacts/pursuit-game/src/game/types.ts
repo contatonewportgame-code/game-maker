@@ -102,6 +102,7 @@ export interface Player {
   hurtStunTimer: number;
   rollTimer: number;
   rollKeyHeldMs?: number; // tempo da combinação de rolar pressionada (toque x segurar)
+  rollCooldownMs?: number; // evita segundo giro de pouso logo após o manual
   isRolling: boolean;
   isClimbing: boolean;
   animFrame: number;
