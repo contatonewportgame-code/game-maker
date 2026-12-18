@@ -1882,24 +1882,38 @@ const INTRO_TEXT: { title: string; lines: string[] }[] = [
 // Grade do viaduto + borda do deck. No salto final ela é redesenhada
 // DEPOIS dos dois: eles caem ATRÁS do cenário, não na frente.
 function drawViaductRail(ctx: CanvasRenderingContext2D, front = false): void {
+  const railEnd = front ? 20350 : 19900; // na frente, cobre toda a queda (até x20215)
   if (front) {
     ctx.fillStyle = '#17141a';
-    ctx.fillRect(18250, GY, 19900 - 18250, 90); // face do deck oculta a queda
+    ctx.fillRect(18250, GY, railEnd - 18250, 90); // face do deck oculta a queda
     ctx.fillStyle = 'rgba(130,115,95,0.35)';
-    ctx.fillRect(18250, GY, 19900 - 18250, 3);
+    ctx.fillRect(18250, GY, railEnd - 18250, 3);
   }
   ctx.strokeStyle = 'rgba(130,115,95,0.55)';
   ctx.lineWidth = 3;
-  ctx.beginPath(); ctx.moveTo(18250, GY - 64); ctx.lineTo(19900, GY - 64); ctx.stroke();
-  ctx.beginPath(); ctx.moveTo(18250, GY - 34); ctx.lineTo(19900, GY - 34); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(18250, GY - 64); ctx.lineTo(railEnd, GY - 64); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(18250, GY - 34); ctx.lineTo(railEnd, GY - 34); ctx.stroke();
   ctx.lineWidth = 2;
-  for (let rx = 18260; rx < 19900; rx += 46) {
+  for (let rx = 18260; rx < railEnd; rx += 46) {
     ctx.beginPath(); ctx.moveTo(rx, GY - 64); ctx.lineTo(rx, GY); ctx.stroke();
   }
   if (!front) {
     ctx.fillStyle = '#141114';
     for (let px = 18400; px < 19900; px += 420) {
       ctx.fillRect(px, GY + 20, 44, 90);
+    }
+  } else {
+    // Pilastra do fim do viaduto (parede x19900) na frente: eles passam atrás dela.
+    ctx.fillStyle = '#6e5626';
+    ctx.fillRect(19900, -200, 60, GY + 290);
+    ctx.fillStyle = 'rgba(220,175,70,0.55)';
+    ctx.fillRect(19900, -200, 5, GY + 290);
+    ctx.fillStyle = 'rgba(0,0,0,0.35)';
+    ctx.fillRect(19952, -200, 8, GY + 290);
+    ctx.strokeStyle = 'rgba(40,28,10,0.65)';
+    ctx.lineWidth = 2;
+    for (let gy = -188; gy < GY + 84; gy += 18) {
+      ctx.beginPath(); ctx.moveTo(19904, gy); ctx.lineTo(19956, gy); ctx.stroke();
     }
   }
   ctx.lineWidth = 1;
