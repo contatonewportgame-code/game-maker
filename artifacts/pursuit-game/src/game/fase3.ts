@@ -28,13 +28,16 @@
 // destroços das ruínas) e HUD/balão/cartões seguem os padrões da Fase 2. Personagens
 // novos são DERIVADOS das folhas existentes com recolor que preserva a
 // pele (mesma técnica do convidado online): inimigos/capanga da folha do
-// guarda, Kadu do guarda em oliva militar, Dente do guarda em roxo
+// guarda, Dente do guarda em roxo
 // escuro com sobretudo desenhado atrás e o dente de ouro. O PALITO
 // ganhou folhas próprias em 2026-12-18 (pedido do Cris, conforme o
 // livro: magro e esbugalhado, olhos que não param, mãos de graxa,
 // alicate/fios no cinto, colete remendado, rifle improvisado) no
-// mesmo pixel art e tamanho do Prata/Jay; folhas próprias para
-// Dente/Kadu ficam para uma rodada seguinte.
+// mesmo pixel art e tamanho do Prata/Jay. O KADU também ganhou folhas
+// próprias em 2026-12-18 (pedido do Cris, conforme o livro: braços
+// cruzados, cigarro artesanal no canto da boca, ex-força especial de
+// olhar pesado, sentado sobre os três corpos limpando as mãos na
+// calça); folha própria para o Dente fica para uma rodada seguinte.
 //
 // Regras do Cris aplicadas: cenas com linha do tempo nomeada, poses
 // dedicadas, clarão de disparo, respiro/diálogo entre batidas, ordem causal
@@ -303,6 +306,8 @@ function muzzleOf(a: Actor): { x: number; y: number } {
   // deitado +86px/30px acima dos pés; em pé mirando +69px/85px.
   if (a.pose === 'prone') return { x: a.x + a.face * 86, y: a.feetY - 30 };
   if (a.kind === 'palito') return { x: a.x + a.face * 69, y: a.feetY - 85 }; // rifle
+  // Kadu (folhas próprias): ponta da pistola medida no sprite de mira
+  if (a.kind === 'kadu') return { x: a.x + a.face * 52, y: a.feetY - 92 };
   const h = a.pose === 'crouch' || a.pose === 'aimCrouch' ? 72 : 84;
   return { x: a.x + a.face * 54, y: a.feetY - h };
 }
@@ -1359,6 +1364,12 @@ export interface Fase3DrawAssets {
   palitoAim?: HTMLImageElement | null;
   palitoProne?: HTMLImageElement | null;
   palitoDown?: HTMLImageElement | null;
+  kaduIdle?: HTMLImageElement | null;
+  kaduRun?: HTMLImageElement | null;
+  kaduCrouch?: HTMLImageElement | null;
+  kaduAim?: HTMLImageElement | null;
+  kaduSit?: HTMLImageElement | null;
+  kaduDown?: HTMLImageElement | null;
   guardWalk?: HTMLImageElement | null;
   guardDown?: HTMLImageElement | null;
   manCoat?: HTMLImageElement | null;
@@ -1503,6 +1514,18 @@ function drawActor(
       ctx.imageSmoothingEnabled = false;
       if (a.flash > 0) ctx.filter = 'brightness(2.1) saturate(0.35)';
       ctx.drawImage(assets.palitoDown, 0, 0, 520, 316, x - 130, feet - 156, 260, 158);
+      ctx.restore();
+      ctx.imageSmoothingEnabled = true;
+      return;
+    }
+    if (a.kind === 'kadu') {
+      if (!imgOk(assets.kaduDown)) { drawSilhouette(ctx, a, camX); return; }
+      // kadu_down 520x316 exibido a 260x158, corpo inteiro no chao
+      ctx.save();
+      if (a.face < 0) { ctx.translate(x, 0); ctx.scale(-1, 1); ctx.translate(-x, 0); }
+      ctx.imageSmoothingEnabled = false;
+      if (a.flash > 0) ctx.filter = 'brightness(2.1) saturate(0.35)';
+      ctx.drawImage(assets.kaduDown, 0, 0, 520, 316, x - 130, feet - 156, 260, 158);
       ctx.restore();
       ctx.imageSmoothingEnabled = true;
       return;
@@ -1717,9 +1740,51 @@ function drawActor(
     return;
   }
 
-  // ── Guarda derivado: inimigos, capanga, Dente, Kadu ──
-  const hue = a.kind === 'dente' ? 275 : a.kind === 'capanga' ? 28 : a.kind === 'kadu' ? 85 : -1;
-  const light = a.kind === 'dente' ? 0.5 : a.kind === 'capanga' ? 0.78 : a.kind === 'kadu' ? 0.75 : 1;
+  // ── Kadu (folhas próprias, mesmo tamanho do Prata/Jay/Palito) ──
+  if (a.kind === 'kadu') {
+    if (a.pose === 'run') {
+      if (!imgOk(assets.kaduRun)) { drawSilhouette(ctx, a, camX); return; }
+      // folha 4 quadros 212x316, pistola no coldre, exibida a 160px
+      drawFrame(ctx, assets.kaduRun, runFrame * 212, 212, 316, x, feet, 160, a.face, 0, a.flash);
+      return;
+    }
+    if (a.pose === 'aim') {
+      if (!imgOk(assets.kaduAim)) { drawSilhouette(ctx, a, camX); return; }
+      // kadu_aim 380x316 exibido a 190x158; clarão na ponta da pistola
+      ctx.save();
+      if (a.face < 0) { ctx.translate(x, 0); ctx.scale(-1, 1); ctx.translate(-x, 0); }
+      ctx.imageSmoothingEnabled = false;
+      if (a.flash > 0) ctx.filter = 'brightness(2.1) saturate(0.35)';
+      ctx.drawImage(assets.kaduAim, 0, 0, 380, 316, x - 95, feet - 156, 190, 158);
+      ctx.restore();
+      ctx.imageSmoothingEnabled = true;
+      if (a.muzzle > 0) drawMuzzleFlash3(ctx, x + a.face * 52, feet - 92, a.face);
+      return;
+    }
+    if (a.pose === 'sit') {
+      if (!imgOk(assets.kaduSit)) { drawSilhouette(ctx, a, camX); return; }
+      // kadu_sit 380x316 exibido a 190x158, elevado 42px: assenta sobre
+      // a pilha de três corpos (botas na encosta, sem flutuar/afundar)
+      ctx.save();
+      if (a.face < 0) { ctx.translate(x, 0); ctx.scale(-1, 1); ctx.translate(-x, 0); }
+      ctx.imageSmoothingEnabled = false;
+      if (a.flash > 0) ctx.filter = 'brightness(2.1) saturate(0.35)';
+      ctx.drawImage(assets.kaduSit, 0, 0, 380, 316, x - 95, feet - 156 - 42, 190, 158);
+      ctx.restore();
+      ctx.imageSmoothingEnabled = true;
+      return;
+    }
+    // parado de braços cruzados/cigarro, agachado ou aimCrouch:
+    // 216x270 exibidos a 131px, como o idle do Prata/Jay/Palito
+    const img = a.pose === 'crouch' || a.pose === 'aimCrouch' ? assets.kaduCrouch : assets.kaduIdle;
+    if (!imgOk(img)) { drawSilhouette(ctx, a, camX); return; }
+    drawFrame(ctx, img, 0, 216, 270, x, feet, 131, a.face, 0, a.flash);
+    return;
+  }
+
+  // ── Guarda derivado: inimigos, capanga, Dente ──
+  const hue = a.kind === 'dente' ? 275 : a.kind === 'capanga' ? 28 : -1;
+  const light = a.kind === 'dente' ? 0.5 : a.kind === 'capanga' ? 0.78 : 1;
   const sat = a.kind === 'dente' ? 0.22 : 0.3;
   const walk = hue < 0
     ? (imgOk(assets.guardWalk) ? assets.guardWalk : null)

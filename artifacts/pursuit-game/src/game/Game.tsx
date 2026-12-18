@@ -41,6 +41,12 @@ import palitoCrouchUrl from '/palito_crouch.webp';
 import palitoAimUrl from '/palito_aim.webp';
 import palitoProneUrl from '/palito_prone.webp';
 import palitoDownUrl from '/palito_down.webp';
+import kaduIdleUrl from '/kadu_idle.webp';
+import kaduRunSheetUrl from '/kadu_run_sheet.webp';
+import kaduCrouchUrl from '/kadu_crouch.webp';
+import kaduAimUrl from '/kadu_aim.webp';
+import kaduSitUrl from '/kadu_sit.webp';
+import kaduDownUrl from '/kadu_down.webp';
 import jayThrowSheetUrl from '/jay_throw_sheet.webp';
 import rollSheetUrl from '/roll_sheet.webp';
 import jumpSheetUrl from '/jump_sheet.webp';
@@ -1329,6 +1335,12 @@ export default function Game() {
   const palitoAimImgRef = useRef<HTMLImageElement | null>(null);
   const palitoProneImgRef = useRef<HTMLImageElement | null>(null);
   const palitoDownImgRef = useRef<HTMLImageElement | null>(null);
+  const kaduIdleImgRef = useRef<HTMLImageElement | null>(null);
+  const kaduRunSheetImgRef = useRef<HTMLImageElement | null>(null);
+  const kaduCrouchImgRef = useRef<HTMLImageElement | null>(null);
+  const kaduAimImgRef = useRef<HTMLImageElement | null>(null);
+  const kaduSitImgRef = useRef<HTMLImageElement | null>(null);
+  const kaduDownImgRef = useRef<HTMLImageElement | null>(null);
   const jayThrowSheetImgRef = useRef<HTMLImageElement | null>(null);
   const rollSheetImgRef = useRef<HTMLImageElement | null>(null);
   const jumpSheetImgRef = useRef<HTMLImageElement | null>(null);
@@ -3287,6 +3299,12 @@ export default function Game() {
     loadImageWithRetry(palitoAimUrl, (img) => { palitoAimImgRef.current = img; });
     loadImageWithRetry(palitoProneUrl, (img) => { palitoProneImgRef.current = img; });
     loadImageWithRetry(palitoDownUrl, (img) => { palitoDownImgRef.current = img; });
+    loadImageWithRetry(kaduIdleUrl, (img) => { kaduIdleImgRef.current = img; });
+    loadImageWithRetry(kaduRunSheetUrl, (img) => { kaduRunSheetImgRef.current = img; });
+    loadImageWithRetry(kaduCrouchUrl, (img) => { kaduCrouchImgRef.current = img; });
+    loadImageWithRetry(kaduAimUrl, (img) => { kaduAimImgRef.current = img; });
+    loadImageWithRetry(kaduSitUrl, (img) => { kaduSitImgRef.current = img; });
+    loadImageWithRetry(kaduDownUrl, (img) => { kaduDownImgRef.current = img; });
     loadImageWithRetry(jayThrowSheetUrl, (img) => { jayThrowSheetImgRef.current = img; });
 
     loadImageWithRetry(rollSheetUrl, (img) => { rollSheetImgRef.current = img; });
@@ -7986,6 +8004,12 @@ export default function Game() {
           palitoAim: palitoAimImgRef.current,
           palitoProne: palitoProneImgRef.current,
           palitoDown: palitoDownImgRef.current,
+          kaduIdle: kaduIdleImgRef.current,
+          kaduRun: kaduRunSheetImgRef.current,
+          kaduCrouch: kaduCrouchImgRef.current,
+          kaduAim: kaduAimImgRef.current,
+          kaduSit: kaduSitImgRef.current,
+          kaduDown: kaduDownImgRef.current,
           guardWalk: guardWalkSheetImgRef.current,
           guardDown: guardDownSheetImgRef.current,
           manCoat: manCoatSheetImgRef.current,
