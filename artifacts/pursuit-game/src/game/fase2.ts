@@ -1387,9 +1387,11 @@ function jayDashUnsafe(s: Fase2State, cx: number, targetArg?: number): boolean {
       for (const g of guards) {
         const ang = g.dir > 0 ? 0.10 : Math.PI - 0.10;
         if (pointInCone(g.x, GY - 72, ang, 270, 0.24 + 0.015, x, feet - 25)) return true;
-        // Último guarda: não ultrapassa ele dentro do raio de visão —
-        // espera ele sair/virar p/ passar e pular o muro.
-        if (targetX >= 7680 && g.dir > 0 && x > g.x - 20 && x < g.x + 270) return true;
+        // Último guarda: ela espera ele PASSAR TOTALMENTE por ela —
+        // voltar de costas, já além dos pneus — p/ só então avançar
+        // atrás dele. Nada de passar do lado dele como se ele não visse,
+        // nem sair com o feixe voltando por cima dos pneus.
+        if (f === 0 && targetX >= 7680 && g.max >= 7500 && !(g.dir < 0 && g.x < 7080)) return true;
         g.x += g.dir * 0.085 * (1000 / 60);
         if (g.x > g.max) g.dir = -1;
         if (g.x < g.min) g.dir = 1;
