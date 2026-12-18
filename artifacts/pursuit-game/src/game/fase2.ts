@@ -1906,19 +1906,6 @@ function drawViaductRail(ctx: CanvasRenderingContext2D, front = false): void {
     for (let px = 18400; px < 19900; px += 420) {
       ctx.fillRect(px, GY + 20, 44, 90);
     }
-  } else {
-    // Pilastra do fim do viaduto (parede x19900) na frente: eles passam atrás dela.
-    ctx.fillStyle = '#6e5626';
-    ctx.fillRect(19900, -200, 60, GY + 290);
-    ctx.fillStyle = 'rgba(220,175,70,0.55)';
-    ctx.fillRect(19900, -200, 5, GY + 290);
-    ctx.fillStyle = 'rgba(0,0,0,0.35)';
-    ctx.fillRect(19952, -200, 8, GY + 290);
-    ctx.strokeStyle = 'rgba(40,28,10,0.65)';
-    ctx.lineWidth = 2;
-    for (let gy = -188; gy < GY + 84; gy += 18) {
-      ctx.beginPath(); ctx.moveTo(19904, gy); ctx.lineTo(19956, gy); ctx.stroke();
-    }
   }
   ctx.lineWidth = 1;
 }
