@@ -472,11 +472,11 @@ export function updatePlayer(
 ): void {
   // Toque x segurar no rolamento: um toque humano dura mais que os 190ms
   // do giro antigo e emendava 2-3 giros. O giro manual dura 450ms;
-  // toque = um giro só; segurando além de 900ms, repete.
+  // toque = um giro só; segurando além de 450ms, repete sem pausa.
   const rollKeyDown = (keys.down || keys.shift || keys.z) && (keys.left || keys.right);
   p.rollKeyHeldMs = rollKeyDown ? (p.rollKeyHeldMs ?? 0) + dt : 0;
   p.rollCooldownMs = Math.max(0, (p.rollCooldownMs ?? 0) - dt);
-  const rollKeyAllowed = (p.rollKeyHeldMs <= dt * 1.5 && p.rollCooldownMs <= 0) || p.rollKeyHeldMs > 900;
+  const rollKeyAllowed = (p.rollKeyHeldMs <= dt * 1.5 && p.rollCooldownMs <= 0) || p.rollKeyHeldMs > 450;
   const prevOnGround = p.onGround;
   const previousWallSide = p.wallSide;
   const previousWallX = p.wallX;
@@ -1324,7 +1324,7 @@ export function updatePlayer(
   }
 
   if (keys.down && p.onGround && !p.isRolling && !p.isClimbing && !p.isDivejumping && p.state !== 'hurt') {
-    if (rollKeyAllowed && (keys.left || keys.right) && Math.abs(p.vx) > 1) {
+    if (rollKeyAllowed && (keys.left || keys.right)) {
       p.y += PLAYER_H - PLAYER_ROLL_H; // ajusta y para manter os pés no chão imediatamente
       p.isRolling = true;
       p.autoRoll = true;
