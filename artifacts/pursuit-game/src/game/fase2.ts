@@ -2930,7 +2930,7 @@ function drawJay(ctx: CanvasRenderingContext2D, s: Fase2State, assets: Fase2Draw
     const frame = s.scripted.t < 450 ? 0 : 1;
     ctx.imageSmoothingEnabled = false;
     ctx.drawImage(assets.jayJumpSheet, frame * 212, 0, 212, 150,
-      b.x + PLAYER_W / 2 - 88, b.y + PLAYER_H - 125, 177, 125);
+      b.x + PLAYER_W / 2 - 95, b.y + PLAYER_H - 135, 191, 135);
     ctx.imageSmoothingEnabled = true;
     return;
   }
@@ -2995,7 +2995,7 @@ function drawJay(ctx: CanvasRenderingContext2D, s: Fase2State, assets: Fase2Draw
     img = assets.jayJumpSheet;
     sx = (b.vy < 0 ? 0 : 1) * 212;
     sw = 212;
-    dh = 125;
+    dh = 135; // um pouquinho maior: corpo na mesma altura da corrida
     dw = Math.round(dh * (212 / 150));
   } else if (jay.running) {
     img = assets.jayRunSheet;
