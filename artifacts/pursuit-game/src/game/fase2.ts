@@ -909,7 +909,7 @@ export function updateFase2(
     say(s, 'Abaixa. Não faz barulho.', 2400);
   } else if (!s.scripted && s.becoDone && !s.guardaDone && p.x >= GUARDA_TRIGGER_X) { // onGround: pular a caixa não congela o Prata no ar
     s.scripted = { kind: 'guarda', t: 0 };
-  } else if (!s.scripted && s.guardaDone && !s.knifeDone && p.x >= KNIFE_TRIGGER_X && p.onGround) { // onGround: cruzar pulando não congela o Prata no ar
+  } else if (!s.scripted && s.guardaDone && !s.knifeDone && p.x >= KNIFE_TRIGGER_X) { // cruzar pulando dispara a cena e ele cai durante ela
     s.scripted = { kind: 'faca', t: 0 };
     s.knife = null; // nasce na mão dela no FACA_T.release
   }
@@ -1151,7 +1151,7 @@ function updateScripted(
   // Na cena final o vy é da física do salto — não zerar nem aplicar queda.
   p.vx = 0;
   if (sc.kind !== 'fim') {
-    if (!p.onGround && p.y < GY - PLAYER_H) { p.vy += dt * 0.03; p.y = Math.min(GY - PLAYER_H, p.y + p.vy); if (p.y >= GY - PLAYER_H) { p.onGround = true; p.vy = 0; } }
+    if (!p.onGround && p.y < GY - PLAYER_H) { p.vy += 0.55 * dt / 16.7; p.y = Math.min(GY - PLAYER_H, p.y + p.vy * dt / 16.7); if (p.y >= GY - PLAYER_H) { p.onGround = true; p.vy = 0; } } // gravidade real: cai durante a cena, sem paralisar no ar
     if (p.onGround) p.vy = 0;
     p.state = p.onGround ? 'idle' : 'fall';
   } else p.onGround = false;
