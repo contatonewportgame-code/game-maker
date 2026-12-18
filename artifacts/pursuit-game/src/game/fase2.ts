@@ -1250,7 +1250,7 @@ function updateScripted(
     }
   } else if (sc.kind === 'faca') {
     if (prev < FACA_T.release && sc.t >= FACA_T.release) {
-      s.knife = { x: s.jay.body.x + PLAYER_W / 2 + (s.drone.x + DRONE_W / 2 >= s.jay.body.x + PLAYER_W / 2 ? 58 : -58), y: GY - 80, tx: s.drone.x + DRONE_W / 2, ty: s.drone.y + DRONE_H / 2, t: 0 };
+      s.knife = { x: s.jay.body.x + PLAYER_W / 2 + (s.drone.x + DRONE_W / 2 >= s.jay.body.x + PLAYER_W / 2 ? 54 : -54), y: GY - 75, tx: s.drone.x + DRONE_W / 2, ty: s.drone.y + DRONE_H / 2, t: 0 };
     }
     if (s.knife && sc.t < FACA_T.impact) {
       const k = Math.max(0, Math.min(1, (sc.t - FACA_T.release) / (FACA_T.impact - FACA_T.release)));
@@ -2961,9 +2961,9 @@ function drawJay(ctx: CanvasRenderingContext2D, s: Fase2State, assets: Fase2Draw
     const frame = s.scripted.t < FACA_T.windup ? 0 : s.scripted.t < FACA_T.release ? 1 : s.scripted.t < FACA_T.impact ? 2 : 3;
     ctx.imageSmoothingEnabled = false;
     ctx.save();
-    ctx.translate(b.x + PLAYER_W / 2, b.y + PLAYER_H - 158);
+    ctx.translate(b.x + PLAYER_W / 2, b.y + PLAYER_H - 148); // mesmo tamanho do corpo correndo/parada
     ctx.scale(s.drone.x + DRONE_W / 2 >= b.x + PLAYER_W / 2 ? 1 : -1, 1); // virada para o drone
-    ctx.drawImage(assets.jayThrowSheet, frame * 190, 0, 190, 158, -95, 0, 190, 158);
+    ctx.drawImage(assets.jayThrowSheet, frame * 190, 0, 190, 158, -89, 0, 178, 148);
     ctx.restore();
     ctx.imageSmoothingEnabled = true;
     return;
