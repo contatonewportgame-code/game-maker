@@ -302,10 +302,11 @@ function fireBullet(
 function muzzleOf(a: Actor): { x: number; y: number } {
   // Origem medida nos sprites de exibição: pistola do Prata/Jay ~52px à
   // frente e 92px acima dos pés; rifle deitado do Palito ~70px à frente.
-  // Palito (folhas próprias): ponta do cano medida nos sprites —
-  // deitado +86px/30px acima dos pés; em pé mirando +69px/85px.
-  if (a.pose === 'prone') return { x: a.x + a.face * 86, y: a.feetY - 30 };
-  if (a.kind === 'palito') return { x: a.x + a.face * 69, y: a.feetY - 85 }; // rifle
+  // Palito (folhas próprias, proporção adulta/caricatura do Prata/Jay):
+  // ponta do cano medida nos sprites — deitado +88px/30px acima dos
+  // pés; em pé mirando +72px/89px.
+  if (a.pose === 'prone') return { x: a.x + a.face * 88, y: a.feetY - 30 };
+  if (a.kind === 'palito') return { x: a.x + a.face * 72, y: a.feetY - 89 }; // rifle
   // Kadu (folhas próprias): ponta da pistola medida no sprite de mira
   if (a.kind === 'kadu') return { x: a.x + a.face * 52, y: a.feetY - 92 };
   const h = a.pose === 'crouch' || a.pose === 'aimCrouch' ? 72 : 84;
@@ -1561,7 +1562,7 @@ function drawActor(
     ctx.drawImage(assets.palitoProne, 0, 0, 520, 316, x - 130, feet - 156, 260, 158);
     ctx.restore();
     ctx.imageSmoothingEnabled = true;
-    if (a.muzzle > 0) drawMuzzleFlash3(ctx, x + a.face * 86, feet - 30, a.face);
+    if (a.muzzle > 0) drawMuzzleFlash3(ctx, x + a.face * 88, feet - 30, a.face);
     return;
   }
 
@@ -1583,7 +1584,7 @@ function drawActor(
       ctx.drawImage(assets.palitoAim, 0, 0, 380, 316, x - 95, feet - 156, 190, 158);
       ctx.restore();
       ctx.imageSmoothingEnabled = true;
-      if (a.muzzle > 0) drawMuzzleFlash3(ctx, x + a.face * 69, feet - 85, a.face);
+      if (a.muzzle > 0) drawMuzzleFlash3(ctx, x + a.face * 72, feet - 89, a.face);
       return;
     }
     // parado / agachado / aimCrouch / reach: idle ou agachado com o
@@ -2935,8 +2936,8 @@ export function drawFase3(ctx: CanvasRenderingContext2D, s: Fase3State, assets: 
   // clarão de disparo por cima da cobertura (feedback do tiro deitado/agachado)
   for (const a of frontActors) {
     if (a.muzzle <= 0) continue;
-    const mx = a.x - camX + a.face * (a.pose === 'prone' ? 70 : a.kind === 'palito' ? 72 : 56);
-    const my = a.feetY - (a.pose === 'prone' ? 26 : a.kind === 'jay' ? 98 : 84);
+    const mx = a.x - camX + a.face * (a.pose === 'prone' ? 88 : a.kind === 'palito' ? 72 : 56);
+    const my = a.feetY - (a.pose === 'prone' ? 30 : a.kind === 'jay' ? 98 : a.kind === 'palito' ? 89 : 84);
     drawMuzzleFlash3(ctx, mx, my, a.face);
   }
 
