@@ -718,6 +718,7 @@ export function respawnAtCheckpoint(s: Fase2State): void {
   s.checkpointTrecho = s.checkpointTrecho >= 3 ? 3 : 0;
   const tr = TRECHOS[s.checkpointTrecho];
   s.scripted = null; // morrer no meio de cena não deixa a cena rodando no respawn
+  s.speech = null; // fala da cena anterior não vaza para o respawn
   s.knife = null;
   s.jay.mirror = [];
   const p = s.player;
