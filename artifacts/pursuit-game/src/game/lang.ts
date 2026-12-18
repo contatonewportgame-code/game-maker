@@ -126,6 +126,43 @@ const EN: Record<string, string> = {
   '3 · POLICIAL': '3 · POLICE',
   '4 · FURTIVO': '4 · STEALTH',
 
+
+  // Fase 3 — Jay/Palito jogáveis, Prata seguindo, cena do Dente
+  'Jay: avance → entre coberturas · ↓ protege · Z atira · C troca p/ Palito (rifle longe, lento)':
+    'Jay: advance → between cover · ↓ protects · Z shoots · C swaps to Palito (long rifle, slow)',
+  'Jay/Palito atiram · Prata atrás · C troca · ↓ cobertura · Z atira':
+    'Jay/Palito shoot · Prata behind · C swaps · ↓ cover · Z shoots',
+  'Beco limpo. Avance → até o fim, com o Prata atrás':
+    'Alley clear. Advance → to the end, Prata behind you',
+  'Prata, fica atrás de mim e não levanta! Palito, o rifle cobre longe!':
+    'Prata, stay behind me and keep down! Palito, cover us long!',
+  'Comigo! Perto e rápido!': 'On me! Close and fast!',
+  'Eco na mira… longe, mas certeiro.': 'Eco aiming… far, but sure.',
+  'O do prédio trava o beco! Só o rifle do Palito alcança — troca (C)!':
+    'The rooftop one pins the alley! Only Palito\'s rifle reaches — swap (C)!',
+  'Longe demais pra minha pistola… troca pro Palito (C), o rifle alcança!':
+    'Too far for my pistol… swap to Palito (C), the rifle reaches!',
+  'GRANADA! Sai daí, Jay!': 'GRENADE! Move, Jay!',
+  'GRANADA! Eco, se mexe!': 'GRENADE! Eco, move!',
+  'Retaguarda! Alguém vira pra trás!': 'Rear! Someone turn around!',
+  'Jay! Carregador! Não desperdiça!': 'Jay! Magazine! Make it count!',
+  'Eco! Munição! Faz valer o rifle!': 'Eco! Ammo! Make the rifle count!',
+  'Sabia… Sabia que era só pose, garoto.': 'I knew it… Knew it was just a pose, kid.',
+  'Você tem o cheiro da dúvida. Vai, então… me mostra que é igual a nós.':
+    'You smell of doubt. Go on then… show me you are one of us.',
+  '(respira… mira no peito…)': '(breathe… aim for the chest…)',
+  '(respira… fica atrás dela…)': '(breathe… stay behind her…)',
+  'O tiroteio parou. Passos lentos do outro lado da parede…':
+    'The shooting stopped. Slow steps on the other side of the wall…',
+  'TIROS JAY+PALITO': 'JAY+PALITO SHOTS',
+  'ACERTOS': 'HITS',
+  'Solte ↓ para levantar e atirar.': 'Release ↓ to stand and shoot.',
+  'Nenhum alvo à vista — avance entre as coberturas (→).':
+    'No target in sight — advance between cover (→).',
+
+  'Palito: rifle longe e lento · ↓ deitado atira · C troca p/ Jay':
+    'Palito: long, slow rifle · ↓ prone shoots · C swaps to Jay',
+
   // Fase 2 — Sangue Frio
   'FASE 1': 'LEVEL 1',
   'FASE 2 — SANGUE FRIO': 'LEVEL 2 — COLD BLOOD',

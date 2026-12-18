@@ -830,6 +830,7 @@ export default function Game() {
   const zJustPressed = useRef(false);
   const gJustPressed = useRef(false);
   const rJustPressed = useRef(false);
+  const cJustPressed = useRef(false); // Fase 3: troca Jay ⇄ Palito
   const isRecordingRef = useRef(false);
   const playerRecordingBufferRef = useRef<Keys[]>([]);
   const playerRecordingStartPosRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
@@ -2306,6 +2307,7 @@ export default function Game() {
         case 'flash': stopBeat(); break;
         case 'reload': playPlim(0.3); break;
         case 'empty': playPlim(0.45); break;
+        case 'swap': playPlim(0.4); break;
         case 'death': stopBeat(); playDeath(); break;
         case 'finish': stopBeat(); break;
       }
@@ -3605,6 +3607,7 @@ export default function Game() {
         case 'KeyZ': k.z = down; if (down) zJustPressed.current = true; break;
         case 'KeyG': if (down) gJustPressed.current = true; break;
         case 'KeyR': if (down) rJustPressed.current = true; break;
+        case 'KeyC': if (down && !e.repeat) cJustPressed.current = true; break;
         case 'ControlLeft': case 'ControlRight': case 'Tab':
           if (down) editorSpawnJustPressed.current = true;
           break;
@@ -7465,6 +7468,7 @@ export default function Game() {
             confirm: spaceJustPressed.current || enterJustPressed.current,
             esc: escJustPressed.current,
             reload: rJustPressed.current,
+            swap: cJustPressed.current,
           }, dt);
           handleFase3Events(events);
           gs.screenShake = f3.shake;
@@ -7496,6 +7500,7 @@ export default function Game() {
         zJustPressed.current = false;
         gJustPressed.current = false;
         rJustPressed.current = false;
+        cJustPressed.current = false;
       } else if (gs.gamePhase === 'training') {
         // ── Sala de Treino ───────────────────────────────────────────────────
         if (escJustPressed.current) {
@@ -10171,6 +10176,7 @@ export default function Game() {
         navDownRef={pauseDownJustPressed}
         navLeftRef={raceLeftJustPressed}
         navRightRef={raceRightJustPressed}
+        swapJustPressed={cJustPressed}
         onPausePress={() => {
           // Num submenu (corrida CPU, opções, online) o botão é VOLTAR.
           // Na gameplay faz o papel do ESC: pausa e retoma — exceto no
@@ -10194,6 +10200,7 @@ function MobileControls({
   navDownRef,
   navLeftRef,
   navRightRef,
+  swapJustPressed,
   onPausePress,
 }: {
   keysRef: React.MutableRefObject<Keys>;
@@ -10205,6 +10212,7 @@ function MobileControls({
   navDownRef: React.MutableRefObject<boolean>;
   navLeftRef: React.MutableRefObject<boolean>;
   navRightRef: React.MutableRefObject<boolean>;
+  swapJustPressed: React.MutableRefObject<boolean>;
   onPausePress: () => void;
 }) {
   const [isTouch] = useState(() => isTouchDevice());
@@ -10372,12 +10380,42 @@ function MobileControls({
         }} />
       </div>
 
+      {/* ── Botão TROCAR (Fase 3: Jay ⇄ Palito) — acima do ATIRAR ── */}
+      {phase === 'fase3' && (
+      <div
+        style={{
+          position: 'fixed',
+          bottom: 'calc(16vh + 100px)',
+          right: (TOUCH_RIGHT_W - 72) / 2,
+          width: 72, height: 72,
+          borderRadius: '50%',
+          background: 'rgba(80,55,18,0.85)',
+          border: '2px solid rgba(200,160,75,0.75)',
+          color: '#f0d9a0',
+          fontSize: 12,
+          fontFamily: 'monospace',
+          fontWeight: 'bold',
+          touchAction: 'none',
+          userSelect: 'none',
+          WebkitUserSelect: 'none',
+          display: 'flex', alignItems: 'center', justifyContent: 'center',
+          zIndex: 200,
+          cursor: 'pointer',
+          WebkitTapHighlightColor: 'transparent',
+        }}
+        onPointerDown={(e) => {
+          e.preventDefault();
+          swapJustPressed.current = true;
+        }}
+      >TROCAR</div>
+      )}
+
       {/* ── Botão PAUSA/VOLTAR — acima do PULAR, um pouco menor ── */}
       {(!inMenu || submenuOpen) && (
       <div
         style={{
           position: 'fixed',
-          bottom: 'calc(16vh + 106px)',
+          bottom: phase === 'fase3' ? 'calc(16vh + 186px)' : 'calc(16vh + 106px)',
           right: (TOUCH_RIGHT_W - 64) / 2,
           width: 64, height: 64,
           borderRadius: '50%',
