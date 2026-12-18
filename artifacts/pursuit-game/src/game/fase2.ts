@@ -1026,8 +1026,8 @@ export function updateFase2(
   }
   if (s.shake > 0) s.shake = Math.max(0, s.shake - dt * 0.02);
 
-  // Morte: HP zerado ou queda em buraco
-  if (p.health <= 0 || p.state === 'dead' || p.y > CANVAS_H + 40 || p.killedByFall) {
+  // Morte: HP zerado ou queda em buraco (queda do salto final não é morte)
+  if (s.scripted?.kind !== 'fim' && (p.health <= 0 || p.state === 'dead' || p.y > CANVAS_H + 40 || p.killedByFall)) {
     s.lives--;
     events.push('death');
     if (s.lives <= 0) {
@@ -1045,7 +1045,7 @@ export function updateFase2(
     s.scripted = { kind: 'fim', t: 0 };
     return { action: 'none', events };
   }
-  if (s.scripted?.kind === 'fim' && s.scripted.t >= 2200) {
+  if (s.scripted?.kind === 'fim' && (s.scripted.t >= 2200 || (s.scripted.t >= 1200 && p.y + PLAYER_H > GY + 130 && s.jay.body.y + PLAYER_H > GY + 130))) {
     s.scripted = null;
     s.screen = 'fim';
     s.menuFocus = 0;
@@ -1148,10 +1148,13 @@ function updateScripted(
   sc.t += dt;
   const p = s.player;
   // Controle pausado: o Prata fica onde está (atrás das caixas no beco).
+  // Na cena final o vy é da física do salto — não zerar nem aplicar queda.
   p.vx = 0;
-  if (!p.onGround && p.y < GY - PLAYER_H) { p.vy += dt * 0.03; p.y = Math.min(GY - PLAYER_H, p.y + p.vy); if (p.y >= GY - PLAYER_H) { p.onGround = true; p.vy = 0; } }
-  if (p.onGround) p.vy = 0;
-  p.state = p.onGround ? 'idle' : 'fall';
+  if (sc.kind !== 'fim') {
+    if (!p.onGround && p.y < GY - PLAYER_H) { p.vy += dt * 0.03; p.y = Math.min(GY - PLAYER_H, p.y + p.vy); if (p.y >= GY - PLAYER_H) { p.onGround = true; p.vy = 0; } }
+    if (p.onGround) p.vy = 0;
+    p.state = p.onGround ? 'idle' : 'fall';
+  } else p.onGround = false;
 
   if (sc.kind === 'beco') {
     p.forcedCrouch = true;
@@ -1191,20 +1194,28 @@ function updateScripted(
       events.push('execEnd'); // só 2 checkpoints: sem checkpoint novo no beco
     }
   } else if (sc.kind === 'fim') {
-    // Pulam a grade do viaduto e somem do outro lado
-    const k = Math.min(1, sc.t / 1400);
+    // Pulo com a física real do gameplay (vy -13, gravidade 0,55/quadro,
+    // corrida 6,5px/quadro): parábola menor, caem atrás do corrimão e
+    // somem antes da pilastra (x19900), sem pintar o chão por cima.
+    const step = dt / 16.7;
     p.facingRight = true;
-    p.x += dt * 0.34;
-    p.y = GY - PLAYER_H - Math.sin(k * Math.PI) * 150 + Math.max(0, p.x - 19880) * 0.3; // só cai atrás da grade, já fora do deck
-    p.state = k < 0.5 ? 'jump' : 'fall';
+    if (p.vy === 0 && sc.t < 100) p.vy = -13;
+    p.vy = Math.min(18, p.vy + 0.55 * step);
+    p.x += 6.5 * step;
+    p.y += p.vy * step;
+    p.state = p.vy < 0 ? 'jump' : 'fall';
     const jb = s.jay.body;
     jb.facingRight = true;
-    // Se ela vem atrás, o salto dela acelera o bastante p/ sair junto —
-    // sem teleporte e sem ficar visível afundando no deck.
-    const jaySpeed = Math.max(0.34, (20100 - jb.x) / Math.max(1, 2100 - sc.t));
-    jb.x += dt * jaySpeed;
-    const jk = Math.max(0, Math.min(1, (sc.t - 180) / 1400));
-    jb.y = GY - PLAYER_H - Math.sin(jk * Math.PI) * 150 + Math.max(0, jb.x - 19880) * 0.3;
+    if (sc.t < 180) {
+      jb.x += 6.5 * step; // corre até o ponto do salto, no chão
+      jb.y = GY - PLAYER_H;
+    } else {
+      if (jb.vy === 0 || sc.t - dt < 180) jb.vy = -13;
+      jb.vy = Math.min(18, jb.vy + 0.55 * step);
+      jb.x += 6.5 * step;
+      jb.y += jb.vy * step;
+    }
+    jb.state = jb.vy < 0 ? 'jump' : 'fall';
   } else if (sc.kind === 'guarda') {
     // Coreografia (ver GUARDA_T): tiro na perna → ele trava e cai de joelho →
     // ajoelhado, ergue o fuzil para a Jay ("Fica parada!") → ela sobe a mira
@@ -1480,11 +1491,9 @@ function updateJay(s: Fase2State, dt: number, deps: Fase2Deps): void {
     // Cena final é dela também: sem IA solta correndo de volta ao waypoint
     // contra o salto roteirizado (ela ficava no lugar, virava de costas e
     // teleportava ao afundar no chão). Só sincroniza a fachada p/ desenho.
-    const ft = (s.scripted as { t: number }).t;
     b.vx = 0; b.isRolling = false; b.forcedCrouch = false;
     b.facingRight = true; b.onGround = false;
-    b.vy = ft < 880 ? -1 : 1; // quadro do sprite de pulo: subida/descida
-    b.state = ft < 880 ? 'jump' : 'fall';
+    b.state = b.vy < 0 ? 'jump' : 'fall'; // vy é da física do salto, não sobrescrever
     jay.x = b.x + PLAYER_W / 2; jay.y = b.y + PLAYER_H;
     jay.facingRight = true; jay.running = false; jay.crouching = false;
     return;
@@ -1883,12 +1892,7 @@ const INTRO_TEXT: { title: string; lines: string[] }[] = [
 // DEPOIS dos dois: eles caem ATRÁS do cenário, não na frente.
 function drawViaductRail(ctx: CanvasRenderingContext2D, front = false): void {
   const railEnd = front ? 20350 : 19900; // na frente, cobre toda a queda (até x20215)
-  if (front) {
-    ctx.fillStyle = '#17141a';
-    ctx.fillRect(18250, GY, railEnd - 18250, 90); // face do deck oculta a queda
-    ctx.fillStyle = 'rgba(130,115,95,0.35)';
-    ctx.fillRect(18250, GY, railEnd - 18250, 3);
-  }
+
   ctx.strokeStyle = 'rgba(130,115,95,0.55)';
   ctx.lineWidth = 3;
   ctx.beginPath(); ctx.moveTo(18250, GY - 64); ctx.lineTo(railEnd, GY - 64); ctx.stroke();
@@ -2401,8 +2405,13 @@ function drawWorld(ctx: CanvasRenderingContext2D, s: Fase2State, assets: Fase2Dr
     }
   }
 
-  // Jay
-  drawJay(ctx, s, assets);
+  // Jay (no salto final, recortada abaixo do chão: some atrás do deck)
+  if (s.scripted?.kind === 'fim') {
+    ctx.save();
+    ctx.beginPath(); ctx.rect(camX - 50, -300, CANVAS_W + 100, GY + 300); ctx.clip();
+    drawJay(ctx, s, assets);
+    ctx.restore();
+  } else drawJay(ctx, s, assets);
 
   // Drone derrubado + faca
   if (s.droneDown && !s.droneActive) { /* destroço desenhado pelo drawDrone real */ }
@@ -2428,8 +2437,16 @@ function drawWorld(ctx: CanvasRenderingContext2D, s: Fase2State, assets: Fase2Dr
   ctx.translate(0, -camY);
   assets.drawPlatforms(ctx);
   drawContainerDetails(ctx, s);
-  assets.drawPlayer(ctx);
-  drawBackpack(ctx, s);
+  if (s.scripted?.kind === 'fim') {
+    ctx.save();
+    ctx.beginPath(); ctx.rect(-50, -300, CANVAS_W + 100, GY + 300); ctx.clip();
+    assets.drawPlayer(ctx);
+    drawBackpack(ctx, s);
+    ctx.restore();
+  } else {
+    assets.drawPlayer(ctx);
+    drawBackpack(ctx, s);
+  }
   // Objetos da câmera de costas em primeiro plano: Prata e Jay passam
   // POR TRÁS deles (ocultos pelo objeto, como atrás dos pneus da fase 1).
   ctx.save();
