@@ -26,6 +26,9 @@ import jayClimbSheetUrl from '/jay_climb_sheet.webp';
 import coverPneusUrl from '/cover_pneus.webp';
 import coverLixeiraUrl from '/cover_lixeira.webp';
 import coverCacambaUrl from '/cover_cacamba.webp';
+import coverMuretaUrl from '/cover_mureta.webp';
+import coverMuretaLargaUrl from '/cover_mureta_larga.webp';
+import coverBlocoUrl from '/cover_bloco_concreto.webp';
 import guardWalkSheetUrl from '/guard_walk_sheet.webp';
 import manCoatSheetUrl from '/man_coat_sheet.webp';
 import guardDownSheetUrl from '/guard_down_sheet.webp';
@@ -1305,6 +1308,9 @@ export default function Game() {
   const coverPneusImgRef = useRef<HTMLImageElement | null>(null);
   const coverLixeiraImgRef = useRef<HTMLImageElement | null>(null);
   const coverCacambaImgRef = useRef<HTMLImageElement | null>(null);
+  const coverMuretaImgRef = useRef<HTMLImageElement | null>(null);
+  const coverMuretaLargaImgRef = useRef<HTMLImageElement | null>(null);
+  const coverBlocoImgRef = useRef<HTMLImageElement | null>(null);
   const guardWalkSheetImgRef = useRef<HTMLImageElement | null>(null);
   const manCoatSheetImgRef = useRef<HTMLImageElement | null>(null);
   const guardDownSheetImgRef = useRef<HTMLImageElement | null>(null);
@@ -3254,6 +3260,9 @@ export default function Game() {
     loadImageWithRetry(coverPneusUrl, (img) => { coverPneusImgRef.current = img; });
     loadImageWithRetry(coverLixeiraUrl, (img) => { coverLixeiraImgRef.current = img; });
     loadImageWithRetry(coverCacambaUrl, (img) => { coverCacambaImgRef.current = img; });
+    loadImageWithRetry(coverMuretaUrl, (img) => { coverMuretaImgRef.current = img; });
+    loadImageWithRetry(coverMuretaLargaUrl, (img) => { coverMuretaLargaImgRef.current = img; });
+    loadImageWithRetry(coverBlocoUrl, (img) => { coverBlocoImgRef.current = img; });
     loadImageWithRetry(guardWalkSheetUrl, (img) => { guardWalkSheetImgRef.current = img; });
     loadImageWithRetry(manCoatSheetUrl, (img) => { manCoatSheetImgRef.current = img; });
     loadImageWithRetry(guardDownSheetUrl, (img) => { guardDownSheetImgRef.current = img; });
@@ -7954,6 +7963,9 @@ export default function Game() {
           guardDown: guardDownSheetImgRef.current,
           manCoat: manCoatSheetImgRef.current,
           coverPneus: coverPneusImgRef.current,
+          coverMureta: coverMuretaImgRef.current,
+          coverMuretaLarga: coverMuretaLargaImgRef.current,
+          coverBloco: coverBlocoImgRef.current,
         });
       } else if (gs.gamePhase === 'training') {
         // ── Render da Sala de Treino ────────────────────────────────────────

@@ -23,8 +23,9 @@
 // fase — as fases 1/2 seguem no fundo sombrio original. Prata e Jay usam os SPRITES
 // REAIS das fases 1/2 nos tamanhos calibrados (idle 131px, corrida
 // 160px), as coberturas são do local (pneus reaproveitados a pedido do
-// Cris; muretas quebradas, blocos de concreto, muros e destroços das
-// ruínas) e HUD/balão/cartões seguem os padrões da Fase 2. Personagens
+// Cris; muretas quebradas e bloco de concreto em SPRITES pixel art
+// bem desenhados como os covers da Fase 2, pedido do Cris; muros e
+// destroços das ruínas) e HUD/balão/cartões seguem os padrões da Fase 2. Personagens
 // novos são DERIVADOS das folhas existentes com recolor que preserva a
 // pele (mesma técnica do convidado online): inimigos/capanga da folha do
 // guarda, Palito das folhas do Prata em verde (+ guarda deitado p/ o
@@ -110,7 +111,7 @@ interface Bullet {
 
 interface Particle { x: number; y: number; vx: number; vy: number; life: number; color: string; size: number }
 
-interface Cover { x: number; w: number; h: number; kind: 'pneus' | 'muro' | 'mureta' | 'bloco' | 'destrocos' | 'caixote' | 'barris' | 'maquina' }
+interface Cover { x: number; w: number; h: number; kind: 'pneus' | 'muro' | 'mureta' | 'muretaLarga' | 'bloco' | 'destrocos' | 'caixote' | 'barris' | 'maquina' }
 
 // Coberturas de Tamaré: pneus pixel art da Fase 2 (150×70, mantidos a
 // pedido do Cris) e, no lugar das reaproveitadas, muretas quebradas e
@@ -125,7 +126,7 @@ export const FASE3_COVERS: Cover[] = [
   { x: 1380, w: 150, h: 76, kind: 'muro' },
   { x: 1600, w: 120, h: 120, kind: 'bloco' },
   { x: 1820, w: 150, h: 64, kind: 'destrocos' },
-  { x: 2040, w: 190, h: 83, kind: 'mureta' },
+  { x: 2040, w: 190, h: 83, kind: 'muretaLarga' },
 ];
 
 // Coberturas do galpão industrial (interlúdio do Kadu): caixotes,
@@ -1355,6 +1356,9 @@ export interface Fase3DrawAssets {
   guardDown?: HTMLImageElement | null;
   manCoat?: HTMLImageElement | null;
   coverPneus?: HTMLImageElement | null;
+  coverMureta?: HTMLImageElement | null;
+  coverMuretaLarga?: HTMLImageElement | null;
+  coverBloco?: HTMLImageElement | null;
 }
 
 type Img = HTMLImageElement | HTMLCanvasElement;
@@ -1856,52 +1860,79 @@ function rust3(ctx: CanvasRenderingContext2D, x: number, y: number, len: number,
 }
 
 function drawBackdrop3(ctx: CanvasRenderingContext2D, s: Fase3State): void {
-  // Céu de chumbo entardecendo: âmbar sujo no horizonte → cinza-chumbo.
+  // Céu como na imagem aprovada pelo Cris (cena do Dente, 2026-12-18):
+  // degradê cinza-chumbo/azulado no topo descendo para âmbar/laranja
+  // sujo no horizonte, sol baixo atrás dos prédios e NUVENS achatadas,
+  // escuras, em camadas ovais sobrepostas com a borda inferior pegando
+  // a luz do entardecer. Só nesta fase.
   const g = ctx.createLinearGradient(0, 0, 0, CANVAS_H);
-  g.addColorStop(0, '#39404f');
-  g.addColorStop(0.3, '#5c4c48');
-  g.addColorStop(0.52, '#8a5a3e');
-  g.addColorStop(0.72, '#c07a3e');
-  g.addColorStop(0.85, '#9c5c34');
-  g.addColorStop(1, '#5e3a28');
+  g.addColorStop(0, '#363b47');
+  g.addColorStop(0.28, '#4c4147');
+  g.addColorStop(0.5, '#6e4c3e');
+  g.addColorStop(0.68, '#9c6038');
+  g.addColorStop(0.82, '#b06c3a');
+  g.addColorStop(1, '#6e4028');
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
 
-  // Sol baixo e sujo, quase encostando nos telhados (parallax lento).
-  const sunX = CANVAS_W * 0.72 - (s.camera.x * 0.04) % 120;
-  const sunY = GROUND_Y - 178;
-  const halo = ctx.createRadialGradient(sunX, sunY, 4, sunX, sunY, 150);
-  halo.addColorStop(0, 'rgba(255,186,110,0.42)');
-  halo.addColorStop(0.35, 'rgba(232,140,72,0.16)');
+  // Sol baixo, parcialmente atrás dos prédios (parallax bem lento).
+  const sunX = CANVAS_W * 0.66 - (s.camera.x * 0.03) % 90;
+  const sunY = GROUND_Y - 196;
+  const halo = ctx.createRadialGradient(sunX, sunY, 4, sunX, sunY, 170);
+  halo.addColorStop(0, 'rgba(255,190,116,0.45)');
+  halo.addColorStop(0.35, 'rgba(236,144,74,0.17)');
   halo.addColorStop(1, 'rgba(232,128,64,0)');
   ctx.fillStyle = halo;
-  ctx.fillRect(sunX - 150, sunY - 150, 300, 300);
-  ctx.fillStyle = 'rgba(246,196,138,0.9)';
+  ctx.fillRect(sunX - 170, sunY - 170, 340, 340);
+  ctx.fillStyle = 'rgba(248,202,146,0.95)';
   ctx.beginPath();
-  ctx.arc(sunX, sunY, 20, 0, Math.PI * 2);
+  ctx.arc(sunX, sunY, 21, 0, Math.PI * 2);
   ctx.fill();
-  // Faixas de fumaça/poeira cortando o sol (céu pesado, não limpo)
-  ctx.fillStyle = 'rgba(52,44,42,0.55)';
-  for (const b of [{ y: -34, h: 13 }, { y: -6, h: 9 }, { y: 16, h: 15 }]) {
-    ctx.beginPath();
-    ctx.ellipse(sunX - 30, sunY + b.y, 190, b.h, 0, 0, Math.PI * 2);
-    ctx.fill();
-  }
-  // Nuvens pesadas de fim de tarde
-  for (const c of [{ x: 110, y: 34, w: 360, h: 44 }, { x: 470, y: 20, w: 280, h: 32 }, { x: 760, y: 58, w: 320, h: 38 }, { x: 300, y: 84, w: 240, h: 26 }]) {
-    // aglomerado de massas sobrepostas, nao um disco so
-    const ox = c.x - (s.camera.x * 0.03) % 50;
-    for (const m of [{ dx: -0.3, dy: 0.08, rw: 0.3, rh: 0.42 }, { dx: -0.05, dy: -0.12, rw: 0.36, rh: 0.55 }, { dx: 0.24, dy: 0.05, rw: 0.28, rh: 0.4 }, { dx: 0.05, dy: 0.18, rw: 0.42, rh: 0.34 }]) {
-      ctx.fillStyle = 'rgba(56,50,54,0.42)';
+
+  // Nuvens achatadas em camadas ovais sobrepostas (elipses largas
+  // cinza-escuras, núcleo mais escuro, borda inferior iluminada),
+  // espalhadas pelo céu em parallax lento com volta (wrap).
+  const cloud = (cx: number, cy: number, w: number, h: number) => {
+    const layers: Array<[number, number, number, string]> = [
+      [0, 0, 1, 'rgba(74,62,64,0.55)'],
+      [0, -h * 0.1, 0.82, 'rgba(56,48,52,0.62)'],
+      [0, -h * 0.2, 0.6, 'rgba(40,34,38,0.68)'],
+    ];
+    for (const [dx, dy, k, color] of layers) {
+      ctx.fillStyle = color;
       ctx.beginPath();
-      ctx.ellipse(ox + c.w * m.dx, c.y + c.h * m.dy, c.w * m.rw, c.h * m.rh, 0, 0, Math.PI * 2);
+      ctx.ellipse(cx + dx, cy + dy, (w / 2) * k, (h / 2) * (0.55 + 0.45 * k), 0, 0, Math.PI * 2);
       ctx.fill();
     }
-    ctx.fillStyle = 'rgba(200,120,70,0.13)'; // barriga da nuvem pegando o sol
+    // borda inferior pegando o âmbar do horizonte
+    ctx.fillStyle = 'rgba(222,138,78,0.34)';
     ctx.beginPath();
-    ctx.ellipse(ox, c.y + c.h * 0.34, c.w / 2.6, c.h / 5, 0, 0, Math.PI * 2);
+    ctx.ellipse(cx, cy + h * 0.3, w * 0.36, h * 0.16, 0, 0, Math.PI * 2);
     ctx.fill();
-  }
+    ctx.fillStyle = 'rgba(240,168,102,0.2)';
+    ctx.beginPath();
+    ctx.ellipse(cx, cy + h * 0.42, w * 0.26, h * 0.1, 0, 0, Math.PI * 2);
+    ctx.fill();
+  };
+  const cloudRow = (par: number, items: Array<[number, number, number, number]>) => {
+    const span = 1500;
+    const off = (s.camera.x * par) % span;
+    for (const [x, y, w, h] of items) {
+      for (const rep of [-span, 0, span]) {
+        const cx = x - off + rep;
+        if (cx + w / 2 > -20 && cx - w / 2 < CANVAS_W + 20) cloud(cx, y, w, h);
+      }
+    }
+  };
+  cloudRow(0.02, [
+    [140, 26, 430, 52], [620, 16, 360, 44], [1060, 34, 470, 56], [1420, 20, 340, 42],
+  ]);
+  cloudRow(0.045, [
+    [330, 82, 380, 46], [860, 68, 330, 40], [1290, 92, 420, 50], [60, 104, 300, 38],
+  ]);
+  cloudRow(0.07, [
+    [180, 150, 340, 40], [720, 138, 390, 44], [1180, 162, 320, 38],
+  ]);
 
   // Blocos habitacionais abandonados em parallax: janelas vazias/quebradas,
   // varandas, ar-condicionado esquecido, roupa que ninguém recolheu,
@@ -2025,7 +2056,11 @@ function drawCover(ctx: CanvasRenderingContext2D, c: Cover, camX: number, assets
   ctx.ellipse(cx + c.w / 2 + 16, GROUND_Y + 4, c.w / 2 + 30, 7, 0, 0, Math.PI * 2);
   ctx.fill();
 
-  const img = c.kind === 'pneus' ? assets.coverPneus : null;
+  const img = c.kind === 'pneus' ? assets.coverPneus
+    : c.kind === 'mureta' ? assets.coverMureta
+    : c.kind === 'muretaLarga' ? assets.coverMuretaLarga
+    : c.kind === 'bloco' ? assets.coverBloco
+    : null;
   if (imgOk(img)) {
     ctx.imageSmoothingEnabled = false;
     ctx.drawImage(img, cx, GROUND_Y - c.h + 2, c.w, c.h);
@@ -2113,7 +2148,7 @@ function drawCover(ctx: CanvasRenderingContext2D, c: Cover, camX: number, assets
     rust3(ctx, cx + 30, GROUND_Y - c.h + 62, 26, 10);
     rust3(ctx, cx + c.w - 50, GROUND_Y - c.h + 4, c.h - 12, 8);
     vine3(ctx, cx + 8, GROUND_Y, c.h * 0.6, c.x + 31);
-  } else if (c.kind === 'mureta') {
+  } else if (c.kind === 'mureta' || c.kind === 'muretaLarga') {
     // mureta QUEBRADA das ruínas: topo irregular em degraus, concreto
     // descascado, tijolo exposto, vergalhão e mato na base — no lugar
     // das coberturas reaproveitadas da Fase 2 (mesma hitbox).
