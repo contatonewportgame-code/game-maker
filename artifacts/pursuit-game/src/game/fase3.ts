@@ -304,9 +304,9 @@ function muzzleOf(a: Actor): { x: number; y: number } {
   // frente e 92px acima dos pés; rifle deitado do Palito ~70px à frente.
   // Palito (folhas próprias, proporção adulta/caricatura do Prata/Jay):
   // ponta do cano medida nos sprites — deitado +88px/30px acima dos
-  // pés; em pé mirando +72px/84px.
+  // pés; em pé mirando +72px/87px (cabeça ampliada p/ casar com a Jay).
   if (a.pose === 'prone') return { x: a.x + a.face * 88, y: a.feetY - 30 };
-  if (a.kind === 'palito') return { x: a.x + a.face * 72, y: a.feetY - 84 }; // rifle
+  if (a.kind === 'palito') return { x: a.x + a.face * 72, y: a.feetY - 87 }; // rifle
   // Kadu (folhas próprias): ponta da pistola medida no sprite de mira
   if (a.kind === 'kadu') return { x: a.x + a.face * 52, y: a.feetY - 92 };
   const h = a.pose === 'crouch' || a.pose === 'aimCrouch' ? 72 : 84;
@@ -1570,28 +1570,32 @@ function drawActor(
   if (a.kind === 'palito') {
     if (a.pose === 'run') {
       if (!imgOk(assets.palitoRun)) { drawSilhouette(ctx, a, camX); return; }
-      // folha 4 quadros 212×316, rifle nas costas, exibida a 160px
-      drawFrame(ctx, assets.palitoRun, runFrame * 212, 212, 316, x, feet, 160, a.face, 0, a.flash);
+      // folha 4 quadros 212×316, rifle nas costas, exibida a 152px:
+      // corpo inteiro casa com a corrida da Jay (topo/pés na mesma linha)
+      drawFrame(ctx, assets.palitoRun, runFrame * 212, 212, 316, x, feet, 152, a.face, -5, a.flash);
       return;
     }
     if (a.pose === 'aim') {
       if (!imgOk(assets.palitoAim)) { drawSilhouette(ctx, a, camX); return; }
-      // palito_aim 380×316 exibido a 190×158 (como a folha de tiro da Jay)
+      // palito_aim 380×316 exibido a 190×158 a feet-158, igual à folha
+      // de tiro da Jay: topo da cabeça e pés inteiros na mesma linha
       ctx.save();
       if (a.face < 0) { ctx.translate(x, 0); ctx.scale(-1, 1); ctx.translate(-x, 0); }
       ctx.imageSmoothingEnabled = false;
       if (a.flash > 0) ctx.filter = 'brightness(2.1) saturate(0.35)';
-      ctx.drawImage(assets.palitoAim, 0, 0, 380, 316, x - 95, feet - 156, 190, 158);
+      ctx.drawImage(assets.palitoAim, 0, 0, 380, 316, x - 95, feet - 158, 190, 158);
       ctx.restore();
       ctx.imageSmoothingEnabled = true;
-      if (a.muzzle > 0) drawMuzzleFlash3(ctx, x + a.face * 72, feet - 84, a.face);
+      if (a.muzzle > 0) drawMuzzleFlash3(ctx, x + a.face * 72, feet - 87, a.face);
       return;
     }
-    // parado / agachado / aimCrouch / reach: idle ou agachado com o
-    // rifle no peito (216×270 exibidos a 131px, como o idle da Jay)
-    const img = a.pose === 'crouch' || a.pose === 'aimCrouch' ? assets.palitoCrouch : assets.palitoIdle;
+    // parado / agachado / aimCrouch / reach: idle a 124px e agachado a
+    // 131px (216×270) — corpo inteiro na mesma altura da Jay em pé
+    // (topo ~feet-97, pés inteiros em feet+12, sem degrau nem corte)
+    const crouching = a.pose === 'crouch' || a.pose === 'aimCrouch';
+    const img = crouching ? assets.palitoCrouch : assets.palitoIdle;
     if (!imgOk(img)) { drawSilhouette(ctx, a, camX); return; }
-    drawFrame(ctx, img, 0, 216, 270, x, feet, 131, a.face, 0, a.flash);
+    drawFrame(ctx, img, 0, 216, 270, x, feet, crouching ? 131 : 124, a.face, -2, a.flash);
     return;
   }
 
