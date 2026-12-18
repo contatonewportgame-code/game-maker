@@ -850,11 +850,18 @@ export default function Game() {
   const fase2Ref = useRef<Fase2State | null>(null);
   useEffect(() => {
     if (!new URLSearchParams(window.location.search).has('rolllog')) return;
+    const raw: Record<string, boolean> = {};
+    const badge = document.createElement('div');
+    badge.textContent = 'ROLLLOG: aperte R para gravar';
+    badge.style.cssText = 'position:fixed;top:8px;left:8px;z-index:99999;background:#111;color:#fff;padding:6px 10px;font:14px monospace;border-radius:6px;pointer-events:none';
+    document.body.appendChild(badge);
     const onKey = (e: KeyboardEvent) => {
-      if (e.code !== 'KeyR' || e.repeat) return;
+      raw[e.code] = e.type === 'keydown';
+      if (e.code !== 'KeyR' || e.repeat || e.type !== 'keydown') return;
       const rec = rollLogRef.current;
-      if (!rec.on) { rec.on = true; rec.frames = []; return; }
+      if (!rec.on) { rec.on = true; rec.frames = []; badge.textContent = '● GRAVANDO — R para parar e baixar'; badge.style.color = '#ff5555'; return; }
       rec.on = false;
+      badge.textContent = 'ROLLLOG: aperte R para gravar'; badge.style.color = '#fff';
       const blob = new Blob([JSON.stringify(rec.frames)], { type: 'application/json' });
       const a = document.createElement('a');
       a.href = URL.createObjectURL(blob);
@@ -863,6 +870,7 @@ export default function Game() {
       URL.revokeObjectURL(a.href);
     };
     window.addEventListener('keydown', onKey);
+    window.addEventListener('keyup', onKey);
     const iv = window.setInterval(() => {
       const rec = rollLogRef.current;
       if (!rec.on) return;
@@ -870,11 +878,16 @@ export default function Game() {
       const f2 = fase2Ref.current;
       const pl: any = f2 ? f2.player : gs?.player;
       if (!pl) return;
-      const k = keysRef.current;
       rec.frames.push({
         t: Math.round(performance.now()),
         phase: f2 ? 'fase2' : gs?.gamePhase,
-        keys: { left: k.left, right: k.right, down: k.down, up: k.up, space: k.space },
+        keys: {
+          left: !!(raw.ArrowLeft || raw.KeyA),
+          right: !!(raw.ArrowRight || raw.KeyD),
+          down: !!(raw.ArrowDown || raw.KeyS),
+          up: !!(raw.ArrowUp || raw.KeyW),
+          space: !!raw.Space,
+        },
         x: Math.round(pl.x), y: Math.round(pl.y),
         vx: Math.round(pl.vx * 10) / 10, vy: Math.round(pl.vy * 10) / 10,
         state: pl.state, rolling: !!pl.isRolling,
@@ -884,7 +897,7 @@ export default function Game() {
         ground: !!pl.onGround,
       });
     }, 16);
-    return () => { window.removeEventListener('keydown', onKey); window.clearInterval(iv); };
+    return () => { window.removeEventListener('keydown', onKey); window.removeEventListener('keyup', onKey); window.clearInterval(iv); badge.remove(); };
   }, []);
   const fase2ClickRef = useRef<{ x: number; y: number } | null>(null);
   // ── Corrida 1v1 ao vivo (Cloudflare PartyServer) ───────────────────────
