@@ -1417,6 +1417,26 @@ function jayInBeam(s: Fase2State, cx: number): boolean {
   return false;
 }
 
+/** Pulo sobre a caixa do galpão (10450) + corrida até o ponto do mergulho
+ *  (10850) sem entrar no cone da câmera interna: se o cone cobre esse
+ *  trecho, ela espera agachada na lona e só pula na janela limpa — dentro
+ *  do galpão a regra é a mesma do Prata, só o dive roll atravessa a luz. */
+function jayGalpaoJumpUnsafe(s: Fase2State, cx: number): boolean {
+  const cam = CAMERAS[CAMERAS.length - 1]; // câmera interna do galpão
+  let x = cx + 25; // corrida curta até o ponto do pulo
+  let feet = GY;
+  let vy = -13;
+  for (let f = 1; f <= 90; f++) {
+    x += 6.5;
+    if (feet < GY || vy < 0) { vy += 0.55; feet = Math.min(GY, feet + vy); }
+    const t = s.time + (f + 4) * (1000 / 60);
+    if (pointInCone(cam.x, cam.y, cameraAngleAt(cam, t),
+        cam.range, cam.halfAngle + 0.015, x, feet - 25)) return true;
+    if (x >= 10850) break;
+  }
+  return false;
+}
+
 function updateJay(s: Fase2State, dt: number, deps: Fase2Deps): void {
   const jay = s.jay;
   const b = jay.body;
@@ -1627,7 +1647,7 @@ function updateJay(s: Fase2State, dt: number, deps: Fase2Deps): void {
     })) ||
     (cx > 9300 && p.x < 9250) || (cx > 7820 && cx < 8600 && p.x < 7720)) && b.onGround &&
     // na zona de scan, só espera abaixada numa cobertura — nunca exposta
-    ((cx > 7820 && cx < 8600 && p.x < 7720) || s.trecho > 2 || COVERS.some(c => Math.abs(c.x + c.w / 2 - cx) < 60));
+    ((cx > 7820 && cx < 8600 && p.x < 7720) || (cx > 9300 && p.x < 9250) || s.trecho > 2 || COVERS.some(c => Math.abs(c.x + c.w / 2 - cx) < 60));
   // Escondendo/esperando numa cobertura, o alvo é o CENTRO dela: sem isto
   // ela congelava onde o perigo disparasse — até 92px do centro, que numa
   // lixeira estreita é fora da zona segura e dentro do cone (agachada à
@@ -1657,7 +1677,15 @@ function updateJay(s: Fase2State, dt: number, deps: Fase2Deps): void {
     jayDashUnsafe(s, cx, coverAhead.x + coverAhead.w / 2);
   // Na zona de scan, esconder/esperar só segura ela já centrada no alvo;
   // longe do centro ela anda até lá em vez de congelar exposta na borda.
-  const hold = (arrived && b.onGround) || jayWaitBeam ||
+  // Sensor do galpão: ela pula a caixa (9850) e pousa do outro lado do
+  // feixe — só pula se o sensor estiver apagado na janela do pouso.
+  const jayWaitSensor = !beco && b.onGround && Math.abs(feetY - GY) < 30 &&
+    cx > 9780 && cx < 9850 &&
+    (sensorActiveAt(SENSORS[1], s.time + 850) || sensorActiveAt(SENSORS[1], s.time + 1150));
+  // Câmera interna: espera na lona até o pulo da caixa sair limpo do cone.
+  const jayWaitGalpao = !beco && b.onGround && Math.abs(feetY - GY) < 30 &&
+    cx > 10360 && cx < 10450 && jayGalpaoJumpUnsafe(s, cx);
+  const hold = (arrived && b.onGround) || jayWaitBeam || jayWaitSensor || jayWaitGalpao ||
     ((waitForPlayer || (jayHiding && b.onGround)) &&
      (!nearCover || Math.abs(dx) < 28));
 
@@ -1712,6 +1740,16 @@ function updateJay(s: Fase2State, dt: number, deps: Fase2Deps): void {
     // Esperando o feixe passar sem cobertura, fica em pé: nunca agacha exposta.
     keys.down = !jayWaitBeam && (waitForPlayer || beco || s.trecho === 3 || jayHiding);
     b.vx = 0; b.facingRight = true; // esperando: parada, sem girar
+  }
+
+  // Luz da torre (telhado) e câmera do galpão: sem janela limpa correndo,
+  // ela atravessa de dive roll, igual ao Prata — nunca correndo no feixe.
+  if (!hold && b.onGround && !b.isRolling &&
+      ((cx >= 8830 && cx < 8980 && feetY > 120 && feetY < 180) ||
+       (cx >= 10850 && cx < 10940 && Math.abs(feetY - GY) < 30))) {
+    keys.right = true; keys.left = false;
+    keys.dive = true; keys.space = false; keys.down = false;
+    b.diveEnergy = Math.max(b.diveEnergy, 34);
   }
 
   // Se o jogador disparou na frente, ela acelera o passo (dt maior = mesma
