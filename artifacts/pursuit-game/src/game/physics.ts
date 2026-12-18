@@ -472,10 +472,10 @@ export function updatePlayer(
 ): void {
   // Toque x segurar no rolamento: um toque humano dura mais que os 190ms
   // do giro antigo e emendava 2-3 giros. O giro manual dura 450ms;
-  // toque até 900ms = um giro só, segurando além disso emenda direto.
+  // toque até 1800ms = um giro só, segurando além disso emenda direto.
   const rollKeyDown = (keys.down || keys.shift || keys.z) && (keys.left || keys.right);
   p.rollKeyHeldMs = rollKeyDown ? (p.rollKeyHeldMs ?? 0) + dt : 0;
-  const rollKeyAllowed = p.rollKeyHeldMs <= dt * 1.5 || p.rollKeyHeldMs > 900;
+  const rollKeyAllowed = p.rollKeyHeldMs <= dt * 1.5 || p.rollKeyHeldMs > 1800;
   const prevOnGround = p.onGround;
   const previousWallSide = p.wallSide;
   const previousWallX = p.wallX;
