@@ -304,9 +304,9 @@ function muzzleOf(a: Actor): { x: number; y: number } {
   // frente e 92px acima dos pés; rifle deitado do Palito ~70px à frente.
   // Palito (folhas próprias, proporção adulta/caricatura do Prata/Jay):
   // ponta do cano medida nos sprites — deitado +88px/30px acima dos
-  // pés; em pé mirando +72px/89px.
+  // pés; em pé mirando +72px/84px.
   if (a.pose === 'prone') return { x: a.x + a.face * 88, y: a.feetY - 30 };
-  if (a.kind === 'palito') return { x: a.x + a.face * 72, y: a.feetY - 89 }; // rifle
+  if (a.kind === 'palito') return { x: a.x + a.face * 72, y: a.feetY - 84 }; // rifle
   // Kadu (folhas próprias): ponta da pistola medida no sprite de mira
   if (a.kind === 'kadu') return { x: a.x + a.face * 52, y: a.feetY - 92 };
   const h = a.pose === 'crouch' || a.pose === 'aimCrouch' ? 72 : 84;
@@ -1584,7 +1584,7 @@ function drawActor(
       ctx.drawImage(assets.palitoAim, 0, 0, 380, 316, x - 95, feet - 156, 190, 158);
       ctx.restore();
       ctx.imageSmoothingEnabled = true;
-      if (a.muzzle > 0) drawMuzzleFlash3(ctx, x + a.face * 72, feet - 89, a.face);
+      if (a.muzzle > 0) drawMuzzleFlash3(ctx, x + a.face * 72, feet - 84, a.face);
       return;
     }
     // parado / agachado / aimCrouch / reach: idle ou agachado com o
@@ -2937,7 +2937,7 @@ export function drawFase3(ctx: CanvasRenderingContext2D, s: Fase3State, assets: 
   for (const a of frontActors) {
     if (a.muzzle <= 0) continue;
     const mx = a.x - camX + a.face * (a.pose === 'prone' ? 88 : a.kind === 'palito' ? 72 : 56);
-    const my = a.feetY - (a.pose === 'prone' ? 30 : a.kind === 'jay' ? 98 : a.kind === 'palito' ? 89 : 84);
+    const my = a.feetY - (a.pose === 'prone' ? 30 : a.kind === 'jay' ? 98 : a.kind === 'palito' ? 84 : 84);
     drawMuzzleFlash3(ctx, mx, my, a.face);
   }
 
