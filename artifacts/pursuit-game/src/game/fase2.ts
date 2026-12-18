@@ -1349,7 +1349,7 @@ function jayDashUnsafe(s: Fase2State, cx: number, targetArg?: number): boolean {
     // Depois dos últimos pneus dos guardas (7225) não há outra cobertura:
     // o alvo é a base do muro (7600), e ela só sai com a lanterna livre.
     if (!next && cx <= 7000) return false;
-    targetX = next ? next.x + next.w / 2 : 7600;
+    targetX = next ? next.x + next.w / 2 : 7680; // até o pulo do muro, não só a base
   }
   // Trajetória real quadro a quadro (6,5px/quadro, velocidade instantânea
   // da física): se em qualquer quadro ela cair num cone de câmera, no
@@ -1362,8 +1362,13 @@ function jayDashUnsafe(s: Fase2State, cx: number, targetArg?: number): boolean {
   let px = s.patrolDrone.x, pdir = s.patrolDrone.dir;
   const guards = s.guards.map(g => ({ ...g }));
   let x = cx;
+  let feet = GY, vy = 0;
   for (let f = 0; f < 240; f++) {
     x += 6.5;
+    // Saída p/ o muro: a partir de 7520 ela pula p/ escalar — o corpo sobe
+    // e entra no eixo da lanterna (no chão passava por baixo do cone).
+    if (targetX >= 7680 && x >= 7520 && feet >= GY && vy === 0) vy = -13;
+    if (vy !== 0) { vy += 0.55; feet += vy; if (feet >= GY) { feet = GY; vy = 0; } }
     const t = s.time + f * (1000 / 60);
     for (const cam of CAMERAS) {
       if (cam.kind !== 'camera' || cam.rate < 200) continue;
@@ -1381,7 +1386,10 @@ function jayDashUnsafe(s: Fase2State, cx: number, targetArg?: number): boolean {
     if (s.trecho === 2 && !s.hostile) {
       for (const g of guards) {
         const ang = g.dir > 0 ? 0.10 : Math.PI - 0.10;
-        if (pointInCone(g.x, GY - 72, ang, 270, 0.24 + 0.015, x, GY - 25)) return true;
+        if (pointInCone(g.x, GY - 72, ang, 270, 0.24 + 0.015, x, feet - 25)) return true;
+        // Último guarda: não ultrapassa ele dentro do raio de visão —
+        // espera ele sair/virar p/ passar e pular o muro.
+        if (targetX >= 7680 && g.dir > 0 && x > g.x - 20 && x < g.x + 270) return true;
         g.x += g.dir * 0.085 * (1000 / 60);
         if (g.x > g.max) g.dir = -1;
         if (g.x < g.min) g.dir = 1;
