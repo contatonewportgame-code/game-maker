@@ -470,6 +470,12 @@ export function updatePlayer(
   allowBoxClimb = false,
   prioritizeUpperJunkyardBox = false,
 ): void {
+  // Toque x segurar no rolamento: um toque humano dura mais que os 190ms
+  // do giro antigo e emendava 2-3 giros. O giro manual dura 300ms (folha
+  // inteira); toque até 300ms = um giro só, segurando além emenda direto.
+  const rollKeyDown = keys.down || keys.shift || keys.z;
+  p.rollKeyHeldMs = rollKeyDown ? (p.rollKeyHeldMs ?? 0) + dt : 0;
+  const rollKeyAllowed = p.rollKeyHeldMs <= dt * 1.5 || p.rollKeyHeldMs > 300;
   const prevOnGround = p.onGround;
   const previousWallSide = p.wallSide;
   const previousWallX = p.wallX;
@@ -1025,7 +1031,7 @@ export function updatePlayer(
     }
 
     // Roll — também sai do forcedCrouch ao pressionar shift+direção
-    if ((keys.shift || keys.z) && p.onGround && !p.isRolling && (keys.left || keys.right || Math.abs(p.vx) > 1 || p.forcedCrouch)) {
+    if ((keys.shift || keys.z) && rollKeyAllowed && p.onGround && !p.isRolling && (keys.left || keys.right || Math.abs(p.vx) > 1 || p.forcedCrouch)) {
       p.forcedCrouch = false;
       p.y += PLAYER_H - PLAYER_ROLL_H; // ajusta y para manter os pés no chão imediatamente
       p.isRolling = true;
@@ -1036,7 +1042,7 @@ export function updatePlayer(
 
     // Roll via baixo+frente — inicia ANTES da colisão (usa prevOnGround)
     // para que a hitbox reduzida já esteja ativa ao resolver colisões com sacadas
-    if (keys.down && prevOnGround && !p.isRolling && !p.isClimbing &&
+    if (keys.down && rollKeyAllowed && prevOnGround && !p.isRolling && !p.isClimbing &&
         (p.state as string) !== 'hurt' && (p.state as string) !== 'dead' &&
         (keys.left || keys.right || Math.abs(p.vx) > 1)) {
       // Saindo do agachamento sob o tubo parado: o autoRoll preserva o
@@ -1050,7 +1056,7 @@ export function updatePlayer(
       p.isRolling = true;
       p.autoRoll = true;
       p.diveLandingRoll = false;
-      p.rollTimer = LANDING_ROLL_DURATION;
+      p.rollTimer = 300; // giro manual completo: toque = um giro só
       p.landingRollFrame = 0;
       p.landingCrouch = false;
       p.landingCrouchTimer = 0;
@@ -1315,13 +1321,13 @@ export function updatePlayer(
     }
   }
 
-  if (keys.down && p.onGround && !p.isRolling && !p.isClimbing && !p.isDivejumping && p.state !== 'hurt') {
+  if (keys.down && rollKeyAllowed && p.onGround && !p.isRolling && !p.isClimbing && !p.isDivejumping && p.state !== 'hurt') {
     if ((keys.left || keys.right || Math.abs(p.vx) > 3) && Math.abs(p.vx) > 1) {
       p.y += PLAYER_H - PLAYER_ROLL_H; // ajusta y para manter os pés no chão imediatamente
       p.isRolling = true;
       p.autoRoll = true;
       p.diveLandingRoll = false;
-      p.rollTimer = LANDING_ROLL_DURATION;
+      p.rollTimer = 300; // giro manual completo: toque = um giro só
       p.landingRollFrame = 0;
       p.landingCrouch = false;
       p.landingCrouchTimer = 0;
