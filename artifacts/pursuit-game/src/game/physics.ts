@@ -476,7 +476,7 @@ export function updatePlayer(
   const rollKeyDown = (keys.down || keys.shift || keys.z) && (keys.left || keys.right);
   p.rollKeyHeldMs = rollKeyDown ? (p.rollKeyHeldMs ?? 0) + dt : 0;
   p.rollCooldownMs = Math.max(0, (p.rollCooldownMs ?? 0) - dt);
-  const rollKeyAllowed = (p.rollKeyHeldMs <= dt * 1.5 && p.rollCooldownMs <= 0) || p.rollKeyHeldMs > 450;
+  const rollKeyAllowed = p.rollKeyHeldMs <= dt * 1.5 || p.rollKeyHeldMs > 450;
   const prevOnGround = p.onGround;
   const previousWallSide = p.wallSide;
   const previousWallX = p.wallX;
