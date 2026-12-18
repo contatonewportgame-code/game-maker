@@ -2269,8 +2269,9 @@ export default function Game() {
   }, [startFase2]);
 
   // ── Fase 3 (protótipo) — O Peso do Gatilho ─────────────────────────────
-  // Acesso só pelo atalho de teste ?fase3=1 (&act=tiroteio|dente p/ pular
-  // direto ao trecho). Menu/fase 1/fase 2/online/ranking intocados.
+  // Acesso pela seleção do Modo História (Fase 3, aberta p/ teste como a
+  // Fase 2) e pelo atalho ?fase3=1 (&act=tiroteio|dente p/ pular direto
+  // ao trecho). Sem envio ao ranking. Fase 1/fase 2/online intocados.
   const startFase3 = useCallback((act: string | null = null) => {
     const f3 = createFase3State();
     if (act) debugWarpFase3(f3, act);
@@ -4607,17 +4608,18 @@ export default function Game() {
         const my = (e.clientY - rect.top) * (CANVAS_H / rect.height);
         const { storyBtnX, storyBtnY, storyBtnW, storyBtnH, chapterBtnX, chapterBtnY, chapterBtnW, chapterBtnH, raceBtnX, raceBtnY, raceBtnW, raceBtnH, onlineBtnX, onlineBtnY, onlineBtnW, onlineBtnH, trainBtnX, trainBtnY, trainBtnW, trainBtnH, optBtnX, optBtnY, optBtnW, optBtnH } = getMenuHitAreas();
         if (storyMenuOpenRef.current) {
-          // Geometria igual à do desenho (render.ts): 2 linhas de 56px,
-          // a primeira em CANVAS_H/2 - 30, retângulos 360x44 centrados.
-          const storyFirstRowY = CANVAS_H / 2 - 30;
+          // Geometria igual à do desenho (render.ts): 3 linhas de 56px,
+          // a primeira em CANVAS_H/2 - 52, retângulos 360x44 centrados.
+          const storyFirstRowY = CANVAS_H / 2 - 52;
           const storyCx = CANVAS_W / 2;
-          for (let i = 0; i < 2; i++) {
+          for (let i = 0; i < 3; i++) {
             const rowY = storyFirstRowY + i * 56;
             if (mx >= storyCx - 180 && mx <= storyCx + 180 && my >= rowY - 22 && my <= rowY + 22) {
               storyFocusRef.current = i;
               storyMenuOpenRef.current = false;
               if (i === 0) resetGame('story');
-              else startFase2();
+              else if (i === 1) startFase2();
+              else startFase3();
               break;
             }
           }
@@ -5942,10 +5944,10 @@ export default function Game() {
           // Não processa mais nada do menu enquanto opções estão abertas
         } else if (storyMenuOpenRef.current) {
           if (pauseUpJustPressed.current) {
-            storyFocusRef.current = (storyFocusRef.current - 1 + 2) % 2;
+            storyFocusRef.current = (storyFocusRef.current - 1 + 3) % 3;
             pauseUpJustPressed.current = false;
           } else if (pauseDownJustPressed.current) {
-            storyFocusRef.current = (storyFocusRef.current + 1) % 2;
+            storyFocusRef.current = (storyFocusRef.current + 1) % 3;
             pauseDownJustPressed.current = false;
           } else if (escJustPressed.current) {
             storyMenuOpenRef.current = false;
@@ -5956,7 +5958,8 @@ export default function Game() {
             spaceJustPressed.current = false;
             enterJustPressed.current = false;
             if (chosen === 0) resetGame('story');
-            else startFase2();
+            else if (chosen === 1) startFase2();
+            else startFase3();
           }
         } else if (raceMenuOpenRef.current) {
           if (raceLeftJustPressed.current || raceRightJustPressed.current) {
@@ -7932,7 +7935,19 @@ export default function Game() {
           drawParticles: (c) => drawParticles(c, synth),
         });
       } else if (gs.gamePhase === 'fase3' && fase3Ref.current) {
-        drawFase3(ctx, fase3Ref.current);
+        drawFase3(ctx, fase3Ref.current, {
+          prataIdle: idleImgRef.current,
+          prataRun: runSheetImgRef.current,
+          jayIdle: jayIdleImgRef.current,
+          jayCrouch: jayCrouchImgRef.current,
+          jayRun: jayRunSheetImgRef.current,
+          jayShoot: jayShootSheetImgRef.current,
+          guardWalk: guardWalkSheetImgRef.current,
+          guardDown: guardDownSheetImgRef.current,
+          coverPneus: coverPneusImgRef.current,
+          coverLixeira: coverLixeiraImgRef.current,
+          coverCacamba: coverCacambaImgRef.current,
+        });
       } else if (gs.gamePhase === 'training') {
         // ── Render da Sala de Treino ────────────────────────────────────────
         drawTrainingRoom(ctx, trainingPlatformsRef.current, gs.camera.x, gs.player.x, gs.camera.y, { dive: diveCompletedRef.current, sideFlip: sideFlipCompletedRef.current });

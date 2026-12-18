@@ -5749,9 +5749,10 @@ export function drawMenuScreen(
   }
 
   if (storyMenuOpen) {
-    // Submenu do Modo História: Fase 1 / Fase 2 — Sangue Frio (protótipo).
+    // Submenu do Modo História: Fase 1 / Fase 2 — Sangue Frio /
+    // Fase 3 — O Peso do Gatilho (protótipos abertos p/ teste).
     // Mesmo cartão do menu; geometria compartilhada com o clique no
-    // Game.tsx (2 linhas de 56px, a primeira em CANVAS_H/2 - 30,
+    // Game.tsx (3 linhas de 56px, a primeira em CANVAS_H/2 - 52,
     // retângulos de 360x44 centrados).
     ctx.save();
     ctx.fillStyle = 'rgba(0,0,0,0.92)';
@@ -5763,13 +5764,14 @@ export function drawMenuScreen(
     ctx.fillStyle = 'rgba(232,200,122,0.95)';
     ctx.font = 'bold 17px monospace';
     ctx.textAlign = 'center';
-    ctx.fillText(tr('MODO HISTÓRIA — ESCOLHA A FASE'), cx, cy - 92);
+    ctx.fillText(tr('MODO HISTÓRIA — ESCOLHA A FASE'), cx, cy - 112);
     const storyItems = [
       { label: 'FASE 1', sub: 'O PREÇO DA ORDEM — Cap. 1' },
       { label: 'FASE 2 — SANGUE FRIO', sub: 'Cinéria, setor 8 · protótipo' },
+      { label: 'FASE 3 — O PESO DO GATILHO', sub: 'Tamaré · Cap. 5 · protótipo' },
     ];
     storyItems.forEach((item, index) => {
-      const y = cy - 30 + index * 56;
+      const y = cy - 52 + index * 56;
       const focused = storyFocus === index;
       const bx = cx - 180, by = y - 22, bw = 360, bh = 44;
       const g = ctx.createLinearGradient(0, by, 0, by + bh);
@@ -5806,7 +5808,7 @@ export function drawMenuScreen(
     });
     ctx.fillStyle = 'rgba(150,140,175,0.8)';
     ctx.font = '9px monospace';
-    ctx.fillText(tr('↑ ↓  ESCOLHER   |   ESPAÇO / ENTER  JOGAR   |   ESC  VOLTAR'), cx, cy + 120);
+    ctx.fillText(tr('↑ ↓  ESCOLHER   |   ESPAÇO / ENTER  JOGAR   |   ESC  VOLTAR'), cx, cy + 122);
     ctx.restore();
   }
 
