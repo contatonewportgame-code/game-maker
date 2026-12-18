@@ -1573,8 +1573,12 @@ function updateJay(s: Fase2State, dt: number, deps: Fase2Deps): void {
   // subiu até perto daquela altura — passar por baixo, no chão, não vale:
   // ela volta e sobe do jeito certo.
   const heightOk = feetY <= target.y + 80;
+  // Limiar de avanço igual ao de "chegou" (28px): com 26px ela parava a
+  // 27px do waypoint (ex.: 16333 e 16973, logo depois da cena da faca),
+  // considerada chegada mas sem avançar — travada para sempre, dependendo
+  // de onde pisava ao derrubar o drone.
   if (!beco && jay.wp < JAY_WAYPOINTS.length - 1 &&
-      cx >= target.x - 26 && b.onGround && heightOk && !playerFarBehind) {
+      cx >= target.x - 28 && b.onGround && heightOk && !playerFarBehind) {
     jay.wp++;
   }
   let wp = beco ? target
