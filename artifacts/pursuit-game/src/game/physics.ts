@@ -558,7 +558,16 @@ export function updatePlayer(
         // Sob cano baixo (tubo longo do túnel: 260/300px > alcance de um
         // rolamento, ~117px): mantém rolando enquanto houver direção, em vez
         // de levantar dentro da hitbox e ser empurrado de volta p/ a entrada.
-        if (blocker?.isRollUnder && (keys.left || keys.right) && Math.abs(p.vx) > 1) {
+        if (keys.down && (keys.left || keys.right) && (p.rollKeyHeldMs ?? 0) > 450) {
+          // Segurando ↓+direção: emenda o próximo giro sem passar pelo
+          // abaixado — nenhuma deslizada entre giros, nem trocando de lado.
+          p.isRolling = true;
+          p.autoRoll = true;
+          p.rollTimer = 450;
+          p.state = 'roll';
+          p.vx = keys.right ? PLAYER_SPEED : -PLAYER_SPEED;
+          p.facingRight = keys.right;
+        } else if (blocker?.isRollUnder && (keys.left || keys.right) && Math.abs(p.vx) > 1) {
           p.isRolling = true;
           p.autoRoll = true;
           p.rollTimer = 300; // frames mais lentos sob o tubo
