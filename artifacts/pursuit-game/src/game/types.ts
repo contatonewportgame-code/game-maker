@@ -101,7 +101,7 @@ export interface Player {
   invincibleTimer: number;
   hurtStunTimer: number;
   rollTimer: number;
-  rollKeyHeldMs?: number; // tempo com a tecla de rolar pressionada (toque x segurar)
+  rollKeyHeldMs?: number; // tempo da combinação de rolar pressionada (toque x segurar)
   isRolling: boolean;
   isClimbing: boolean;
   animFrame: number;
