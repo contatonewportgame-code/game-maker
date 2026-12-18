@@ -7954,8 +7954,6 @@ export default function Game() {
           guardDown: guardDownSheetImgRef.current,
           manCoat: manCoatSheetImgRef.current,
           coverPneus: coverPneusImgRef.current,
-          coverLixeira: coverLixeiraImgRef.current,
-          coverCacamba: coverCacambaImgRef.current,
         });
       } else if (gs.gamePhase === 'training') {
         // ── Render da Sala de Treino ────────────────────────────────────────

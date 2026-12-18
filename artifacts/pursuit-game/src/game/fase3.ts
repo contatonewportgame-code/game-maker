@@ -22,8 +22,9 @@
 // descascado) sob céu de entardecer pesado pedido pelo Cris para ESTA
 // fase — as fases 1/2 seguem no fundo sombrio original. Prata e Jay usam os SPRITES
 // REAIS das fases 1/2 nos tamanhos calibrados (idle 131px, corrida
-// 160px), as coberturas são as pixel art da Fase 2 (pneus/lixeira/
-// caçamba) e HUD/balão/cartões seguem os padrões da Fase 2. Personagens
+// 160px), as coberturas são do local (pneus reaproveitados a pedido do
+// Cris; muretas quebradas, blocos de concreto, muros e destroços das
+// ruínas) e HUD/balão/cartões seguem os padrões da Fase 2. Personagens
 // novos são DERIVADOS das folhas existentes com recolor que preserva a
 // pele (mesma técnica do convidado online): inimigos/capanga da folha do
 // guarda, Palito das folhas do Prata em verde (+ guarda deitado p/ o
@@ -109,20 +110,22 @@ interface Bullet {
 
 interface Particle { x: number; y: number; vx: number; vy: number; life: number; color: string; size: number }
 
-interface Cover { x: number; w: number; h: number; kind: 'pneus' | 'muro' | 'lixeira' | 'destrocos' | 'cacamba' | 'caixote' | 'barris' | 'maquina' }
+interface Cover { x: number; w: number; h: number; kind: 'pneus' | 'muro' | 'mureta' | 'bloco' | 'destrocos' | 'caixote' | 'barris' | 'maquina' }
 
-// Tamanhos de exibição das coberturas pixel art da Fase 2 (pneus 150×70,
-// lixeira 120×120, caçamba 190×83); muro/destroços na mesma escala.
+// Coberturas de Tamaré: pneus pixel art da Fase 2 (150×70, mantidos a
+// pedido do Cris) e, no lugar das reaproveitadas, muretas quebradas e
+// blocos de concreto das ruínas — mesmas posições e hitboxes de antes
+// (120×120 e 190×83), só a identidade visual muda.
 export const FASE3_COVERS: Cover[] = [
   { x: 280, w: 150, h: 70, kind: 'pneus' },
   { x: 500, w: 150, h: 76, kind: 'muro' },
-  { x: 720, w: 120, h: 120, kind: 'lixeira' },
+  { x: 720, w: 120, h: 120, kind: 'mureta' },
   { x: 940, w: 150, h: 64, kind: 'destrocos' },
   { x: 1160, w: 150, h: 70, kind: 'pneus' },
   { x: 1380, w: 150, h: 76, kind: 'muro' },
-  { x: 1600, w: 120, h: 120, kind: 'lixeira' },
+  { x: 1600, w: 120, h: 120, kind: 'bloco' },
   { x: 1820, w: 150, h: 64, kind: 'destrocos' },
-  { x: 2040, w: 190, h: 83, kind: 'cacamba' },
+  { x: 2040, w: 190, h: 83, kind: 'mureta' },
 ];
 
 // Coberturas do galpão industrial (interlúdio do Kadu): caixotes,
@@ -1352,8 +1355,6 @@ export interface Fase3DrawAssets {
   guardDown?: HTMLImageElement | null;
   manCoat?: HTMLImageElement | null;
   coverPneus?: HTMLImageElement | null;
-  coverLixeira?: HTMLImageElement | null;
-  coverCacamba?: HTMLImageElement | null;
 }
 
 type Img = HTMLImageElement | HTMLCanvasElement;
@@ -2024,13 +2025,10 @@ function drawCover(ctx: CanvasRenderingContext2D, c: Cover, camX: number, assets
   ctx.ellipse(cx + c.w / 2 + 16, GROUND_Y + 4, c.w / 2 + 30, 7, 0, 0, Math.PI * 2);
   ctx.fill();
 
-  const img = c.kind === 'pneus' ? assets.coverPneus
-    : c.kind === 'lixeira' ? assets.coverLixeira
-    : c.kind === 'cacamba' ? assets.coverCacamba : null;
+  const img = c.kind === 'pneus' ? assets.coverPneus : null;
   if (imgOk(img)) {
-    const sink = c.kind === 'lixeira' ? 12 : 2;
     ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(img, cx, GROUND_Y - c.h + sink, c.w, c.h);
+    ctx.drawImage(img, cx, GROUND_Y - c.h + 2, c.w, c.h);
     ctx.imageSmoothingEnabled = true;
     return;
   }
@@ -2115,6 +2113,134 @@ function drawCover(ctx: CanvasRenderingContext2D, c: Cover, camX: number, assets
     rust3(ctx, cx + 30, GROUND_Y - c.h + 62, 26, 10);
     rust3(ctx, cx + c.w - 50, GROUND_Y - c.h + 4, c.h - 12, 8);
     vine3(ctx, cx + 8, GROUND_Y, c.h * 0.6, c.x + 31);
+  } else if (c.kind === 'mureta') {
+    // mureta QUEBRADA das ruínas: topo irregular em degraus, concreto
+    // descascado, tijolo exposto, vergalhão e mato na base — no lugar
+    // das coberturas reaproveitadas da Fase 2 (mesma hitbox).
+    const top = GROUND_Y - c.h;
+    const steps = 6;
+    const prof: number[] = [];
+    for (let k = 0; k <= steps; k++) {
+      const edge = k === 0 || k === steps;
+      prof.push(top + (edge ? rand3(c.x + k, 211) * 8 : 8 + rand3(c.x + k, 223) * Math.min(30, c.h * 0.3)));
+    }
+    ctx.fillStyle = '#635343';
+    ctx.beginPath();
+    ctx.moveTo(cx, GROUND_Y);
+    for (let k = 0; k <= steps; k++) ctx.lineTo(cx + (c.w * k) / steps, prof[k]);
+    ctx.lineTo(cx + c.w, GROUND_Y);
+    ctx.closePath(); ctx.fill();
+    // base cheia encostada no chão (pés de quem agacha atrás não vazam)
+    ctx.fillRect(cx, GROUND_Y - 20, c.w, 20);
+    // aresta do topo quebrado pegando o sol baixo
+    ctx.strokeStyle = '#8a6238';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    for (let k = 0; k <= steps; k++) {
+      const px = cx + (c.w * k) / steps;
+      if (k === 0) ctx.moveTo(px, prof[k] + 2); else ctx.lineTo(px, prof[k] + 2);
+    }
+    ctx.stroke();
+    ctx.fillStyle = 'rgba(255,170,100,0.10)';
+    ctx.fillRect(cx, top + 16, c.w, 10);
+    // fiadas de tijolo expostas onde o reboco caiu
+    for (const [bx, by, bw] of [[0.16, 0.42, 0.34], [0.58, 0.66, 0.3]] as const) {
+      const x0 = cx + c.w * bx, y0 = top + c.h * by, w0 = c.w * bw;
+      ctx.fillStyle = '#6e4a38';
+      ctx.fillRect(x0, y0, w0, 22);
+      ctx.strokeStyle = 'rgba(28,20,16,0.65)';
+      ctx.lineWidth = 1.4;
+      for (let r = 1; r < 3; r++) {
+        ctx.beginPath(); ctx.moveTo(x0, y0 + r * 7.3); ctx.lineTo(x0 + w0, y0 + r * 7.3); ctx.stroke();
+      }
+      for (let vx = x0 + 12; vx < x0 + w0; vx += 16) {
+        ctx.beginPath(); ctx.moveTo(vx, y0); ctx.lineTo(vx, y0 + 22); ctx.stroke();
+      }
+    }
+    peel3(ctx, cx + c.w * 0.78, top + c.h * 0.34, 40, 28, c.x + 7);
+    crack3(ctx, cx + c.w * 0.34, top + 16, c.h - 30, c.x + 11, 0.6);
+    crack3(ctx, cx + c.w * 0.82, top + 12, c.h * 0.55, c.x + 15, 0.5);
+    rust3(ctx, cx + c.w * 0.52, top + 20, c.h - 34, 8);
+    // vergalhões tortos saindo do topo quebrado
+    ctx.strokeStyle = 'rgba(96,54,34,0.95)';
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.moveTo(cx + c.w * 0.3, prof[2] + 4);
+    ctx.quadraticCurveTo(cx + c.w * 0.27, prof[2] - 14, cx + c.w * 0.36, prof[2] - 18);
+    ctx.moveTo(cx + c.w * 0.68, prof[4] + 4);
+    ctx.quadraticCurveTo(cx + c.w * 0.72, prof[4] - 12, cx + c.w * 0.8, prof[4] - 10);
+    ctx.stroke();
+    // pedaços caídos encostados na base + mato
+    ctx.fillStyle = '#5d4e40';
+    ctx.beginPath();
+    ctx.moveTo(cx + 4, GROUND_Y); ctx.lineTo(cx + 22, GROUND_Y - 14); ctx.lineTo(cx + 44, GROUND_Y); ctx.closePath(); ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(cx + c.w - 48, GROUND_Y); ctx.lineTo(cx + c.w - 26, GROUND_Y - 11); ctx.lineTo(cx + c.w - 4, GROUND_Y); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#6e4a38';
+    ctx.fillRect(cx + c.w * 0.44, GROUND_Y - 9, 20, 8);
+    vine3(ctx, cx + 10, GROUND_Y, c.h * 0.62, c.x + 21);
+    vine3(ctx, cx + c.w - 12, GROUND_Y, c.h * 0.45, c.x + 27);
+  } else if (c.kind === 'bloco') {
+    // BLOCO/pedaço de laje de concreto caído das ruínas: placa grossa
+    // inclinada, face lateral escura, rachaduras, entulho na base.
+    const top = GROUND_Y - c.h;
+    ctx.fillStyle = '#6a5847';
+    ctx.beginPath();
+    ctx.moveTo(cx + 14, top + 10);
+    ctx.lineTo(cx + c.w - 26, top);
+    ctx.lineTo(cx + c.w - 6, GROUND_Y);
+    ctx.lineTo(cx, GROUND_Y);
+    ctx.closePath(); ctx.fill();
+    // espessura da laje no topo, pegando o entardecer
+    ctx.fillStyle = '#8a6238';
+    ctx.beginPath();
+    ctx.moveTo(cx + 14, top + 10);
+    ctx.lineTo(cx + c.w - 26, top);
+    ctx.lineTo(cx + c.w - 12, top + 14);
+    ctx.lineTo(cx + 26, top + 24);
+    ctx.closePath(); ctx.fill();
+    // lateral direita em sombra
+    ctx.fillStyle = '#3f352c';
+    ctx.beginPath();
+    ctx.moveTo(cx + c.w - 26, top);
+    ctx.lineTo(cx + c.w - 12, top + 14);
+    ctx.lineTo(cx + c.w - 6, GROUND_Y);
+    ctx.closePath(); ctx.fill();
+    ctx.fillRect(cx, GROUND_Y - 18, c.w - 6, 18); // base cheia no chão
+    ctx.fillStyle = 'rgba(255,170,100,0.12)';
+    ctx.beginPath();
+    ctx.moveTo(cx + 18, top + 26); ctx.lineTo(cx + c.w - 30, top + 16);
+    ctx.lineTo(cx + c.w - 24, top + 40); ctx.lineTo(cx + 24, top + 50);
+    ctx.closePath(); ctx.fill();
+    peel3(ctx, cx + c.w * 0.42, top + c.h * 0.52, 46, 34, c.x + 3);
+    crack3(ctx, cx + c.w * 0.3, top + 22, c.h - 40, c.x + 9, 0.65);
+    crack3(ctx, cx + c.w * 0.66, top + 18, c.h * 0.6, c.x + 13, 0.5);
+    // agregados/pedrinhas expostos no concreto quebrado
+    ctx.fillStyle = 'rgba(190,164,134,0.5)';
+    for (let k = 0; k < 14; k++) {
+      const px = cx + 14 + rand3(c.x + k, 307) * (c.w - 44);
+      const py = top + 30 + rand3(c.x + k, 311) * (c.h - 48);
+      ctx.fillRect(px, py, 3.4, 2.6);
+    }
+    rust3(ctx, cx + c.w * 0.74, top + 26, c.h - 44, 8);
+    // vergalhão dobrado saindo da laje
+    ctx.strokeStyle = 'rgba(96,54,34,0.95)';
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.moveTo(cx + c.w * 0.52, top + 12);
+    ctx.quadraticCurveTo(cx + c.w * 0.5, top - 16, cx + c.w * 0.62, top - 20);
+    ctx.moveTo(cx + c.w * 0.24, top + 18);
+    ctx.quadraticCurveTo(cx + c.w * 0.18, top - 8, cx + c.w * 0.26, top - 14);
+    ctx.stroke();
+    // entulho e tijolo encostados na base + mato
+    ctx.fillStyle = '#5d4e40';
+    ctx.beginPath();
+    ctx.moveTo(cx + 2, GROUND_Y); ctx.lineTo(cx + 26, GROUND_Y - 16); ctx.lineTo(cx + 52, GROUND_Y); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#6e4a38';
+    ctx.fillRect(cx + c.w - 46, GROUND_Y - 10, 24, 9);
+    ctx.fillRect(cx + c.w * 0.4, GROUND_Y - 8, 18, 7);
+    vine3(ctx, cx + c.w - 16, GROUND_Y, c.h * 0.55, c.x + 25);
+    vine3(ctx, cx + 12, GROUND_Y, c.h * 0.4, c.x + 29);
   } else if (c.kind === 'muro') {
     // muro de concreto DESCASCADO do beco, luz quente do fim do dia no topo
     ctx.fillStyle = '#50443a';
