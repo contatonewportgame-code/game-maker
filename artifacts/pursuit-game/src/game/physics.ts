@@ -558,7 +558,7 @@ export function updatePlayer(
         // Sob cano baixo (tubo longo do túnel: 260/300px > alcance de um
         // rolamento, ~117px): mantém rolando enquanto houver direção, em vez
         // de levantar dentro da hitbox e ser empurrado de volta p/ a entrada.
-        if (keys.down && (keys.left || keys.right) && (p.rollKeyHeldMs ?? 0) > 450) {
+        if (keys.down && (keys.left || keys.right)) {
           // Segurando ↓+direção: emenda o próximo giro sem passar pelo
           // abaixado — nenhuma deslizada entre giros, nem trocando de lado.
           p.isRolling = true;
@@ -1349,6 +1349,7 @@ export function updatePlayer(
       }
     } else {
       p.isCrouching = true;
+      p.vx = 0; // abaixado não desliza — nenhuma deslizada
     }
   }
 
