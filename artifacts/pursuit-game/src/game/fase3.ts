@@ -7,10 +7,15 @@
 // controlando a JAY e alternando com o PALITO (rifle de alcance bem
 // maior, porém lento; tecla C / botão TROCAR), com o PRATA seguindo
 // atrás sem atirar → cena automática do Prata matando o Dente (único
-// tiro dele na fase, como no livro) → fuga → chegada ao galpão: Kadu
-// sentado sobre os três corpos, diálogo do plano duplo → libertação
-// dos prisioneiros sem combate. Sem negociação animada e sem ato
-// jogável do Kadu (no livro a luta dele nem é mostrada).
+// tiro dele na fase, como no livro) → silêncio → fuga pelo beco →
+// cartão final. Sem negociação animada, sem ato jogável do Kadu e sem
+// a chegada ao galpão/libertação (decisão do Cris em 2026-12-19: isso
+// fica só no livro). Em troca, o tiroteio é MAIOR, em 3 trechos:
+// 1) coberturas iniciais, Jay de perto; 2) ruínas — atirador no
+// telhado que só o rifle do Palito alcança, granada telegrafada e
+// capangas avançando de cobertura em cobertura; 3) reforço pelo
+// flanco (atrás) obrigando a usar os dois até encurralar o Dente.
+// Checkpoint no início dos trechos 2 e 3.
 //
 // Arquitetura igual à da fase 2: estado, update e render PRÓPRIOS, sem
 // importar Game.tsx/render.ts/physics.ts. O Game.tsx só entra nos pontos
@@ -37,10 +42,10 @@
 // livro: magro e esbugalhado, olhos que não param, mãos de graxa,
 // alicate/fios no cinto, colete remendado, rifle improvisado) no
 // mesmo pixel art e tamanho do Prata/Jay. O KADU também ganhou folhas
-// próprias em 2026-12-18 (pedido do Cris, conforme o livro: braços
-// cruzados, cigarro artesanal no canto da boca, ex-força especial de
-// olhar pesado, sentado sobre os três corpos limpando as mãos na
-// calça); folha própria para o Dente fica para uma rodada seguinte.
+// próprias em 2026-12-18 (braços cruzados, cigarro artesanal no canto
+// da boca, ex-força especial de olhar pesado); ele aparece na memória
+// do Prata e os sprites ficam no repositório para uso futuro, fora do
+// fluxo da fase. Folha própria para o Dente fica para outra rodada.
 //
 // Regras do Cris aplicadas: cenas com linha do tempo nomeada, poses
 // dedicadas, clarão de disparo, respiro/diálogo entre batidas, ordem causal
@@ -59,8 +64,6 @@ export type Fase3Act =
   | 'flash'         // flash do treino com o Kadu (sobre o tiroteio)
   | 'dente'         // cena automática: o Prata mata o Dente (único tiro dele)
   | 'fuga'          // silêncio + corrida para o beco
-  | 'chegada'       // trio encontra o Kadu; diálogo do plano duplo
-  | 'libertacao'    // sem combate: distribuir e libertar
   | 'fim'           // cartão de fim de fase
   | 'gameover';
 
@@ -80,9 +83,8 @@ export interface Fase3Input {
 
 export type Fase3Action = 'none' | 'menu' | 'restart';
 
-type Pose = 'stand' | 'crouch' | 'prone' | 'run' | 'aim' | 'aimCrouch' | 'dead' | 'fall' | 'sit' | 'reach';
-type Kind = 'prata' | 'jay' | 'palito' | 'dente' | 'capanga' | 'inimigo' | 'kadu'
-  | 'prisioneiro' | 'senhor' | 'menina' | 'crianca';
+type Pose = 'stand' | 'crouch' | 'prone' | 'run' | 'aim' | 'aimCrouch' | 'dead' | 'fall';
+type Kind = 'prata' | 'jay' | 'palito' | 'dente' | 'capanga' | 'inimigo' | 'kadu';
 
 interface Actor {
   kind: Kind;
@@ -93,9 +95,6 @@ interface Actor {
   anim: number;
   muzzle: number; // ms restantes do clarão
   flash: number;  // ms restantes do flash de dano
-  scale?: number; // exibição proporcional (criança/menina menores)
-  hue?: number;   // recolor das roupas (prisioneiros variados)
-  lift?: number;  // 0..1 levantando do chão (criança)
   mag?: number;     // munição própria (Jay/Palito jogáveis)
   reserve?: number;
 }
@@ -107,6 +106,10 @@ interface Enemy extends Actor {
   phase: 'hide' | 'aim' | 'dead';
   timer: number;
   entered: boolean;
+  // static: segura a cobertura · advance: avança de cobertura em
+  // cobertura até advanceTo · flank: entra por trás e fecha distância
+  role: 'static' | 'advance' | 'flank';
+  advanceTo: number;
 }
 
 interface Bullet {
@@ -119,7 +122,7 @@ interface Bullet {
 
 interface Particle { x: number; y: number; vx: number; vy: number; life: number; color: string; size: number }
 
-interface Cover { x: number; w: number; h: number; kind: 'pneus' | 'muro' | 'mureta' | 'muretaLarga' | 'bloco' | 'destrocos' | 'caixote' | 'barris' | 'maquina' }
+interface Cover { x: number; w: number; h: number; kind: 'pneus' | 'muro' | 'mureta' | 'muretaLarga' | 'bloco' | 'destrocos' }
 
 // Coberturas de Tamaré: pneus pixel art da Fase 2 (150×70, mantidos a
 // pedido do Cris) e, no lugar das reaproveitadas, muretas quebradas e
@@ -135,21 +138,18 @@ export const FASE3_COVERS: Cover[] = [
   { x: 1600, w: 120, h: 120, kind: 'bloco' },
   { x: 1820, w: 150, h: 64, kind: 'destrocos' },
   { x: 2040, w: 190, h: 83, kind: 'muretaLarga' },
-];
-
-// Coberturas do galpão industrial (chegada/libertação): caixotes,
-// barris e máquinas enferrujadas, na mesma escala das coberturas de rua.
-export const GALPAO_COVERS: Cover[] = [
-  { x: 230, w: 150, h: 78, kind: 'caixote' },
-  { x: 520, w: 130, h: 86, kind: 'barris' },
-  { x: 810, w: 170, h: 92, kind: 'maquina' },
-  { x: 1100, w: 150, h: 78, kind: 'caixote' },
-  { x: 1390, w: 130, h: 86, kind: 'barris' },
-  { x: 1660, w: 170, h: 92, kind: 'maquina' },
+  // trecho 2 (ruínas) e trecho 3 (flanco): mesma linguagem de cobertura
+  { x: 2260, w: 150, h: 70, kind: 'pneus' },
+  { x: 2480, w: 150, h: 76, kind: 'muro' },
+  { x: 2700, w: 120, h: 120, kind: 'mureta' },
+  { x: 2920, w: 150, h: 64, kind: 'destrocos' },
+  { x: 3140, w: 150, h: 70, kind: 'pneus' },
+  { x: 3360, w: 120, h: 120, kind: 'bloco' },
+  { x: 3560, w: 190, h: 83, kind: 'muretaLarga' },
 ];
 
 const WORLD_MIN = 90;
-const WORLD_MAX = 2520;
+const WORLD_MAX = 4200;
 const ROOF_Y = GROUND_Y - 148;
 
 function actor(kind: Kind, x: number, feetY = GROUND_Y): Actor {
@@ -162,9 +162,6 @@ export interface Fase3State {
   time: number;
   camera: { x: number };
   shake: number;
-  fade: number;          // 0..1 (desbotamento do flashback)
-  fadeDir: 0 | 1 | -1;
-  fadeNext: Fase3Act | null;
   prata: Actor;
   jay: Actor;
   palito: Actor;
@@ -185,8 +182,10 @@ export interface Fase3State {
   tiroteioT: number;
   grenade: { x: number; y: number; tx: number; t: number; dur: number; sx: number; sy: number } | null;
   grenadeTimer: number;
-  rearSpawned: boolean;
-  wave2Spawned: boolean;
+  segment: 1 | 2 | 3;    // trecho atual do tiroteio
+  flankWarned: boolean;  // balão de aviso do flanco já dado
+  flankTimer: number;    // contagem entre o aviso e a entrada do flanco
+  flankSpawned: boolean;
   invuln: number;
   dialogue: { who: string; text: string; until: number } | null;
   objective: string;
@@ -196,20 +195,11 @@ export interface Fase3State {
   denteShotFired: boolean;
   prataShots: number;    // tiros do Prata na fase (só o do Dente: deve ser 1)
   silenceT: number;
-  checkpoint: 'tiroteio' | 'dente';
+  checkpoint: 'trecho1' | 'trecho2' | 'trecho3' | 'dente';
   introPage: number;     // página atual das caixas de contexto
   rngState: number;
-  endStats: { shots: number; hits: number };
+  endStats: { shots: number; hits: number; time: number };
   hits: number;
-  // segunda metade: galpão, prisioneiros e libertação
-  prisoners: Actor[];
-  senhor: Actor;
-  menina: Actor;
-  crianca: Actor;
-  liberStep: number;      // próxima interação da libertação (0..5)
-  interactT: number;      // trava de movimento durante uma interação
-  childLift: number;      // 0..1 criança levantando com a mão do Prata
-  freedCount: number;     // prisioneiros alcançados na libertação
 }
 
 function rng(s: Fase3State): number {
@@ -221,52 +211,33 @@ function rng(s: Fase3State): number {
   return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
 }
 
-function makeEnemy(id: number, x: number, hp: number, roof = false): Enemy {
+function makeEnemy(
+  id: number, x: number, hp: number, roof = false,
+  role: Enemy['role'] = 'static', advanceTo = x,
+): Enemy {
   return {
     ...actor('inimigo', x, roof ? ROOF_Y : GROUND_Y),
-    face: -1, pose: 'crouch', id, hp, roof,
-    phase: 'hide', timer: 1 + id * 0.37, entered: false,
+    face: roof ? -1 : (role === 'flank' ? 1 : -1), pose: 'crouch', id, hp, roof,
+    phase: 'hide', timer: 1 + id * 0.37, entered: true, role, advanceTo,
   };
-}
-
-// Prisioneiros do galpão: grupos sentados no cativeiro (direita do
-// galpão), roupas variadas por recolor, mesmo tamanho dos demais.
-function makePrisoners(): Actor[] {
-  // três baias do cativeiro ao longo do galpão (comida, água, rádios)
-  const spots: { x: number; hue: number }[] = [
-    { x: 690, hue: 210 }, { x: 765, hue: 350 },
-    { x: 1190, hue: 45 }, { x: 1265, hue: 150 },
-    { x: 1690, hue: 275 }, { x: 1765, hue: 20 },
-  ];
-  return spots.map((p) => {
-    const a = actor('prisioneiro', p.x);
-    a.face = -1; a.pose = 'sit'; a.hue = p.hue;
-    return a;
-  });
 }
 
 export function createFase3State(skipIntro = false): Fase3State {
   const s: Fase3State = {
     act: 'intro', actT: 0, time: 0,
     camera: { x: 150 }, shake: 0,
-    fade: 0, fadeDir: 0, fadeNext: null,
     prata: actor('prata', 565), jay: actor('jay', 445), palito: actor('palito', 280),
     dente: actor('dente', 980), capanga: actor('capanga', 905), kadu: actor('kadu', 0),
     enemies: [], bullets: [], particles: [],
     hp: 100, activeHero: 'jay', mag: 6, reserve: 36, reloading: 0, shotCooldown: 0,
     shotsFired: 0, flashDone: false, tiroteioT: 0,
     grenade: null, grenadeTimer: 10,
-    rearSpawned: false, wave2Spawned: false,
+    segment: 1, flankWarned: false, flankTimer: 0, flankSpawned: false,
     invuln: 0, dialogue: null, objective: '', beatsFired: new Set(),
     triggerHeld: false, denteShotFired: false, prataShots: 0,
-    silenceT: 0, checkpoint: 'tiroteio', rngState: 1234567,
-    endStats: { shots: 0, hits: 0 }, hits: 0,
-    prisoners: makePrisoners(),
-    senhor: { ...actor('senhor', 1935), face: -1, pose: 'sit', hue: 220 },
-    menina: { ...actor('menina', 2200), face: -1, pose: 'sit', scale: 0.78, hue: 320 },
-    crianca: { ...actor('crianca', 2410), face: -1, pose: 'sit', scale: 0.6, hue: 55 },
+    silenceT: 0, checkpoint: 'trecho1', rngState: 1234567,
+    endStats: { shots: 0, hits: 0, time: 0 }, hits: 0,
     introPage: 0,
-    liberStep: 0, interactT: 0, childLift: 0, freedCount: 0,
   };
   s.dente.face = -1; s.capanga.face = -1;
   s.jay.mag = 6; s.jay.reserve = 36;
@@ -340,40 +311,103 @@ function setAct(s: Fase3State, act: Fase3Act): void {
 }
 
 // ── Montagens de ato (posições só mudam sob fade completo ou no início) ────
-function setupTiroteio(s: Fase3State, fromCheckpoint = false): void {
+// Tiroteio em 3 trechos, com checkpoint no início de cada um. Os
+// inimigos de cada trecho nascem fora da câmera (à frente, nas ruínas)
+// e nunca na cara do jogador.
+function spawnTrecho(s: Fase3State, seg: 1 | 2 | 3): void {
+  if (seg === 1) {
+    s.enemies = [
+      makeEnemy(1, 1210, 3),
+      makeEnemy(2, 1445, 3, false, 'advance', 1335),
+    ];
+  } else if (seg === 2) {
+    s.enemies = [
+      // atirador no telhado do prédio desmoronado: trava o avanço e só
+      // o rifle do Palito alcança da cobertura (a pistola da Jay, não)
+      makeEnemy(8, 2280, 2, true),
+      // capangas avançando de cobertura em cobertura
+      makeEnemy(3, 2160, 3, false, 'advance', 1995),
+      makeEnemy(4, 2385, 3, false, 'advance', 2215),
+      // granadeiro: avança até o fundo das ruínas e joga de lá
+      makeEnemy(5, 2545, 3, false, 'advance', 2355),
+    ];
+  } else {
+    s.enemies = [
+      makeEnemy(11, 3050, 3, false, 'advance', 2995),
+      makeEnemy(12, 3320, 2, true), // telhado do segundo prédio
+      makeEnemy(13, 3525, 3, false, 'advance', 3445),
+    ];
+  }
+}
+
+const TRECHO_OBJETIVO: Record<1 | 2 | 3, string> = {
+  1: 'Jay: avance → entre coberturas · ↓ protege · Z atira · C troca p/ Palito (rifle longe, lento)',
+  2: 'Ruínas: telhado só o rifle do Palito alcança (C) · granada: troque de cobertura!',
+  3: 'Segure a frente e olhe a retaguarda · C troca Jay ⇄ Palito',
+};
+
+// Monta o trecho do zero (início da fase ou respawn no checkpoint):
+// trio junto nas coberturas do trecho, inimigos restaurados.
+function setupTrecho(s: Fase3State, seg: 1 | 2 | 3): void {
   setAct(s, 'tiroteio');
-  s.checkpoint = 'tiroteio';
+  s.segment = seg;
+  s.checkpoint = seg === 1 ? 'trecho1' : seg === 2 ? 'trecho2' : 'trecho3';
   s.hp = 100; s.activeHero = 'jay';
   s.jay.mag = 6; s.jay.reserve = Math.max(s.jay.reserve ?? 0, 30);
   s.palito.mag = 5; s.palito.reserve = Math.max(s.palito.reserve ?? 0, 20);
   s.mag = s.jay.mag; s.reserve = s.jay.reserve;
-  s.reloading = 0; s.shotCooldown = 0; s.grenade = null; s.grenadeTimer = 10;
-  s.tiroteioT = 0; s.invuln = 1;
-  s.rearSpawned = false; s.wave2Spawned = false;
+  s.reloading = 0; s.shotCooldown = 0; s.grenade = null;
+  s.grenadeTimer = seg === 1 ? 10 : 4.5;
+  s.invuln = 1;
+  s.flankWarned = false; s.flankTimer = 0; s.flankSpawned = false;
   s.triggerHeld = true; // Espaço segurado da cena não vira tiro
   // Dente fora de cena até o confronto (a negociação virou texto;
   // ele só entra na cena automática do fim do beco)
-  s.dente.x = 2400;
-  if (fromCheckpoint) {
+  s.dente.x = 3950;
+  s.capanga.x = 890; s.capanga.pose = 'dead'; s.capanga.face = -1;
+  if (seg === 1) {
     // Jay ativa no muro, Prata agachado nos pneus atrás dela,
     // Palito deitado com o rifle na cobertura anterior
     s.jay.x = 565; s.jay.feetY = GROUND_Y; s.jay.pose = 'aimCrouch'; s.jay.face = 1;
     s.prata.x = 355; s.prata.feetY = GROUND_Y; s.prata.pose = 'crouch'; s.prata.face = 1;
     s.palito.x = 280; s.palito.feetY = GROUND_Y; s.palito.pose = 'prone'; s.palito.face = 1;
     s.camera.x = 200;
+    s.tiroteioT = 0;
+  } else if (seg === 2) {
+    s.jay.x = 1665; s.jay.feetY = GROUND_Y; s.jay.pose = 'aimCrouch'; s.jay.face = 1;
+    s.prata.x = 1235; s.prata.feetY = GROUND_Y; s.prata.pose = 'crouch'; s.prata.face = 1;
+    s.palito.x = 1455; s.palito.feetY = GROUND_Y; s.palito.pose = 'prone'; s.palito.face = 1;
+    s.camera.x = 1250;
+  } else {
+    s.jay.x = 2770; s.jay.feetY = GROUND_Y; s.jay.pose = 'aimCrouch'; s.jay.face = 1;
+    s.prata.x = 2335; s.prata.feetY = GROUND_Y; s.prata.pose = 'crouch'; s.prata.face = 1;
+    s.palito.x = 2555; s.palito.feetY = GROUND_Y; s.palito.pose = 'prone'; s.palito.face = 1;
+    s.camera.x = 2350;
   }
-  s.capanga.x = 890; s.capanga.pose = 'dead'; s.capanga.face = -1;
-  s.enemies = [
-    makeEnemy(1, 1210, 3),
-    makeEnemy(2, 1445, 3),
-    makeEnemy(3, 1760, 2, true),
-    makeEnemy(4, 1885, 3),
-    // Atirador longe no prédio desmoronado: trava o avanço além do beco
-    // e só o rifle do Palito alcança daqui (a pistola da Jay, não).
-    makeEnemy(8, 2140, 2, true),
-  ];
-  s.enemies.forEach((e) => { e.entered = true; });
-  s.objective = 'Jay: avance → entre coberturas · ↓ protege · Z atira · C troca p/ Palito (rifle longe, lento)';
+  spawnTrecho(s, seg);
+  s.objective = TRECHO_OBJETIVO[seg];
+}
+
+function setupTiroteio(s: Fase3State, fromCheckpoint = false): void {
+  void fromCheckpoint;
+  setupTrecho(s, 1);
+}
+
+// Avanço de trecho em jogo (sem reposicionar ninguém): checkpoint
+// novo, inimigos do trecho seguinte já nas ruínas à frente, fôlego
+// parcial de HP para a fase maior não punir demais.
+function advanceTrecho(s: Fase3State, seg: 2 | 3): void {
+  s.segment = seg;
+  s.checkpoint = seg === 2 ? 'trecho2' : 'trecho3';
+  s.hp = Math.max(s.hp, 70);
+  s.grenadeTimer = 4.5;
+  spawnTrecho(s, seg);
+  s.objective = TRECHO_OBJETIVO[seg];
+  if (seg === 2) {
+    say(s, 'Jay', 'Telhado! Só o rifle do Palito alcança — troca (C) e deita ele!', 3.2);
+  } else {
+    say(s, 'Palito', 'Encurralando o Dente… mas olha a retaguarda, Jay!', 3);
+  }
 }
 
 // Cena automática do Dente: sai o controle do jogador. Marcas calculadas
@@ -384,62 +418,32 @@ function setupDente(s: Fase3State): void {
   s.checkpoint = 'dente';
   s.denteShotFired = false;
   s.grenade = null; s.bullets = [];
-  s.dente.x = 2300; // depois da caçamba, corpo inteiro visível no duelo
+  s.dente.x = 3860; // fim do beco, corpo inteiro visível no duelo
   s.dente.feetY = GROUND_Y;
   s.dente.pose = 'stand';
   s.dente.face = -1;
   s.objective = '';
 }
 
-// Chegada: trio entra pelo portão e encontra o Kadu sentado nos corpos.
-function setupChegada(s: Fase3State): void {
-  setAct(s, 'chegada');
-  s.enemies = []; s.bullets = []; s.grenade = null;
-  // galpão já limpo pelo Kadu (fora de cena, como no livro): ele espera
-  // sentado sobre a pilha de três corpos, prisioneiros ainda sentados
-  s.kadu = actor('kadu', 2050); s.kadu.pose = 'sit'; s.kadu.face = -1;
-  s.prisoners = makePrisoners();
-  s.senhor = { ...actor('senhor', 1935), face: -1, pose: 'sit', hue: 220 };
-  s.menina = { ...actor('menina', 2200), face: -1, pose: 'sit', scale: 0.78, hue: 320 };
-  s.crianca = { ...actor('crianca', 2410), face: -1, pose: 'sit', scale: 0.6, hue: 55 };
-  s.prata = actor('prata', 1610); s.prata.face = 1;
-  s.jay = actor('jay', 1520); s.jay.face = 1;
-  s.palito = actor('palito', 1430); s.palito.face = 1;
-  s.objective = '';
-  s.camera.x = 1200;
-}
-
-// Libertação: Prata anda pelo galpão; Jay/Palito/Kadu ajudam ao fundo.
-function setupLibertacao(s: Fase3State): void {
-  // sob fade: o trio já se espalhou pelo núcleo de cativeiro (livro) e o
-  // Prata começa a distribuição pela entrada do galpão, da esquerda p/ direita
-  setAct(s, 'libertacao');
-  s.liberStep = 0; s.interactT = 0; s.childLift = 0; s.freedCount = 0;
-  s.prata = actor('prata', 260); s.prata.face = 1;
-  s.jay = actor('jay', 1130); s.jay.face = 1; s.jay.pose = 'crouch';
-  s.palito = actor('palito', 1630); s.palito.face = 1; s.palito.pose = 'crouch';
-  s.kadu = actor('kadu', 1855); s.kadu.face = 1; s.kadu.pose = 'crouch';
-  s.camera.x = 40;
-  s.objective = 'Distribua comida ao primeiro grupo (→)';
-}
-
-// Atalho de teste: ?fase3=1&act=tiroteio|dente|chegada|libertacao
-// (&act=kadu, do ato removido, aponta para a chegada no galpão)
+// Atalho de teste: ?fase3=1&act=tiroteio|trecho2|trecho3|dente
+// (&act=chegada|libertacao|kadu, dos atos removidos, caem no trecho 3)
 export function debugWarpFase3(s: Fase3State, act: string): void {
-  if (act === 'tiroteio') { setupTiroteio(s, true); return; }
+  if (act === 'tiroteio') { setupTrecho(s, 1); return; }
+  if (act === 'trecho2') { s.flashDone = true; setupTrecho(s, 2); return; }
+  if (act === 'trecho3' || act === 'kadu' || act === 'chegada' || act === 'libertacao') {
+    s.flashDone = true; setupTrecho(s, 3); return;
+  }
   if (act === 'dente') {
-    setupTiroteio(s, true);
+    setupTrecho(s, 3);
     s.enemies = [];
     s.flashDone = true;
-    s.prata.x = 1830; s.prata.pose = 'crouch'; s.prata.face = 1;
-    s.jay.x = 1620; s.jay.pose = 'aimCrouch'; s.jay.face = 1;
-    s.palito.x = 1480; s.palito.pose = 'prone'; s.palito.face = 1;
-    s.camera.x = 1350;
+    s.flankSpawned = true;
+    s.prata.x = 3520; s.prata.pose = 'crouch'; s.prata.face = 1;
+    s.jay.x = 3310; s.jay.pose = 'aimCrouch'; s.jay.face = 1;
+    s.palito.x = 3170; s.palito.pose = 'prone'; s.palito.face = 1;
+    s.camera.x = 3100;
     setupDente(s);
-    return;
   }
-  if (act === 'kadu' || act === 'chegada') { setupChegada(s); return; }
-  if (act === 'libertacao') { setupChegada(s); setupLibertacao(s); }
 }
 
 // ── Update ─────────────────────────────────────────────────────────────────
@@ -462,20 +466,6 @@ export function updateFase3(
   }
   if (s.dialogue && s.time > s.dialogue.until) s.dialogue = null;
 
-  // Fade do flashback: troca de ato só com a tela totalmente desbotada
-  if (s.fadeDir === 1) {
-    s.fade = Math.min(1, s.fade + dt * 1.4);
-    if (s.fade >= 1 && s.fadeNext) {
-      const next = s.fadeNext;
-      s.fadeNext = null; s.fadeDir = -1;
-      if (next === 'chegada') setupChegada(s);
-      else if (next === 'libertacao') setupLibertacao(s);
-    }
-  } else if (s.fadeDir === -1) {
-    s.fade = Math.max(0, s.fade - dt * 1.1);
-    if (s.fade <= 0) s.fadeDir = 0;
-  }
-
   // Esc nas caixas de contexto pula direto p/ o tiroteio (como na Fase 2);
   // nos demais atos, Esc sai para o menu
   if (input.esc && s.act !== 'fim' && s.act !== 'intro') return { action: 'menu', events };
@@ -486,8 +476,6 @@ export function updateFase3(
     case 'flash': updateFlash(s, dt, events); break;
     case 'dente': updateDente(s, input, dt, events); break;
     case 'fuga': updateFuga(s, dt, events); break;
-    case 'chegada': updateChegada(s, input, dt, events); break;
-    case 'libertacao': updateLibertacao(s, input, dt, events); break;
     case 'fim':
       if (input.confirm) return { action: 'menu', events };
       if (input.reload) return { action: 'restart', events };
@@ -498,7 +486,8 @@ export function updateFase3(
           s.hp = 100;
           setupDente(s); // cena automática de novo, do início
         } else {
-          setupTiroteio(s, true);
+          // respawn limpo no checkpoint do trecho, trio junto
+          setupTrecho(s, s.checkpoint === 'trecho3' ? 3 : s.checkpoint === 'trecho2' ? 2 : 1);
         }
       }
       break;
@@ -513,8 +502,7 @@ export function updateFase3(
 
   // Câmera: segue quem importa no ato com o movimento normal (sem corte);
   // na troca Jay⇄Palito ela desliza até o novo ativo, nunca corta.
-  const focus = s.act === 'chegada' ? 1830
-    : s.act === 'tiroteio' || s.act === 'flash' ? activeActor(s).x
+  const focus = s.act === 'tiroteio' || s.act === 'flash' ? activeActor(s).x
     : s.act === 'dente' ? s.prata.x - 30
     : s.prata.x;
   const target = Math.max(0, Math.min(WORLD_MAX - CANVAS_W, focus - CANVAS_W * 0.40));
@@ -578,12 +566,8 @@ function updateIntro(s: Fase3State, input: Fase3Input): void {
 }
 
 export function activeCovers(s: Fase3State): Cover[] {
-  return s.act === 'chegada' || s.act === 'libertacao' || s.act === 'fim'
-    ? GALPAO_COVERS : FASE3_COVERS;
-}
-
-export function inGalpao(s: Fase3State): boolean {
-  return activeCovers(s) === GALPAO_COVERS;
+  void s;
+  return FASE3_COVERS;
 }
 
 // Cobertura entre o atirador e o herói (protege agachado)
@@ -712,21 +696,26 @@ function updateTiroteio(s: Fase3State, input: Fase3Input, dt: number, events: Fa
   const p = activeActor(s);
   const inactive = s.activeHero === 'jay' ? s.palito : s.jay;
   inactive.pose = inactive.kind === 'palito' ? 'prone' : 'aimCrouch';
-  inactive.face = 1;
+  // quem ficou atrás vigia a retaguarda no trecho 3 (o flanco vem de lá)
+  inactive.face = s.segment === 3 && s.flankSpawned && inactive.x < p.x ? -1 : 1;
 
-  // O atirador longe do prédio desmoronado trava o avanço do beco:
-  // só o rifle do Palito alcança ele daqui.
+  // Limite de avanço por trecho: ninguém pula o encontro correndo.
+  // No trecho 2, o atirador do telhado trava o beco — da cobertura a
+  // pistola da Jay não alcança (600px > 560), o rifle do Palito sim.
+  const aliveNow = s.enemies.some((e) => e.phase !== 'dead');
   const farSniper = s.enemies.find((e) => e.id === 8 && e.phase !== 'dead');
-  const maxX = farSniper ? 1520 : 2180;
+  const maxX = s.segment === 1 ? (aliveNow ? 1480 : 1680)
+    : s.segment === 2 ? (farSniper ? 1680 : aliveNow ? 2520 : 2770)
+    : aliveNow || !s.flankSpawned ? 3600 : 3680;
   if (farSniper && p.x >= maxX - 4 && input.keys.right && s.tiroteioT > 2) {
-    say(s, 'Jay', 'O do prédio trava o beco! Só o rifle do Palito alcança — troca (C)!', 2.4);
+    say(s, 'Jay', 'Telhado! Só o rifle do Palito alcança — troca (C) e deita ele!', 2.6);
   }
   updateHeroCombat(s, input, dt, events, p, maxX);
   updatePrataFollow(s, dt);
 
   // flash da memória do Prata (pensamento dele atrás da cobertura):
   // pelo relógio ou se o trio estiver apanhando — sem mira do jogador.
-  if (!s.flashDone && (s.tiroteioT > 20 || s.hp <= 55)) {
+  if (!s.flashDone && s.segment === 1 && (s.tiroteioT > 20 || s.hp <= 55)) {
     s.flashDone = true;
     setAct(s, 'flash');
     events.push('flash');
@@ -735,13 +724,17 @@ function updateTiroteio(s: Fase3State, input: Fase3Input, dt: number, events: Fa
 
   updateEnemies(s, dt, events, p);
 
-  // granada telegrafada obriga o herói ativo a trocar de cobertura
+  // granada telegrafada (trecho 2 em diante) obriga o herói ativo a
+  // trocar de cobertura: balão + marcador vermelho no chão + 1,55s
+  // de voo — tempo de reação de sobra, dano só de quem ficar no raio
   s.grenadeTimer -= dt;
-  if (s.grenadeTimer <= 0 && !s.grenade) {
-    const thrower = s.enemies.find((e) => e.phase !== 'dead' && !e.roof && Math.abs(e.x - p.x) < 720);
+  if (s.segment >= 2 && s.grenadeTimer <= 0 && !s.grenade) {
+    const thrower = s.enemies.find((e) => e.phase !== 'dead' && !e.roof && Math.abs(e.x - p.x) < 1350);
     if (thrower) {
       s.grenade = {
-        x: thrower.x, y: thrower.feetY - 100, tx: p.x, t: 0, dur: 1.55,
+        x: thrower.x, y: thrower.feetY - 100, tx: p.x, t: 0,
+        // voo mais longo p/ arremesso de longe: reação sempre justa
+        dur: Math.max(1.55, Math.min(2.2, Math.abs(thrower.x - p.x) / 650)),
         sx: thrower.x, sy: thrower.feetY - 100,
       };
       s.grenadeTimer = 13;
@@ -752,29 +745,38 @@ function updateTiroteio(s: Fase3State, input: Fase3Input, dt: number, events: Fa
   }
   updateGrenade(s, dt, events, true);
 
-  // retaguarda: um capanga tenta flanquear pela esquerda
-  if (!s.rearSpawned && s.tiroteioT > 14) {
-    s.rearSpawned = true;
-    const rear = makeEnemy(9, 30, 2);
-    rear.face = 1; rear.entered = true; rear.pose = 'run';
-    s.enemies.push(rear);
-    say(s, 'Palito', 'Retaguarda! Alguém vira pra trás!', 2.4);
+  // Trecho 3: reforço pelo flanco. Aviso em balão ANTES, entrada por
+  // trás bem longe do trio (nunca na cara de ninguém, nem do herói
+  // inativo nem do Prata) e eles só miram no herói ATIVO — quem ficou
+  // protegido atrás não morre sem o jogador poder reagir.
+  if (s.segment === 3 && !s.flankWarned && p.x >= 2900) {
+    s.flankWarned = true;
+    s.flankTimer = 1.6;
+    say(s, 'Palito', 'Estão vindo por trás! Jay, cobre a retaguarda!', 2.8);
   }
-  // segunda leva quando dois caem
-  const deadCount = s.enemies.filter((e) => e.phase === 'dead').length;
-  if (!s.wave2Spawned && deadCount >= 2) {
-    s.wave2Spawned = true;
-    const a = makeEnemy(6, 1665, 3); a.entered = true;
-    const b = makeEnemy(7, 2105, 3); b.entered = true;
-    s.enemies.push(a, b);
-    say(s, 'Jay', 'Mais dois vindo! Não levanta à toa!', 2.6);
+  if (s.segment === 3 && s.flankWarned && !s.flankSpawned) {
+    s.flankTimer -= dt;
+    if (s.flankTimer <= 0) {
+      s.flankSpawned = true;
+      const spawnX = Math.max(120, Math.min(p.x - 820, inactive.x - 300, s.prata.x - 300));
+      const f1 = makeEnemy(14, spawnX, 2, false, 'flank');
+      const f2 = makeEnemy(15, spawnX - 90, 2, false, 'flank');
+      f1.pose = 'run'; f2.pose = 'run';
+      s.enemies.push(f1, f2);
+    }
   }
 
-  // fim do tiroteio: avançar até o fim do beco (Prata junto) → Dente
+  // Transições de trecho e fim do tiroteio
   const alive = s.enemies.some((e) => e.phase !== 'dead');
-  if (!alive && s.wave2Spawned) {
+  if (!alive && s.segment === 1) {
+    s.objective = 'Trecho limpo. Avance → pelas ruínas, com o Prata atrás';
+    if (p.x >= 1500) advanceTrecho(s, 2);
+  } else if (!alive && s.segment === 2) {
+    s.objective = 'Ruínas limpas. Avance →, o Dente está encurralado';
+    if (p.x >= 2550) advanceTrecho(s, 3);
+  } else if (!alive && s.segment === 3 && s.flankSpawned) {
     s.objective = 'Beco limpo. Avance → até o fim, com o Prata atrás';
-    if (p.x >= 1930 && s.prata.x >= p.x - 460) {
+    if (p.x >= 3560 && s.prata.x >= p.x - 460) {
       setupDente(s);
       say(s, '', 'O tiroteio parou. Passos lentos do outro lado da parede…', 3);
     }
@@ -857,10 +859,26 @@ function updateEnemies(
 ): void {
   for (const e of s.enemies) {
     if (e.phase === 'dead') continue;
-    // capanga da retaguarda avança até uma cobertura
-    if (e.id === 9 && e.x < 120) {
-      moveToward(e, 120, 150, dt);
+    // capanga avançando: corre de cobertura em cobertura (sem atirar
+    // no caminho) e só entra no ciclo esconde/mira ao chegar
+    if (e.role === 'advance' && e.x > e.advanceTo + 4) {
+      moveToward(e, e.advanceTo, 96, dt);
       continue;
+    }
+    // flanco: fecha distância por trás até ~430px do herói ativo e
+    // segura ali atirando; se o jogador recuar, ele acompanha mantendo
+    // a distância (nunca cola nem atira no inativo/Prata)
+    if (e.role === 'flank') {
+      const stopX = target.x - 430;
+      if (e.x < stopX - 6) {
+        moveToward(e, stopX, 168, dt);
+        continue;
+      }
+      if (e.x > target.x - 300) {
+        // jogador recuou pra cima dele: ele recua mantendo o respiro
+        moveToward(e, target.x - 430, 150, dt);
+        continue;
+      }
     }
     e.face = target.x >= e.x ? 1 : -1;
     if (Math.abs(e.x - target.x) > 700) { e.pose = 'crouch'; continue; } // fora de alcance/tela
@@ -997,7 +1015,8 @@ function updateDente(s: Fase3State, input: Fase3Input, dtRaw: number, events: Fa
   });
 }
 
-// Fuga: silêncio de ~2s, depois o trio corre para o beco seguro
+// Fuga: silêncio de ~2s, depois o trio corre pelo beco e a fase
+// termina — o galpão e a libertação ficam só no livro (Cris, 2026-12-19).
 function updateFuga(s: Fase3State, dt: number, events: Fase3Event[]): void {
   s.silenceT += dt;
   if (s.silenceT < 2.1) {
@@ -1007,140 +1026,14 @@ function updateFuga(s: Fase3State, dt: number, events: Fase3Event[]): void {
     return;
   }
   beat(s, 'fuga-corre', 2.1, () => say(s, 'Jay', 'Corre. Pro beco, agora.', 2.4));
-  const doneP = moveToward(s.prata, 2435, 255, dt);
-  moveToward(s.jay, 2385, 300, dt);
-  moveToward(s.palito, 2335, 240, dt); // Palito é o mais lento, até fugindo
-  if (doneP && s.actT > 4 && s.fadeDir === 0) {
-    // corte p/ a antiga zona industrial (sob fade): o galpão dos
-    // prisioneiros, onde o Kadu já espera — como no livro
-    say(s, '', 'Antiga zona industrial, nos arredores de Tamaré…', 3);
-    s.fadeDir = 1; s.fadeNext = 'chegada';
-  }
-}
-
-// Chegada do trio: anda até o Kadu sentado e o diálogo do livro roda em
-// balões, com respiro entre as falas.
-function updateChegada(s: Fase3State, input: Fase3Input, dtRaw: number, events: Fase3Event[]): void {
-  void events; void input;
-  const dt = dtRaw; // cena no tempo nominal; Espaço não acelera
-  const t = s.actT;
-  if (t < 2.6) {
-    moveToward(s.prata, 1880, 200, dt);
-    moveToward(s.jay, 1790, 200, dt);
-    moveToward(s.palito, 1700, 200, dt);
-  }
-  beat(s, 'chegada-marcas', 2.6, () => {
-    s.prata.pose = 'stand'; s.prata.face = 1;
-    s.jay.pose = 'stand'; s.jay.face = 1;
-    s.palito.pose = 'stand'; s.palito.face = 1;
-    say(s, 'Prata', 'Peraí, então quando você disse que tinha coisas pra resolver… era esse o plano? Já fazia parte ter um duplo ataque?', 4.2);
-  });
-  beat(s, 'chegada-sim', 7.0, () => say(s, 'Kadu', 'Sim.', 1.8));
-  beat(s, 'chegada-nem-falaram', 9.0, () => {
-    say(s, 'Prata', 'Então já fazia parte do plano aquele confronto? E vocês nem me falaram nada?', 3.8);
-  });
-  beat(s, 'chegada-jay', 13.0, () => say(s, 'Jay', 'Se a gente falasse, você não ia topar.', 3));
-  beat(s, 'chegada-plano-b', 16.2, () => {
-    say(s, 'Prata', 'E se só entregar os remédios e libertar o pessoal desse certo?', 3.4);
-  });
-  beat(s, 'chegada-palito', 19.8, () => {
-    say(s, 'Palito', 'Daí seria o plano B dando certo primeiro.', 3.2);
-  });
-  beat(s, 'chegada-espalha', 23.2, () => {
-    say(s, '', 'Os três se afastaram em direção ao núcleo de cativeiro. A libertação aconteceu rápido.', 3.4);
-    if (s.fadeDir === 0) { s.fadeDir = 1; s.fadeNext = 'libertacao'; }
-  });
-}
-
-// Libertação sem combate: Prata anda pelo galpão e cada grupo reage ao
-// chegar perto — comida, água, rádios/instruções, o aperto de mão do
-// senhor, o abraço da menina e, por último, a mão estendida à criança.
-const LIBER_STEPS = [
-  { x: 725, objective: 'Distribua comida ao primeiro grupo (→)' },
-  { x: 1225, objective: 'Água para o segundo grupo (→)' },
-  { x: 1725, objective: 'Rádios e pontos seguros ao terceiro grupo (→)' },
-  { x: 1935, objective: 'O senhor quer falar com você (→)' },
-  { x: 2200, objective: 'A menina está te olhando (→)' },
-  { x: 2375, objective: 'A criança no canto não consegue levantar (→)' },
-];
-
-function updateLibertacao(s: Fase3State, input: Fase3Input, dt: number, events: Fase3Event[]): void {
-  const p = s.prata;
-  // companheiros ajudando ao fundo (posturas vivas, sem IA solta)
-  s.jay.pose = 'crouch'; s.palito.pose = 'crouch'; s.kadu.pose = 'crouch';
-
-  if (s.interactT > 0) {
-    s.interactT -= dt;
-    const step = s.liberStep - 1; // interação em curso
-    if (step === 4) {
-      // menina vem abraçar o Prata, sem dizer nada
-      const arrived = moveToward(s.menina, p.x + 34, 150, dt);
-      if (arrived) { s.menina.pose = 'stand'; s.menina.face = -1; }
-    }
-    if (step === 5) {
-      // mão estendida: a criança levanta devagar, apoiada no Prata
-      p.pose = 'reach'; p.face = 1;
-      s.childLift = Math.min(1, s.childLift + dt / 2.6);
-      s.crianca.lift = s.childLift;
-      if (s.childLift >= 1) s.crianca.pose = 'stand';
-    }
-    if (s.interactT <= 0) {
-      if (s.liberStep >= LIBER_STEPS.length) {
-        setAct(s, 'fim');
-        s.endStats = { shots: s.shotsFired, hits: s.hits };
-        s.objective = '';
-        events.push('finish');
-      } else {
-        s.objective = LIBER_STEPS[s.liberStep].objective;
-        if (p.pose === 'reach') p.pose = 'stand';
-      }
-    }
-    return;
-  }
-
-  const dir = (input.keys.right ? 1 : 0) - (input.keys.left ? 1 : 0);
-  if (dir !== 0) {
-    p.face = dir as 1 | -1;
-    p.pose = 'run';
-    p.x = Math.max(WORLD_MIN, Math.min(2445, p.x + dir * 210 * dt));
-    p.anim += dt * 210 * 0.041; // pernas casadas com o chão
-  } else if (p.pose === 'run') p.pose = 'stand';
-
-  const step = LIBER_STEPS[s.liberStep];
-  if (!step || Math.abs(p.x - step.x) > 78) return;
-
-  // chegou perto: a interação acontece (ordem causal, com respiro)
-  p.pose = 'stand';
-  p.face = step.x >= p.x ? 1 : -1;
-  s.liberStep += 1;
-  s.objective = '';
-  const idx = s.liberStep - 1;
-  if (idx <= 2) {
-    // grupo levanta, recebe e agradece
-    const group = s.prisoners.slice(idx * 2, idx * 2 + 2);
-    for (const pr of group) { pr.pose = 'stand'; pr.face = -1; }
-    s.freedCount += group.length;
-    s.interactT = 3.4;
-    if (idx === 0) say(s, '', 'Comida distribuída. Muitos choraram. Agradeceram.', 3.2);
-    if (idx === 1) say(s, '', 'Água. Gente bebendo como quem volta à vida.', 3.2);
-    if (idx === 2) {
-      events.push('estalo');
-      say(s, '', 'Rádios com os canais dos fantasmas e os pontos seguros. As sementes estavam lançadas.', 3.4);
-    }
-  } else if (idx === 3) {
-    s.senhor.pose = 'reach'; s.senhor.face = -1;
-    p.pose = 'reach'; p.face = 1;
-    s.freedCount += 1;
-    s.interactT = 3.6;
-    say(s, 'Senhor', 'Obrigado, meu filho. Obrigado.', 3.4);
-  } else if (idx === 4) {
-    s.freedCount += 1;
-    s.interactT = 4.2;
-    say(s, '', 'Uma menina o abraçou, sem dizer nada.', 3.6);
-  } else {
-    s.freedCount += 1;
-    s.interactT = 5.2;
-    say(s, '', 'As mesmas mãos que puxaram o gatilho… agora levantavam corpos famintos.', 4.6);
+  const doneP = moveToward(s.prata, 4085, 255, dt);
+  moveToward(s.jay, 4035, 300, dt);
+  moveToward(s.palito, 3985, 240, dt); // Palito é o mais lento, até fugindo
+  if (doneP && s.actT > 4) {
+    setAct(s, 'fim');
+    s.endStats = { shots: s.shotsFired, hits: s.hits, time: s.tiroteioT };
+    s.objective = '';
+    events.push('finish');
   }
 }
 
@@ -1225,7 +1118,6 @@ export interface Fase3DrawAssets {
   kaduDown?: HTMLImageElement | null;
   guardWalk?: HTMLImageElement | null;
   guardDown?: HTMLImageElement | null;
-  manCoat?: HTMLImageElement | null;
   coverPneus?: HTMLImageElement | null;
   coverMureta?: HTMLImageElement | null;
   coverMuretaLarga?: HTMLImageElement | null;
@@ -1441,7 +1333,7 @@ function drawActor(
       if (a.muzzle > 0) drawMuzzleFlash3(ctx, x + a.face * 72, feet - 87, a.face);
       return;
     }
-    // parado / agachado / aimCrouch / reach (216×270): ancorados pela
+    // parado / agachado / aimCrouch (216×270): ancorados pela
     // base desenhada real dos pés na mesma linha da corrida aprovada
     // (base ~feet+2). Idle a 127px: topo ~feet-111, mesma altura visual
     // da corrida (~112px), sem encolher nem afundar ao parar. Agachado
@@ -1465,10 +1357,9 @@ function drawActor(
     if (!idle) { drawSilhouette(ctx, a, camX); return; }
     const crouch = a.pose === 'crouch' || a.pose === 'aimCrouch';
     drawFrame(ctx, idle, 0, 108, 135, x, feet, 131, a.face, crouch ? -6 : 0, a.flash);
-    if (a.pose === 'aim' || a.pose === 'aimCrouch' || a.pose === 'reach') {
-      // pistola na mão estendida (o sprite idle não tem arma);
-      // 'reach' é a mão estendida sem arma (aperto de mão / criança)
-      const gy = a.pose === 'reach' ? feet - 62 : feet - (crouch ? 72 : 84);
+    if (a.pose === 'aim' || a.pose === 'aimCrouch') {
+      // pistola na mão estendida (o sprite idle não tem arma)
+      const gy = feet - (crouch ? 72 : 84);
       ctx.save();
       ctx.translate(x, 0);
       ctx.scale(a.face, 1);
@@ -1481,94 +1372,13 @@ function drawActor(
       ctx.lineTo(30, gy + 2);
       ctx.stroke();
       ctx.lineWidth = 1;
-      if (a.pose !== 'reach') {
-        ctx.fillStyle = '#191b20';
-        ctx.fillRect(24, gy - 3, 28, 6);
-        ctx.fillRect(26, gy + 2, 7, 13);
-        ctx.fillStyle = '#2c2f36';
-        ctx.fillRect(24, gy - 3, 28, 2);
-      } else {
-        ctx.fillStyle = '#c8956c'; // mão aberta
-        ctx.beginPath(); ctx.arc(33, gy + 2, 6, 0, Math.PI * 2); ctx.fill();
-      }
+      ctx.fillStyle = '#191b20';
+      ctx.fillRect(24, gy - 3, 28, 6);
+      ctx.fillRect(26, gy + 2, 7, 13);
+      ctx.fillStyle = '#2c2f36';
+      ctx.fillRect(24, gy - 3, 28, 2);
       ctx.restore();
       if (a.muzzle > 0) drawMuzzleFlash3(ctx, x + a.face * 54, gy, a.face);
-    }
-    return;
-  }
-
-  // ── Prisioneiros: derivados sem arma, roupas variadas ──
-  if (a.kind === 'prisioneiro' || a.kind === 'senhor' || a.kind === 'menina' || a.kind === 'crianca') {
-    const scale = a.scale ?? 1;
-    const hue = a.hue ?? 210;
-    const light = a.kind === 'senhor' ? 0.9 : 0.82;
-    const sat = a.kind === 'senhor' ? 0.12 : 0.3;
-    const isGirl = a.kind === 'menina';
-    if (a.pose === 'run') {
-      const sheet = tinted(isGirl ? assets.jayRun : assets.prataRun, hue, light, sat);
-      if (!sheet) { drawSilhouette(ctx, a, camX); return; }
-      drawFrame(ctx, sheet, runFrame * 106, 106, 158, x, feet, 160 * scale, a.face, 0, a.flash);
-      return;
-    }
-    if (!isGirl && imgOk(assets.manCoat)) {
-      // civil de verdade: ajoelhado no cativeiro, curvado ao levantar
-      const coat = tinted(assets.manCoat, hue, 0.58, 0.22);
-      if (coat) {
-        const frame = a.pose === 'sit' ? 3 : 2;
-        const dw = 320 * scale, dh = 158 * scale;
-        const liftY = a.pose === 'sit' ? 26 * scale * (1 - (a.lift ?? 0)) : 0;
-        ctx.save();
-        if (a.face > 0) { ctx.translate(x, 0); ctx.scale(-1, 1); ctx.translate(-x, 0); }
-        ctx.imageSmoothingEnabled = false;
-        if (a.flash > 0) ctx.filter = 'brightness(2.1) saturate(0.35)';
-        ctx.drawImage(coat, frame * 320, 0, 320, 158, x - dw / 2, feet - dh + liftY, dw, dh);
-        ctx.restore();
-        ctx.imageSmoothingEnabled = true;
-        if (a.pose === 'reach') {
-          ctx.save();
-          ctx.translate(x, 0);
-          ctx.scale(a.face, 1);
-          ctx.strokeStyle = '#4a4238';
-          ctx.lineWidth = 9;
-          ctx.lineCap = 'round';
-          ctx.beginPath();
-          ctx.moveTo(6, feet - 58);
-          ctx.lineTo(32, feet - 62);
-          ctx.stroke();
-          ctx.fillStyle = '#c8956c';
-          ctx.beginPath(); ctx.arc(36, feet - 62, 6, 0, Math.PI * 2); ctx.fill();
-          ctx.restore();
-        }
-        return;
-      }
-    }
-    const idle = tinted(isGirl ? assets.jayIdle : assets.prataIdle, hue, light, sat);
-    if (!idle) { drawSilhouette(ctx, a, camX); return; }
-    // sentado no chão do cativeiro: corpo mais baixo, pernas recolhidas
-    const sink = a.pose === 'sit' ? 34 * scale * (1 - (a.lift ?? 0)) : 0;
-    // criança levantando: sobe do sentado ao em pé com a mão do Prata
-    drawFrame(ctx, idle, 0, 108, 135, x, feet, 131 * scale, a.face, sink, a.flash);
-    if (a.pose === 'sit') {
-      ctx.fillStyle = 'rgba(30,26,24,0.85)'; // pernas recolhidas no chão
-      ctx.beginPath();
-      ctx.ellipse(x + a.face * 16 * scale, feet - 6, 30 * scale, 9 * scale, 0, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    if (a.pose === 'reach') {
-      // braço estendido p/ o aperto de mão
-      ctx.save();
-      ctx.translate(x, 0);
-      ctx.scale(a.face, 1);
-      ctx.strokeStyle = '#3a3f4a';
-      ctx.lineWidth = 9;
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      ctx.moveTo(8, feet - 56);
-      ctx.lineTo(32, feet - 60);
-      ctx.stroke();
-      ctx.fillStyle = '#c8956c';
-      ctx.beginPath(); ctx.arc(36, feet - 60, 6, 0, Math.PI * 2); ctx.fill();
-      ctx.restore();
     }
     return;
   }
@@ -1620,19 +1430,6 @@ function drawActor(
       if (a.muzzle > 0) drawMuzzleFlash3(ctx, x + a.face * 52, feet - 92, a.face);
       return;
     }
-    if (a.pose === 'sit') {
-      if (!imgOk(assets.kaduSit)) { drawSilhouette(ctx, a, camX); return; }
-      // kadu_sit 380x316 exibido a 190x158, elevado 42px: assenta sobre
-      // a pilha de três corpos (botas na encosta, sem flutuar/afundar)
-      ctx.save();
-      if (a.face < 0) { ctx.translate(x, 0); ctx.scale(-1, 1); ctx.translate(-x, 0); }
-      ctx.imageSmoothingEnabled = false;
-      if (a.flash > 0) ctx.filter = 'brightness(2.1) saturate(0.35)';
-      ctx.drawImage(assets.kaduSit, 0, 0, 380, 316, x - 95, feet - 156 - 42, 190, 158);
-      ctx.restore();
-      ctx.imageSmoothingEnabled = true;
-      return;
-    }
     // parado de braços cruzados/cigarro, agachado ou aimCrouch:
     // 216x270 exibidos a 131px, como o idle do Prata/Jay/Palito
     const img = a.pose === 'crouch' || a.pose === 'aimCrouch' ? assets.kaduCrouch : assets.kaduIdle;
@@ -1667,16 +1464,7 @@ function drawActor(
     ctx.restore();
   }
 
-  if (a.pose === 'sit' && down) {
-    // sentado sobre a pilha de corpos (frame ajoelhado, elevado)
-    ctx.save();
-    if (a.face < 0) { ctx.translate(x, 0); ctx.scale(-1, 1); ctx.translate(-x, 0); }
-    ctx.imageSmoothingEnabled = false;
-    if (a.flash > 0) ctx.filter = 'brightness(2.1) saturate(0.35)';
-    ctx.drawImage(down, 0, 0, 260, 158, x - 130, feet - 158 - 42, 260, 158);
-    ctx.restore();
-    ctx.imageSmoothingEnabled = true;
-  } else if ((a.pose === 'crouch' || a.pose === 'aimCrouch') && down) {
+  if ((a.pose === 'crouch' || a.pose === 'aimCrouch') && down) {
     // guard_down frame 0 = ajoelhado atrás da cobertura
     ctx.save();
     if (a.face < 0) { ctx.translate(x, 0); ctx.scale(-1, 1); ctx.translate(-x, 0); }
@@ -2028,88 +1816,7 @@ function drawCover(ctx: CanvasRenderingContext2D, c: Cover, camX: number, assets
     ctx.imageSmoothingEnabled = true;
     return;
   }
-  if (c.kind === 'caixote') {
-    // caixotes de madeira empilhados, luz quente no topo
-    ctx.fillStyle = '#5a4630';
-    ctx.fillRect(cx, GROUND_Y - c.h, c.w, c.h);
-    ctx.fillStyle = '#8a6238';
-    ctx.fillRect(cx, GROUND_Y - c.h, c.w, 6);
-    ctx.strokeStyle = 'rgba(28,20,14,0.8)';
-    ctx.lineWidth = 3;
-    ctx.strokeRect(cx + 2, GROUND_Y - c.h + 2, c.w - 4, c.h - 4);
-    ctx.beginPath();
-    ctx.moveTo(cx, GROUND_Y - c.h / 2); ctx.lineTo(cx + c.w, GROUND_Y - c.h / 2);
-    ctx.moveTo(cx + c.w / 2, GROUND_Y - c.h); ctx.lineTo(cx + c.w / 2, GROUND_Y);
-    ctx.moveTo(cx + 4, GROUND_Y - 4); ctx.lineTo(cx + c.w / 2 - 4, GROUND_Y - c.h / 2 - 4);
-    ctx.moveTo(cx + c.w - 4, GROUND_Y - 4); ctx.lineTo(cx + c.w / 2 + 4, GROUND_Y - c.h / 2 - 4);
-    ctx.stroke();
-    ctx.strokeStyle = 'rgba(40,28,18,0.55)';
-    ctx.lineWidth = 1.4;
-    for (let k = 1; k < 4; k++) {
-      ctx.beginPath();
-      ctx.moveTo(cx + 6, GROUND_Y - c.h + k * (c.h / 4));
-      ctx.lineTo(cx + c.w - 6, GROUND_Y - c.h + k * (c.h / 4));
-      ctx.stroke();
-    }
-    rust3(ctx, cx + c.w - 16, GROUND_Y - c.h + 8, c.h - 16, 7);
-  } else if (c.kind === 'barris') {
-    // três barris industriais enferrujados
-    for (let k = 0; k < 3; k++) {
-      const bx = cx + 6 + k * 42;
-      const bh = c.h - (k === 1 ? 0 : 10);
-      ctx.fillStyle = k === 1 ? '#5c4a34' : '#4e4030';
-      ctx.beginPath(); ctx.roundRect(bx, GROUND_Y - bh, 40, bh, 6); ctx.fill();
-      ctx.fillStyle = '#96683e';
-      ctx.beginPath(); ctx.ellipse(bx + 20, GROUND_Y - bh + 3, 20, 5, 0, 0, Math.PI * 2); ctx.fill();
-      ctx.strokeStyle = 'rgba(24,17,12,0.75)';
-      ctx.lineWidth = 2.4;
-      for (const ry of [0.28, 0.55, 0.82]) {
-        ctx.beginPath();
-        ctx.moveTo(bx + 1, GROUND_Y - bh * ry);
-        ctx.lineTo(bx + 39, GROUND_Y - bh * ry);
-        ctx.stroke();
-      }
-      rust3(ctx, bx + 12, GROUND_Y - bh + 12, bh - 22, 8);
-      ctx.fillStyle = 'rgba(255,170,100,0.16)';
-      ctx.fillRect(bx + 4, GROUND_Y - bh + 6, 7, bh - 14);
-    }
-  } else if (c.kind === 'maquina') {
-    // máquina industrial abandonada: carcaça, painel, cano e volante
-    ctx.fillStyle = '#42382e';
-    ctx.beginPath(); ctx.roundRect(cx, GROUND_Y - c.h, c.w, c.h, 8); ctx.fill();
-    ctx.fillStyle = '#7a5a3c';
-    ctx.fillRect(cx + 4, GROUND_Y - c.h, c.w - 8, 6);
-    ctx.fillStyle = '#2e2620';
-    ctx.beginPath(); ctx.roundRect(cx + 14, GROUND_Y - c.h + 16, 62, 44, 5); ctx.fill();
-    ctx.strokeStyle = 'rgba(150,124,96,0.5)';
-    ctx.lineWidth = 2;
-    ctx.strokeRect(cx + 15, GROUND_Y - c.h + 17, 60, 42);
-    for (let k = 0; k < 3; k++) { // botões/luzes mortas do painel
-      ctx.fillStyle = ['#6e3a30', '#5c5a34', '#3a4a5c'][k];
-      ctx.beginPath(); ctx.arc(cx + 28 + k * 18, GROUND_Y - c.h + 30, 5, 0, Math.PI * 2); ctx.fill();
-    }
-    ctx.strokeStyle = 'rgba(20,15,12,0.8)';
-    ctx.beginPath();
-    ctx.moveTo(cx + 22, GROUND_Y - c.h + 48); ctx.lineTo(cx + 68, GROUND_Y - c.h + 48);
-    ctx.stroke();
-    // volante enferrujado
-    ctx.strokeStyle = '#6e4a2e';
-    ctx.lineWidth = 5;
-    ctx.beginPath(); ctx.arc(cx + c.w - 38, GROUND_Y - 40, 24, 0, Math.PI * 2); ctx.stroke();
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.moveTo(cx + c.w - 62, GROUND_Y - 40); ctx.lineTo(cx + c.w - 14, GROUND_Y - 40);
-    ctx.moveTo(cx + c.w - 38, GROUND_Y - 64); ctx.lineTo(cx + c.w - 38, GROUND_Y - 16);
-    ctx.stroke();
-    // cano subindo da carcaça
-    ctx.fillStyle = '#4a3a2c';
-    ctx.fillRect(cx + c.w - 58, GROUND_Y - c.h - 34, 16, 36);
-    ctx.fillStyle = '#96683e';
-    ctx.fillRect(cx + c.w - 58, GROUND_Y - c.h - 34, 16, 4);
-    rust3(ctx, cx + 30, GROUND_Y - c.h + 62, 26, 10);
-    rust3(ctx, cx + c.w - 50, GROUND_Y - c.h + 4, c.h - 12, 8);
-    vine3(ctx, cx + 8, GROUND_Y, c.h * 0.6, c.x + 31);
-  } else if (c.kind === 'mureta' || c.kind === 'muretaLarga') {
+  if (c.kind === 'mureta' || c.kind === 'muretaLarga') {
     // mureta QUEBRADA das ruínas: topo irregular em degraus, concreto
     // descascado, tijolo exposto, vergalhão e mato na base — no lugar
     // das coberturas reaproveitadas da Fase 2 (mesma hitbox).
@@ -2361,221 +2068,6 @@ function drawRuinWall3(ctx: CanvasRenderingContext2D, x: number, w: number, h: n
   ctx.stroke();
 }
 
-// ── Galpão industrial (segunda metade) ─────────────────────────────────────
-// Antiga zona industrial nos arredores de Tamaré: estrutura enferrujada,
-// luz do entardecer entrando pelas telhas quebradas e janelões altos,
-// poeira no ar, baias de cativeiro com grades/colchões/pertences.
-function drawGalpao(ctx: CanvasRenderingContext2D, s: Fase3State, assets: Fase3DrawAssets): void {
-  const camX = s.camera.x;
-  // parede de fundo: chapas corrugadas escuras, quentes do fim do dia
-  const wg = ctx.createLinearGradient(0, 0, 0, GROUND_Y);
-  wg.addColorStop(0, '#241d1a');
-  wg.addColorStop(0.55, '#3a2f28');
-  wg.addColorStop(1, '#46382c');
-  ctx.fillStyle = wg;
-  ctx.fillRect(0, 0, CANVAS_W, GROUND_Y);
-  ctx.strokeStyle = 'rgba(12,9,8,0.5)';
-  ctx.lineWidth = 2;
-  for (let x = 18 - (camX % 36); x < CANVAS_W; x += 36) {
-    ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, GROUND_Y); ctx.stroke();
-  }
-  ctx.strokeStyle = 'rgba(255,170,100,0.06)';
-  for (let x = 24 - (camX % 36); x < CANVAS_W; x += 36) {
-    ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, GROUND_Y); ctx.stroke();
-  }
-  // ferrugem escorrendo das chapas + manchas de umidade
-  for (let i = 0; i < 22; i++) {
-    const gx = ((i * 211) % 2600) - camX;
-    if (gx < -30 || gx > CANVAS_W + 30) continue;
-    rust3(ctx, gx, 40 + (i % 5) * 34, 90 + (i % 7) * 26, 9);
-  }
-
-  // janelões altos quebrados com o entardecer + feixes de luz e poeira
-  for (const wx0 of [360, 980, 1600, 2220]) {
-    const wx = wx0 - camX;
-    if (wx + 300 < -40 || wx > CANVAS_W + 40) continue;
-    const wy = 34, ww = 280, wh = 118;
-    const sky = ctx.createLinearGradient(0, wy, 0, wy + wh);
-    sky.addColorStop(0, '#7a5a44');
-    sky.addColorStop(0.6, '#c07a3e');
-    sky.addColorStop(1, '#e09a52');
-    ctx.fillStyle = sky;
-    ctx.fillRect(wx, wy, ww, wh);
-    ctx.fillStyle = 'rgba(52,40,34,0.85)'; // telhados/ruínas lá fora
-    ctx.fillRect(wx, wy + wh - 34, 90, 34);
-    ctx.fillRect(wx + 120, wy + wh - 22, 70, 22);
-    ctx.fillRect(wx + 215, wy + wh - 42, 65, 42);
-    // caixilhos e vidros quebrados
-    ctx.strokeStyle = 'rgba(24,18,15,0.95)';
-    ctx.lineWidth = 5;
-    ctx.strokeRect(wx, wy, ww, wh);
-    ctx.lineWidth = 3;
-    for (let k = 1; k < 5; k++) {
-      ctx.beginPath(); ctx.moveTo(wx + k * (ww / 5), wy); ctx.lineTo(wx + k * (ww / 5), wy + wh); ctx.stroke();
-    }
-    ctx.beginPath(); ctx.moveTo(wx, wy + wh / 2); ctx.lineTo(wx + ww, wy + wh / 2); ctx.stroke();
-    ctx.fillStyle = 'rgba(255,210,160,0.35)'; // cacos pegando o sol
-    ctx.beginPath();
-    ctx.moveTo(wx + 8, wy + wh - 6); ctx.lineTo(wx + 40, wy + wh - 40); ctx.lineTo(wx + 52, wy + wh - 6);
-    ctx.closePath(); ctx.fill();
-    // feixe de luz diagonal até o chão
-    const beam = ctx.createLinearGradient(wx, wy, wx + 190, GROUND_Y);
-    beam.addColorStop(0, 'rgba(255,178,102,0.20)');
-    beam.addColorStop(1, 'rgba(255,178,102,0.02)');
-    ctx.fillStyle = beam;
-    ctx.beginPath();
-    ctx.moveTo(wx + 18, wy + wh);
-    ctx.lineTo(wx + ww - 30, wy + wh);
-    ctx.lineTo(wx + ww + 130, GROUND_Y);
-    ctx.lineTo(wx + 150, GROUND_Y);
-    ctx.closePath(); ctx.fill();
-  }
-  // poeira suspensa nos feixes
-  for (let i = 0; i < 46; i++) {
-    const px = ((i * 137 + Math.sin(s.time * 0.4 + i) * 9) % 2600) - camX;
-    if (px < 0 || px > CANVAS_W) continue;
-    const py = 70 + ((i * 61) % 300) + Math.sin(s.time * 0.6 + i * 1.7) * 6;
-    ctx.fillStyle = 'rgba(255,205,150,0.4)';
-    ctx.fillRect(px, py, 2, 2);
-  }
-
-  // tesouras do telhado + luminárias apagadas penduradas
-  ctx.strokeStyle = 'rgba(16,12,10,0.95)';
-  ctx.lineWidth = 7;
-  ctx.beginPath(); ctx.moveTo(0, 26); ctx.lineTo(CANVAS_W, 26); ctx.stroke();
-  ctx.lineWidth = 4;
-  for (let x = -((camX) % 420); x < CANVAS_W + 420; x += 420) {
-    ctx.beginPath();
-    ctx.moveTo(x, 26); ctx.lineTo(x + 210, 74); ctx.lineTo(x + 420, 26);
-    ctx.moveTo(x + 210, 74); ctx.lineTo(x + 210, 26);
-    ctx.stroke();
-    // luminária industrial apagada
-    ctx.strokeStyle = 'rgba(16,12,10,0.9)';
-    ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.moveTo(x + 210, 74); ctx.lineTo(x + 210, 104); ctx.stroke();
-    ctx.fillStyle = '#2c2622';
-    ctx.beginPath();
-    ctx.moveTo(x + 192, 122); ctx.lineTo(x + 228, 122); ctx.lineTo(x + 218, 104); ctx.lineTo(x + 202, 104);
-    ctx.closePath(); ctx.fill();
-    ctx.strokeStyle = 'rgba(16,12,10,0.95)';
-    ctx.lineWidth = 4;
-  }
-  // pilares de aço enferrujado
-  for (let px0 = 120; px0 < 2600; px0 += 620) {
-    const px = px0 - camX;
-    if (px < -60 || px > CANVAS_W + 60) continue;
-    ctx.fillStyle = '#33291f';
-    ctx.fillRect(px, 26, 30, GROUND_Y - 26);
-    ctx.fillStyle = '#4a3826';
-    ctx.fillRect(px, 26, 7, GROUND_Y - 26);
-    rust3(ctx, px + 20, 90, 190, 10);
-    ctx.fillStyle = '#241c15';
-    ctx.fillRect(px - 6, GROUND_Y - 26, 42, 26);
-  }
-
-  // baias do cativeiro: grade atrás dos prisioneiros, colchões e pertences
-  for (const bay of [{ x: 610, w: 270 }, { x: 1110, w: 270 }, { x: 1610, w: 270 }, { x: 1870, w: 620 }]) {
-    const bx = bay.x - camX;
-    if (bx + bay.w < -30 || bx > CANVAS_W + 30) continue;
-    const top = GROUND_Y - 178;
-    ctx.fillStyle = 'rgba(18,14,12,0.55)';
-    ctx.fillRect(bx, top, bay.w, 178);
-    ctx.strokeStyle = 'rgba(96,84,70,0.75)';
-    ctx.lineWidth = 2.4;
-    ctx.strokeRect(bx, top, bay.w, 178);
-    ctx.lineWidth = 1.4;
-    ctx.strokeStyle = 'rgba(110,96,80,0.5)';
-    for (let gx = bx + 16; gx < bx + bay.w; gx += 16) {
-      ctx.beginPath(); ctx.moveTo(gx, top); ctx.lineTo(gx, GROUND_Y); ctx.stroke();
-    }
-    for (let gy = top + 22; gy < GROUND_Y; gy += 22) {
-      ctx.beginPath(); ctx.moveTo(bx, gy); ctx.lineTo(bx + bay.w, gy); ctx.stroke();
-    }
-    // colchões finos, cobertores e trouxas de pertences no chão da baia
-    for (let k = 0; k < 3; k++) {
-      const mx = bx + 18 + k * (bay.w / 3);
-      ctx.fillStyle = k % 2 ? '#4c4238' : '#54463a';
-      ctx.beginPath(); ctx.roundRect(mx, GROUND_Y - 13, 74, 13, 4); ctx.fill();
-      ctx.fillStyle = ['#5e4a3a', '#44505c', '#5c4450'][k % 3];
-      ctx.beginPath(); ctx.roundRect(mx + 6, GROUND_Y - 19, 40, 9, 4); ctx.fill();
-    }
-    ctx.fillStyle = '#3d342a'; // balde
-    ctx.fillRect(bx + bay.w - 34, GROUND_Y - 24, 22, 24);
-    ctx.fillStyle = 'rgba(255,180,110,0.25)';
-    ctx.fillRect(bx + bay.w - 34, GROUND_Y - 24, 22, 3);
-  }
-
-  // chão de concreto rachado, manchas de óleo e poça pegando o sol
-  const fg = ctx.createLinearGradient(0, GROUND_Y, 0, CANVAS_H);
-  fg.addColorStop(0, '#43332a');
-  fg.addColorStop(0.3, '#35281f');
-  fg.addColorStop(1, '#211812');
-  ctx.fillStyle = fg;
-  ctx.fillRect(0, GROUND_Y, CANVAS_W, CANVAS_H - GROUND_Y);
-  ctx.fillStyle = '#a06c3e';
-  ctx.fillRect(0, GROUND_Y, CANVAS_W, 3);
-  ctx.strokeStyle = 'rgba(16,11,9,0.6)';
-  ctx.lineWidth = 1.4;
-  for (let x = 40 - (camX % 180); x < CANVAS_W; x += 180) {
-    ctx.beginPath(); ctx.moveTo(x, GROUND_Y + 4); ctx.lineTo(x - 26, CANVAS_H); ctx.stroke();
-  }
-  for (let i = 0; i < 18; i++) {
-    const gx = ((i * 293) % 2600) - camX;
-    if (gx < -60 || gx > CANVAS_W + 60) continue;
-    ctx.fillStyle = 'rgba(14,10,10,0.5)';
-    ctx.beginPath();
-    ctx.ellipse(gx, GROUND_Y + 26 + (i % 4) * 13, 44, 6, 0, 0, Math.PI * 2);
-    ctx.fill();
-  }
-  const puddleX = 1330 - camX;
-  if (puddleX > -160 && puddleX < CANVAS_W + 160) {
-    ctx.fillStyle = 'rgba(232,150,80,0.4)';
-    ctx.beginPath();
-    ctx.ellipse(puddleX, GROUND_Y + 30, 96, 9, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = 'rgba(255,205,150,0.5)';
-    ctx.beginPath();
-    ctx.ellipse(puddleX - 22, GROUND_Y + 28, 40, 4, 0, 0, Math.PI * 2);
-    ctx.fill();
-  }
-
-  for (const c of GALPAO_COVERS) drawCover(ctx, c, camX, assets);
-
-  // pilha de três corpos onde o Kadu senta (os que ele já derrubou)
-  const pileX = 2050 - camX;
-  if (pileX > -220 && pileX < CANVAS_W + 220) {
-    const down = tinted(assets.guardDown, 220, 0.5, 0.12);
-    ctx.fillStyle = 'rgba(20,10,8,0.55)';
-    ctx.beginPath();
-    ctx.ellipse(pileX + 10, GROUND_Y + 5, 140, 9, 0, 0, Math.PI * 2);
-    ctx.fill();
-    if (down) {
-      ctx.imageSmoothingEnabled = false;
-      ctx.drawImage(down, 520, 0, 260, 158, pileX - 138, GROUND_Y - 158, 260, 158);
-      ctx.save();
-      ctx.translate(pileX, 0); ctx.scale(-1, 1); ctx.translate(-pileX, 0);
-      ctx.drawImage(down, 520, 0, 260, 158, pileX - 122, GROUND_Y - 158 - 24, 260, 158);
-      ctx.restore();
-      ctx.drawImage(down, 520, 0, 260, 158, pileX - 130, GROUND_Y - 158 - 46, 260, 158);
-      ctx.imageSmoothingEnabled = true;
-    }
-  }
-
-  // portão de entrada à esquerda (por onde o trio chega / Prata começa)
-  const gateX = 96 - camX;
-  if (gateX > -180 && gateX < CANVAS_W + 60) {
-    ctx.fillStyle = 'rgba(240,170,100,0.28)';
-    ctx.fillRect(gateX, GROUND_Y - 196, 120, 196);
-    ctx.strokeStyle = 'rgba(20,15,12,0.95)';
-    ctx.lineWidth = 6;
-    ctx.strokeRect(gateX, GROUND_Y - 196, 120, 196);
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.moveTo(gateX + 60, GROUND_Y - 196); ctx.lineTo(gateX + 60, GROUND_Y);
-    ctx.stroke();
-  }
-}
-
 function drawWorld3(ctx: CanvasRenderingContext2D, s: Fase3State, assets: Fase3DrawAssets): void {
   const camX = s.camera.x;
   drawBackdrop3(ctx, s);
@@ -2584,6 +2076,8 @@ function drawWorld3(ctx: CanvasRenderingContext2D, s: Fase3State, assets: Fase3D
   for (const seg of [
     { x: 90, w: 340, h: 168 }, { x: 560, w: 300, h: 128 },
     { x: 1180, w: 360, h: 158 }, { x: 1920, w: 380, h: 142 },
+    { x: 2560, w: 340, h: 150 }, { x: 3160, w: 360, h: 136 },
+    { x: 3660, w: 320, h: 160 },
   ]) {
     const sx = seg.x - camX;
     if (sx + seg.w > -20 && sx < CANVAS_W + 20) drawRuinWall3(ctx, sx, seg.w, seg.h, seg.x);
@@ -2614,55 +2108,60 @@ function drawWorld3(ctx: CanvasRenderingContext2D, s: Fase3State, assets: Fase3D
   ctx.quadraticCurveTo(colX + 34, GROUND_Y - 266, colX + 44, GROUND_Y - 264);
   ctx.stroke();
 
-  // Prédio desmoronado do atirador do telhado (bloco habitacional)
-  const roofX = 1660 - camX;
-  ctx.fillStyle = '#4d4137';
-  ctx.fillRect(roofX, ROOF_Y, 230, GROUND_Y - ROOF_Y);
-  ctx.fillStyle = '#7a5a3c';
-  ctx.fillRect(roofX - 6, ROOF_Y - 8, 242, 5); // laje quebrada no sol
-  ctx.fillStyle = '#463c32';
-  ctx.fillRect(roofX - 6, ROOF_Y - 3, 242, 7);
-  // canto desmoronado da laje
-  ctx.fillStyle = '#4d4137';
-  ctx.beginPath();
-  ctx.moveTo(roofX + 176, ROOF_Y - 8);
-  ctx.lineTo(roofX + 236, ROOF_Y - 8);
-  ctx.lineTo(roofX + 236, ROOF_Y + 26);
-  ctx.lineTo(roofX + 206, ROOF_Y + 12);
-  ctx.lineTo(roofX + 188, ROOF_Y + 22);
-  ctx.closePath();
-  ctx.fill();
-  for (const win of [{ x: 28, y: 30 }, { x: 118, y: 30 }, { x: 73, y: 90 }]) {
-    ctx.fillStyle = 'rgba(14,11,12,0.95)';
-    ctx.fillRect(roofX + win.x, ROOF_Y + win.y, 36, 46);
-    ctx.strokeStyle = 'rgba(158,130,100,0.4)';
-    ctx.lineWidth = 2;
-    ctx.strokeRect(roofX + win.x + 1, ROOF_Y + win.y + 1, 34, 44);
-    rust3(ctx, roofX + win.x + 18, ROOF_Y + win.y + 46, 26, 8);
-  }
-  peel3(ctx, roofX + 180, ROOF_Y + 96, 52, 40, 1660);
-  crack3(ctx, roofX + 60, ROOF_Y + 4, 128, 1663, 0.6);
-  vine3(ctx, roofX + 12, GROUND_Y, 132, 1667);
-  vine3(ctx, roofX + 216, GROUND_Y, 96, 1671);
+  // Prédios desmoronados dos atiradores de telhado (trechos 2 e 3)
+  const drawRoofBuilding = (bx: number) => {
+    // Prédio desmoronado do atirador do telhado (bloco habitacional)
+    const roofX = bx - camX;
+    ctx.fillStyle = '#4d4137';
+    ctx.fillRect(roofX, ROOF_Y, 230, GROUND_Y - ROOF_Y);
+    ctx.fillStyle = '#7a5a3c';
+    ctx.fillRect(roofX - 6, ROOF_Y - 8, 242, 5); // laje quebrada no sol
+    ctx.fillStyle = '#463c32';
+    ctx.fillRect(roofX - 6, ROOF_Y - 3, 242, 7);
+    // canto desmoronado da laje
+    ctx.fillStyle = '#4d4137';
+    ctx.beginPath();
+    ctx.moveTo(roofX + 176, ROOF_Y - 8);
+    ctx.lineTo(roofX + 236, ROOF_Y - 8);
+    ctx.lineTo(roofX + 236, ROOF_Y + 26);
+    ctx.lineTo(roofX + 206, ROOF_Y + 12);
+    ctx.lineTo(roofX + 188, ROOF_Y + 22);
+    ctx.closePath();
+    ctx.fill();
+    for (const win of [{ x: 28, y: 30 }, { x: 118, y: 30 }, { x: 73, y: 90 }]) {
+      ctx.fillStyle = 'rgba(14,11,12,0.95)';
+      ctx.fillRect(roofX + win.x, ROOF_Y + win.y, 36, 46);
+      ctx.strokeStyle = 'rgba(158,130,100,0.4)';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(roofX + win.x + 1, ROOF_Y + win.y + 1, 34, 44);
+      rust3(ctx, roofX + win.x + 18, ROOF_Y + win.y + 46, 26, 8);
+    }
+    peel3(ctx, roofX + 180, ROOF_Y + 96, 52, 40, bx);
+    crack3(ctx, roofX + 60, ROOF_Y + 4, 128, bx + 3, 0.6);
+    vine3(ctx, roofX + 12, GROUND_Y, 132, bx + 7);
+    vine3(ctx, roofX + 216, GROUND_Y, 96, bx + 11);
+  };
+  drawRoofBuilding(2180); // atirador do trecho 2 (x=2280)
+  drawRoofBuilding(3220); // atirador do trecho 3 (x=3320)
 
   // Muros das pontas + boca do beco seguro (concreto descascado)
   ctx.fillStyle = '#4d4137';
   ctx.fillRect(20 - camX, GROUND_Y - 210, 48, 210);
-  ctx.fillRect(2380 - camX, GROUND_Y - 190, 64, 190);
+  ctx.fillRect(4020 - camX, GROUND_Y - 190, 64, 190);
   ctx.fillStyle = '#7a5a3c';
   ctx.fillRect(20 - camX, GROUND_Y - 210, 48, 5);
-  ctx.fillRect(2380 - camX, GROUND_Y - 190, 64, 5);
+  ctx.fillRect(4020 - camX, GROUND_Y - 190, 64, 5);
   peel3(ctx, 44 - camX, GROUND_Y - 130, 36, 52, 20);
-  peel3(ctx, 2412 - camX, GROUND_Y - 140, 42, 44, 2380);
+  peel3(ctx, 4052 - camX, GROUND_Y - 140, 42, 44, 4020);
   crack3(ctx, 36 - camX, GROUND_Y - 204, 170, 23, 0.6);
-  crack3(ctx, 2396 - camX, GROUND_Y - 184, 150, 2383, 0.6);
+  crack3(ctx, 4036 - camX, GROUND_Y - 184, 150, 4023, 0.6);
   vine3(ctx, 26 - camX, GROUND_Y, 160, 29);
-  vine3(ctx, 2436 - camX, GROUND_Y, 130, 2387);
+  vine3(ctx, 4076 - camX, GROUND_Y, 130, 4027);
   ctx.fillStyle = '#14100e'; // boca escura do beco seguro
-  ctx.fillRect(2398 - camX, GROUND_Y - 110, 38, 110);
+  ctx.fillRect(4038 - camX, GROUND_Y - 110, 38, 110);
   ctx.strokeStyle = 'rgba(158,130,100,0.35)';
   ctx.lineWidth = 2;
-  ctx.strokeRect(2399 - camX, GROUND_Y - 109, 36, 108);
+  ctx.strokeRect(4039 - camX, GROUND_Y - 109, 36, 108);
 
   // Chão de terra/poeira das ruínas, quente do fim do dia
   const gg = ctx.createLinearGradient(0, GROUND_Y, 0, CANVAS_H);
@@ -2685,8 +2184,8 @@ function drawWorld3(ctx: CanvasRenderingContext2D, s: Fase3State, assets: Fase3D
     ctx.stroke();
   }
   // Destroços, poeira e mato no chão (determinísticos, presos ao mundo)
-  for (let i = 0; i < 56; i++) {
-    const gx = ((i * 173) % 2600) - camX;
+  for (let i = 0; i < 88; i++) {
+    const gx = ((i * 173) % 4300) - camX;
     if (gx < -40 || gx > CANVAS_W + 40) continue;
     if (i % 3 === 0) {
       // tufo de mato seco/verde entre as pedras
@@ -2723,7 +2222,7 @@ export function drawFase3(ctx: CanvasRenderingContext2D, s: Fase3State, assets: 
   if (s.shake > 0.3) {
     ctx.translate((Math.random() - 0.5) * s.shake, (Math.random() - 0.5) * s.shake);
   }
-  if (inGalpao(s)) drawGalpao(ctx, s, assets); else drawWorld3(ctx, s, assets);
+  drawWorld3(ctx, s, assets);
 
   // Granada: marcador telegrafado + arco
   if (s.grenade) {
@@ -2739,35 +2238,20 @@ export function drawFase3(ctx: CanvasRenderingContext2D, s: Fase3State, assets: 
     ctx.fillRect(g.x - camX - 2, g.y - 9, 4, 4);
   }
 
-  // Atores (Dente/capanga só nos atos deles; prisioneiros no galpão)
-  const galpao = inGalpao(s);
-  const showDente = !galpao && s.dente.x < 2350;
+  // Atores (capanga caído da negociação; Dente só no confronto)
+  const showDente = s.dente.x < 3950;
   if (s.act === 'intro' || s.act === 'tiroteio' || s.act === 'flash') drawActor(ctx, s.capanga, camX, assets, s.act);
-  if (galpao) {
-    for (const pr of s.prisoners) drawActor(ctx, pr, camX, assets, s.act);
-    drawActor(ctx, s.senhor, camX, assets, s.act);
-    drawActor(ctx, s.menina, camX, assets, s.act);
-    drawActor(ctx, s.crianca, camX, assets, s.act);
-  }
   for (const e of s.enemies) drawActor(ctx, e, camX, assets, s.act);
   if (showDente) drawActor(ctx, s.dente, camX, assets, s.act);
-  if (galpao) {
-    drawActor(ctx, s.palito, camX, assets, s.act);
-    drawActor(ctx, s.jay, camX, assets, s.act);
-    drawActor(ctx, s.kadu, camX, assets, s.act);
-    drawActor(ctx, s.prata, camX, assets, s.act);
-  } else {
-    drawActor(ctx, s.prata, camX, assets, s.act);
-    const blink = s.invuln > 0.15 && Math.floor(s.time * 14) % 2 === 0;
-    if (!(blink && s.activeHero === 'palito')) drawActor(ctx, s.palito, camX, assets, s.act);
-    if (!(blink && s.activeHero === 'jay')) drawActor(ctx, s.jay, camX, assets, s.act);
-  }
+  drawActor(ctx, s.prata, camX, assets, s.act);
+  const blink = s.invuln > 0.15 && Math.floor(s.time * 14) % 2 === 0;
+  if (!(blink && s.activeHero === 'palito')) drawActor(ctx, s.palito, camX, assets, s.act);
+  if (!(blink && s.activeHero === 'jay')) drawActor(ctx, s.jay, camX, assets, s.act);
 
   // Cobertura em primeiro plano sobre quem está agachado atrás dela
   // (pernas somem atrás do objeto, como nas coberturas frontais da Fase 2)
   const frontCovers = new Set<Cover>();
-  const frontActors = galpao ? [s.prata, s.jay, s.kadu]
-    : [s.prata, s.jay, s.palito, ...s.enemies];
+  const frontActors = [s.prata, s.jay, s.palito, ...s.enemies];
   for (const a of frontActors) {
     if (a.pose !== 'crouch' && a.pose !== 'aimCrouch' && a.pose !== 'prone') continue;
     const cover = activeCovers(s).find((c) => Math.abs(c.x + c.w / 2 - a.x) < 95);
@@ -2866,19 +2350,12 @@ export function drawFase3(ctx: CanvasRenderingContext2D, s: Fase3State, assets: 
     drawDialogue3(ctx, s);
   }
 
-  // Desbotamento do flashback
-  if (s.fade > 0) {
-    ctx.fillStyle = `rgba(214,208,192,${(s.fade * 0.94).toFixed(2)})`;
-    ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
-  }
-
   if (s.act === 'intro') drawIntro3(ctx, s);
   if (s.act === 'fim' || s.act === 'gameover') drawEndPanel(ctx, s);
 }
 
 function drawHUD3(ctx: CanvasRenderingContext2D, s: Fase3State): void {
-  if (s.act === 'flash' || s.act === 'chegada' || s.act === 'libertacao'
-    || s.act === 'dente' || s.act === 'fuga') {
+  if (s.act === 'flash' || s.act === 'dente' || s.act === 'fuga') {
     // sem painel de combate; só o objetivo no rodapé
     if (s.objective) {
       ctx.font = 'bold 11px monospace';
@@ -2954,8 +2431,7 @@ function drawDialogue3(ctx: CanvasRenderingContext2D, s: Fase3State): void {
   const speaker = who.startsWith('Jay') ? s.jay
     : who.startsWith('Palito') ? s.palito
     : who.startsWith('Dente') ? s.dente
-    : who.startsWith('Senhor') ? s.senhor
-    : who.startsWith('Kadu') ? (inGalpao(s) ? s.kadu : null)
+    : who.startsWith('Kadu') ? null // memória: pílula de narração
     : s.prata;
   ctx.font = 'bold 12px monospace';
   const lines = wrapText(ctx, t(text), 400);
@@ -3130,13 +2606,15 @@ function drawEndPanel(ctx: CanvasRenderingContext2D, s: Fase3State): void {
     ctx.textAlign = 'center';
     ctx.font = '13px monospace';
     ctx.fillStyle = 'rgba(230,235,245,0.92)';
-    ctx.fillText('O mesmo dedo que matou… agora libertava.', cx, y + 118);
-    ctx.fillText('Os prisioneiros de Tamaré estão livres.', cx, y + 142);
+    ctx.fillText(t('O Dente caiu. O beco ficou em silêncio.'), cx, y + 118);
+    ctx.fillText(t('O resto dessa história está no livro.'), cx, y + 142);
     ctx.font = 'bold 15px monospace';
     ctx.fillStyle = '#f0e6d2';
     ctx.fillText(`${t('TIROS JAY+PALITO')}  ${s.endStats.shots}   ·   ${t('ACERTOS')}  ${s.endStats.hits}`, cx, y + 178);
+    const mm = Math.floor(s.endStats.time / 60);
+    const ss = Math.floor(s.endStats.time % 60).toString().padStart(2, '0');
     ctx.font = 'bold 13px monospace';
-    ctx.fillText(`LIBERTADOS  ${s.freedCount}`, cx, y + 204);
+    ctx.fillText(`${t('TEMPO')}  ${mm}:${ss}`, cx, y + 204);
     ctx.textAlign = 'left';
     drawGlassButton(ctx, 'MENU INICIAL  (Enter)', cx, y + 252, true);
     drawGlassButton(ctx, 'JOGAR DE NOVO  (R)', cx, y + 304, false);
@@ -3148,7 +2626,7 @@ function drawEndPanel(ctx: CanvasRenderingContext2D, s: Fase3State): void {
     ctx.fillText(s.checkpoint === 'dente'
       ? 'A cena roda de novo, do início.'
       : 'Cobertura protege: ↓ agacha, levanta só pra atirar.', cx, y + 122);
-    if (s.checkpoint === 'tiroteio') ctx.fillText('C troca Jay ⇄ Palito (rifle longe, lento).', cx, y + 146);
+    if (s.checkpoint !== 'dente') ctx.fillText('C troca Jay ⇄ Palito (rifle longe, lento).', cx, y + 146);
     ctx.textAlign = 'left';
     drawGlassButton(ctx, 'TENTAR DE NOVO  (Espaço)', cx, y + 216, true);
     drawGlassButton(ctx, 'MENU INICIAL  (Esc)', cx, y + 268, false);

@@ -180,6 +180,25 @@ const EN: Record<string, string> = {
   'Palito: rifle longe e lento · ↓ deitado atira · C troca p/ Jay':
     'Palito: long, slow rifle · ↓ prone shoots · C swaps to Jay',
 
+  // Fase 3 — tiroteio em 3 trechos (sem galpão: isso fica no livro)
+  'Ruínas: telhado só o rifle do Palito alcança (C) · granada: troque de cobertura!':
+    'Ruins: only Palito\'s rifle reaches the rooftop (C) · grenade: change cover!',
+  'Segure a frente e olhe a retaguarda · C troca Jay ⇄ Palito':
+    'Hold the front and watch the rear · C swaps Jay ⇄ Palito',
+  'Trecho limpo. Avance → pelas ruínas, com o Prata atrás':
+    'Stretch clear. Advance → through the ruins, Prata behind you',
+  'Ruínas limpas. Avance →, o Dente está encurralado':
+    'Ruins clear. Advance →, Dente is cornered',
+  'Telhado! Só o rifle do Palito alcança — troca (C) e deita ele!':
+    'Rooftop! Only Palito\'s rifle reaches — swap (C) and go prone!',
+  'Encurralando o Dente… mas olha a retaguarda, Jay!':
+    'Cornering Dente… but watch the rear, Jay!',
+  'Estão vindo por trás! Jay, cobre a retaguarda!':
+    'They are coming from behind! Jay, cover the rear!',
+  'Corre. Pro beco, agora.': 'Run. To the alley, now.',
+  'O Dente caiu. O beco ficou em silêncio.': 'Dente fell. The alley went silent.',
+  'O resto dessa história está no livro.': 'The rest of this story is in the book.',
+
   // Fase 2 — Sangue Frio
   'FASE 1': 'LEVEL 1',
   'FASE 2 — SANGUE FRIO': 'LEVEL 2 — COLD BLOOD',

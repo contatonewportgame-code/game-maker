@@ -2301,8 +2301,8 @@ export default function Game() {
 
   // ── Fase 3 — O Peso do Gatilho ──────────────────────────────────────────
   // Acesso pela seleção do Modo História (Fase 3, aberta p/ teste como a
-  // Fase 2) e pelo atalho ?fase3=1 (&act=tiroteio|dente|chegada|libertacao
-  // ao trecho; &act=kadu aponta p/ a chegada). Sem envio ao ranking.
+  // Fase 2) e pelo atalho ?fase3=1 (&act=tiroteio|trecho2|trecho3|dente
+  // ao trecho; atos antigos do galpão caem no trecho 3). Sem ranking.
   // Fase 1/fase 2/online intocados.
   const startFase3 = useCallback((act: string | null = null) => {
     const f3 = createFase3State();
@@ -8014,7 +8014,6 @@ export default function Game() {
           kaduDown: kaduDownImgRef.current,
           guardWalk: guardWalkSheetImgRef.current,
           guardDown: guardDownSheetImgRef.current,
-          manCoat: manCoatSheetImgRef.current,
           coverPneus: coverPneusImgRef.current,
           coverMureta: coverMuretaImgRef.current,
           coverMuretaLarga: coverMuretaLargaImgRef.current,
