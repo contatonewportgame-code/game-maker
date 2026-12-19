@@ -2928,9 +2928,15 @@ function drawJay(ctx: CanvasRenderingContext2D, s: Fase2State, assets: Fase2Draw
 
   if (s.scripted?.kind === 'guarda' && s.scripted.t < 900 && assets.jayJumpSheet?.complete) {
     const frame = s.scripted.t < 450 ? 0 : 1;
+    // Âncora pelo centro do tronco medido na folha (exibição a 135px,
+    // mesma da Fase 3): subida −3px e descida −20px em relação ao
+    // centro do quadro. Sem o deslocamento o tronco saltava ~17px
+    // para trás ao trocar de quadro no ápice do pulo sobre o caixote.
+    // Nesta cena ela sempre pula virada para a direita.
+    const anchor = frame === 0 ? 3 : 20;
     ctx.imageSmoothingEnabled = false;
     ctx.drawImage(assets.jayJumpSheet, frame * 212, 0, 212, 150,
-      b.x + PLAYER_W / 2 - 95, b.y + PLAYER_H - 135, 191, 135);
+      b.x + PLAYER_W / 2 - 95 + anchor, b.y + PLAYER_H - 135, 191, 135);
     ctx.imageSmoothingEnabled = true;
     return;
   }
@@ -2993,10 +2999,18 @@ function drawJay(ctx: CanvasRenderingContext2D, s: Fase2State, assets: Fase2Draw
     destYOffset = 24; // base do corpo na mesma linha dos pés da corrida, sem afundar
   } else if (!b.onGround) {
     img = assets.jayJumpSheet;
-    sx = (b.vy < 0 ? 0 : 1) * 212;
+    const jumpFrame = b.vy < 0 ? 0 : 1;
+    sx = jumpFrame * 212;
     sw = 212;
     dh = 135; // um pouquinho maior: corpo na mesma altura da corrida
     dw = Math.round(dh * (212 / 150));
+    // Âncora pelo centro do tronco medido na folha (mesma da Fase 3):
+    // subida −3px e descida −20px em relação ao centro do quadro.
+    // Deslocar o centro de desenho pelo mesmo tanto põe o tronco
+    // sobre a posição física nos dois quadros — sem salto lateral de
+    // ~17px no ápice. O espelho abaixo (em torno de jay.x) inverte o
+    // deslocamento junto com o rosto.
+    destXOffset = jumpFrame === 0 ? 3 : 20;
   } else if (jay.running) {
     img = assets.jayRunSheet;
     sx = (Math.floor(jay.animTimer / 80) % 4) * 106;

@@ -327,7 +327,10 @@ function muzzleOf(a: Actor): { x: number; y: number } {
       : { dx: 65, dy: 92 };
     return { x: a.x + a.face * m.dx, y: a.feetY - m.dy };
   }
-  const h = a.pose === 'crouch' || a.pose === 'aimCrouch' ? 72 : 84;
+  // Prata em pé mirando: sprite ancorado 11px acima (pés na linha do
+  // chão, ver drawActor) — a pistola sobe junto. Agachado segue 72.
+  const h = a.pose === 'crouch' || a.pose === 'aimCrouch' ? 72
+    : a.kind === 'prata' ? 95 : 84;
   return { x: a.x + a.face * 54, y: a.feetY - h };
 }
 function chestOf(a: Actor): { x: number; y: number } {
@@ -1631,8 +1634,15 @@ function drawActor(
     if (a.kind === 'prata' || a.kind === 'jay') {
       const img = a.kind === 'prata' ? assets.prataIdle : assets.jayCrouch;
       if (!imgOk(img)) { drawSilhouette(ctx, a, camX); return; }
+      // Âncora medida no bbox alfa do sprite girado: sem o deslocamento
+      // o corpo caía inteiro ao lado da posição física (Jay centro
+      // ∓57px, base 29–33px abaixo dos pés; Prata ∓69px, 41–44px).
+      // Deslocar a origem põe o centro do corpo sobre `x` e a base
+      // na linha do chão, nos dois lados.
+      const deadShiftX = a.kind === 'jay' ? 57 : 69;
+      const deadShiftY = a.kind === 'jay' ? 35 : 46;
       ctx.save();
-      ctx.translate(x, feet - 4);
+      ctx.translate(x + a.face * deadShiftX, feet - deadShiftY);
       ctx.rotate(a.face > 0 ? -Math.PI / 2 : Math.PI / 2);
       ctx.imageSmoothingEnabled = false;
       ctx.drawImage(img, 0, 0, 108, 135, -52, -131, 105, 131);
@@ -1745,10 +1755,16 @@ function drawActor(
     const idle = imgOk(assets.prataIdle) ? assets.prataIdle : null;
     if (!idle) { drawSilhouette(ctx, a, camX); return; }
     const crouch = a.pose === 'crouch' || a.pose === 'aimCrouch';
-    drawFrame(ctx, idle, 0, 108, 135, x, feet, 131, a.face, crouch ? -6 : 0, a.flash);
+    // Folha idle antiga (108×135, bbox alfa y9–119): com sink 0 os pés
+    // ficavam 11px abaixo da linha do chão e o topo a feet-96, contra
+    // feet-109/+2 da corrida e feet-111/+2 do Palito parado. Sink -11
+    // põe os pés em ~feet+0 e o topo em feet-107. Agachado mantém o
+    // -6 de sempre (cabeça a feet-102 atrás da cobertura, como aprovado).
+    drawFrame(ctx, idle, 0, 108, 135, x, feet, 131, a.face, crouch ? -6 : -11, a.flash);
     if (a.pose === 'aim' || a.pose === 'aimCrouch') {
-      // pistola na mão estendida (o sprite idle não tem arma)
-      const gy = feet - (crouch ? 72 : 84);
+      // pistola na mão estendida (o sprite idle não tem arma);
+      // em pé a arma sobe os mesmos 11px do sprite (muzzleOf idem)
+      const gy = feet - (crouch ? 72 : 95);
       ctx.save();
       ctx.translate(x, 0);
       ctx.scale(a.face, 1);
@@ -1847,7 +1863,12 @@ function drawActor(
     }
     const img = a.pose === 'crouch' ? assets.jayCrouch : assets.jayIdle;
     if (!imgOk(img)) { drawSilhouette(ctx, a, camX); return; }
-    drawFrame(ctx, img, 0, 108, 135, x, feet, 131, a.face, 0, a.flash);
+    // Mesma folha antiga do Prata (bbox alfa y9–119): sink 0 afundava
+    // os pés 11px abaixo do chão (topo parada feet-96 contra feet-118
+    // da folha de tiro; agachada feet-73 contra feet-84 do tiro
+    // agachado). Sink -11: pés ~feet+0, parada feet-107, agachada
+    // feet-84 — casando com as folhas novas.
+    drawFrame(ctx, img, 0, 108, 135, x, feet, 131, a.face, -11, a.flash);
     return;
   }
 
@@ -1917,12 +1938,16 @@ function drawActor(
   }
 
   if ((a.pose === 'crouch' || a.pose === 'aimCrouch') && down) {
-    // guard_down frame 0 = ajoelhado atrás da cobertura
+    // guard_down frame 0 = ajoelhado atrás da cobertura. Bbox alfa
+    // x[-58,+28]/cabeça -24 em relação a `x` (em pé: x[-32,+46]/+3):
+    // sem o deslocamento o corpo teleportava ~21px para trás ao
+    // agachar. (Hoje o Dente nunca assume esta pose; âncora preventiva.)
     ctx.save();
     if (a.face < 0) { ctx.translate(x, 0); ctx.scale(-1, 1); ctx.translate(-x, 0); }
     ctx.imageSmoothingEnabled = false;
     if (a.flash > 0) ctx.filter = 'brightness(2.1) saturate(0.35)';
-    ctx.drawImage(down, 0, 0, 260, 158, x - 130, feet - 158, 260, 158);
+    // +21 constante: dentro do espelho (face<0) ele vira -21 no mundo
+    ctx.drawImage(down, 0, 0, 260, 158, x - 130 + 21, feet - 158, 260, 158);
     ctx.restore();
     ctx.imageSmoothingEnabled = true;
   } else if (walk) {
