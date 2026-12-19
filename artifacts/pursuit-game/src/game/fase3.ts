@@ -148,28 +148,34 @@ interface Particle { x: number; y: number; vx: number; vy: number; life: number;
 
 interface Cover { x: number; w: number; h: number; kind: 'pneus' | 'muro' | 'mureta' | 'muretaLarga' | 'bloco' | 'destrocos' }
 
-// Coberturas de Tamaré: pneus pixel art da Fase 2 (150×70, mantidos a
-// pedido do Cris) e, no lugar das reaproveitadas, muretas quebradas e
-// blocos de concreto das ruínas — mesmas posições e hitboxes de antes
-// (120×120 e 190×83), só a identidade visual muda.
+// Coberturas de Tamaré: pneus pixel art da Fase 2 (mantidos a pedido
+// do Cris) e, no lugar das reaproveitadas, muretas quebradas e blocos
+// de concreto das ruínas. `h` é a altura do TOPO DESENHADO acima do
+// chão — a hitbox casa com o desenho, sem parede invisível acima do
+// sprite (antes mureta/bloco tinham h=120 com topo desenhado a
+// 106/103,5px). Mureta e bloco afundados no chão a pedido do Cris
+// (2026-12-19): topo a 92px — Jay em pé (topo da cabeça a 107px)
+// mostra a cabeça inteira e o pescoço acima do muro; abaixada (topo
+// a 84px) some atrás e segue protegida. O sprite é desenhado no
+// tamanho natural, só enterrado (ver drawCover), sem achatar.
 export const FASE3_COVERS: Cover[] = [
-  { x: 280, w: 150, h: 70, kind: 'pneus' },
+  { x: 280, w: 150, h: 68, kind: 'pneus' },
   { x: 500, w: 150, h: 76, kind: 'muro' },
-  { x: 720, w: 120, h: 120, kind: 'mureta' },
+  { x: 720, w: 120, h: 92, kind: 'mureta' },
   { x: 940, w: 150, h: 64, kind: 'destrocos' },
-  { x: 1160, w: 150, h: 70, kind: 'pneus' },
+  { x: 1160, w: 150, h: 68, kind: 'pneus' },
   { x: 1380, w: 150, h: 76, kind: 'muro' },
-  { x: 1600, w: 120, h: 120, kind: 'bloco' },
+  { x: 1600, w: 120, h: 92, kind: 'bloco' },
   { x: 1820, w: 150, h: 64, kind: 'destrocos' },
-  { x: 2040, w: 190, h: 83, kind: 'muretaLarga' },
+  { x: 2040, w: 190, h: 72, kind: 'muretaLarga' },
   // trecho 2 (ruínas) e trecho 3 (flanco): mesma linguagem de cobertura
-  { x: 2260, w: 150, h: 70, kind: 'pneus' },
+  { x: 2260, w: 150, h: 68, kind: 'pneus' },
   { x: 2480, w: 150, h: 76, kind: 'muro' },
-  { x: 2700, w: 120, h: 120, kind: 'mureta' },
+  { x: 2700, w: 120, h: 92, kind: 'mureta' },
   { x: 2920, w: 150, h: 64, kind: 'destrocos' },
-  { x: 3140, w: 150, h: 70, kind: 'pneus' },
-  { x: 3360, w: 120, h: 120, kind: 'bloco' },
-  { x: 3560, w: 190, h: 83, kind: 'muretaLarga' },
+  { x: 3140, w: 150, h: 68, kind: 'pneus' },
+  { x: 3360, w: 120, h: 92, kind: 'bloco' },
+  { x: 3560, w: 190, h: 72, kind: 'muretaLarga' },
 ];
 
 const WORLD_MIN = 90;
@@ -1593,6 +1599,13 @@ function drawMuzzleFlash3(
   ctx.restore();
 }
 
+// Ângulo do clarão pela pose (mira da Jay p/ cima/diagonal/baixo)
+function muzzleAngle(a: Actor): number {
+  return a.pose === 'aimUp' || a.pose === 'jumpUp' ? -Math.PI / 2
+    : a.pose === 'aimDiag' ? -Math.PI / 4
+    : a.pose === 'jumpDown' ? Math.PI / 2 : 0;
+}
+
 // Fallback só enquanto o sprite carrega (silhueta escura no tamanho certo)
 function drawSilhouette(ctx: CanvasRenderingContext2D, a: Actor, camX: number): void {
   const x = a.x - camX;
@@ -2261,7 +2274,9 @@ function drawBackdrop3(ctx: CanvasRenderingContext2D, s: Fase3State): void {
   layer(0.42, GROUND_Y + 10, 80, 205, 'rgba(74,60,50,0.97)', 47, true);
 }
 
-function drawCover(ctx: CanvasRenderingContext2D, c: Cover, camX: number, assets: Fase3DrawAssets): void {
+// Sombra da cobertura: desenhada no mundo, ATRÁS dos atores (a
+// cobertura em si vai sempre na frente deles — ver drawFase3).
+function drawCoverShadow(ctx: CanvasRenderingContext2D, c: Cover, camX: number): void {
   const cx = c.x - camX;
   if (cx + c.w < -30 || cx > CANVAS_W + 30) return;
   // sombra longa do entardecer no chão (como na Fase 2, mais quente)
@@ -2269,6 +2284,11 @@ function drawCover(ctx: CanvasRenderingContext2D, c: Cover, camX: number, assets
   ctx.beginPath();
   ctx.ellipse(cx + c.w / 2 + 16, GROUND_Y + 4, c.w / 2 + 30, 7, 0, 0, Math.PI * 2);
   ctx.fill();
+}
+
+function drawCover(ctx: CanvasRenderingContext2D, c: Cover, camX: number, assets: Fase3DrawAssets): void {
+  const cx = c.x - camX;
+  if (cx + c.w < -30 || cx > CANVAS_W + 30) return;
 
   const img = c.kind === 'pneus' ? assets.coverPneus
     : c.kind === 'mureta' ? assets.coverMureta
@@ -2276,8 +2296,22 @@ function drawCover(ctx: CanvasRenderingContext2D, c: Cover, camX: number, assets
     : c.kind === 'bloco' ? assets.coverBloco
     : null;
   if (imgOk(img)) {
+    // Sprite no tamanho natural de exibição, só ENTERRADO: mureta e
+    // bloco afundam 14/11,5px p/ o topo desenhado ficar a 92px do
+    // chão (cabeça da Jay em pé, a 107px, aparece inteira acima;
+    // Cris, 2026-12-19). Sem achatar o sprite aprovado: a parte
+    // enterrada é recortada na linha do chão (+2, base de sempre).
+    const sprite = c.kind === 'pneus' ? { h: 70, sink: 0 }
+      : c.kind === 'mureta' ? { h: 120, sink: 14 }
+      : c.kind === 'bloco' ? { h: 120, sink: 11.5 }
+      : { h: 83, sink: 0 }; // muretaLarga
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(cx - 4, 0, c.w + 8, GROUND_Y + 2);
+    ctx.clip();
     ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(img, cx, GROUND_Y - c.h + 2, c.w, c.h);
+    ctx.drawImage(img, cx, GROUND_Y - sprite.h + 2 + sprite.sink, c.w, sprite.h);
+    ctx.restore();
     ctx.imageSmoothingEnabled = true;
     return;
   }
@@ -2677,7 +2711,9 @@ function drawWorld3(ctx: CanvasRenderingContext2D, s: Fase3State, assets: Fase3D
     ctx.fill();
   }
 
-  for (const c of FASE3_COVERS) drawCover(ctx, c, camX, assets);
+  // Só as sombras aqui: o corpo das coberturas é desenhado depois
+  // dos atores, sempre na frente deles (drawFase3).
+  for (const c of FASE3_COVERS) drawCoverShadow(ctx, c, camX);
 
 }
 
@@ -2689,7 +2725,44 @@ export function drawFase3(ctx: CanvasRenderingContext2D, s: Fase3State, assets: 
   }
   drawWorld3(ctx, s, assets);
 
-  // Granada: marcador telegrafado + arco
+  // Coberturas SEMPRE em primeiro plano, em qualquer pose — em pé,
+  // andando, atirando, abaixada, rolando — como as coberturas
+  // frontais da Fase 2 (Cris, 2026-12-19: em pé a Jay ficava NA
+  // FRENTE da mureta e só abaixada aparecia atrás; a troca de camada
+  // por pose acabou). Quem atira de trás de uma cobertura tem o
+  // clarão segurado no ator e desenhado UMA vez por cima dela abaixo
+  // (clarão duplo corrigido em ba51bc7, mantido).
+  const behindCover = new Set<Actor>();
+  for (const a of [s.capanga, s.dente, s.prata, s.jay, s.palito, ...s.enemies]) {
+    if (a.muzzle <= 0) continue;
+    const m = muzzleOf(a);
+    const near = activeCovers(s).some((c) => Math.abs(c.x + c.w / 2 - a.x) < 95
+      || (m.x >= c.x - 24 && m.x <= c.x + c.w + 24 && m.y > GROUND_Y - c.h - 24));
+    if (near) behindCover.add(a);
+  }
+
+  // Atores (capanga caído da negociação; Dente só no confronto)
+  const showDente = s.dente.x < 3950;
+  const draw = (a: Actor) => drawActor(ctx, a, camX, assets, s.act, behindCover.has(a));
+  if (s.act === 'intro' || s.act === 'tiroteio') draw(s.capanga);
+  for (const e of s.enemies) draw(e);
+  if (showDente) draw(s.dente);
+  draw(s.prata);
+  const blink = s.invuln > 0.15 && Math.floor(s.time * 14) % 2 === 0;
+  if (!(blink && s.activeHero === 'palito')) draw(s.palito);
+  if (!(blink && s.activeHero === 'jay')) draw(s.jay);
+
+  // Coberturas por cima de todos os personagens, sempre
+  for (const c of FASE3_COVERS) drawCover(ctx, c, camX, assets);
+  // clarão ÚNICO de quem atira atrás da cobertura, por cima dela,
+  // no ângulo da mira (cima/diagonal/baixo inclusos)
+  for (const a of behindCover) {
+    const m = muzzleOf(a);
+    drawMuzzleFlash3(ctx, m.x - camX, m.y, a.face, muzzleAngle(a));
+  }
+
+  // Granada: marcador telegrafado + arco (por cima das coberturas,
+  // p/ o aviso nunca sumir atrás de uma mureta)
   if (s.grenade) {
     const g = s.grenade;
     const pulse = 0.45 + Math.sin(s.time * 14) * 0.3;
@@ -2701,39 +2774,6 @@ export function drawFase3(ctx: CanvasRenderingContext2D, s: Fase3State, assets: 
     ctx.beginPath(); ctx.arc(g.x - camX, g.y, 6, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#c33';
     ctx.fillRect(g.x - camX - 2, g.y - 9, 4, 4);
-  }
-
-  // Cobertura em primeiro plano sobre quem está agachado atrás dela
-  // (pernas somem atrás do objeto, como nas coberturas frontais da Fase 2)
-  const frontCovers = new Set<Cover>();
-  const behindCover = new Set<Actor>();
-  for (const a of [s.prata, s.jay, s.palito, ...s.enemies]) {
-    if (a.pose !== 'crouch' && a.pose !== 'aimCrouch' && a.pose !== 'crouchShoot' && a.pose !== 'prone') continue;
-    const cover = activeCovers(s).find((c) => Math.abs(c.x + c.w / 2 - a.x) < 95);
-    if (cover) { frontCovers.add(cover); behindCover.add(a); }
-  }
-
-  // Atores (capanga caído da negociação; Dente só no confronto).
-  // Quem está atrás da cobertura frontal tem o clarão segurado aqui e
-  // desenhado UMA vez por cima dela abaixo — antes o clarão saía nos
-  // dois lugares (duplo, Cris 2026-12-19; na mira p/ cima/diagonal o
-  // segundo ainda saía horizontal, sem o ângulo da mira).
-  const showDente = s.dente.x < 3950;
-  const draw = (a: Actor) => drawActor(ctx, a, camX, assets, s.act, behindCover.has(a));
-  if (s.act === 'intro' || s.act === 'tiroteio') draw(s.capanga);
-  for (const e of s.enemies) draw(e);
-  if (showDente) draw(s.dente);
-  draw(s.prata);
-  const blink = s.invuln > 0.15 && Math.floor(s.time * 14) % 2 === 0;
-  if (!(blink && s.activeHero === 'palito')) draw(s.palito);
-  if (!(blink && s.activeHero === 'jay')) draw(s.jay);
-
-  for (const c of frontCovers) drawCover(ctx, c, camX, assets);
-  // clarão ÚNICO de quem atira atrás da cobertura, por cima dela
-  for (const a of behindCover) {
-    if (a.muzzle <= 0) continue;
-    const m = muzzleOf(a);
-    drawMuzzleFlash3(ctx, m.x - camX, m.y, a.face);
   }
 
   // Projéteis (mesmo desenho da Fase 1: rastro + brilho + núcleo laranja)
