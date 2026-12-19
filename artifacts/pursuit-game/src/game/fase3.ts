@@ -34,10 +34,13 @@
 // Cris; muretas quebradas e bloco de concreto em SPRITES pixel art
 // bem desenhados como os covers da Fase 2, pedido do Cris; muros e
 // destroços das ruínas) e HUD/balão/cartões seguem os padrões da Fase 2. Personagens
-// novos são DERIVADOS das folhas existentes com recolor que preserva a
-// pele (mesma técnica do convidado online): inimigos/capanga da folha do
-// guarda, Dente do guarda em roxo
-// escuro com sobretudo desenhado atrás e o dente de ouro. O PALITO
+// CAPANGAS DO DENTE ganharam folhas próprias em 2026-12-19 (pedido do
+// Cris: são bandidos, não os guardas da Fase 2) — duas variantes de
+// balaclava VERMELHA surrada e braçadeira vermelha: um largo de
+// escopeta serrada e um magro de pistola, roupa rasgada/remendada,
+// alternados entre os inimigos (inclusive telhado e flanco). Só o
+// Dente segue derivado da folha do guarda em roxo escuro, com
+// sobretudo desenhado atrás e o dente de ouro. O PALITO
 // ganhou folhas próprias em 2026-12-18 (pedido do Cris, conforme o
 // livro: magro e esbugalhado, olhos que não param, mãos de graxa,
 // alicate/fios no cinto, colete remendado, rifle improvisado) no
@@ -96,6 +99,7 @@ interface Actor {
   muzzle: number; // ms restantes do clarão
   flash: number;  // ms restantes do flash de dano
   mag?: number;     // munição própria (Jay/Palito jogáveis)
+  variant?: 0 | 1;  // capanga: 0 largo/escopeta, 1 magro/pistola
   reserve?: number;
 }
 
@@ -217,6 +221,7 @@ function makeEnemy(
 ): Enemy {
   return {
     ...actor('inimigo', x, roof ? ROOF_Y : GROUND_Y),
+    variant: (id % 2) as 0 | 1, // alterna largo/escopeta e magro/pistola
     face: roof ? -1 : (role === 'flank' ? 1 : -1), pose: 'crouch', id, hp, roof,
     phase: 'hide', timer: 1 + id * 0.37, entered: true, role, advanceTo,
   };
@@ -227,7 +232,7 @@ export function createFase3State(skipIntro = false): Fase3State {
     act: 'intro', actT: 0, time: 0,
     camera: { x: 150 }, shake: 0,
     prata: actor('prata', 565), jay: actor('jay', 445), palito: actor('palito', 280),
-    dente: actor('dente', 980), capanga: actor('capanga', 905), kadu: actor('kadu', 0),
+    dente: actor('dente', 980), capanga: { ...actor('capanga', 905), variant: 0 as const }, kadu: actor('kadu', 0),
     enemies: [], bullets: [], particles: [],
     hp: 100, activeHero: 'jay', mag: 6, reserve: 36, reloading: 0, shotCooldown: 0,
     shotsFired: 0, flashDone: false, tiroteioT: 0,
@@ -278,6 +283,13 @@ function muzzleOf(a: Actor): { x: number; y: number } {
   // pés; em pé mirando +72px/87px (cabeça ampliada p/ casar com a Jay).
   if (a.pose === 'prone') return { x: a.x + a.face * 88, y: a.feetY - 30 };
   if (a.kind === 'palito') return { x: a.x + a.face * 72, y: a.feetY - 87 }; // rifle
+  // capangas (folhas próprias): ponta medida do cano na pose de mira —
+  // escopeta do largo +65px/92px acima dos pés, pistola do magro +67/98
+  if (a.kind === 'inimigo' || a.kind === 'capanga') {
+    return a.variant === 1
+      ? { x: a.x + a.face * 67, y: a.feetY - 98 }
+      : { x: a.x + a.face * 65, y: a.feetY - 92 };
+  }
   const h = a.pose === 'crouch' || a.pose === 'aimCrouch' ? 72 : 84;
   return { x: a.x + a.face * 54, y: a.feetY - h };
 }
@@ -1094,8 +1106,8 @@ function resolveBullet(s: Fase3State, b: Bullet, events: Fase3Event[]): void {
 // ── Render ─────────────────────────────────────────────────────────────────
 // Mesma estética das fases 1/2: fundo sombrio de Bravuna, sprites reais
 // do Prata/Jay nos tamanhos calibrados, coberturas pixel art da Fase 2,
-// HUD/balão/cartões nos padrões existentes. Personagens novos derivados
-// das folhas do guarda/Prata com recolor que preserva a pele.
+// HUD/balão/cartões nos padrões existentes. Palito, Kadu e os capangas
+// do Dente têm folhas próprias; só o Dente segue derivado do guarda.
 
 export interface Fase3DrawAssets {
   prataIdle?: HTMLImageElement | null;
@@ -1116,6 +1128,16 @@ export interface Fase3DrawAssets {
   kaduAim?: HTMLImageElement | null;
   kaduSit?: HTMLImageElement | null;
   kaduDown?: HTMLImageElement | null;
+  capanga1Idle?: HTMLImageElement | null;
+  capanga1Run?: HTMLImageElement | null;
+  capanga1Crouch?: HTMLImageElement | null;
+  capanga1Aim?: HTMLImageElement | null;
+  capanga1Down?: HTMLImageElement | null;
+  capanga2Idle?: HTMLImageElement | null;
+  capanga2Run?: HTMLImageElement | null;
+  capanga2Crouch?: HTMLImageElement | null;
+  capanga2Aim?: HTMLImageElement | null;
+  capanga2Down?: HTMLImageElement | null;
   guardWalk?: HTMLImageElement | null;
   guardDown?: HTMLImageElement | null;
   coverPneus?: HTMLImageElement | null;
@@ -1275,8 +1297,20 @@ function drawActor(
       ctx.imageSmoothingEnabled = true;
       return;
     }
+    if (a.kind === 'inimigo' || a.kind === 'capanga') {
+      const img = a.variant === 1 ? assets.capanga2Down : assets.capanga1Down;
+      if (!imgOk(img)) { drawSilhouette(ctx, a, camX); return; }
+      // capanga*_down 520x316 exibido a 260x158, corpo inteiro no chão
+      ctx.save();
+      if (a.face < 0) { ctx.translate(x, 0); ctx.scale(-1, 1); ctx.translate(-x, 0); }
+      ctx.imageSmoothingEnabled = false;
+      if (a.flash > 0) ctx.filter = 'brightness(2.1) saturate(0.35)';
+      ctx.drawImage(img, 0, 0, 520, 316, x - 130, feet - 156, 260, 158);
+      ctx.restore();
+      ctx.imageSmoothingEnabled = true;
+      return;
+    }
     const down = a.kind === 'dente' ? tinted(assets.guardDown, 275, 0.5, 0.22)
-      : a.kind === 'capanga' ? tinted(assets.guardDown, 28, 0.78, 0.3)
       : imgOk(assets.guardDown) ? assets.guardDown : null;
     if (!down) { drawSilhouette(ctx, a, camX); return; }
     // guard_down frame 2 = caído (260×158, pés na base, como na Fase 2)
@@ -1438,9 +1472,49 @@ function drawActor(
     return;
   }
 
-  // ── Guarda derivado: inimigos, capanga, Dente ──
-  const hue = a.kind === 'dente' ? 275 : a.kind === 'capanga' ? 28 : -1;
-  const light = a.kind === 'dente' ? 0.5 : a.kind === 'capanga' ? 0.78 : 1;
+  // ── Capangas do Dente (folhas próprias, balaclava vermelha) ──
+  // Bandidos, não guardas da Fase 2: largo de escopeta serrada (0) e
+  // magro de pistola (1), mesmo tamanho de exibição do Palito
+  // (em pé 112px, mirando 118px, agachado 87px, pés na linha do chão).
+  if (a.kind === 'inimigo' || a.kind === 'capanga') {
+    const v = a.variant === 1;
+    if (a.pose === 'run') {
+      const sheet = v ? assets.capanga2Run : assets.capanga1Run;
+      if (!imgOk(sheet)) { drawSilhouette(ctx, a, camX); return; }
+      // folha 4 quadros 260x316 exibida a 152px, como a corrida do Palito
+      drawFrame(ctx, sheet, runFrame * 260, 260, 316, x, feet, 152, a.face, -5, a.flash);
+      return;
+    }
+    if (a.pose === 'aim') {
+      const img = v ? assets.capanga2Aim : assets.capanga1Aim;
+      if (!imgOk(img)) { drawSilhouette(ctx, a, camX); return; }
+      // capanga*_aim 380x316 exibido a 190x158; clarão na ponta do cano
+      ctx.save();
+      if (a.face < 0) { ctx.translate(x, 0); ctx.scale(-1, 1); ctx.translate(-x, 0); }
+      ctx.imageSmoothingEnabled = false;
+      if (a.flash > 0) ctx.filter = 'brightness(2.1) saturate(0.35)';
+      ctx.drawImage(img, 0, 0, 380, 316, x - 95, feet - 158, 190, 158);
+      ctx.restore();
+      ctx.imageSmoothingEnabled = true;
+      if (a.muzzle > 0) {
+        const m = muzzleOf(a);
+        drawMuzzleFlash3(ctx, m.x - camX, m.y, a.face);
+      }
+      return;
+    }
+    // parado / agachado atrás da cobertura (216x270, âncora do Palito)
+    const crouching = a.pose === 'crouch' || a.pose === 'aimCrouch';
+    const img = crouching
+      ? (v ? assets.capanga2Crouch : assets.capanga1Crouch)
+      : (v ? assets.capanga2Idle : assets.capanga1Idle);
+    if (!imgOk(img)) { drawSilhouette(ctx, a, camX); return; }
+    drawFrame(ctx, img, 0, 216, 270, x, feet, crouching ? 131 : 127, a.face, -12, a.flash);
+    return;
+  }
+
+  // ── Guarda derivado: só o Dente ──
+  const hue = a.kind === 'dente' ? 275 : -1;
+  const light = a.kind === 'dente' ? 0.5 : 1;
   const sat = a.kind === 'dente' ? 0.22 : 0.3;
   const walk = hue < 0
     ? (imgOk(assets.guardWalk) ? assets.guardWalk : null)

@@ -47,6 +47,16 @@ import kaduCrouchUrl from '/kadu_crouch.webp';
 import kaduAimUrl from '/kadu_aim.webp';
 import kaduSitUrl from '/kadu_sit.webp';
 import kaduDownUrl from '/kadu_down.webp';
+import capanga1IdleUrl from '/capanga1_idle.webp';
+import capanga1RunSheetUrl from '/capanga1_run_sheet.webp';
+import capanga1CrouchUrl from '/capanga1_crouch.webp';
+import capanga1AimUrl from '/capanga1_aim.webp';
+import capanga1DownUrl from '/capanga1_down.webp';
+import capanga2IdleUrl from '/capanga2_idle.webp';
+import capanga2RunSheetUrl from '/capanga2_run_sheet.webp';
+import capanga2CrouchUrl from '/capanga2_crouch.webp';
+import capanga2AimUrl from '/capanga2_aim.webp';
+import capanga2DownUrl from '/capanga2_down.webp';
 import jayThrowSheetUrl from '/jay_throw_sheet.webp';
 import rollSheetUrl from '/roll_sheet.webp';
 import jumpSheetUrl from '/jump_sheet.webp';
@@ -1341,6 +1351,16 @@ export default function Game() {
   const kaduAimImgRef = useRef<HTMLImageElement | null>(null);
   const kaduSitImgRef = useRef<HTMLImageElement | null>(null);
   const kaduDownImgRef = useRef<HTMLImageElement | null>(null);
+  const capanga1IdleImgRef = useRef<HTMLImageElement | null>(null);
+  const capanga1RunSheetImgRef = useRef<HTMLImageElement | null>(null);
+  const capanga1CrouchImgRef = useRef<HTMLImageElement | null>(null);
+  const capanga1AimImgRef = useRef<HTMLImageElement | null>(null);
+  const capanga1DownImgRef = useRef<HTMLImageElement | null>(null);
+  const capanga2IdleImgRef = useRef<HTMLImageElement | null>(null);
+  const capanga2RunSheetImgRef = useRef<HTMLImageElement | null>(null);
+  const capanga2CrouchImgRef = useRef<HTMLImageElement | null>(null);
+  const capanga2AimImgRef = useRef<HTMLImageElement | null>(null);
+  const capanga2DownImgRef = useRef<HTMLImageElement | null>(null);
   const jayThrowSheetImgRef = useRef<HTMLImageElement | null>(null);
   const rollSheetImgRef = useRef<HTMLImageElement | null>(null);
   const jumpSheetImgRef = useRef<HTMLImageElement | null>(null);
@@ -3305,6 +3325,16 @@ export default function Game() {
     loadImageWithRetry(kaduAimUrl, (img) => { kaduAimImgRef.current = img; });
     loadImageWithRetry(kaduSitUrl, (img) => { kaduSitImgRef.current = img; });
     loadImageWithRetry(kaduDownUrl, (img) => { kaduDownImgRef.current = img; });
+    loadImageWithRetry(capanga1IdleUrl, (img) => { capanga1IdleImgRef.current = img; });
+    loadImageWithRetry(capanga1RunSheetUrl, (img) => { capanga1RunSheetImgRef.current = img; });
+    loadImageWithRetry(capanga1CrouchUrl, (img) => { capanga1CrouchImgRef.current = img; });
+    loadImageWithRetry(capanga1AimUrl, (img) => { capanga1AimImgRef.current = img; });
+    loadImageWithRetry(capanga1DownUrl, (img) => { capanga1DownImgRef.current = img; });
+    loadImageWithRetry(capanga2IdleUrl, (img) => { capanga2IdleImgRef.current = img; });
+    loadImageWithRetry(capanga2RunSheetUrl, (img) => { capanga2RunSheetImgRef.current = img; });
+    loadImageWithRetry(capanga2CrouchUrl, (img) => { capanga2CrouchImgRef.current = img; });
+    loadImageWithRetry(capanga2AimUrl, (img) => { capanga2AimImgRef.current = img; });
+    loadImageWithRetry(capanga2DownUrl, (img) => { capanga2DownImgRef.current = img; });
     loadImageWithRetry(jayThrowSheetUrl, (img) => { jayThrowSheetImgRef.current = img; });
 
     loadImageWithRetry(rollSheetUrl, (img) => { rollSheetImgRef.current = img; });
@@ -8012,6 +8042,16 @@ export default function Game() {
           kaduAim: kaduAimImgRef.current,
           kaduSit: kaduSitImgRef.current,
           kaduDown: kaduDownImgRef.current,
+          capanga1Idle: capanga1IdleImgRef.current,
+          capanga1Run: capanga1RunSheetImgRef.current,
+          capanga1Crouch: capanga1CrouchImgRef.current,
+          capanga1Aim: capanga1AimImgRef.current,
+          capanga1Down: capanga1DownImgRef.current,
+          capanga2Idle: capanga2IdleImgRef.current,
+          capanga2Run: capanga2RunSheetImgRef.current,
+          capanga2Crouch: capanga2CrouchImgRef.current,
+          capanga2Aim: capanga2AimImgRef.current,
+          capanga2Down: capanga2DownImgRef.current,
           guardWalk: guardWalkSheetImgRef.current,
           guardDown: guardDownSheetImgRef.current,
           coverPneus: coverPneusImgRef.current,
