@@ -1803,10 +1803,20 @@ function drawActor(
     if (a.pose === 'jumpUp') { drawJaySheet(assets.jayJumpUp, 0, 380); return; }
     if (a.pose === 'jumpDown') { drawJaySheet(assets.jayJumpDown, 0, 380); return; }
     if (a.pose === 'jump') {
-      // folha de pulo das fases 1/2 (424×150, 4 quadros): sobe/cai
+      // folha de pulo das fases 1/2 (424×150) tem DOIS quadros de
+      // 212×150 — subida (vy<0) e descida — como o drawJay da Fase 2
+      // recorta. Recortar em 4 fatias de 106 cortava o corpo ao meio
+      // (subida deslocada p/ a esquerda, descida com metade do corpo).
       if (!imgOk(assets.jayJump)) { drawJaySheet(assets.jayJumpShoot, 0, 380); return; }
-      const frame = (a.vy ?? 0) < -120 ? 1 : (a.vy ?? 0) > 240 ? 3 : 2;
-      drawFrame(ctx, assets.jayJump, frame * 106, 106, 150, x, feet, 152, a.face, 0, a.flash);
+      const frame = (a.vy ?? 0) < 0 ? 0 : 1;
+      // âncora pelo centro do tronco medido na folha (exibição a
+      // 135px, como na Fase 2): subida −3px e descida −20px em
+      // relação ao centro do quadro. Deslocar o centro de desenho
+      // pelo mesmo tanto (espelhado com o rosto) põe o tronco sobre
+      // a posição física nos dois quadros: pulando reto ela sobe e
+      // desce na mesma vertical, sem salto lateral no ápice.
+      const anchor = frame === 0 ? 3 : 20;
+      drawFrame(ctx, assets.jayJump, frame * 212, 212, 150, x + a.face * anchor, feet, 135, a.face, 0, a.flash);
       return;
     }
     if (a.pose === 'roll') {
