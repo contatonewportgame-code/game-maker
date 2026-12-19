@@ -48,12 +48,6 @@ import palitoCrouchUrl from '/palito_crouch.webp';
 import palitoAimUrl from '/palito_aim.webp';
 import palitoProneUrl from '/palito_prone.webp';
 import palitoDownUrl from '/palito_down.webp';
-import kaduIdleUrl from '/kadu_idle.webp';
-import kaduRunSheetUrl from '/kadu_run_sheet.webp';
-import kaduCrouchUrl from '/kadu_crouch.webp';
-import kaduAimUrl from '/kadu_aim.webp';
-import kaduSitUrl from '/kadu_sit.webp';
-import kaduDownUrl from '/kadu_down.webp';
 import capanga1IdleUrl from '/capanga1_idle.webp';
 import capangamIdleUrl from '/capangam_idle.webp';
 import capangapIdleUrl from '/capangap_idle.webp';
@@ -1364,12 +1358,6 @@ export default function Game() {
   const palitoAimImgRef = useRef<HTMLImageElement | null>(null);
   const palitoProneImgRef = useRef<HTMLImageElement | null>(null);
   const palitoDownImgRef = useRef<HTMLImageElement | null>(null);
-  const kaduIdleImgRef = useRef<HTMLImageElement | null>(null);
-  const kaduRunSheetImgRef = useRef<HTMLImageElement | null>(null);
-  const kaduCrouchImgRef = useRef<HTMLImageElement | null>(null);
-  const kaduAimImgRef = useRef<HTMLImageElement | null>(null);
-  const kaduSitImgRef = useRef<HTMLImageElement | null>(null);
-  const kaduDownImgRef = useRef<HTMLImageElement | null>(null);
   const capanga1IdleImgRef = useRef<HTMLImageElement | null>(null);
   const capangamIdleImgRef = useRef<HTMLImageElement | null>(null);
   const capangapIdleImgRef = useRef<HTMLImageElement | null>(null);
@@ -2379,21 +2367,12 @@ export default function Game() {
         case 'explosion': playHit(0.9); break;
         case 'estalo': playPlim(0.5); break;
         case 'silence': stopBeat(); break; // silêncio depois do tiro no Dente
-        case 'flash': stopBeat(); break;
         case 'reload': playPlim(0.3); break;
         case 'empty': playPlim(0.45); break;
         case 'swap': playPlim(0.4); break;
         case 'death': stopBeat(); playDeath(); break;
         case 'finish': stopBeat(); break;
       }
-    }
-    // música volta depois do flash (combate); chegada/libertação ficam
-    // no silêncio do galpão
-    const f3 = fase3Ref.current;
-    if (f3 && f3.act === 'tiroteio' && events.includes('flash') === false && f3.flashDone
-      && !menuMutedRef.current) {
-      // startBeat é idempotente via _beatOn; só religa se estava parado
-      startBeat();
     }
   };
 
@@ -3350,12 +3329,6 @@ export default function Game() {
     loadImageWithRetry(palitoAimUrl, (img) => { palitoAimImgRef.current = img; });
     loadImageWithRetry(palitoProneUrl, (img) => { palitoProneImgRef.current = img; });
     loadImageWithRetry(palitoDownUrl, (img) => { palitoDownImgRef.current = img; });
-    loadImageWithRetry(kaduIdleUrl, (img) => { kaduIdleImgRef.current = img; });
-    loadImageWithRetry(kaduRunSheetUrl, (img) => { kaduRunSheetImgRef.current = img; });
-    loadImageWithRetry(kaduCrouchUrl, (img) => { kaduCrouchImgRef.current = img; });
-    loadImageWithRetry(kaduAimUrl, (img) => { kaduAimImgRef.current = img; });
-    loadImageWithRetry(kaduSitUrl, (img) => { kaduSitImgRef.current = img; });
-    loadImageWithRetry(kaduDownUrl, (img) => { kaduDownImgRef.current = img; });
     loadImageWithRetry(capanga1IdleUrl, (img) => { capanga1IdleImgRef.current = img; });
     loadImageWithRetry(capangamIdleUrl, (img) => { capangamIdleImgRef.current = img; });
     loadImageWithRetry(capangapIdleUrl, (img) => { capangapIdleImgRef.current = img; });
@@ -8081,12 +8054,6 @@ export default function Game() {
           palitoAim: palitoAimImgRef.current,
           palitoProne: palitoProneImgRef.current,
           palitoDown: palitoDownImgRef.current,
-          kaduIdle: kaduIdleImgRef.current,
-          kaduRun: kaduRunSheetImgRef.current,
-          kaduCrouch: kaduCrouchImgRef.current,
-          kaduAim: kaduAimImgRef.current,
-          kaduSit: kaduSitImgRef.current,
-          kaduDown: kaduDownImgRef.current,
           capanga1Idle: capanga1IdleImgRef.current,
           capangamIdle: capangamIdleImgRef.current,
           capangapIdle: capangapIdleImgRef.current,

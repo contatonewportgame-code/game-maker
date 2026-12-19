@@ -46,17 +46,17 @@
 // ganhou folhas próprias em 2026-12-18 (pedido do Cris, conforme o
 // livro: magro e esbugalhado, olhos que não param, mãos de graxa,
 // alicate/fios no cinto, colete remendado, rifle improvisado) no
-// mesmo pixel art e tamanho do Prata/Jay. O KADU também ganhou folhas
-// próprias em 2026-12-18 (braços cruzados, cigarro artesanal no canto
-// da boca, ex-força especial de olhar pesado); ele aparece na memória
-// do Prata e os sprites ficam no repositório para uso futuro, fora do
-// fluxo da fase. Folha própria para o Dente fica para outra rodada.
+// mesmo pixel art e tamanho do Prata/Jay. Os sprites do KADU ficam
+// no repositório para uso futuro, fora do fluxo da fase (a cena de
+// lembrança do treino foi removida a pedido do Cris em 2026-12-19:
+// aparecia do nada no meio do jogo e atrapalhava). Folha própria
+// para o Dente fica para outra rodada.
 //
 // Regras do Cris aplicadas: cenas com linha do tempo nomeada, poses
 // dedicadas, clarão de disparo, respiro/diálogo entre batidas, ordem causal
 // (fala/mira antes do tiro, projétil sai da arma e acerta antes da reação),
 // animações fluidas sem teleporte nem corte de câmera (reposicionamento só
-// sob fade completo do flashback), personagens no tamanho de exibição do
+// em reposicionamentos de checkpoint), personagens no tamanho de exibição do
 // Prata/Jay (~130-160px), pés na linha do chão, opacos.
 
 import type { Keys } from './types';
@@ -66,7 +66,6 @@ import { CANVAS_H, CANVAS_W, GROUND_Y } from './constants';
 export type Fase3Act =
   | 'intro'         // caixas de texto de contexto (padrão da Fase 2)
   | 'tiroteio'      // cobertura jogável
-  | 'flash'         // flash do treino com o Kadu (sobre o tiroteio)
   | 'dente'         // cena automática: o Prata mata o Dente (único tiro dele)
   | 'fuga'          // silêncio + corrida para o beco
   | 'fim'           // cartão de fim de fase
@@ -74,7 +73,7 @@ export type Fase3Act =
 
 export type Fase3Event =
   | 'shot' | 'enemyShot' | 'jayShot' | 'hit' | 'playerHit' | 'grenade'
-  | 'explosion' | 'estalo' | 'silence' | 'flash' | 'reload' | 'empty' | 'swap'
+  | 'explosion' | 'estalo' | 'silence' | 'reload' | 'empty' | 'swap'
   | 'death' | 'finish';
 
 export interface Fase3Input {
@@ -92,7 +91,7 @@ type Pose = 'stand' | 'crouch' | 'prone' | 'run' | 'aim' | 'aimCrouch' | 'dead' 
   // Jay estilo Metal Slug (2026-12-19): mira manual, pulo e rolamento
   | 'runShoot' | 'aimUp' | 'aimDiag' | 'crouchShoot'
   | 'jump' | 'jumpShoot' | 'jumpUp' | 'jumpDown' | 'roll';
-type Kind = 'prata' | 'jay' | 'palito' | 'dente' | 'capanga' | 'inimigo' | 'kadu';
+type Kind = 'prata' | 'jay' | 'palito' | 'dente' | 'capanga' | 'inimigo';
 
 interface Actor {
   kind: Kind;
@@ -111,6 +110,7 @@ interface Actor {
   aim?: 'front' | 'up' | 'diag' | 'down';
   rollT?: number;      // segundos restantes do giro atual
   rollDir?: 1 | -1;
+  rollSpeed?: number;  // px/s atual do giro (desacelera ao soltar, como o Prata)
   crouchT?: number;    // tempo abaixada (abaixar estabelecido ≠ rolar)
   diag?: boolean;      // plantada mirando na diagonal
   prevDir?: number;
@@ -192,7 +192,6 @@ export interface Fase3State {
   palito: Actor;
   dente: Actor;
   capanga: Actor;
-  kadu: Actor;
   enemies: Enemy[];
   bullets: Bullet[];
   particles: Particle[];
@@ -203,7 +202,6 @@ export interface Fase3State {
   reloading: number;     // segundos restantes
   shotCooldown: number;
   shotsFired: number;
-  flashDone: boolean;
   tiroteioT: number;
   grenade: { x: number; y: number; tx: number; t: number; dur: number; sx: number; sy: number } | null;
   grenadeTimer: number;
@@ -253,10 +251,10 @@ export function createFase3State(skipIntro = false): Fase3State {
     act: 'intro', actT: 0, time: 0,
     camera: { x: 150 }, shake: 0,
     prata: actor('prata', 565), jay: actor('jay', 445), palito: actor('palito', 280),
-    dente: actor('dente', 980), capanga: { ...actor('capanga', 905), weapon: 0 as const }, kadu: actor('kadu', 0),
+    dente: actor('dente', 980), capanga: { ...actor('capanga', 905), weapon: 0 as const },
     enemies: [], bullets: [], particles: [],
     hp: 100, activeHero: 'jay', mag: 12, reserve: 36, reloading: 0, shotCooldown: 0,
-    shotsFired: 0, flashDone: false, tiroteioT: 0,
+    shotsFired: 0, tiroteioT: 0,
     grenade: null, grenadeTimer: 10,
     segment: 1, flankWarned: false, flankTimer: 0, flankSpawned: false,
     invuln: 0, dialogue: null, objective: '', beatsFired: new Set(),
@@ -307,14 +305,16 @@ function muzzleOf(a: Actor): { x: number; y: number } {
   // Jay Metal Slug: ponta do cano medida em cada folha nova, já com
   // as pernas encurtadas p/ casar com a Jay antiga (exibição 190×158,
   // pés na base) — corrida +51/77, cima +23/138, diagonal +43/127,
-  // abaixada +58/65, pulo +65/78, pulo cima +38/119, pulo baixo +54/21
+  // abaixada +58/65, pulo +65/90, pulo cima +38/131, pulo baixo +54/33
+  // (folhas de pulo subidas 24px na arte c/ ponta da bota reconstruída:
+  // o sprite cortava reto na borda inferior — Cris, 2026-12-19)
   if (a.kind === 'jay') {
     const m = a.pose === 'aimUp' ? { dx: 23, dy: 138 }
       : a.pose === 'aimDiag' ? { dx: 43, dy: 127 }
       : a.pose === 'crouchShoot' ? { dx: 58, dy: 65 }
-      : a.pose === 'jumpShoot' ? { dx: 65, dy: 78 }
-      : a.pose === 'jumpUp' ? { dx: 38, dy: 119 }
-      : a.pose === 'jumpDown' ? { dx: 54, dy: 21 }
+      : a.pose === 'jumpShoot' ? { dx: 65, dy: 90 }
+      : a.pose === 'jumpUp' ? { dx: 38, dy: 131 }
+      : a.pose === 'jumpDown' ? { dx: 54, dy: 33 }
       : a.pose === 'runShoot' ? { dx: 51, dy: 77 }
       : null;
     if (m) return { x: a.x + a.face * m.dx, y: a.feetY - m.dy };
@@ -372,8 +372,8 @@ function spawnTrecho(s: Fase3State, seg: 1 | 2 | 3): void {
     ];
   } else if (seg === 2) {
     s.enemies = [
-      // atirador no telhado do prédio desmoronado: trava o avanço e só
-      // o rifle do Palito alcança da cobertura (a pistola da Jay, não)
+      // atirador no telhado do prédio desmoronado: a Jay resolve
+      // chegando perto e atirando na diagonal/pulando, ou passa sob fogo
       makeEnemy(8, 2280, 2, true),
       // capangas avançando de cobertura em cobertura
       makeEnemy(3, 2160, 3, false, 'advance', 1995),
@@ -392,7 +392,7 @@ function spawnTrecho(s: Fase3State, seg: 1 | 2 | 3): void {
 
 const TRECHO_OBJETIVO: Record<1 | 2 | 3, string> = {
   1: 'Jay: ←→ anda atirando (Z) · ↑ cima · parado ↑+→ diagonal · ↓ abaixa e atira · Espaço pula · C Palito',
-  2: 'Ruínas: telhado só o rifle do Palito alcança (C) · granada: troque de cobertura!',
+  2: 'Ruínas: telhado — chegue perto e mire na diagonal · granada: troque de cobertura!',
   3: 'Segure a frente e olhe a retaguarda · C troca Jay ⇄ Palito',
 };
 
@@ -455,7 +455,7 @@ function advanceTrecho(s: Fase3State, seg: 2 | 3): void {
   spawnTrecho(s, seg);
   s.objective = TRECHO_OBJETIVO[seg];
   if (seg === 2) {
-    say(s, 'Jay', 'Telhado! Só o rifle do Palito alcança — troca (C) e deita ele!', 3.2);
+    say(s, 'Jay', 'Telhado! Chego perto e resolvo na diagonal!', 3.2);
   } else {
     say(s, 'Palito', 'Encurralando o Dente… mas olha a retaguarda, Jay!', 3);
   }
@@ -480,14 +480,13 @@ function setupDente(s: Fase3State): void {
 // (&act=chegada|libertacao|kadu, dos atos removidos, caem no trecho 3)
 export function debugWarpFase3(s: Fase3State, act: string): void {
   if (act === 'tiroteio') { setupTrecho(s, 1); return; }
-  if (act === 'trecho2') { s.flashDone = true; setupTrecho(s, 2); return; }
+  if (act === 'trecho2') { setupTrecho(s, 2); return; }
   if (act === 'trecho3' || act === 'kadu' || act === 'chegada' || act === 'libertacao') {
-    s.flashDone = true; setupTrecho(s, 3); return;
+    setupTrecho(s, 3); return;
   }
   if (act === 'dente') {
     setupTrecho(s, 3);
     s.enemies = [];
-    s.flashDone = true;
     s.flankSpawned = true;
     s.prata.x = 3520; s.prata.pose = 'crouch'; s.prata.face = 1;
     s.jay.x = 3310; s.jay.pose = 'aimCrouch'; s.jay.face = 1;
@@ -511,7 +510,7 @@ export function updateFase3(
   s.actT += dt;
   s.shake = Math.max(0, s.shake - dt * 26);
   s.invuln = Math.max(0, s.invuln - dt);
-  for (const a of [s.prata, s.jay, s.palito, s.dente, s.capanga, s.kadu, ...s.enemies]) {
+  for (const a of [s.prata, s.jay, s.palito, s.dente, s.capanga, ...s.enemies]) {
     a.muzzle = Math.max(0, a.muzzle - dt * 1000);
     a.flash = Math.max(0, a.flash - dt * 1000);
   }
@@ -524,7 +523,6 @@ export function updateFase3(
   switch (s.act) {
     case 'intro': updateIntro(s, input); break;
     case 'tiroteio': updateTiroteio(s, input, dt, events); break;
-    case 'flash': updateFlash(s, dt, events); break;
     case 'dente': updateDente(s, input, dt, events); break;
     case 'fuga': updateFuga(s, dt, events); break;
     case 'fim':
@@ -553,7 +551,7 @@ export function updateFase3(
 
   // Câmera: segue quem importa no ato com o movimento normal (sem corte);
   // na troca Jay⇄Palito ela desliza até o novo ativo, nunca corta.
-  const focus = s.act === 'tiroteio' || s.act === 'flash' ? activeActor(s).x
+  const focus = s.act === 'tiroteio' ? activeActor(s).x
     : s.act === 'dente' ? s.prata.x - 30
     : s.prata.x;
   const target = Math.max(0, Math.min(WORLD_MAX - CANVAS_W, focus - CANVAS_W * 0.40));
@@ -652,9 +650,9 @@ function damagePlayer(s: Fase3State, dmg: number, events: Fase3Event[], who: Act
 // Jay Metal Slug (Cris, 2026-12-19): mira MANUAL e dinâmica — anda
 // atirando, mira p/ cima, diagonal plantada, abaixada atira, pula e
 // rola como nas outras fases. Alcance da pistola encurtado p/ 430px:
-// nem pulando da trava do beco ela alcança o atirador do telhado
-// (trecho 2: 544px da boca da arma; trecho 3: 468px da posição
-// inicial) — telhado continua sendo trabalho do rifle do Palito.
+// da posição inicial ela não alcança o atirador do telhado, mas
+// avançando até perto dele a diagonal/pulo resolve — e passar sob
+// fogo também avança: o Palito é opção (C), nunca obrigação.
 // Carregador maior (12) e recarga mais rápida p/ não travar o ritmo.
 const HERO_PROFILE = {
   jay:    { speed: 245, crouchSpeed: 95,  range: 430,  magSize: 12, reloadTime: 0.9, cooldown: 0.24 },
@@ -662,15 +660,19 @@ const HERO_PROFILE = {
 } as const;
 
 // Física do pulo/rolamento nas MESMAS medidas das fases anteriores
-// (constants.ts a 60 passos/s: GRAVITY 0.55px/quadro², JUMP_FORCE
-// -13px/quadro, ROLL_SPEED 12px/quadro, ROLL_DURATION 190ms).
+// (constants.ts/physics.ts a 60 passos/s: GRAVITY 0.55px/quadro²,
+// JUMP_FORCE -13px/quadro; rolamento manual ↓+direção do Prata
+// jogável da Fase 1, updatePlayer: giro de 450ms na velocidade de
+// corrida PLAYER_SPEED 6,5px/quadro = 390px/s, desacelerando
+// ×0,97/quadro ao soltar a direção — NÃO é o ROLL_SPEED 12/190ms
+// do shift, que era o que deixava o giro da Jay rápido demais).
 const JAY_GRAVITY = 0.55 * 60 * 60;   // 1980 px/s²
 const JAY_JUMP_VY = -13 * 60;         // -780 px/s (ápice ~154px)
-const JAY_ROLL_SPEED = 12 * 60;       // 720 px/s
-const JAY_ROLL_TIME = 0.19;           // um toque = um giro
+const JAY_ROLL_SPEED = 6.5 * 60;      // 390 px/s, igual ao Prata da Fase 1
+const JAY_ROLL_TIME = 0.45;           // 450ms por giro, igual ao Prata da Fase 1
 
 function resetJayMotion(p: Actor): void {
-  p.vy = 0; p.aim = 'front'; p.rollT = 0; p.rollDir = 1;
+  p.vy = 0; p.aim = 'front'; p.rollT = 0; p.rollDir = 1; p.rollSpeed = JAY_ROLL_SPEED;
   p.crouchT = 0; p.diag = false;
   p.prevDir = 0; p.prevDown = false; p.prevSpace = false;
 }
@@ -781,14 +783,20 @@ function updateJayCombat(
       p.rollDir = dir as 1 | -1;
       p.face = dir as 1 | -1;
       p.rollT = JAY_ROLL_TIME;
+      p.rollSpeed = JAY_ROLL_SPEED;
     }
-    moveX((p.rollDir ?? 1) * JAY_ROLL_SPEED);
+    // mesma desaceleração do Prata (physics.ts): segurando a direção
+    // mantém 6,5px/quadro; soltando, vx *= 0,97 por quadro
+    if (dir === p.rollDir) p.rollSpeed = JAY_ROLL_SPEED;
+    else p.rollSpeed = (p.rollSpeed ?? JAY_ROLL_SPEED) * Math.pow(0.97, dt * 60);
+    moveX((p.rollDir ?? 1) * (p.rollSpeed ?? JAY_ROLL_SPEED));
     p.pose = 'roll';
     p.aim = 'front';
     p.anim += dt * 30;
     if ((p.rollT ?? 0) <= 0) {
       if (k.down && dir === p.rollDir) {
         p.rollT = JAY_ROLL_TIME; // segurado: emenda o próximo giro
+        p.rollSpeed = JAY_ROLL_SPEED;
       } else {
         p.rollT = 0;
         p.crouchT = k.down ? 0.2 : 0; // sai abaixada se ↓ segue segurado
@@ -857,6 +865,7 @@ function updateJayCombat(
       p.rollDir = dir as 1 | -1;
       p.face = dir as 1 | -1;
       p.rollT = JAY_ROLL_TIME - dt; // este quadro já é o 1º do giro
+      p.rollSpeed = JAY_ROLL_SPEED;
       p.crouchT = 0;
       moveX(dir * JAY_ROLL_SPEED);
       p.pose = 'roll';
@@ -971,7 +980,7 @@ function updateTiroteio(s: Fase3State, input: Fase3Input, dt: number, events: Fa
     syncAmmoHud(s, inc);
     events.push('swap');
     s.objective = inc.kind === 'jay'
-      ? TRECHO_OBJETIVO[1]
+      ? TRECHO_OBJETIVO[s.segment]
       : 'Palito: rifle longe e lento · ↓ deitado atira · C troca p/ Jay';
     say(s, inc.kind === 'jay' ? 'Jay' : 'Palito',
       inc.kind === 'jay' ? 'Comigo! Perto e rápido!' : 'Eco na mira… longe, mas certeiro.', 1.8);
@@ -991,30 +1000,14 @@ function updateTiroteio(s: Fase3State, input: Fase3Input, dt: number, events: Fa
   // quem ficou atrás vigia a retaguarda no trecho 3 (o flanco vem de lá)
   inactive.face = s.segment === 3 && s.flankSpawned && inactive.x < p.x ? -1 : 1;
 
-  // Limite de avanço por trecho: ninguém pula o encontro correndo.
-  // Nos trechos 2 e 3, o atirador do telhado trava o beco — a pistola
-  // da Jay (430px) não alcança nem pulando da trava, o rifle sim.
-  const aliveNow = s.enemies.some((e) => e.phase !== 'dead');
-  const farSniper = s.enemies.find((e) => (e.id === 8 || e.id === 12) && e.phase !== 'dead');
-  const maxX = s.segment === 1 ? (aliveNow ? 1480 : 1680)
-    : s.segment === 2 ? (farSniper ? 1680 : aliveNow ? 2520 : 2770)
-    : farSniper ? 2760
-    : aliveNow || !s.flankSpawned ? 3600 : 3680;
-  if (farSniper && p.x >= maxX - 4 && input.keys.right && s.tiroteioT > 2) {
-    say(s, 'Jay', 'Telhado! Só o rifle do Palito alcança — troca (C) e deita ele!', 2.6);
-  }
+  // Limite de avanço é só o fim de cada trecho (checkpoint seguinte /
+  // cena do Dente): nenhum encontro trava o beco. A Jay atravessa a
+  // fase toda sozinha — resolve os telhados de perto na diagonal ou
+  // passa sob fogo; o Palito (C) é opção, nunca obrigação.
+  const maxX = s.segment === 1 ? 1680 : s.segment === 2 ? 2770 : 3680;
   updateHeroCombat(s, input, dt, events, p, maxX);
   updatePrataFollow(s, dt);
 
-  // flash da memória do Prata (pensamento dele atrás da cobertura):
-  // pelo relógio ou se o trio estiver apanhando — sem mira do jogador.
-  const jayAirborne = s.jay.feetY < GROUND_Y || (s.jay.rollT ?? 0) > 0;
-  if (!s.flashDone && s.segment === 1 && !jayAirborne && (s.tiroteioT > 20 || s.hp <= 55)) {
-    s.flashDone = true;
-    setAct(s, 'flash');
-    events.push('flash');
-    return;
-  }
 
   updateEnemies(s, dt, events, p);
 
@@ -1060,16 +1053,20 @@ function updateTiroteio(s: Fase3State, input: Fase3Input, dt: number, events: Fa
     }
   }
 
-  // Transições de trecho e fim do tiroteio
+  // Transições de trecho e fim do tiroteio: limpar o trecho muda o
+  // objetivo, mas avançar não exige matar todo mundo — passar sob
+  // fogo também progride (quem ficou para trás sai de cena no trecho
+  // seguinte). O flanco do trecho 3 precisa ter entrado antes do
+  // Dente para o aviso/entrada não serem pulados correndo.
   const alive = s.enemies.some((e) => e.phase !== 'dead');
-  if (!alive && s.segment === 1) {
-    s.objective = 'Trecho limpo. Avance → pelas ruínas, com o Prata atrás';
+  if (s.segment === 1) {
+    if (!alive) s.objective = 'Trecho limpo. Avance → pelas ruínas, com o Prata atrás';
     if (p.x >= 1500) advanceTrecho(s, 2);
-  } else if (!alive && s.segment === 2) {
-    s.objective = 'Ruínas limpas. Avance →, o Dente está encurralado';
+  } else if (s.segment === 2) {
+    if (!alive) s.objective = 'Ruínas limpas. Avance →, o Dente está encurralado';
     if (p.x >= 2550) advanceTrecho(s, 3);
-  } else if (!alive && s.segment === 3 && s.flankSpawned) {
-    s.objective = 'Beco limpo. Avance → até o fim, com o Prata atrás';
+  } else if (s.segment === 3 && s.flankSpawned) {
+    if (!alive) s.objective = 'Beco limpo. Avance → até o fim, com o Prata atrás';
     if (p.x >= 3560 && s.prata.x >= p.x - 460) {
       setupDente(s);
       say(s, '', 'O tiroteio parou. Passos lentos do outro lado da parede…', 3);
@@ -1117,7 +1114,7 @@ function playerShoot(s: Fase3State, events: Fase3Event[], p: Actor): void {
   if (inRange.length === 0) {
     const far = s.enemies.some((e) => e.phase !== 'dead' && Math.abs(e.x - p.x) <= 1500);
     if (far && p.kind === 'jay') {
-      say(s, 'Jay', 'Longe demais pra minha pistola… troca pro Palito (C), o rifle alcança!', 2.4);
+      say(s, 'Jay', 'Longe demais pra minha pistola… chego mais perto!', 2.4);
     } else {
       say(s, '', 'Nenhum alvo à vista — avance entre as coberturas (→).', 1.6);
     }
@@ -1230,19 +1227,6 @@ function updateGrenade(s: Fase3State, dt: number, events: Fase3Event[], hurt: bo
       say(s, hero.kind === 'jay' ? 'Palito' : 'Jay', 'Eu falei pra sair daí!', 2);
     }
   }
-}
-
-// Flash do treino com o Kadu (túnel vazio, sépia): memória do Prata
-// atrás da cobertura — o que ele lembra antes de precisar atirar.
-function updateFlash(s: Fase3State, dt: number, events: Fase3Event[]): void {
-  void dt; void events;
-  beat(s, 'flash-1', 0.4, () => say(s, 'Kadu (memória)', 'Respira. Mira no peito, nunca na cabeça. Cê não é sniper.', 3.4));
-  beat(s, 'flash-2', 3.6, () => say(s, 'Kadu (memória)', 'E nunca hesita. Se levantar arma, é pra usar. Se não usar, vai morrer.', 3.4));
-  beat(s, 'flash-fim', 6.8, () => {
-    setAct(s, 'tiroteio');
-    s.objective = TRECHO_OBJETIVO[1];
-    say(s, 'Prata', '(respira… fica atrás dela…)', 2.2);
-  });
 }
 
 // Cena automática do Dente (decisão do Cris): sai o controle do
@@ -1461,7 +1445,7 @@ function resolveBullet(s: Fase3State, b: Bullet, events: Fase3Event[]): void {
 // ── Render ─────────────────────────────────────────────────────────────────
 // Mesma estética das fases 1/2: fundo sombrio de Bravuna, sprites reais
 // do Prata/Jay nos tamanhos calibrados, coberturas pixel art da Fase 2,
-// HUD/balão/cartões nos padrões existentes. Palito, Kadu e os capangas
+// HUD/balão/cartões nos padrões existentes. Palito e os capangas
 // do Dente têm folhas próprias; só o Dente segue derivado do guarda.
 
 export interface Fase3DrawAssets {
@@ -1486,12 +1470,6 @@ export interface Fase3DrawAssets {
   palitoAim?: HTMLImageElement | null;
   palitoProne?: HTMLImageElement | null;
   palitoDown?: HTMLImageElement | null;
-  kaduIdle?: HTMLImageElement | null;
-  kaduRun?: HTMLImageElement | null;
-  kaduCrouch?: HTMLImageElement | null;
-  kaduAim?: HTMLImageElement | null;
-  kaduSit?: HTMLImageElement | null;
-  kaduDown?: HTMLImageElement | null;
   capanga1Idle?: HTMLImageElement | null;
   capanga1Run?: HTMLImageElement | null;
   capanga1Crouch?: HTMLImageElement | null;
@@ -1670,18 +1648,6 @@ function drawActor(
       ctx.imageSmoothingEnabled = false;
       if (a.flash > 0) ctx.filter = 'brightness(2.1) saturate(0.35)';
       ctx.drawImage(assets.palitoDown, 0, 0, 520, 316, x - 130, feet - 156, 260, 158);
-      ctx.restore();
-      ctx.imageSmoothingEnabled = true;
-      return;
-    }
-    if (a.kind === 'kadu') {
-      if (!imgOk(assets.kaduDown)) { drawSilhouette(ctx, a, camX); return; }
-      // kadu_down 520x316 exibido a 260x158, corpo inteiro no chao
-      ctx.save();
-      if (a.face < 0) { ctx.translate(x, 0); ctx.scale(-1, 1); ctx.translate(-x, 0); }
-      ctx.imageSmoothingEnabled = false;
-      if (a.flash > 0) ctx.filter = 'brightness(2.1) saturate(0.35)';
-      ctx.drawImage(assets.kaduDown, 0, 0, 520, 316, x - 130, feet - 156, 260, 158);
       ctx.restore();
       ctx.imageSmoothingEnabled = true;
       return;
@@ -1875,34 +1841,6 @@ function drawActor(
     return;
   }
 
-  // ── Kadu (folhas próprias, mesmo tamanho do Prata/Jay/Palito) ──
-  if (a.kind === 'kadu') {
-    if (a.pose === 'run') {
-      if (!imgOk(assets.kaduRun)) { drawSilhouette(ctx, a, camX); return; }
-      // folha 4 quadros 212x316, pistola no coldre, exibida a 160px
-      drawFrame(ctx, assets.kaduRun, runFrame * 212, 212, 316, x, feet, 160, a.face, 0, a.flash);
-      return;
-    }
-    if (a.pose === 'aim') {
-      if (!imgOk(assets.kaduAim)) { drawSilhouette(ctx, a, camX); return; }
-      // kadu_aim 380x316 exibido a 190x158; clarão na ponta da pistola
-      ctx.save();
-      if (a.face < 0) { ctx.translate(x, 0); ctx.scale(-1, 1); ctx.translate(-x, 0); }
-      ctx.imageSmoothingEnabled = false;
-      if (a.flash > 0) ctx.filter = 'brightness(2.1) saturate(0.35)';
-      ctx.drawImage(assets.kaduAim, 0, 0, 380, 316, x - 95, feet - 156, 190, 158);
-      ctx.restore();
-      ctx.imageSmoothingEnabled = true;
-      if (a.muzzle > 0) drawMuzzleFlash3(ctx, x + a.face * 52, feet - 92, a.face);
-      return;
-    }
-    // parado de braços cruzados/cigarro, agachado ou aimCrouch:
-    // 216x270 exibidos a 131px, como o idle do Prata/Jay/Palito
-    const img = a.pose === 'crouch' || a.pose === 'aimCrouch' ? assets.kaduCrouch : assets.kaduIdle;
-    if (!imgOk(img)) { drawSilhouette(ctx, a, camX); return; }
-    drawFrame(ctx, img, 0, 216, 270, x, feet, 131, a.face, 0, a.flash);
-    return;
-  }
 
   // ── Capangas do Dente (folhas próprias, balaclava vermelha) ──
   // Bandidos, não guardas da Fase 2: corpo largo, arma variando
@@ -2744,7 +2682,7 @@ export function drawFase3(ctx: CanvasRenderingContext2D, s: Fase3State, assets: 
 
   // Atores (capanga caído da negociação; Dente só no confronto)
   const showDente = s.dente.x < 3950;
-  if (s.act === 'intro' || s.act === 'tiroteio' || s.act === 'flash') drawActor(ctx, s.capanga, camX, assets, s.act);
+  if (s.act === 'intro' || s.act === 'tiroteio') drawActor(ctx, s.capanga, camX, assets, s.act);
   for (const e of s.enemies) drawActor(ctx, e, camX, assets, s.act);
   if (showDente) drawActor(ctx, s.dente, camX, assets, s.act);
   drawActor(ctx, s.prata, camX, assets, s.act);
@@ -2848,35 +2786,13 @@ export function drawFase3(ctx: CanvasRenderingContext2D, s: Fase3State, assets: 
 
   if (s.act !== 'intro') { drawHUD3(ctx, s); drawDialogue3(ctx, s); }
 
-  // Flash do Kadu: túnel vazio em sépia escura sobre a cena congelada
-  if (s.act === 'flash') {
-    ctx.fillStyle = 'rgba(16,12,8,0.92)';
-    ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
-    ctx.strokeStyle = 'rgba(150,110,60,0.40)';
-    ctx.lineWidth = 3;
-    for (let i = 0; i < 5; i++) {
-      const inset = i * 46;
-      ctx.strokeRect(60 + inset, 40 + inset * 0.55, CANVAS_W - 120 - inset * 2, CANVAS_H - 110 - inset);
-    }
-    ctx.lineWidth = 1;
-    const kadu: Actor = { ...s.kadu, x: CANVAS_W * 0.62, feetY: GROUND_Y - 26, face: -1, pose: 'aim' };
-    const prataFlash: Actor = { ...s.prata, x: CANVAS_W * 0.36, feetY: GROUND_Y - 26, face: 1, pose: 'aim' };
-    drawActor(ctx, kadu, 0, assets, s.act);
-    drawActor(ctx, prataFlash, 0, assets, s.act);
-    ctx.textAlign = 'center';
-    ctx.fillStyle = 'rgba(232,200,122,0.9)';
-    ctx.font = 'bold 14px monospace';
-    ctx.fillText('— memória: o túnel de treino —', CANVAS_W / 2, 66);
-    ctx.textAlign = 'left';
-    drawDialogue3(ctx, s);
-  }
 
   if (s.act === 'intro') drawIntro3(ctx, s);
   if (s.act === 'fim' || s.act === 'gameover') drawEndPanel(ctx, s);
 }
 
 function drawHUD3(ctx: CanvasRenderingContext2D, s: Fase3State): void {
-  if (s.act === 'flash' || s.act === 'dente' || s.act === 'fuga') {
+  if (s.act === 'dente' || s.act === 'fuga') {
     // sem painel de combate; só o objetivo no rodapé
     if (s.objective) {
       ctx.font = 'bold 11px monospace';
@@ -2952,7 +2868,7 @@ function drawDialogue3(ctx: CanvasRenderingContext2D, s: Fase3State): void {
   const speaker = who.startsWith('Jay') ? s.jay
     : who.startsWith('Palito') ? s.palito
     : who.startsWith('Dente') ? s.dente
-    : who.startsWith('Kadu') ? null // memória: pílula de narração
+    : who === '' ? null // narração: pílula discreta no rodapé
     : s.prata;
   ctx.font = 'bold 12px monospace';
   const lines = wrapText(ctx, t(text), 400);
@@ -2960,7 +2876,7 @@ function drawDialogue3(ctx: CanvasRenderingContext2D, s: Fase3State): void {
   const h = 18 + lines.length * 17;
 
   if (!speaker) {
-    // Narração/memória: pílula discreta no rodapé, sem balão
+    // Narração: pílula discreta no rodapé, sem balão
     const bx = CANVAS_W / 2 - w / 2;
     const by = CANVAS_H - h - 44;
     ctx.fillStyle = 'rgba(10,13,24,0.88)';
