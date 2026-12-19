@@ -205,6 +205,7 @@ export interface Fase3State {
   crianca: Actor;
   kaduDone: boolean;      // galpão limpo → cena de sentar nos corpos
   kaduSitT: number;       // relógio da cena final do interlúdio
+  kaduSeatedT: number;    // tempo já sentado sobre os corpos
   liberStep: number;      // próxima interação da libertação (0..5)
   interactT: number;      // trava de movimento durante uma interação
   childLift: number;      // 0..1 criança levantando com a mão do Prata
@@ -264,7 +265,7 @@ export function createFase3State(skipAbertura = false): Fase3State {
     senhor: { ...actor('senhor', 1935), face: -1, pose: 'sit', hue: 220 },
     menina: { ...actor('menina', 2200), face: -1, pose: 'sit', scale: 0.78, hue: 320 },
     crianca: { ...actor('crianca', 2410), face: -1, pose: 'sit', scale: 0.6, hue: 55 },
-    kaduDone: false, kaduSitT: 0,
+    kaduDone: false, kaduSitT: 0, kaduSeatedT: 0,
     liberStep: 0, interactT: 0, childLift: 0, freedCount: 0,
   };
   s.prata.pose = 'aimCrouch'; s.prata.face = 1;
@@ -365,13 +366,16 @@ function setupTiroteio(s: Fase3State, fromCheckpoint = false): void {
   s.tiroteioT = 0; s.invuln = 1;
   s.rearSpawned = false; s.wave2Spawned = false;
   s.triggerHeld = true; // Espaço segurado da cena não vira tiro
+  // Dente fora de cena até o confronto (na vinda da negociação ele
+  // recuou para x=1260, fora da janela da câmera; sem isto ficava
+  // parado em pose de corrida no meio do tiroteio, ao lado do 1º guarda)
+  s.dente.x = 2400;
   if (fromCheckpoint) {
     // Jay ativa no muro, Prata agachado nos pneus atrás dela,
     // Palito deitado com o rifle na cobertura anterior
     s.jay.x = 565; s.jay.feetY = GROUND_Y; s.jay.pose = 'aimCrouch'; s.jay.face = 1;
     s.prata.x = 355; s.prata.feetY = GROUND_Y; s.prata.pose = 'crouch'; s.prata.face = 1;
     s.palito.x = 280; s.palito.feetY = GROUND_Y; s.palito.pose = 'prone'; s.palito.face = 1;
-    s.dente.x = 2400; // fora de cena até o confronto
     s.camera.x = 200;
   }
   s.capanga.x = 890; s.capanga.pose = 'dead'; s.capanga.face = -1;
@@ -412,7 +416,7 @@ function setupKadu(s: Fase3State): void {
   s.hp = 100; s.kadu.mag = 6; s.kadu.reserve = Math.max(s.kadu.reserve ?? 0, 24);
   s.mag = 6; s.reserve = s.kadu.reserve;
   s.reloading = 0; s.grenade = null; s.invuln = 1;
-  s.kaduDone = false; s.kaduSitT = 0;
+  s.kaduDone = false; s.kaduSitT = 0; s.kaduSeatedT = 0;
   s.triggerHeld = true;
   s.kadu = actor('kadu', 272); // atrás do caixote (centro 305)
   s.kadu.pose = 'crouch'; s.kadu.face = 1;
@@ -1052,14 +1056,17 @@ function updateDente(s: Fase3State, input: Fase3Input, dtRaw: number, events: Fa
   const jayMark = prataMark - 190;
   const palitoMark = prataMark - 320;
 
-  // Jay e Palito recuam para as marcas de contenção e ficam lá
-  if (t < 3.2) {
-    moveToward(s.jay, jayMark, 210, dt);
-    moveToward(s.palito, palitoMark, 190, dt);
-  } else {
-    s.jay.pose = 'crouch'; s.jay.face = 1; // contida, arma baixa, sem intervir
-    s.palito.pose = 'prone'; s.palito.face = 1;
-  }
+  // Jay e Palito vão até as marcas de contenção e ficam lá, vendo de
+  // longe (livro). Sem relógio cortando: quem foi deixado atrás no
+  // tiroteio (ex.: Palito deitado nos pneus a fase toda) alcança a
+  // marca a pé, correndo mais se estiver longe — antes o corte em
+  // 3,2s congelava o companheiro fora da tela e ele sumia da cena.
+  const jayArrived = moveToward(s.jay, jayMark,
+    Math.abs(jayMark - s.jay.x) > 620 ? 330 : 210, dt);
+  if (jayArrived) { s.jay.pose = 'crouch'; s.jay.face = 1; } // contida, arma baixa
+  const palitoArrived = moveToward(s.palito, palitoMark,
+    Math.abs(palitoMark - s.palito.x) > 620 ? 330 : 190, dt);
+  if (palitoArrived) { s.palito.pose = 'prone'; s.palito.face = 1; }
   // Dente avança lento como um espectro até a distância do duelo
   if (t >= 0.4 && t < 3.4) {
     const arrived = moveToward(dente, prataMark + 285, 92, dt);
@@ -1139,22 +1146,27 @@ function updateKadu(s: Fase3State, input: Fase3Input, dt: number, events: Fase3E
     }
     return;
   }
-  // cena final do interlúdio (linha do tempo nomeada)
+  // cena final do interlúdio (linha do tempo nomeada): anda até a
+  // pilha de corpos (2050) e só senta NELA — o último guarda pode
+  // cair de longe (alcance 640: de x=980 em diante) e o corte antigo
+  // em 3,2s sentava o Kadu no meio do galpão, flutuando 42px acima
+  // do chão (elevação do sprite sobre a pilha) e fora da pilha.
   s.kaduSitT += dt;
-  const t = s.kaduSitT;
-  if (t < 3.2) {
-    const arrived = moveToward(k, 2050, 170, dt);
-    if (arrived) { k.pose = 'sit'; k.face = -1; }
+  if (k.pose !== 'sit') {
+    const arrived = moveToward(k, 2050, 240, dt); // passo normal dele
+    if (arrived) { k.pose = 'sit'; k.face = -1; s.kaduSeatedT = 0; }
+  } else {
+    s.kaduSeatedT += dt;
+    if (s.kaduSeatedT >= 0.4 && !s.beatsFired.has('kadu-senta')) {
+      s.beatsFired.add('kadu-senta');
+      say(s, '', 'Kadu sentou sobre os três corpos. Limpou o sangue das mãos na calça, sem pressa.', 3.6);
+    }
+    if (s.kaduSeatedT >= 4.6 && s.fadeDir === 0) {
+      s.fadeDir = 1; s.fadeNext = 'chegada';
+    }
   }
-  if (t >= 3.2 && k.pose !== 'sit') { k.pose = 'sit'; k.face = -1; }
-  if (t >= 3.6 && !s.beatsFired.has('kadu-senta')) {
-    s.beatsFired.add('kadu-senta');
-    say(s, '', 'Kadu sentou sobre os três corpos. Limpou o sangue das mãos na calça, sem pressa.', 3.6);
-  }
-  if (t >= 7.4 && s.fadeDir === 0) {
-    s.fadeDir = 1; s.fadeNext = 'chegada';
-  }
-  if (input.confirm && t > 1 && s.fadeDir === 0) {
+  // pular a cena (com 1s de graça p/ o toque do último tiro não pular)
+  if (input.confirm && s.kaduSitT > 1 && s.fadeDir === 0) {
     s.fadeDir = 1; s.fadeNext = 'chegada';
   }
 }
