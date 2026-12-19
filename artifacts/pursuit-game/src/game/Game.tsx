@@ -35,6 +35,13 @@ import guardDownSheetUrl from '/guard_down_sheet.webp';
 import jayActionSheetUrl from '/jay_action_sheet.webp';
 import guardKillSheetUrl from '/guard_kill_sheet.webp';
 import jayShootSheetUrl from '/jay_shoot_sheet.webp';
+import jayRunShootSheetUrl from '/jay_run_shoot_sheet.webp';
+import jayAimUpUrl from '/jay_aim_up.webp';
+import jayAimDiagUrl from '/jay_aim_diag.webp';
+import jayCrouchShootUrl from '/jay_crouch_shoot.webp';
+import jayJumpShootUrl from '/jay_jump_shoot.webp';
+import jayJumpUpUrl from '/jay_jump_up.webp';
+import jayJumpDownUrl from '/jay_jump_down.webp';
 import palitoIdleUrl from '/palito_idle.webp';
 import palitoRunSheetUrl from '/palito_run_sheet.webp';
 import palitoCrouchUrl from '/palito_crouch.webp';
@@ -1344,6 +1351,13 @@ export default function Game() {
   const jayActionSheetImgRef = useRef<HTMLImageElement | null>(null);
   const guardKillSheetImgRef = useRef<HTMLImageElement | null>(null);
   const jayShootSheetImgRef = useRef<HTMLImageElement | null>(null);
+  const jayRunShootSheetImgRef = useRef<HTMLImageElement | null>(null);
+  const jayAimUpImgRef = useRef<HTMLImageElement | null>(null);
+  const jayAimDiagImgRef = useRef<HTMLImageElement | null>(null);
+  const jayCrouchShootImgRef = useRef<HTMLImageElement | null>(null);
+  const jayJumpShootImgRef = useRef<HTMLImageElement | null>(null);
+  const jayJumpUpImgRef = useRef<HTMLImageElement | null>(null);
+  const jayJumpDownImgRef = useRef<HTMLImageElement | null>(null);
   const palitoIdleImgRef = useRef<HTMLImageElement | null>(null);
   const palitoRunSheetImgRef = useRef<HTMLImageElement | null>(null);
   const palitoCrouchImgRef = useRef<HTMLImageElement | null>(null);
@@ -3323,6 +3337,13 @@ export default function Game() {
     loadImageWithRetry(jayActionSheetUrl, (img) => { jayActionSheetImgRef.current = img; });
     loadImageWithRetry(guardKillSheetUrl, (img) => { guardKillSheetImgRef.current = img; });
     loadImageWithRetry(jayShootSheetUrl, (img) => { jayShootSheetImgRef.current = img; });
+    loadImageWithRetry(jayRunShootSheetUrl, (img) => { jayRunShootSheetImgRef.current = img; });
+    loadImageWithRetry(jayAimUpUrl, (img) => { jayAimUpImgRef.current = img; });
+    loadImageWithRetry(jayAimDiagUrl, (img) => { jayAimDiagImgRef.current = img; });
+    loadImageWithRetry(jayCrouchShootUrl, (img) => { jayCrouchShootImgRef.current = img; });
+    loadImageWithRetry(jayJumpShootUrl, (img) => { jayJumpShootImgRef.current = img; });
+    loadImageWithRetry(jayJumpUpUrl, (img) => { jayJumpUpImgRef.current = img; });
+    loadImageWithRetry(jayJumpDownUrl, (img) => { jayJumpDownImgRef.current = img; });
     loadImageWithRetry(palitoIdleUrl, (img) => { palitoIdleImgRef.current = img; });
     loadImageWithRetry(palitoRunSheetUrl, (img) => { palitoRunSheetImgRef.current = img; });
     loadImageWithRetry(palitoCrouchUrl, (img) => { palitoCrouchImgRef.current = img; });
@@ -8045,6 +8066,15 @@ export default function Game() {
           jayCrouch: jayCrouchImgRef.current,
           jayRun: jayRunSheetImgRef.current,
           jayShoot: jayShootSheetImgRef.current,
+          jayRunShoot: jayRunShootSheetImgRef.current,
+          jayAimUp: jayAimUpImgRef.current,
+          jayAimDiag: jayAimDiagImgRef.current,
+          jayCrouchShoot: jayCrouchShootImgRef.current,
+          jayJumpShoot: jayJumpShootImgRef.current,
+          jayJumpUp: jayJumpUpImgRef.current,
+          jayJumpDown: jayJumpDownImgRef.current,
+          jayJump: jayJumpSheetImgRef.current,
+          jayRoll: jayRollSheetImgRef.current,
           palitoIdle: palitoIdleImgRef.current,
           palitoRun: palitoRunSheetImgRef.current,
           palitoCrouch: palitoCrouchImgRef.current,
@@ -10507,7 +10537,7 @@ function MobileControls({
       <div
         style={{
           position: 'fixed',
-          bottom: 'calc(16vh + 100px)',
+          bottom: 'calc(16vh + 176px)',
           right: (TOUCH_RIGHT_W - 72) / 2,
           width: 72, height: 72,
           borderRadius: '50%',
@@ -10537,7 +10567,7 @@ function MobileControls({
       <div
         style={{
           position: 'fixed',
-          bottom: phase === 'fase3' ? 'calc(16vh + 186px)' : 'calc(16vh + 106px)',
+          bottom: phase === 'fase3' ? 'calc(16vh + 256px)' : 'calc(16vh + 106px)',
           right: (TOUCH_RIGHT_W - 64) / 2,
           width: 64, height: 64,
           borderRadius: '50%',
@@ -10571,6 +10601,39 @@ function MobileControls({
       )}</div>
       )}
 
+      {/* ── Botão ATIRAR (Fase 3: Z) — acima do PULAR ── */}
+      {phase === 'fase3' && (
+      <div
+        style={{
+          position: 'fixed',
+          bottom: 'calc(16vh + 96px)',
+          right: (TOUCH_RIGHT_W - 72) / 2,
+          width: 72, height: 72,
+          borderRadius: '50%',
+          background: 'rgba(120,40,25,0.88)',
+          border: '2px solid rgba(255,150,90,0.8)',
+          color: '#ffd9b0',
+          fontSize: 12,
+          fontFamily: 'monospace',
+          fontWeight: 'bold',
+          touchAction: 'none',
+          userSelect: 'none',
+          WebkitUserSelect: 'none',
+          display: 'flex', alignItems: 'center', justifyContent: 'center',
+          zIndex: 200,
+          cursor: 'pointer',
+          WebkitTapHighlightColor: 'transparent',
+        }}
+        onPointerDown={(e) => {
+          e.preventDefault();
+          e.currentTarget.setPointerCapture(e.pointerId);
+          keysRef.current.z = true;
+        }}
+        onPointerUp={(e) => { e.preventDefault(); keysRef.current.z = false; }}
+        onPointerCancel={(e) => { e.preventDefault(); keysRef.current.z = false; }}
+      >ATIRAR</div>
+      )}
+
       {/* ── Botão PULAR ── */}
       <div
         style={{
@@ -10602,7 +10665,7 @@ function MobileControls({
         }}
         onPointerUp={(e) => { e.preventDefault(); keysRef.current.space = false; }}
         onPointerCancel={(e) => { e.preventDefault(); keysRef.current.space = false; }}
-      >{phase === 'fase3' ? 'ATIRAR' : phase === 'playing' || phase === 'training' || phase === 'editor' || phase === 'fase2' ? 'PULAR' : 'SELECIONAR'}</div>
+      >{phase === 'fase3' ? 'PULAR' : phase === 'playing' || phase === 'training' || phase === 'editor' || phase === 'fase2' ? 'PULAR' : 'SELECIONAR'}</div>
     </>
   );
 }

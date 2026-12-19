@@ -141,14 +141,12 @@ const EN: Record<string, string> = {
   'O PESO DO GATILHO': 'THE WEIGHT OF THE TRIGGER',
   'Jay e Palito atiram. O Prata, atrás da cobertura,': 'Jay and Palito shoot. Prata, behind cover,',
   'nunca matou ninguém — e a mão dele treme.': 'has never killed anyone — and his hand shakes.',
-  'Sobreviva ao beco. C troca Jay ⇄ Palito:': 'Survive the alley. C swaps Jay ⇄ Palito:',
-  'o rifle dele alcança longe, mas ele é lento.': 'his rifle reaches far, but he is slow.',
+  'Sobreviva ao beco. Jay anda atirando (Z), mira': 'Survive the alley. Jay runs and guns (Z), aims',
+  'p/ cima e na diagonal; C troca p/ o rifle do Palito.': 'up and diagonal; C swaps to Palito\'s rifle.',
 
   // Fase 3 — Jay/Palito jogáveis, Prata seguindo, cena do Dente
-  'Jay: avance → entre coberturas · ↓ protege · Z atira · C troca p/ Palito (rifle longe, lento)':
-    'Jay: advance → between cover · ↓ protects · Z shoots · C swaps to Palito (long rifle, slow)',
-  'Jay/Palito atiram · Prata atrás · C troca · ↓ cobertura · Z atira':
-    'Jay/Palito shoot · Prata behind · C swaps · ↓ cover · Z shoots',
+  'Jay: ←→ anda atirando (Z) · ↑ cima · parado ↑+→ diagonal · ↓ abaixa e atira · Espaço pula · C Palito':
+    'Jay: ←→ run & gun (Z) · ↑ up · standing ↑+→ diagonal · ↓ crouch & shoot · Space jumps · C Palito',
   'Beco limpo. Avance → até o fim, com o Prata atrás':
     'Alley clear. Advance → to the end, Prata behind you',
   'Prata, fica atrás de mim e não levanta! Palito, o rifle cobre longe!':
