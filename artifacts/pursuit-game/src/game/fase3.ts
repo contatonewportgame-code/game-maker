@@ -1589,13 +1589,15 @@ function drawActor(
       if (a.muzzle > 0) drawMuzzleFlash3(ctx, x + a.face * 72, feet - 87, a.face);
       return;
     }
-    // parado / agachado / aimCrouch / reach: idle a 124px e agachado a
-    // 131px (216×270) — corpo inteiro na mesma altura da Jay em pé
-    // (topo ~feet-97, pés inteiros em feet+12, sem degrau nem corte)
+    // parado / agachado / aimCrouch / reach (216×270): ancorados pela
+    // base desenhada real dos pés na mesma linha da corrida aprovada
+    // (base ~feet+2). Idle a 127px: topo ~feet-111, mesma altura visual
+    // da corrida (~112px), sem encolher nem afundar ao parar. Agachado
+    // a 131px com a mesma âncora: base ~feet+2, topo ~feet-85.
     const crouching = a.pose === 'crouch' || a.pose === 'aimCrouch';
     const img = crouching ? assets.palitoCrouch : assets.palitoIdle;
     if (!imgOk(img)) { drawSilhouette(ctx, a, camX); return; }
-    drawFrame(ctx, img, 0, 216, 270, x, feet, crouching ? 131 : 124, a.face, -2, a.flash);
+    drawFrame(ctx, img, 0, 216, 270, x, feet, crouching ? 131 : 127, a.face, -12, a.flash);
     return;
   }
 
