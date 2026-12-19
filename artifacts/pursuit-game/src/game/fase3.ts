@@ -35,10 +35,12 @@
 // bem desenhados como os covers da Fase 2, pedido do Cris; muros e
 // destroços das ruínas) e HUD/balão/cartões seguem os padrões da Fase 2. Personagens
 // CAPANGAS DO DENTE ganharam folhas próprias em 2026-12-19 (pedido do
-// Cris: são bandidos, não os guardas da Fase 2) — duas variantes de
-// balaclava VERMELHA surrada e braçadeira vermelha: um largo de
-// escopeta serrada e um magro de pistola, roupa rasgada/remendada,
-// alternados entre os inimigos (inclusive telhado e flanco). Só o
+// Cris: são bandidos, não os guardas da Fase 2) — balaclava VERMELHA
+// surrada e braçadeira vermelha, corpo LARGO, roupa rasgada/
+// remendada, em todos os inimigos (inclusive telhado e flanco; a
+// variante magra foi rejeitada pelo Cris no mesmo dia). A ARMA varia
+// entre eles no mesmo corpo largo: escopeta serrada, pistola gasta e
+// submetralhadora improvisada, clarão na ponta de cada cano. Só o
 // Dente segue derivado da folha do guarda em roxo escuro, com
 // sobretudo desenhado atrás e o dente de ouro. O PALITO
 // ganhou folhas próprias em 2026-12-18 (pedido do Cris, conforme o
@@ -99,7 +101,7 @@ interface Actor {
   muzzle: number; // ms restantes do clarão
   flash: number;  // ms restantes do flash de dano
   mag?: number;     // munição própria (Jay/Palito jogáveis)
-  variant?: 0 | 1;  // capanga: 0 largo/escopeta, 1 magro/pistola
+  weapon?: 0 | 1 | 2; // capanga: 0 escopeta, 1 pistola, 2 submetralhadora (mesmo corpo largo)
   reserve?: number;
 }
 
@@ -221,7 +223,7 @@ function makeEnemy(
 ): Enemy {
   return {
     ...actor('inimigo', x, roof ? ROOF_Y : GROUND_Y),
-    variant: (id % 2) as 0 | 1, // alterna largo/escopeta e magro/pistola
+    weapon: (id % 3) as 0 | 1 | 2, // alterna escopeta/pistola/submetralhadora
     face: roof ? -1 : (role === 'flank' ? 1 : -1), pose: 'crouch', id, hp, roof,
     phase: 'hide', timer: 1 + id * 0.37, entered: true, role, advanceTo,
   };
@@ -232,7 +234,7 @@ export function createFase3State(skipIntro = false): Fase3State {
     act: 'intro', actT: 0, time: 0,
     camera: { x: 150 }, shake: 0,
     prata: actor('prata', 565), jay: actor('jay', 445), palito: actor('palito', 280),
-    dente: actor('dente', 980), capanga: { ...actor('capanga', 905), variant: 0 as const }, kadu: actor('kadu', 0),
+    dente: actor('dente', 980), capanga: { ...actor('capanga', 905), weapon: 0 as const }, kadu: actor('kadu', 0),
     enemies: [], bullets: [], particles: [],
     hp: 100, activeHero: 'jay', mag: 6, reserve: 36, reloading: 0, shotCooldown: 0,
     shotsFired: 0, flashDone: false, tiroteioT: 0,
@@ -283,12 +285,13 @@ function muzzleOf(a: Actor): { x: number; y: number } {
   // pés; em pé mirando +72px/87px (cabeça ampliada p/ casar com a Jay).
   if (a.pose === 'prone') return { x: a.x + a.face * 88, y: a.feetY - 30 };
   if (a.kind === 'palito') return { x: a.x + a.face * 72, y: a.feetY - 87 }; // rifle
-  // capangas (folhas próprias): ponta medida do cano na pose de mira —
-  // escopeta do largo +65px/92px acima dos pés, pistola do magro +67/98
+  // capangas (folhas próprias): ponta medida de cada cano na pose de
+  // mira — escopeta +65/92, pistola +44/92, submetralhadora +62/90
   if (a.kind === 'inimigo' || a.kind === 'capanga') {
-    return a.variant === 1
-      ? { x: a.x + a.face * 67, y: a.feetY - 98 }
-      : { x: a.x + a.face * 65, y: a.feetY - 92 };
+    const m = a.weapon === 1 ? { dx: 44, dy: 92 }
+      : a.weapon === 2 ? { dx: 62, dy: 90 }
+      : { dx: 65, dy: 92 };
+    return { x: a.x + a.face * m.dx, y: a.feetY - m.dy };
   }
   const h = a.pose === 'crouch' || a.pose === 'aimCrouch' ? 72 : 84;
   return { x: a.x + a.face * 54, y: a.feetY - h };
@@ -1133,17 +1136,38 @@ export interface Fase3DrawAssets {
   capanga1Crouch?: HTMLImageElement | null;
   capanga1Aim?: HTMLImageElement | null;
   capanga1Down?: HTMLImageElement | null;
-  capanga2Idle?: HTMLImageElement | null;
-  capanga2Run?: HTMLImageElement | null;
-  capanga2Crouch?: HTMLImageElement | null;
-  capanga2Aim?: HTMLImageElement | null;
-  capanga2Down?: HTMLImageElement | null;
+  capangapIdle?: HTMLImageElement | null;
+  capangapRun?: HTMLImageElement | null;
+  capangapCrouch?: HTMLImageElement | null;
+  capangapAim?: HTMLImageElement | null;
+  capangapDown?: HTMLImageElement | null;
+  capangamIdle?: HTMLImageElement | null;
+  capangamRun?: HTMLImageElement | null;
+  capangamCrouch?: HTMLImageElement | null;
+  capangamAim?: HTMLImageElement | null;
+  capangamDown?: HTMLImageElement | null;
   guardWalk?: HTMLImageElement | null;
   guardDown?: HTMLImageElement | null;
   coverPneus?: HTMLImageElement | null;
   coverMureta?: HTMLImageElement | null;
   coverMuretaLarga?: HTMLImageElement | null;
   coverBloco?: HTMLImageElement | null;
+}
+
+// Conjunto de folhas do capanga pela arma (mesmo corpo largo)
+function capangaSet(assets: Fase3DrawAssets, weapon: 0 | 1 | 2 | undefined) {
+  if (weapon === 1) return {
+    idle: assets.capangapIdle, run: assets.capangapRun,
+    crouch: assets.capangapCrouch, aim: assets.capangapAim, down: assets.capangapDown,
+  };
+  if (weapon === 2) return {
+    idle: assets.capangamIdle, run: assets.capangamRun,
+    crouch: assets.capangamCrouch, aim: assets.capangamAim, down: assets.capangamDown,
+  };
+  return {
+    idle: assets.capanga1Idle, run: assets.capanga1Run,
+    crouch: assets.capanga1Crouch, aim: assets.capanga1Aim, down: assets.capanga1Down,
+  };
 }
 
 type Img = HTMLImageElement | HTMLCanvasElement;
@@ -1298,9 +1322,9 @@ function drawActor(
       return;
     }
     if (a.kind === 'inimigo' || a.kind === 'capanga') {
-      const img = a.variant === 1 ? assets.capanga2Down : assets.capanga1Down;
+      const img = capangaSet(assets, a.weapon).down;
       if (!imgOk(img)) { drawSilhouette(ctx, a, camX); return; }
-      // capanga*_down 520x316 exibido a 260x158, corpo inteiro no chão
+      // capanga1_down 520x316 exibido a 260x158, corpo inteiro no chão
       ctx.save();
       if (a.face < 0) { ctx.translate(x, 0); ctx.scale(-1, 1); ctx.translate(-x, 0); }
       ctx.imageSmoothingEnabled = false;
@@ -1473,22 +1497,22 @@ function drawActor(
   }
 
   // ── Capangas do Dente (folhas próprias, balaclava vermelha) ──
-  // Bandidos, não guardas da Fase 2: largo de escopeta serrada (0) e
-  // magro de pistola (1), mesmo tamanho de exibição do Palito
-  // (em pé 112px, mirando 118px, agachado 87px, pés na linha do chão).
+  // Bandidos, não guardas da Fase 2: corpo largo, arma variando
+  // (escopeta/pistola/submetralhadora), mesmo tamanho de exibição do
+  // Palito (em pé 112px, mirando 118px, agachado 87px, pés no chão).
   if (a.kind === 'inimigo' || a.kind === 'capanga') {
-    const v = a.variant === 1;
+    const set = capangaSet(assets, a.weapon);
     if (a.pose === 'run') {
-      const sheet = v ? assets.capanga2Run : assets.capanga1Run;
+      const sheet = set.run;
       if (!imgOk(sheet)) { drawSilhouette(ctx, a, camX); return; }
       // folha 4 quadros 260x316 exibida a 152px, como a corrida do Palito
       drawFrame(ctx, sheet, runFrame * 260, 260, 316, x, feet, 152, a.face, -5, a.flash);
       return;
     }
     if (a.pose === 'aim') {
-      const img = v ? assets.capanga2Aim : assets.capanga1Aim;
+      const img = set.aim;
       if (!imgOk(img)) { drawSilhouette(ctx, a, camX); return; }
-      // capanga*_aim 380x316 exibido a 190x158; clarão na ponta do cano
+      // capanga1_aim 380x316 exibido a 190x158; clarão na ponta do cano
       ctx.save();
       if (a.face < 0) { ctx.translate(x, 0); ctx.scale(-1, 1); ctx.translate(-x, 0); }
       ctx.imageSmoothingEnabled = false;
@@ -1504,9 +1528,7 @@ function drawActor(
     }
     // parado / agachado atrás da cobertura (216x270, âncora do Palito)
     const crouching = a.pose === 'crouch' || a.pose === 'aimCrouch';
-    const img = crouching
-      ? (v ? assets.capanga2Crouch : assets.capanga1Crouch)
-      : (v ? assets.capanga2Idle : assets.capanga1Idle);
+    const img = crouching ? set.crouch : set.idle;
     if (!imgOk(img)) { drawSilhouette(ctx, a, camX); return; }
     drawFrame(ctx, img, 0, 216, 270, x, feet, crouching ? 131 : 127, a.face, -12, a.flash);
     return;
