@@ -153,10 +153,6 @@ const EN: Record<string, string> = {
     'Prata, stay behind me and keep down! Palito, cover us long!',
   'Comigo! Perto e rápido!': 'On me! Close and fast!',
   'Eco na mira… longe, mas certeiro.': 'Eco aiming… far, but sure.',
-  'O do prédio trava o beco! Só o rifle do Palito alcança — troca (C)!':
-    'The rooftop one pins the alley! Only Palito\'s rifle reaches — swap (C)!',
-  'Longe demais pra minha pistola… chego mais perto!':
-    'Too far for my pistol… I\'ll get closer!',
   'GRANADA! Sai daí, Jay!': 'GRENADE! Move, Jay!',
   'GRANADA! Eco, se mexe!': 'GRENADE! Eco, move!',
   'Retaguarda! Alguém vira pra trás!': 'Rear! Someone turn around!',
@@ -178,16 +174,16 @@ const EN: Record<string, string> = {
     'Palito: long, slow rifle · ↓ prone shoots · C swaps to Jay',
 
   // Fase 3 — tiroteio em 3 trechos (sem galpão: isso fica no livro)
-  'Ruínas: telhado — chegue perto e mire na diagonal · granada: troque de cobertura!':
-    'Ruins: rooftop — get close and aim diagonal · grenade: change cover!',
+  'Ruínas: telhado — mire na diagonal · granada: troque de cobertura!':
+    'Ruins: rooftop — aim diagonal · grenade: change cover!',
   'Segure a frente e olhe a retaguarda · C troca Jay ⇄ Palito':
     'Hold the front and watch the rear · C swaps Jay ⇄ Palito',
   'Trecho limpo. Avance → pelas ruínas, com o Prata atrás':
     'Stretch clear. Advance → through the ruins, Prata behind you',
   'Ruínas limpas. Avance →, o Dente está encurralado':
     'Ruins clear. Advance →, Dente is cornered',
-  'Telhado! Chego perto e resolvo na diagonal!':
-    'Rooftop! I\'ll get close and take him diagonal!',
+  'Telhado! Resolvo na diagonal!':
+    'Rooftop! I\'ll take him diagonal!',
   'Encurralando o Dente… mas olha a retaguarda, Jay!':
     'Cornering Dente… but watch the rear, Jay!',
   'Estão vindo por trás! Jay, cobre a retaguarda!':
