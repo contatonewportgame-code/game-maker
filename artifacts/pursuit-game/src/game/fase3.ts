@@ -1,13 +1,16 @@
 // ── Fase 3 — O PESO DO GATILHO ─────────────────────────────────────────────
 // Base: capítulo 5 de "O Preço da Ordem". Desenho aprovado por Cris em
 // 2026-12-18; núcleo e cenário aprovados no mesmo dia ("aprovado").
-// Fase completa: abertura no tiroteio → negociação em Tamaré → tiroteio
-// de cobertura controlando a JAY, alternando com o PALITO (rifle de
-// alcance bem maior, porém lento; tecla C / botão TROCAR), com o PRATA
-// seguindo atrás sem atirar → cena automática do Prata matando o Dente
-// (único tiro dele na fase, como no livro) → fuga → interlúdio jogável do
-// Kadu limpando o galpão (mira firme, sem tremor) → chegada do trio e o
-// diálogo do plano duplo → libertação dos prisioneiros sem combate.
+// Fase simplificada (filosofia do Cris, 2026-12-19: o jogo pega só a
+// parte que vira jogo; os detalhes ficam no livro): caixas de texto de
+// contexto (a negociação, sem animá-la) → tiroteio de cobertura direto,
+// controlando a JAY e alternando com o PALITO (rifle de alcance bem
+// maior, porém lento; tecla C / botão TROCAR), com o PRATA seguindo
+// atrás sem atirar → cena automática do Prata matando o Dente (único
+// tiro dele na fase, como no livro) → fuga → chegada ao galpão: Kadu
+// sentado sobre os três corpos, diálogo do plano duplo → libertação
+// dos prisioneiros sem combate. Sem negociação animada e sem ato
+// jogável do Kadu (no livro a luta dele nem é mostrada).
 //
 // Arquitetura igual à da fase 2: estado, update e render PRÓPRIOS, sem
 // importar Game.tsx/render.ts/physics.ts. O Game.tsx só entra nos pontos
@@ -51,13 +54,11 @@ import { t } from './lang';
 import { CANVAS_H, CANVAS_W, GROUND_Y } from './constants';
 
 export type Fase3Act =
-  | 'abertura'      // vinheta roteirizada no meio do tiroteio
-  | 'negociacao'    // andar até o trio + cena da troca com o Dente
+  | 'intro'         // caixas de texto de contexto (padrão da Fase 2)
   | 'tiroteio'      // cobertura jogável
   | 'flash'         // flash do treino com o Kadu (sobre o tiroteio)
   | 'dente'         // cena automática: o Prata mata o Dente (único tiro dele)
   | 'fuga'          // silêncio + corrida para o beco
-  | 'kadu'          // interlúdio jogável: Kadu limpa o galpão (mira firme)
   | 'chegada'       // trio encontra o Kadu; diálogo do plano duplo
   | 'libertacao'    // sem combate: distribuir e libertar
   | 'fim'           // cartão de fim de fase
@@ -74,6 +75,7 @@ export interface Fase3Input {
   esc: boolean;     // Esc (borda)
   reload: boolean;  // R (borda)
   swap: boolean;    // C / botão TROCAR (borda): alterna Jay ⇄ Palito
+  click?: { x: number; y: number } | null; // clique/toque (caixas da intro)
 }
 
 export type Fase3Action = 'none' | 'menu' | 'restart';
@@ -94,7 +96,7 @@ interface Actor {
   scale?: number; // exibição proporcional (criança/menina menores)
   hue?: number;   // recolor das roupas (prisioneiros variados)
   lift?: number;  // 0..1 levantando do chão (criança)
-  mag?: number;     // munição própria (Jay/Palito/Kadu jogáveis)
+  mag?: number;     // munição própria (Jay/Palito jogáveis)
   reserve?: number;
 }
 
@@ -110,7 +112,7 @@ interface Enemy extends Actor {
 interface Bullet {
   x: number; y: number; tx: number; ty: number;
   speed: number;
-  from: 'prata' | 'jay' | 'palito' | 'enemy' | 'dente' | 'kadu';
+  from: 'prata' | 'jay' | 'palito' | 'enemy' | 'dente';
   enemyId: number; // alvo (tiros do trio) ou -1
   hitPlayer: boolean;
 }
@@ -135,7 +137,7 @@ export const FASE3_COVERS: Cover[] = [
   { x: 2040, w: 190, h: 83, kind: 'muretaLarga' },
 ];
 
-// Coberturas do galpão industrial (interlúdio do Kadu): caixotes,
+// Coberturas do galpão industrial (chegada/libertação): caixotes,
 // barris e máquinas enferrujadas, na mesma escala das coberturas de rua.
 export const GALPAO_COVERS: Cover[] = [
   { x: 230, w: 150, h: 78, kind: 'caixote' },
@@ -194,7 +196,8 @@ export interface Fase3State {
   denteShotFired: boolean;
   prataShots: number;    // tiros do Prata na fase (só o do Dente: deve ser 1)
   silenceT: number;
-  checkpoint: 'tiroteio' | 'dente' | 'kadu';
+  checkpoint: 'tiroteio' | 'dente';
+  introPage: number;     // página atual das caixas de contexto
   rngState: number;
   endStats: { shots: number; hits: number };
   hits: number;
@@ -203,9 +206,6 @@ export interface Fase3State {
   senhor: Actor;
   menina: Actor;
   crianca: Actor;
-  kaduDone: boolean;      // galpão limpo → cena de sentar nos corpos
-  kaduSitT: number;       // relógio da cena final do interlúdio
-  kaduSeatedT: number;    // tempo já sentado sobre os corpos
   liberStep: number;      // próxima interação da libertação (0..5)
   interactT: number;      // trava de movimento durante uma interação
   childLift: number;      // 0..1 criança levantando com a mão do Prata
@@ -245,9 +245,9 @@ function makePrisoners(): Actor[] {
   });
 }
 
-export function createFase3State(skipAbertura = false): Fase3State {
+export function createFase3State(skipIntro = false): Fase3State {
   const s: Fase3State = {
-    act: 'abertura', actT: 0, time: 0,
+    act: 'intro', actT: 0, time: 0,
     camera: { x: 150 }, shake: 0,
     fade: 0, fadeDir: 0, fadeNext: null,
     prata: actor('prata', 565), jay: actor('jay', 445), palito: actor('palito', 280),
@@ -265,17 +265,16 @@ export function createFase3State(skipAbertura = false): Fase3State {
     senhor: { ...actor('senhor', 1935), face: -1, pose: 'sit', hue: 220 },
     menina: { ...actor('menina', 2200), face: -1, pose: 'sit', scale: 0.78, hue: 320 },
     crianca: { ...actor('crianca', 2410), face: -1, pose: 'sit', scale: 0.6, hue: 55 },
-    kaduDone: false, kaduSitT: 0, kaduSeatedT: 0,
+    introPage: 0,
     liberStep: 0, interactT: 0, childLift: 0, freedCount: 0,
   };
-  s.prata.pose = 'aimCrouch'; s.prata.face = 1;
-  s.jay.pose = 'aimCrouch'; s.jay.face = 1;
-  s.palito.pose = 'prone'; s.palito.face = 1;
   s.dente.face = -1; s.capanga.face = -1;
   s.jay.mag = 6; s.jay.reserve = 36;
   s.palito.mag = 5; s.palito.reserve = 25;
-  s.kadu.mag = 6; s.kadu.reserve = 24;
-  if (skipAbertura) setupNegociacao(s);
+  // nasce já montado no tiroteio (posições de cobertura); as caixas de
+  // contexto rodam por cima e, ao terminar, o tiroteio começa direto
+  setupTiroteio(s, true);
+  if (!skipIntro) { setAct(s, 'intro'); s.introPage = 0; }
   return s;
 }
 
@@ -308,8 +307,6 @@ function muzzleOf(a: Actor): { x: number; y: number } {
   // pés; em pé mirando +72px/87px (cabeça ampliada p/ casar com a Jay).
   if (a.pose === 'prone') return { x: a.x + a.face * 88, y: a.feetY - 30 };
   if (a.kind === 'palito') return { x: a.x + a.face * 72, y: a.feetY - 87 }; // rifle
-  // Kadu (folhas próprias): ponta da pistola medida no sprite de mira
-  if (a.kind === 'kadu') return { x: a.x + a.face * 52, y: a.feetY - 92 };
   const h = a.pose === 'crouch' || a.pose === 'aimCrouch' ? 72 : 84;
   return { x: a.x + a.face * 54, y: a.feetY - h };
 }
@@ -343,18 +340,6 @@ function setAct(s: Fase3State, act: Fase3Act): void {
 }
 
 // ── Montagens de ato (posições só mudam sob fade completo ou no início) ────
-function setupNegociacao(s: Fase3State): void {
-  setAct(s, 'negociacao');
-  s.prata = actor('prata', 150); s.prata.face = 1;
-  s.jay = actor('jay', 590); s.jay.face = -1;
-  s.palito = actor('palito', 470); s.palito.face = -1;
-  s.dente = actor('dente', 1010); s.dente.face = -1;
-  s.capanga = actor('capanga', 915); s.capanga.face = -1;
-  s.enemies = []; s.bullets = []; s.grenade = null;
-  s.objective = 'Ruínas de Tamaré — algumas horas antes. Vá até a Jay e o Palito (← →)';
-  s.camera.x = 60;
-}
-
 function setupTiroteio(s: Fase3State, fromCheckpoint = false): void {
   setAct(s, 'tiroteio');
   s.checkpoint = 'tiroteio';
@@ -366,9 +351,8 @@ function setupTiroteio(s: Fase3State, fromCheckpoint = false): void {
   s.tiroteioT = 0; s.invuln = 1;
   s.rearSpawned = false; s.wave2Spawned = false;
   s.triggerHeld = true; // Espaço segurado da cena não vira tiro
-  // Dente fora de cena até o confronto (na vinda da negociação ele
-  // recuou para x=1260, fora da janela da câmera; sem isto ficava
-  // parado em pose de corrida no meio do tiroteio, ao lado do 1º guarda)
+  // Dente fora de cena até o confronto (a negociação virou texto;
+  // ele só entra na cena automática do fim do beco)
   s.dente.x = 2400;
   if (fromCheckpoint) {
     // Jay ativa no muro, Prata agachado nos pneus atrás dela,
@@ -407,39 +391,17 @@ function setupDente(s: Fase3State): void {
   s.objective = '';
 }
 
-// Interlúdio do Kadu: mesmo galpão, mesma cobertura — mira firme.
-// Três guardas restantes (três já estão na pilha onde ele vai sentar);
-// trecho mais rápido e limpo que o tiroteio do trio, sem granada.
-function setupKadu(s: Fase3State): void {
-  setAct(s, 'kadu');
-  s.checkpoint = 'kadu';
-  s.hp = 100; s.kadu.mag = 6; s.kadu.reserve = Math.max(s.kadu.reserve ?? 0, 24);
-  s.mag = 6; s.reserve = s.kadu.reserve;
-  s.reloading = 0; s.grenade = null; s.invuln = 1;
-  s.kaduDone = false; s.kaduSitT = 0; s.kaduSeatedT = 0;
-  s.triggerHeld = true;
-  s.kadu = actor('kadu', 272); // atrás do caixote (centro 305)
-  s.kadu.pose = 'crouch'; s.kadu.face = 1;
-  s.prisoners = makePrisoners();
-  s.senhor = { ...actor('senhor', 1935), face: -1, pose: 'sit', hue: 220 };
-  s.menina = { ...actor('menina', 2200), face: -1, pose: 'sit', scale: 0.78, hue: 320 };
-  s.crianca = { ...actor('crianca', 2410), face: -1, pose: 'sit', scale: 0.6, hue: 55 };
-  s.enemies = [
-    makeEnemy(21, 880, 2),
-    makeEnemy(22, 1250, 2),
-    makeEnemy(23, 1620, 3),
-  ];
-  s.enemies.forEach((e) => { e.entered = true; e.timer += 0.8; });
-  s.bullets = [];
-  s.objective = 'Enquanto isso, no galpão… Kadu: limpe o galpão · ↓ cobertura · Z atira';
-  s.camera.x = 60;
-}
-
 // Chegada: trio entra pelo portão e encontra o Kadu sentado nos corpos.
 function setupChegada(s: Fase3State): void {
   setAct(s, 'chegada');
   s.enemies = []; s.bullets = []; s.grenade = null;
-  s.kadu.x = 2050; s.kadu.pose = 'sit'; s.kadu.face = -1;
+  // galpão já limpo pelo Kadu (fora de cena, como no livro): ele espera
+  // sentado sobre a pilha de três corpos, prisioneiros ainda sentados
+  s.kadu = actor('kadu', 2050); s.kadu.pose = 'sit'; s.kadu.face = -1;
+  s.prisoners = makePrisoners();
+  s.senhor = { ...actor('senhor', 1935), face: -1, pose: 'sit', hue: 220 };
+  s.menina = { ...actor('menina', 2200), face: -1, pose: 'sit', scale: 0.78, hue: 320 };
+  s.crianca = { ...actor('crianca', 2410), face: -1, pose: 'sit', scale: 0.6, hue: 55 };
   s.prata = actor('prata', 1610); s.prata.face = 1;
   s.jay = actor('jay', 1520); s.jay.face = 1;
   s.palito = actor('palito', 1430); s.palito.face = 1;
@@ -461,9 +423,9 @@ function setupLibertacao(s: Fase3State): void {
   s.objective = 'Distribua comida ao primeiro grupo (→)';
 }
 
-// Atalho de teste: ?fase3=1&act=tiroteio|dente|kadu|libertacao
+// Atalho de teste: ?fase3=1&act=tiroteio|dente|chegada|libertacao
+// (&act=kadu, do ato removido, aponta para a chegada no galpão)
 export function debugWarpFase3(s: Fase3State, act: string): void {
-  if (act === 'negociacao') { setupNegociacao(s); return; }
   if (act === 'tiroteio') { setupTiroteio(s, true); return; }
   if (act === 'dente') {
     setupTiroteio(s, true);
@@ -476,9 +438,8 @@ export function debugWarpFase3(s: Fase3State, act: string): void {
     setupDente(s);
     return;
   }
-  if (act === 'kadu') { setupKadu(s); return; }
-  if (act === 'chegada') { setupKadu(s); s.enemies = []; setupChegada(s); return; }
-  if (act === 'libertacao') { setupKadu(s); s.enemies = []; setupLibertacao(s); }
+  if (act === 'kadu' || act === 'chegada') { setupChegada(s); return; }
+  if (act === 'libertacao') { setupChegada(s); setupLibertacao(s); }
 }
 
 // ── Update ─────────────────────────────────────────────────────────────────
@@ -507,9 +468,7 @@ export function updateFase3(
     if (s.fade >= 1 && s.fadeNext) {
       const next = s.fadeNext;
       s.fadeNext = null; s.fadeDir = -1;
-      if (next === 'negociacao') setupNegociacao(s);
-      else if (next === 'kadu') setupKadu(s);
-      else if (next === 'chegada') setupChegada(s);
+      if (next === 'chegada') setupChegada(s);
       else if (next === 'libertacao') setupLibertacao(s);
     }
   } else if (s.fadeDir === -1) {
@@ -517,16 +476,16 @@ export function updateFase3(
     if (s.fade <= 0) s.fadeDir = 0;
   }
 
-  if (input.esc && s.act !== 'fim') return { action: 'menu', events };
+  // Esc nas caixas de contexto pula direto p/ o tiroteio (como na Fase 2);
+  // nos demais atos, Esc sai para o menu
+  if (input.esc && s.act !== 'fim' && s.act !== 'intro') return { action: 'menu', events };
 
   switch (s.act) {
-    case 'abertura': updateAbertura(s, input, dt, events); break;
-    case 'negociacao': updateNegociacao(s, input, dt, events); break;
+    case 'intro': updateIntro(s, input); break;
     case 'tiroteio': updateTiroteio(s, input, dt, events); break;
     case 'flash': updateFlash(s, dt, events); break;
     case 'dente': updateDente(s, input, dt, events); break;
     case 'fuga': updateFuga(s, dt, events); break;
-    case 'kadu': updateKadu(s, input, dt, events); break;
     case 'chegada': updateChegada(s, input, dt, events); break;
     case 'libertacao': updateLibertacao(s, input, dt, events); break;
     case 'fim':
@@ -535,9 +494,7 @@ export function updateFase3(
       break;
     case 'gameover':
       if (input.confirm || input.reload) {
-        if (s.checkpoint === 'kadu') {
-          setupKadu(s);
-        } else if (s.checkpoint === 'dente') {
+        if (s.checkpoint === 'dente') {
           s.hp = 100;
           setupDente(s); // cena automática de novo, do início
         } else {
@@ -556,9 +513,7 @@ export function updateFase3(
 
   // Câmera: segue quem importa no ato com o movimento normal (sem corte);
   // na troca Jay⇄Palito ela desliza até o novo ativo, nunca corta.
-  const focus = s.act === 'abertura' ? 490
-    : s.act === 'kadu' ? s.kadu.x
-    : s.act === 'chegada' ? 1830
+  const focus = s.act === 'chegada' ? 1830
     : s.act === 'tiroteio' || s.act === 'flash' ? activeActor(s).x
     : s.act === 'dente' ? s.prata.x - 30
     : s.prata.x;
@@ -568,126 +523,62 @@ export function updateFase3(
   return { action: 'none', events };
 }
 
-// Abertura: linha do tempo nomeada (vinheta do livro, ~9s, pulável)
-function updateAbertura(s: Fase3State, input: Fase3Input, dt: number, events: Fase3Event[]): void {
-  const t = s.actT;
-  // tiros inimigos cortando o ar (tracers sobre as coberturas)
-  if (t > 0.4 && t < 7.6 && rng(s) < dt * 2.2) {
-    events.push('enemyShot');
-    fireBullet(s, 'enemy', 1150, GROUND_Y - 95, 400 + rng(s) * 200, GROUND_Y - 100);
-  }
-  beat(s, 'se-liga', 0.7, () => say(s, 'Jay', 'Se liga, Prata! Ninguém aqui vai te salvar de novo, não!', 3));
-  beat(s, 'granada-vem', 3.4, () => {
-    s.grenade = { x: 980, y: GROUND_Y - 110, tx: 575, t: 0, dur: 1.15, sx: 980, sy: GROUND_Y - 110 };
-    events.push('grenade');
-  });
-  beat(s, 'pastel', 4.9, () => say(s, 'Palito', 'Alguém me lembra por que eu não virei vendedor de pastel?!', 3));
-  beat(s, 'jay-mira', 6.2, () => { s.jay.pose = 'aim'; });
-  beat(s, 'jay-atira', 6.75, () => {
-    // Jay acerta o capacete do atirador no prédio desmoronado
-    const m = muzzleOf(s.jay);
-    s.jay.muzzle = 90;
-    events.push('jayShot');
-    fireBullet(s, 'jay', m.x, m.y, 1120, ROOF_Y - 98);
-  });
-  beat(s, 'eco', 7.5, () => {
-    s.jay.pose = 'aimCrouch';
-    s.palito.face = -1; // cobre a retaguarda
-    say(s, 'Jay', 'Eco, cobre a retaguarda!', 2.4);
-  });
-  beat(s, 'desbota', 8.6, () => {
-    say(s, '', 'O mundo desbotou… algumas horas antes.', 2.6);
-    s.fadeDir = 1; s.fadeNext = 'negociacao';
-  });
-  updateGrenade(s, dt, events, false);
-  if (input.confirm && t > 1 && s.fadeDir === 0) {
-    s.fadeDir = 1; s.fadeNext = 'negociacao';
-  }
-}
+// Caixas de contexto da abertura — mesmo mecanismo/visual das caixas da
+// Fase 2 (cartão navy/dourado, pontos de progresso, Espaço/Enter/toque
+// avança, Esc pula). A negociação não é animada: o texto dá o mínimo
+// para o tiroteio fazer sentido; os detalhes ficam no livro.
+const INTRO_PAGES = 3;
+const INTRO_TEXT: { title: string; lines: string[] }[] = [
+  {
+    title: 'TAMARÉ — A TROCA',
+    lines: [
+      'Ruínas de Tamaré, fim de tarde. Jay, Palito e Prata',
+      'vieram trocar remédios pela liberdade dos prisioneiros.',
+      '',
+      'Do outro lado, o Dente. E o capanga dele',
+      'conferindo a mochila, item por item.',
+    ],
+  },
+  {
+    title: 'REMÉDIO VENCIDO',
+    lines: [
+      '— Remédio vencido é que nem promessa de político…',
+      'por dentro só tem veneno.',
+      '',
+      'Um estalo de língua. Jay saca primeiro',
+      'e derruba o capanga. O beco inteiro acorda em tiros.',
+    ],
+  },
+  {
+    title: 'O PESO DO GATILHO',
+    lines: [
+      'Jay e Palito atiram. O Prata, atrás da cobertura,',
+      'nunca matou ninguém — e a mão dele treme.',
+      '',
+      'Sobreviva ao beco. C troca Jay ⇄ Palito:',
+      'o rifle dele alcança longe, mas ele é lento.',
+    ],
+  },
+];
 
-// Negociação: andar livre até o trio, depois cena roteirizada
-function updateNegociacao(s: Fase3State, input: Fase3Input, dtRaw: number, events: Fase3Event[]): void {
-  const scripted = s.beatsFired.has('cena-inicio');
-  const dt = dtRaw; // cena no tempo nominal; Espaço é tiro, não acelera
-  if (!scripted) {
-    const dir = (input.keys.right ? 1 : 0) - (input.keys.left ? 1 : 0);
-    if (dir !== 0) {
-      s.prata.face = dir as 1 | -1;
-      s.prata.pose = 'run';
-      s.prata.x = Math.max(WORLD_MIN, Math.min(405, s.prata.x + dir * 185 * dt));
-      s.prata.anim += dt * 185 * 0.041; // pernas casadas com o chão
-    } else if (s.prata.pose === 'run') s.prata.pose = 'stand';
-    if (s.prata.x >= 400) {
-      s.beatsFired.add('cena-inicio');
-      s.actT = 0; // relógio da cena
-      s.objective = '';
-      say(s, 'Jay', 'Fica atrás de mim, Prata. E não fala nada.', 2.8);
-    }
+function updateIntro(s: Fase3State, input: Fase3Input): void {
+  if (input.esc) {
+    setAct(s, 'tiroteio');
+    s.triggerHeld = true; // o toque que pula não vira tiro
     return;
   }
-
-  const t = s.actT;
-  // trio anda até as marcas diante do Dente (fluido, a partir de onde estão)
-  if (t < 3.4) {
-    moveToward(s.jay, 700, 150, dt);
-    moveToward(s.prata, 620, 150, dt);
-    moveToward(s.palito, 500, 150, dt);
+  if (input.confirm || input.click) {
+    s.introPage++;
+    if (s.introPage >= INTRO_PAGES) {
+      setAct(s, 'tiroteio');
+      s.triggerHeld = true;
+      say(s, 'Jay', 'Prata, fica atrás de mim e não levanta! Palito, o rifle cobre longe!', 3.4);
+    }
   }
-  beat(s, 'marcas', 3.4, () => {
-    s.jay.pose = 'stand'; s.jay.face = 1;
-    s.prata.pose = 'stand'; s.prata.face = 1;
-    s.palito.pose = 'stand'; s.palito.face = 1;
-    say(s, 'Dente', 'Então é isso, moça Jay… Trouxe o combinado, foi?', 3.4);
-  });
-  beat(s, 'mochila', 5.2, () => {
-    // Jay apresenta a mochila; capanga vem conferir
-    moveToward(s.capanga, 890, 130, 0.016);
-    say(s, 'Jay', 'Remédios. Como combinado. Solta o pessoal.', 3);
-  });
-  if (t >= 5.2 && t < 7) moveToward(s.capanga, 890, 130, dt);
-  beat(s, 'confere', 7.0, () => { s.capanga.pose = 'crouch'; });
-  beat(s, 'cigarro', 7.6, () => {
-    say(s, 'Dente', 'Seu amigo novo aí tem cara de quem ainda pede desculpa antes de atirar…', 3.6);
-  });
-  beat(s, 'vencido', 11.2, () => {
-    s.capanga.pose = 'stand'; s.capanga.face = 1; // franze a testa p/ o Dente
-    say(s, 'Dente', 'Remédio vencido é que nem promessa de político… por dentro só tem veneno.', 3.8);
-  });
-  beat(s, 'estalo', 15.2, () => {
-    s.dialogue = null;
-    events.push('estalo');
-  });
-  beat(s, 'jay-saca', 15.65, () => { s.jay.pose = 'aim'; s.jay.face = 1; });
-  beat(s, 'jay-mata-capanga', 16.05, () => {
-    const m = muzzleOf(s.jay);
-    s.jay.muzzle = 90;
-    events.push('jayShot');
-    // projétil viaja e só então o capanga cai (ordem causal)
-    fireBullet(s, 'jay', m.x, m.y, s.capanga.x, s.capanga.feetY - 86, -2);
-  });
-  beat(s, 'tudo-desaba', 16.9, () => {
-    say(s, 'Palito', 'MERDA! Cobertura, cobertura!', 2.2);
-    s.dente.face = 1; // Dente recua para trás do muro
-  });
-  if (t >= 16.9 && t < 19.5) moveToward(s.dente, 1260, 235, dt);
-  // trio corre para as coberturas; inimigos tomam posição à direita
-  if (t >= 17.1) {
-    moveToward(s.jay, 565, 285, dt);
-    moveToward(s.prata, 355, 265, dt);
-    moveToward(s.palito, 280, 285, dt);
-  }
-  beat(s, 'posicoes', 19.0, () => {
-    s.jay.pose = 'aimCrouch'; s.jay.face = 1;
-    s.prata.pose = 'crouch'; s.prata.face = 1;
-    s.palito.pose = 'prone'; s.palito.face = 1;
-    setupTiroteio(s);
-    say(s, 'Jay', 'Prata, fica atrás de mim e não levanta! Palito, o rifle cobre longe!', 3.4);
-  });
 }
 
 export function activeCovers(s: Fase3State): Cover[] {
-  return s.act === 'kadu' || s.act === 'chegada' || s.act === 'libertacao' || s.act === 'fim'
-    || (s.act === 'gameover' && s.checkpoint === 'kadu')
+  return s.act === 'chegada' || s.act === 'libertacao' || s.act === 'fim'
     ? GALPAO_COVERS : FASE3_COVERS;
 }
 
@@ -721,12 +612,11 @@ function damagePlayer(s: Fase3State, dmg: number, events: Fase3Event[], who: Act
 }
 
 // Perfis jogáveis: Jay ágil e precisa de perto; Palito lento, mas o
-// rifle improvisado alcança MUITO mais longe (e atira deitado); Kadu
-// firme e eficiente no galpão. O Prata NÃO é jogável no tiroteio.
+// rifle improvisado alcança MUITO mais longe (e atira deitado).
+// O Prata NÃO é jogável no tiroteio.
 const HERO_PROFILE = {
   jay:    { speed: 245, crouchSpeed: 95,  range: 560,  magSize: 6, reloadTime: 1.1, cooldown: 0.30 },
   palito: { speed: 150, crouchSpeed: 55,  range: 1280, magSize: 5, reloadTime: 2.2, cooldown: 0.90 },
-  kadu:   { speed: 240, crouchSpeed: 95,  range: 640,  magSize: 6, reloadTime: 1.3, cooldown: 0.34 },
 } as const;
 
 function syncAmmoHud(s: Fase3State, p: Actor): void {
@@ -734,8 +624,8 @@ function syncAmmoHud(s: Fase3State, p: Actor): void {
   s.reserve = p.reserve ?? 0;
 }
 
-// Movimento + recarga + tiro do herói jogável (Jay/Palito no tiroteio,
-// Kadu no galpão). Jay agachada não atira; Palito deitado atira o rifle.
+// Movimento + recarga + tiro do herói jogável (Jay/Palito no tiroteio).
+// Jay agachada não atira; Palito deitado atira o rifle.
 function updateHeroCombat(
   s: Fase3State, input: Fase3Input, dt: number, events: Fase3Event[], p: Actor, maxX: number,
 ): void {
@@ -771,7 +661,7 @@ function updateHeroCombat(
     events.push('reload');
   }
 
-  // atirar (Z ou Espaço; Jay/Kadu só em pé, Palito também deitado)
+  // atirar (Z ou Espaço; Jay só em pé, Palito também deitado)
   const trigger = input.keys.z || input.keys.space;
   const canShootPose = !crouching || p.kind === 'palito';
   if (trigger && !s.triggerHeld && s.shotCooldown <= 0 && s.reloading <= 0) {
@@ -965,7 +855,6 @@ function playerShoot(s: Fase3State, events: Fase3Event[], p: Actor): void {
 function updateEnemies(
   s: Fase3State, dt: number, events: Fase3Event[], target: Actor = s.prata,
 ): void {
-  const vsKadu = target.kind === 'kadu'; // galpão: mais limpo/rápido, menos letal
   for (const e of s.enemies) {
     if (e.phase === 'dead') continue;
     // capanga da retaguarda avança até uma cobertura
@@ -983,7 +872,7 @@ function updateEnemies(
       e.pose = 'aim';
       if (e.timer <= 0) {
         e.phase = 'hide';
-        e.timer = (vsKadu ? 1.9 : 1.4) + rng(s) * 1.0;
+        e.timer = 1.4 + rng(s) * 1.0;
         e.muzzle = 90;
         events.push('enemyShot');
         const m = muzzleOf(e);
@@ -991,7 +880,7 @@ function updateEnemies(
         // decisão de acerto na chegada do projétil (cobertura pode salvar)
         const exposed = !coverProtects(s, e.x, target);
         const crouchedOpen = target.pose === 'crouch';
-        const hitChance = !exposed ? 0 : crouchedOpen ? (vsKadu ? 0.15 : 0.25) : (vsKadu ? 0.34 : 0.48);
+        const hitChance = !exposed ? 0 : crouchedOpen ? 0.25 : 0.48;
         const willHit = rng(s) < hitChance;
         if (willHit) {
           fireBullet(s, 'enemy', m.x, m.y, chest.x, chest.y, -1, true);
@@ -1019,7 +908,7 @@ function updateGrenade(s: Fase3State, dt: number, events: Fase3Event[], hurt: bo
     events.push('explosion');
     dust(s, g.tx, GROUND_Y - 8, 26);
     dust(s, g.tx, GROUND_Y - 30, 14, '#6e6252');
-    const hero = s.act === 'kadu' ? s.kadu : activeActor(s);
+    const hero = activeActor(s);
     if (hurt && Math.abs(hero.x - g.tx) < 95) {
       s.invuln = 0; // explosão ignora a invencibilidade curta de tiro
       damagePlayer(s, 26, events, hero);
@@ -1122,51 +1011,9 @@ function updateFuga(s: Fase3State, dt: number, events: Fase3Event[]): void {
   moveToward(s.jay, 2385, 300, dt);
   moveToward(s.palito, 2335, 240, dt); // Palito é o mais lento, até fugindo
   if (doneP && s.actT > 4 && s.fadeDir === 0) {
-    // corte p/ o plano em paralelo (sob fade, como o flashback)
-    say(s, '', 'Enquanto isso, na antiga zona industrial nos arredores de Tamaré…', 3);
-    s.fadeDir = 1; s.fadeNext = 'kadu';
-  }
-}
-
-// Interlúdio do Kadu: cobertura igual, mira firme, sem granada e sem
-// companheiros — ele limpa o galpão sozinho. Ao cair o último guarda,
-// cena roteirizada: anda até a pilha de três corpos, senta sobre ela e
-// limpa o sangue das mãos na calça, sem pressa (imagem do livro).
-function updateKadu(s: Fase3State, input: Fase3Input, dt: number, events: Fase3Event[]): void {
-  const k = s.kadu;
-  if (!s.kaduDone) {
-    updateHeroCombat(s, input, dt, events, k, 1960);
-    updateEnemies(s, dt, events, k);
-    const alive = s.enemies.some((e) => e.phase !== 'dead');
-    if (!alive) {
-      s.kaduDone = true;
-      s.kaduSitT = 0;
-      s.objective = '';
-      say(s, 'Kadu', 'Limpo.', 2);
-    }
-    return;
-  }
-  // cena final do interlúdio (linha do tempo nomeada): anda até a
-  // pilha de corpos (2050) e só senta NELA — o último guarda pode
-  // cair de longe (alcance 640: de x=980 em diante) e o corte antigo
-  // em 3,2s sentava o Kadu no meio do galpão, flutuando 42px acima
-  // do chão (elevação do sprite sobre a pilha) e fora da pilha.
-  s.kaduSitT += dt;
-  if (k.pose !== 'sit') {
-    const arrived = moveToward(k, 2050, 240, dt); // passo normal dele
-    if (arrived) { k.pose = 'sit'; k.face = -1; s.kaduSeatedT = 0; }
-  } else {
-    s.kaduSeatedT += dt;
-    if (s.kaduSeatedT >= 0.4 && !s.beatsFired.has('kadu-senta')) {
-      s.beatsFired.add('kadu-senta');
-      say(s, '', 'Kadu sentou sobre os três corpos. Limpou o sangue das mãos na calça, sem pressa.', 3.6);
-    }
-    if (s.kaduSeatedT >= 4.6 && s.fadeDir === 0) {
-      s.fadeDir = 1; s.fadeNext = 'chegada';
-    }
-  }
-  // pular a cena (com 1s de graça p/ o toque do último tiro não pular)
-  if (input.confirm && s.kaduSitT > 1 && s.fadeDir === 0) {
+    // corte p/ a antiga zona industrial (sob fade): o galpão dos
+    // prisioneiros, onde o Kadu já espera — como no livro
+    say(s, '', 'Antiga zona industrial, nos arredores de Tamaré…', 3);
     s.fadeDir = 1; s.fadeNext = 'chegada';
   }
 }
@@ -1317,13 +1164,6 @@ function updateBullets(s: Fase3State, dt: number, events: Fase3Event[]): void {
 }
 
 function resolveBullet(s: Fase3State, b: Bullet, events: Fase3Event[]): void {
-  if (b.enemyId === -2) {
-    // Jay mata o capanga na negociação: cai sem som, onde estava
-    s.capanga.pose = 'dead';
-    s.capanga.flash = 140;
-    dust(s, s.capanga.x, GROUND_Y - 4, 6);
-    return;
-  }
   if (b.enemyId === -3) {
     // o tiro no Dente: tomba com o meio sorriso congelado
     s.dente.pose = 'dead';
@@ -1351,7 +1191,7 @@ function resolveBullet(s: Fase3State, b: Bullet, events: Fase3Event[]): void {
     return;
   }
   if (b.hitPlayer) {
-    damagePlayer(s, 10, events, s.act === 'kadu' ? s.kadu : activeActor(s));
+    damagePlayer(s, 10, events, activeActor(s));
     return;
   }
   // impacto em cobertura/parede: faísca de poeira
@@ -1861,7 +1701,7 @@ function drawActor(
     // Dente canino de ouro + cigarro aceso na negociação
     ctx.fillStyle = '#f2c94c';
     ctx.fillRect(x + a.face * 18 - 2, feet - 88, 5, 5);
-    if (act === 'negociacao' && a.pose === 'stand') {
+    if (act === 'dente' && a.pose === 'stand') {
       const hx = x + a.face * 34;
       ctx.fillStyle = '#e8e2d4';
       ctx.fillRect(hx, feet - 68, a.face * 9, 3);
@@ -2875,18 +2715,6 @@ function drawWorld3(ctx: CanvasRenderingContext2D, s: Fase3State, assets: Fase3D
 
   for (const c of FASE3_COVERS) drawCover(ctx, c, camX, assets);
 
-  // Mochila de remédios no chão (negociação)
-  if (s.act === 'negociacao' && s.actT > 5) {
-    const bx = 848 - camX;
-    ctx.fillStyle = '#2e3a2c';
-    ctx.beginPath(); ctx.roundRect(bx, GROUND_Y - 30, 38, 30, 6); ctx.fill();
-    ctx.strokeStyle = 'rgba(200,180,140,0.6)';
-    ctx.stroke();
-    ctx.fillStyle = '#d8d2c4';
-    ctx.fillRect(bx + 14, GROUND_Y - 23, 11, 4);
-    ctx.fillStyle = '#b03a30';
-    ctx.fillRect(bx + 17.5, GROUND_Y - 26, 4, 11);
-  }
 }
 
 export function drawFase3(ctx: CanvasRenderingContext2D, s: Fase3State, assets: Fase3DrawAssets = {}): void {
@@ -2913,8 +2741,8 @@ export function drawFase3(ctx: CanvasRenderingContext2D, s: Fase3State, assets: 
 
   // Atores (Dente/capanga só nos atos deles; prisioneiros no galpão)
   const galpao = inGalpao(s);
-  const showDente = !galpao && s.act !== 'abertura' && s.dente.x < 2350;
-  if (s.act === 'negociacao' || s.act === 'tiroteio') drawActor(ctx, s.capanga, camX, assets, s.act);
+  const showDente = !galpao && s.dente.x < 2350;
+  if (s.act === 'intro' || s.act === 'tiroteio' || s.act === 'flash') drawActor(ctx, s.capanga, camX, assets, s.act);
   if (galpao) {
     for (const pr of s.prisoners) drawActor(ctx, pr, camX, assets, s.act);
     drawActor(ctx, s.senhor, camX, assets, s.act);
@@ -2923,11 +2751,7 @@ export function drawFase3(ctx: CanvasRenderingContext2D, s: Fase3State, assets: 
   }
   for (const e of s.enemies) drawActor(ctx, e, camX, assets, s.act);
   if (showDente) drawActor(ctx, s.dente, camX, assets, s.act);
-  if (s.act === 'kadu') {
-    if (!(s.invuln > 0.15 && Math.floor(s.time * 14) % 2 === 0)) {
-      drawActor(ctx, s.kadu, camX, assets, s.act);
-    }
-  } else if (galpao) {
+  if (galpao) {
     drawActor(ctx, s.palito, camX, assets, s.act);
     drawActor(ctx, s.jay, camX, assets, s.act);
     drawActor(ctx, s.kadu, camX, assets, s.act);
@@ -2942,8 +2766,7 @@ export function drawFase3(ctx: CanvasRenderingContext2D, s: Fase3State, assets: 
   // Cobertura em primeiro plano sobre quem está agachado atrás dela
   // (pernas somem atrás do objeto, como nas coberturas frontais da Fase 2)
   const frontCovers = new Set<Cover>();
-  const frontActors = s.act === 'kadu' ? [s.kadu, ...s.enemies]
-    : galpao ? [s.prata, s.jay, s.kadu]
+  const frontActors = galpao ? [s.prata, s.jay, s.kadu]
     : [s.prata, s.jay, s.palito, ...s.enemies];
   for (const a of frontActors) {
     if (a.pose !== 'crouch' && a.pose !== 'aimCrouch' && a.pose !== 'prone') continue;
@@ -2993,12 +2816,12 @@ export function drawFase3(ctx: CanvasRenderingContext2D, s: Fase3State, assets: 
   ctx.globalAlpha = 1;
   ctx.restore();
 
-  // Mira: Jay/Palito/Kadu firmes (retícula parada, no alcance da arma);
+  // Mira: Jay/Palito firmes (retícula parada, no alcance da arma);
   // na cena do Dente, a mira do Prata treme e firma conforme ele respira.
-  const heroAim = (s.act === 'tiroteio' && (activeActor(s).pose === 'aim' || activeActor(s).pose === 'prone'))
-    || (s.act === 'kadu' && s.kadu.pose === 'aim');
+  const heroAim = s.act === 'tiroteio'
+    && (activeActor(s).pose === 'aim' || activeActor(s).pose === 'prone');
   if (heroAim || (s.act === 'dente' && s.prata.pose === 'aim' && !s.denteShotFired)) {
-    const hero = s.act === 'kadu' ? s.kadu : s.act === 'dente' ? s.prata : activeActor(s);
+    const hero = s.act === 'dente' ? s.prata : activeActor(s);
     const range = s.act === 'dente' ? 285
       : Math.min(300, HERO_PROFILE[hero.kind as keyof typeof HERO_PROFILE].range * 0.42);
     const tx = (s.act === 'dente' ? s.dente.x : hero.x + hero.face * range) - camX;
@@ -3018,25 +2841,7 @@ export function drawFase3(ctx: CanvasRenderingContext2D, s: Fase3State, assets: 
     ctx.lineWidth = 1;
   }
 
-  drawHUD3(ctx, s);
-  drawDialogue3(ctx, s);
-
-  // Título da abertura (cartão navy/dourado do jogo)
-  if (s.act === 'abertura' && s.actT < 3.2) {
-    ctx.fillStyle = 'rgba(4,6,14,0.72)';
-    ctx.fillRect(0, 46, CANVAS_W, 78);
-    ctx.strokeStyle = 'rgba(200,160,75,0.55)';
-    ctx.beginPath(); ctx.moveTo(0, 46.5); ctx.lineTo(CANVAS_W, 46.5); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(0, 123.5); ctx.lineTo(CANVAS_W, 123.5); ctx.stroke();
-    ctx.textAlign = 'center';
-    ctx.fillStyle = 'rgba(232,200,122,0.95)';
-    ctx.font = 'bold 24px monospace';
-    ctx.fillText('CAPÍTULO 5 — O PESO DO GATILHO', CANVAS_W / 2, 82);
-    ctx.font = '11px monospace';
-    ctx.fillStyle = 'rgba(220,210,190,0.75)';
-    ctx.fillText('Tamaré · entardecer · Espaço pula a abertura', CANVAS_W / 2, 106);
-    ctx.textAlign = 'left';
-  }
+  if (s.act !== 'intro') { drawHUD3(ctx, s); drawDialogue3(ctx, s); }
 
   // Flash do Kadu: túnel vazio em sépia escura sobre a cena congelada
   if (s.act === 'flash') {
@@ -3067,12 +2872,13 @@ export function drawFase3(ctx: CanvasRenderingContext2D, s: Fase3State, assets: 
     ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
   }
 
+  if (s.act === 'intro') drawIntro3(ctx, s);
   if (s.act === 'fim' || s.act === 'gameover') drawEndPanel(ctx, s);
 }
 
 function drawHUD3(ctx: CanvasRenderingContext2D, s: Fase3State): void {
-  if (s.act === 'abertura' || s.act === 'flash' || s.act === 'chegada' || s.act === 'libertacao'
-    || s.act === 'dente' || s.act === 'fuga' || s.act === 'negociacao') {
+  if (s.act === 'flash' || s.act === 'chegada' || s.act === 'libertacao'
+    || s.act === 'dente' || s.act === 'fuga') {
     // sem painel de combate; só o objetivo no rodapé
     if (s.objective) {
       ctx.font = 'bold 11px monospace';
@@ -3125,7 +2931,7 @@ function drawHUD3(ctx: CanvasRenderingContext2D, s: Fase3State): void {
   ctx.font = '10px monospace';
   ctx.fillStyle = 'rgba(220,210,190,0.8)';
   const ammo = s.reloading > 0 ? 'recarregando…' : `${s.mag} / ${s.reserve} balas`;
-  const heroName = s.act === 'kadu' ? 'KADU' : s.activeHero === 'jay' ? 'JAY' : 'PALITO';
+  const heroName = s.activeHero === 'jay' ? 'JAY' : 'PALITO';
   const swapHint = s.act === 'tiroteio'
     ? ` · C ⇄ ${s.activeHero === 'jay' ? 'PALITO' : 'JAY'}` : '';
   ctx.fillText(`${heroName} · ${ammo}${swapHint}`, PX + 14, PY + 69);
@@ -3292,6 +3098,30 @@ function drawGlassButton(ctx: CanvasRenderingContext2D, label: string, cx: numbe
   ctx.textAlign = 'left';
 }
 
+
+// Caixas de contexto — mesmo cartão/pontos/rodapé das caixas da Fase 2
+function drawIntro3(ctx: CanvasRenderingContext2D, s: Fase3State): void {
+  const page = INTRO_TEXT[Math.min(s.introPage, INTRO_PAGES - 1)];
+  const { y } = drawCard3(ctx, 560, 330);
+  drawCardTitle3(ctx, t(page.title), y + 74);
+  ctx.font = '14px monospace';
+  ctx.fillStyle = 'rgba(230,235,245,0.94)';
+  ctx.textAlign = 'center';
+  page.lines.forEach((line, i) => {
+    ctx.fillText(t(line), CANVAS_W / 2, y + 128 + i * 24);
+  });
+  for (let i = 0; i < INTRO_PAGES; i++) {
+    ctx.fillStyle = i === s.introPage ? '#e8c87a' : 'rgba(200,190,170,0.35)';
+    ctx.beginPath();
+    ctx.arc(CANVAS_W / 2 + (i - 1) * 22, y + 288, 4, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.font = '10px monospace';
+  ctx.fillStyle = 'rgba(200,215,240,0.75)';
+  ctx.fillText(t('ESPAÇO / ENTER / TOQUE — CONTINUAR   |   ESC — PULAR'), CANVAS_W / 2, y + 314);
+  ctx.textAlign = 'left';
+}
+
 function drawEndPanel(ctx: CanvasRenderingContext2D, s: Fase3State): void {
   const { y } = drawCard3(ctx, 500, 360);
   const cx = CANVAS_W / 2;
@@ -3311,16 +3141,13 @@ function drawEndPanel(ctx: CanvasRenderingContext2D, s: Fase3State): void {
     drawGlassButton(ctx, 'MENU INICIAL  (Enter)', cx, y + 252, true);
     drawGlassButton(ctx, 'JOGAR DE NOVO  (R)', cx, y + 304, false);
   } else {
-    drawCardTitle3(ctx, s.checkpoint === 'kadu' ? 'O KADU CAIU'
-      : s.activeHero === 'jay' ? 'A JAY CAIU' : 'O PALITO CAIU', y + 74);
+    drawCardTitle3(ctx, s.activeHero === 'jay' ? 'A JAY CAIU' : 'O PALITO CAIU', y + 74);
     ctx.textAlign = 'center';
     ctx.font = '13px monospace';
     ctx.fillStyle = 'rgba(230,235,245,0.92)';
-    ctx.fillText(s.checkpoint === 'kadu'
-      ? 'O galpão ainda não está limpo. De novo, Kadu.'
-      : s.checkpoint === 'dente'
-        ? 'A cena roda de novo, do início.'
-        : 'Cobertura protege: ↓ agacha, levanta só pra atirar.', cx, y + 122);
+    ctx.fillText(s.checkpoint === 'dente'
+      ? 'A cena roda de novo, do início.'
+      : 'Cobertura protege: ↓ agacha, levanta só pra atirar.', cx, y + 122);
     if (s.checkpoint === 'tiroteio') ctx.fillText('C troca Jay ⇄ Palito (rifle longe, lento).', cx, y + 146);
     ctx.textAlign = 'left';
     drawGlassButton(ctx, 'TENTAR DE NOVO  (Espaço)', cx, y + 216, true);

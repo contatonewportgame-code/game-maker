@@ -127,6 +127,23 @@ const EN: Record<string, string> = {
   '4 · FURTIVO': '4 · STEALTH',
 
 
+  // Fase 3 — caixas de contexto da abertura
+  'TAMARÉ — A TROCA': 'TAMARÉ — THE TRADE',
+  'Ruínas de Tamaré, fim de tarde. Jay, Palito e Prata': 'Ruins of Tamaré, late afternoon. Jay, Palito and Prata',
+  'vieram trocar remédios pela liberdade dos prisioneiros.': 'came to trade medicine for the prisoners\' freedom.',
+  'Do outro lado, o Dente. E o capanga dele': 'Across from them, Dente. And his henchman',
+  'conferindo a mochila, item por item.': 'checking the backpack, item by item.',
+  'REMÉDIO VENCIDO': 'EXPIRED MEDICINE',
+  '— Remédio vencido é que nem promessa de político…': '— Expired medicine is like a politician\'s promise…',
+  'por dentro só tem veneno.': 'inside, there is only poison.',
+  'Um estalo de língua. Jay saca primeiro': 'A click of the tongue. Jay draws first',
+  'e derruba o capanga. O beco inteiro acorda em tiros.': 'and drops the henchman. The whole alley wakes in gunfire.',
+  'O PESO DO GATILHO': 'THE WEIGHT OF THE TRIGGER',
+  'Jay e Palito atiram. O Prata, atrás da cobertura,': 'Jay and Palito shoot. Prata, behind cover,',
+  'nunca matou ninguém — e a mão dele treme.': 'has never killed anyone — and his hand shakes.',
+  'Sobreviva ao beco. C troca Jay ⇄ Palito:': 'Survive the alley. C swaps Jay ⇄ Palito:',
+  'o rifle dele alcança longe, mas ele é lento.': 'his rifle reaches far, but he is slow.',
+
   // Fase 3 — Jay/Palito jogáveis, Prata seguindo, cena do Dente
   'Jay: avance → entre coberturas · ↓ protege · Z atira · C troca p/ Palito (rifle longe, lento)':
     'Jay: advance → between cover · ↓ protects · Z shoots · C swaps to Palito (long rifle, slow)',

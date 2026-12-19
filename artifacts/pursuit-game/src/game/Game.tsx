@@ -2301,8 +2301,9 @@ export default function Game() {
 
   // ── Fase 3 — O Peso do Gatilho ──────────────────────────────────────────
   // Acesso pela seleção do Modo História (Fase 3, aberta p/ teste como a
-  // Fase 2) e pelo atalho ?fase3=1 (&act=tiroteio|dente|kadu|libertacao
-  // ao trecho). Sem envio ao ranking. Fase 1/fase 2/online intocados.
+  // Fase 2) e pelo atalho ?fase3=1 (&act=tiroteio|dente|chegada|libertacao
+  // ao trecho; &act=kadu aponta p/ a chegada). Sem envio ao ranking.
+  // Fase 1/fase 2/online intocados.
   const startFase3 = useCallback((act: string | null = null) => {
     const f3 = createFase3State();
     if (act) debugWarpFase3(f3, act);
@@ -2342,11 +2343,10 @@ export default function Game() {
         case 'finish': stopBeat(); break;
       }
     }
-    // música volta depois do flash e no interlúdio do Kadu (combate);
-    // chegada/libertação ficam no silêncio do galpão
+    // música volta depois do flash (combate); chegada/libertação ficam
+    // no silêncio do galpão
     const f3 = fase3Ref.current;
-    if (f3 && (f3.act === 'kadu'
-      || (f3.act === 'tiroteio' && events.includes('flash') === false && f3.flashDone))
+    if (f3 && f3.act === 'tiroteio' && events.includes('flash') === false && f3.flashDone
       && !menuMutedRef.current) {
       // startBeat é idempotente via _beatOn; só religa se estava parado
       startBeat();
@@ -4551,8 +4551,8 @@ export default function Game() {
       const gs = gsRef.current;
       if (!gs) return;
 
-      // Clique/toque na Fase 2: guardado p/ o update consumir (intro/botões)
-      if (gs.gamePhase === 'fase2' && e.button === 0) {
+      // Clique/toque na Fase 2/3: guardado p/ o update consumir (intro/botões)
+      if ((gs.gamePhase === 'fase2' || gs.gamePhase === 'fase3') && e.button === 0) {
         const canvas = canvasRef.current;
         if (!canvas) return;
         const rect = canvas.getBoundingClientRect();
@@ -7517,6 +7517,7 @@ export default function Game() {
             esc: escJustPressed.current,
             reload: rJustPressed.current,
             swap: cJustPressed.current,
+            click: fase2ClickRef.current,
           }, dt / 1000);
           handleFase3Events(events);
           gs.screenShake = f3.shake;
@@ -7549,6 +7550,7 @@ export default function Game() {
         gJustPressed.current = false;
         rJustPressed.current = false;
         cJustPressed.current = false;
+        fase2ClickRef.current = null;
       } else if (gs.gamePhase === 'training') {
         // ── Sala de Treino ───────────────────────────────────────────────────
         if (escJustPressed.current) {
