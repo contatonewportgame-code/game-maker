@@ -304,18 +304,18 @@ function muzzleOf(a: Actor): { x: number; y: number } {
   // pés; em pé mirando +72px/87px (cabeça ampliada p/ casar com a Jay).
   if (a.pose === 'prone') return { x: a.x + a.face * 88, y: a.feetY - 30 };
   if (a.kind === 'palito') return { x: a.x + a.face * 72, y: a.feetY - 87 }; // rifle
-  // Jay Metal Slug: ponta do cano medida em cada folha nova
-  // (exibição 190×158, pés na base) — corrida +51/85, cima +23/146,
-  // diagonal +43/135, abaixada +58/70, pulo +65/85, pulo cima +38/124,
-  // pulo baixo +54/23 acima dos pés
+  // Jay Metal Slug: ponta do cano medida em cada folha nova, já com
+  // as pernas encurtadas p/ casar com a Jay antiga (exibição 190×158,
+  // pés na base) — corrida +51/77, cima +23/138, diagonal +43/127,
+  // abaixada +58/65, pulo +65/78, pulo cima +38/119, pulo baixo +54/21
   if (a.kind === 'jay') {
-    const m = a.pose === 'aimUp' ? { dx: 23, dy: 146 }
-      : a.pose === 'aimDiag' ? { dx: 43, dy: 135 }
-      : a.pose === 'crouchShoot' ? { dx: 58, dy: 70 }
-      : a.pose === 'jumpShoot' ? { dx: 65, dy: 85 }
-      : a.pose === 'jumpUp' ? { dx: 38, dy: 124 }
-      : a.pose === 'jumpDown' ? { dx: 54, dy: 23 }
-      : a.pose === 'runShoot' ? { dx: 51, dy: 85 }
+    const m = a.pose === 'aimUp' ? { dx: 23, dy: 138 }
+      : a.pose === 'aimDiag' ? { dx: 43, dy: 127 }
+      : a.pose === 'crouchShoot' ? { dx: 58, dy: 65 }
+      : a.pose === 'jumpShoot' ? { dx: 65, dy: 78 }
+      : a.pose === 'jumpUp' ? { dx: 38, dy: 119 }
+      : a.pose === 'jumpDown' ? { dx: 54, dy: 21 }
+      : a.pose === 'runShoot' ? { dx: 51, dy: 77 }
       : null;
     if (m) return { x: a.x + a.face * m.dx, y: a.feetY - m.dy };
   }
@@ -1814,7 +1814,8 @@ function drawActor(
     const drawJaySheet = (img: HTMLImageElement | null | undefined, sx: number, sw: number) => {
       if (!imgOk(img)) { drawSilhouette(ctx, a, camX); return; }
       // folhas novas 380×316 (corrida 260×316/quadro) exibidas a
-      // 190×158 (130×158), pés na base = linha do chão, corpo 118px
+      // 190×158 (130×158), pés na base = linha do chão, corpo ~110px
+      // (pernas encurtadas na arte p/ casar com a Jay antiga correndo/parada)
       const dw = sw === 260 ? 130 : 190;
       ctx.save();
       if (a.face < 0) { ctx.translate(x, 0); ctx.scale(-1, 1); ctx.translate(-x, 0); }
