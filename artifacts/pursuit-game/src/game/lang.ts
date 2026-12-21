@@ -179,8 +179,8 @@ const EN: Record<string, string> = {
   'Nenhum alvo à vista — avance entre as coberturas (→).':
     'No target in sight — advance between cover (→).',
 
-  'Palito sniper: mouse/cursor mira · clique ou C atira (5 tiros, mata na hora) · ↓ deitado · X Jay':
-    'Palito sniper: mouse/cursor aims · click or C shoots (5 shots, one-hit kill) · ↓ prone · X Jay',
+  'Palito sniper: mouse mira · clique ou C atira (5 tiros, mata na hora; cabeça exposta pega) · ↓ deitado · X Jay':
+    'Palito sniper: mouse aims · click or C shoots (5 shots, one-hit kill; exposed head counts) · ↓ prone · X Jay',
 
   // Fase 3 — tiroteio em 6 trechos (sem galpão: isso fica no livro)
   'Ruínas: telhado — mire na diagonal · granada: troque de cobertura!':

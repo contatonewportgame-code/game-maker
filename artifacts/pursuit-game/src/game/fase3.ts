@@ -103,7 +103,7 @@ export interface Fase3Input {
   // do canvas (mouse no PC / cursor arrastável no celular), clique
   // p/ atirar e analógico direito do controle movendo a mira.
   aimPoint?: { x: number; y: number } | null;
-  aimFire?: boolean; // clique do mouse (borda)
+  aimFire?: boolean; // mouse segurado (nível, igual ao C): alternativa de disparo do Palito
   aimStick?: { x: number; y: number } | null; // analógico direito (-1..1)
 }
 
@@ -1141,7 +1141,7 @@ function syncAmmoHud(s: Fase3State, p: Actor): void {
   s.reserve = p.reserve ?? 0;
 }
 
-const PALITO_OBJETIVO = 'Palito sniper: mouse/cursor mira · clique ou C atira (5 tiros, mata na hora) · ↓ deitado · X Jay';
+const PALITO_OBJETIVO = 'Palito sniper: mouse mira · clique ou C atira (5 tiros, mata na hora; cabeça exposta pega) · ↓ deitado · X Jay';
 
 // Recarga da Jay (R ou pente vazio). O Palito NÃO recarrega na mão:
 // ele recarrega enquanto a Jay joga (ciclo do Cris, 2026-12-21).
@@ -2441,8 +2441,36 @@ function updateBullets(s: Fase3State, dt: number, events: Fase3Event[]): void {
         if (e.phase === 'dead') continue;
         // agachado atrás da cobertura está protegido da bala manual
         // também (mesma regra do tiro inimigo, inclusive cobertura
-        // baixa: a abstração da fase protege quem agacha atrás)
-        if (e.pose === 'crouch' && coverProtects(s, b.ox ?? b.x, e, b.y)) continue;
+        // baixa: a abstração da fase protege quem agacha atrás) —
+        // EXCETO a cabeça exposta p/ o rifle do Palito (Cris,
+        // 2026-12-21): mirando na cabeça que aparece acima do topo
+        // desenhado da cobertura, o tiro mata na hora. O corpo
+        // atrás segue protegido e cabeça totalmente escondida
+        // (mureta/bloco de 92px > topo agachado de 88px) não tem
+        // headshot mágico através do concreto: a bala para nela.
+        // Vale em qualquer ângulo: o cruzamento mais próximo decide
+        // (de baixo p/ cima a cobertura cruza antes da cabeça).
+        if (e.pose === 'crouch' && coverProtects(s, b.ox ?? b.x, e, b.y)) {
+          if (b.from === 'palito') {
+            // cabeça agachada medida no sprite: topo a 88px dos pés,
+            // queixo a ~58px, centro deslocado p/ o lado que ele olha
+            const headTop = e.feetY - 88;
+            const headBottom = e.feetY - 58;
+            const headCx = e.x + e.face * 6;
+            for (const c of FASE3_COVERS) {
+              const baseY = c.y ?? GROUND_Y;
+              if (Math.abs(baseY - e.feetY) > 3) continue;
+              if (e.x < c.x || e.x > c.x + c.w) continue;
+              const coverTop = baseY - c.h;
+              const exposedBottom = Math.min(headBottom, coverTop);
+              if (exposedBottom <= headTop) continue; // cabeça escondida
+              const t = segRectT(b.x, b.y, nx, ny,
+                headCx - 16, headTop, 32, exposedBottom - headTop);
+              if (t !== null && t < bestT) { bestT = t; bestEnemy = e; hitCover = false; }
+            }
+          }
+          continue;
+        }
         const top = e.feetY - (e.pose === 'crouch' ? 88 : e.pose === 'aim' ? 118 : 112);
         const t = segRectT(b.x, b.y, nx, ny, e.x - 26, top, 52, e.feetY - top);
         if (t !== null && t < bestT) { bestT = t; bestEnemy = e; hitCover = false; }

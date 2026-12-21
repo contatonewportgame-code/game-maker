@@ -953,9 +953,19 @@ export default function Game() {
   // Fase 3 (cap. 5) — estado próprio, mesmo padrão da fase 2
   const fase3Ref = useRef<Fase3State | null>(null);
   // Mira manual do Palito sniper (Fase 3): mouse/cursor no canvas,
-  // clique p/ atirar, analógico direito do controle
+  // clique p/ atirar, analógico direito do controle.
+  // O mouse é ALTERNATIVA ao C (Cris, 2026-12-21): botão esquerdo
+  // SEGURADO é o gatilho em nível, igual ao C segurado — um clique
+  // um tiro, segurar repete só na cadência do ferrolho (0,9s), e
+  // clique durante o ferrolho ou andando não se perde (dispara ao
+  // liberar/parar, como o C). Antes era só a borda do mousedown e
+  // ainda dependia de matchMedia('(pointer: fine)'), que falha em
+  // aparelho híbrido (primário coarse com mouse plugado).
   const fase3AimRef = useRef<{ x: number; y: number } | null>(null);
-  const fase3AimFireRef = useRef(false);
+  const fase3MouseHeldRef = useRef(false);
+  // Clique que só traz a janela p/ frente não atira: blur marca, o
+  // primeiro pointerdown de mouse depois só foca (tecla limpa a marca)
+  const fase3WindowBlurredRef = useRef(false);
   const fase3AimStickRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
   // ── Corrida 1v1 ao vivo (Cloudflare PartyServer) ───────────────────────
   // racePlayerRef vira o oponente remoto quando onlineActiveRef está ligado:
@@ -3854,6 +3864,7 @@ export default function Game() {
       return !!t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable);
     };
     const kd = (e: KeyboardEvent) => {
+      fase3WindowBlurredRef.current = false; // já interagindo: clique atira
       // Escape atravessa mesmo digitando num campo (apelido/código):
       // é a tecla de voltar/fechar o painel.
       if (isTypingInField(e) && e.code !== 'Escape') return;
@@ -3870,6 +3881,8 @@ export default function Game() {
       const k = keysRef.current;
       k.left = false; k.right = false; k.up = false; k.down = false;
       k.space = false; k.shift = false; k.z = false; k.c = false; k.dive = false;
+      fase3MouseHeldRef.current = false; // solta o gatilho do mouse
+      fase3WindowBlurredRef.current = true; // 1º clique de volta só foca
       kbKeysRef.current = emptyPadKeys();
       padKeysRef.current = emptyPadKeys();
       padInputRef.current.latch();
@@ -4660,11 +4673,10 @@ export default function Game() {
         };
         if (gs.gamePhase === 'fase3') {
           fase3AimRef.current = fase2ClickRef.current;
-          // clique do MOUSE atira com o Palito; no toque, arrastar
-          // mira e o botão ATIRAR atira (sem tiro acidental ao mirar)
-          if (window.matchMedia?.('(pointer: fine)').matches) {
-            fase3AimFireRef.current = true;
-          }
+          // quem atira é o pointerdown de mouse/caneta (onPointerDown
+          // do canvas, botão segurado = gatilho); aqui só a mira e o
+          // clique das caixas da intro. No toque, arrastar mira e o
+          // botão ATIRAR atira (sem tiro acidental ao mirar).
         }
         return;
       }
@@ -5933,6 +5945,14 @@ export default function Game() {
       cvs.addEventListener('wheel', onCanvasWheel, { passive: false });
     }
     window.addEventListener('mouseup', onMouseUp);
+    // Soltar o mouse em qualquer lugar solta o gatilho do Palito
+    const onPointerRelease = (e: PointerEvent) => {
+      if (e.pointerType === 'mouse' || e.pointerType === 'pen') {
+        fase3MouseHeldRef.current = false;
+      }
+    };
+    window.addEventListener('pointerup', onPointerRelease);
+    window.addEventListener('pointercancel', onPointerRelease);
 
     // Passo fixo de física: a física integra por passo (p.x += vx,
     // gravidade/atrito por passo), então sem isto a velocidade do jogo
@@ -7698,10 +7718,9 @@ export default function Game() {
             swap: swapJustPressedRef.current,
             click: fase2ClickRef.current,
             aimPoint: fase3AimRef.current,
-            aimFire: fase3AimFireRef.current,
+            aimFire: fase3MouseHeldRef.current,
             aimStick: fase3AimStickRef.current,
           }, dt / 1000);
-          fase3AimFireRef.current = false;
           handleFase3Events(events);
           gs.screenShake = f3.shake;
           if (action === 'restart') {
@@ -8844,6 +8863,8 @@ export default function Game() {
       window.removeEventListener('keyup', ku);
       window.removeEventListener('blur', onBlur);
       window.removeEventListener('mouseup', onMouseUp);
+      window.removeEventListener('pointerup', onPointerRelease);
+      window.removeEventListener('pointercancel', onPointerRelease);
       if (cvs) {
         cvs.removeEventListener('mousemove', onCanvasMouseMove);
         cvs.removeEventListener('mousemove', onCanvasMiddleMove);
@@ -8986,10 +9007,6 @@ export default function Game() {
           flexShrink: 0,
         }}
         onPointerDown={(e) => {
-          // Celular: tocar/arrastar no canvas move o cursor de mira
-          // do Palito (o ATIRAR atira); joystick/botões são DOM por
-          // cima e não brigam com isto.
-          if (e.pointerType !== 'touch') return;
           const gs = gsRef.current;
           if (gs?.gamePhase !== 'fase3') return;
           const canvas = canvasRef.current;
@@ -8999,6 +9016,20 @@ export default function Game() {
             x: (e.clientX - rect.left) * (CANVAS_W / rect.width),
             y: (e.clientY - rect.top) * (CANVAS_H / rect.height),
           };
+          // PC: apertar o mouse (ou caneta) ATIRA com o Palito, na
+          // mira do cursor — alternativa ao C (Cris, 2026-12-21).
+          // Botão esquerdo segurado = gatilho em nível, igual ao C;
+          // soltar em qualquer lugar da janela solta (pointerup).
+          // O clique que só traz a janela p/ frente não atira.
+          // Celular: tocar/arrastar só mira (o ATIRAR atira);
+          // joystick/botões são DOM por cima e não brigam com isto.
+          if ((e.pointerType === 'mouse' || e.pointerType === 'pen') && e.button === 0) {
+            if (fase3WindowBlurredRef.current) {
+              fase3WindowBlurredRef.current = false;
+            } else {
+              fase3MouseHeldRef.current = true;
+            }
+          }
         }}
         onPointerMove={(e) => {
           if (e.pointerType !== 'touch' || e.buttons === 0) return;
