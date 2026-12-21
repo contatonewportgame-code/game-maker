@@ -210,6 +210,23 @@ const EN: Record<string, string> = {
     'Last alley. Dente is right there — watch the rear, Palito!',
   'Estão vindo por trás! Jay, cobre a retaguarda!':
     'They are coming from behind! Jay, cover the rear!',
+  'Beco das ruínas: avance de cobertura em cobertura · X troca Jay ⇄ Palito':
+    'Ruins alley: advance cover to cover · X swaps Jay ⇄ Palito',
+  'Eles avançam e jogam granada: troque de cobertura!':
+    'They advance and throw grenades: change cover!',
+  'Escada ↑ sobe · pule de telhado em telhado (ou siga pelo chão) · ↓ na escada desce':
+    'Ladder ↑ climbs · jump roof to roof (or stay on the street) · ↓ on the ladder climbs down',
+  'Trecho limpo. Avance →, com o Prata atrás':
+    'Stretch clear. Advance →, Prata behind you',
+  'Escada! Sobe, Jay — telhado a telhado!':
+    'Ladder! Up, Jay — roof to roof!',
+  'Últimos telhados. Depois é o beco do Dente, no chão.':
+    'Last rooftops. Then it is Dente\'s alley, on the ground.',
+  'Ele tá vindo!': 'He\'s coming!',
+  'Recua! Recua!': 'Fall back! Fall back!',
+  'Vem então!': 'Come on, then!',
+  'Atrás da cobertura — espera ele levantar!':
+    'Behind cover — wait for him to stand!',
   'Corre. Pro beco, agora.': 'Run. To the alley, now.',
   'O Dente caiu. O beco ficou em silêncio.': 'Dente fell. The alley went silent.',
   'O resto dessa história está no livro.': 'The rest of this story is in the book.',

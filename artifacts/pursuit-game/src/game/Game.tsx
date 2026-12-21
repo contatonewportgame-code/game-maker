@@ -2357,7 +2357,7 @@ export default function Game() {
 
   // ── Fase 3 — O Peso do Gatilho ──────────────────────────────────────────
   // Acesso pela seleção do Modo História (Fase 3, aberta p/ teste como a
-  // Fase 2) e pelo atalho ?fase3=1 (&act=tiroteio|trecho2..trecho6|dente
+  // Fase 2) e pelo atalho ?fase3=1 (&act=tiroteio|trecho2..trecho24|telhado1..8|dente
   // ao trecho; atos antigos do galpão caem no trecho final). Sem ranking.
   // Fase 1/fase 2/online intocados.
   const startFase3 = useCallback((act: string | null = null) => {
@@ -8162,6 +8162,7 @@ export default function Game() {
           jayJumpDown: jayJumpDownImgRef.current,
           jayJump: jayJumpSheetImgRef.current,
           jayRoll: jayRollSheetImgRef.current,
+          jayClimb: jayClimbSheetImgRef.current,
           palitoIdle: palitoIdleImgRef.current,
           palitoRun: palitoRunSheetImgRef.current,
           palitoCrouch: palitoCrouchImgRef.current,

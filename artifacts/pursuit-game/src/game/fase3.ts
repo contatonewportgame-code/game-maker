@@ -10,14 +10,17 @@
 // tiro dele na fase, como no livro) → silêncio → fuga pelo beco →
 // cartão final. Sem negociação animada, sem ato jogável do Kadu e sem
 // a chegada ao galpão/libertação (decisão do Cris em 2026-12-19: isso
-// fica só no livro). Em troca, o tiroteio é MAIOR, em 6 trechos
-// (mundo dobrado p/ 8400px a pedido do Cris em 2026-12-21, mesma
-// densidade/ritmo, sem esticar as posições):
+// fica só no livro). Em troca, o tiroteio é MAIOR: mundo de
+// 33600px (4x os 8400px, pedido do Cris em 2026-12-21) em 24
+// trechos com checkpoint em cada um, sem esticar as posições:
 // 1) coberturas iniciais; 2) ruínas — atirador no telhado,
-// granada telegrafada e capangas avançando de cobertura em
-// cobertura; 3) reforço pelo flanco (atrás); 4) ruínas profundas —
-// avanço + granada; 5) segundo telhado das ruínas; 6) flanco final
-// até encurralar o Dente. Checkpoint no início de cada trecho.
+// granada telegrafada; 3) flanco; 4) ruínas profundas; 5) telhado
+// das ruínas; 6–23) becos, granadas, flancos e 8 trechos de
+// TELHADO (escada de ferro p/ subir numa casa e ir pulando de
+// telhado em telhado, com rota pelo chão embaixo); 24) último
+// beco no CHÃO até encurralar o Dente (a cena é no chão, como
+// aprovada). Capangas reagem ao avanço do herói (escondem,
+// atiram logo ou recuam p/ a próxima cobertura, por arma).
 //
 // Arquitetura igual à da fase 2: estado, update e render PRÓPRIOS, sem
 // importar Game.tsx/render.ts/physics.ts. O Game.tsx só entra nos pontos
@@ -94,7 +97,7 @@ export type Fase3Action = 'none' | 'menu' | 'restart';
 type Pose = 'stand' | 'crouch' | 'prone' | 'run' | 'aim' | 'aimCrouch' | 'dead' | 'fall'
   // Jay estilo Metal Slug (2026-12-19): mira manual, pulo e rolamento
   | 'runShoot' | 'aimUp' | 'aimDiag' | 'crouchShoot'
-  | 'jump' | 'jumpShoot' | 'jumpUp' | 'jumpDown' | 'roll';
+  | 'jump' | 'jumpShoot' | 'jumpUp' | 'jumpDown' | 'roll' | 'climb';
 type Kind = 'prata' | 'jay' | 'palito' | 'dente' | 'capanga' | 'inimigo';
 
 interface Actor {
@@ -120,6 +123,8 @@ interface Actor {
   prevDir?: number;
   prevDown?: boolean;
   prevSpace?: boolean;
+  prevUp?: boolean;
+  climbing?: boolean; // na escada dos telhados (↑ sobe, ↓ desce)
 }
 
 interface Enemy extends Actor {
@@ -133,6 +138,13 @@ interface Enemy extends Actor {
   // cobertura até advanceTo · flank: entra por trás e fecha distância
   role: 'static' | 'advance' | 'flank';
   advanceTo: number;
+  // IA reativa (Cris, 2026-12-21): percebe o herói correndo na
+  // direção dele e reage por arma — escopeta atira logo, pistola
+  // recua p/ a próxima cobertura, submetralhadora se esconde.
+  aiMode?: 'normal' | 'pending' | 'retreat';
+  reactT?: number;   // atraso humano antes de reagir
+  reactCd?: number;  // respiro entre reações (sem loop)
+  retreatTo?: number;
 }
 
 interface Bullet {
@@ -159,7 +171,99 @@ interface Bullet {
 
 interface Particle { x: number; y: number; vx: number; vy: number; life: number; color: string; size: number }
 
-interface Cover { x: number; w: number; h: number; kind: 'pneus' | 'muro' | 'mureta' | 'muretaLarga' | 'bloco' | 'destrocos' }
+interface Cover {
+  x: number; w: number; h: number;
+  kind: 'pneus' | 'muro' | 'mureta' | 'muretaLarga' | 'bloco' | 'destrocos' | 'caixa';
+  y?: number; // nível dos pés da cobertura (telhado); padrão = chão
+}
+export interface Fase3Platform { x: number; w: number; y: number; seg: number }
+export interface Fase3Ladder { x: number; topY: number; seg: number }
+export type Fase3SegType = 'beco' | 'granada' | 'flanco' | 'telhado' | 'final';
+export interface Fase3Segment {
+  seg: number; base: number; type: Fase3SegType; variant: number;
+  objetivo: string; balao?: string; balaoQuem?: string;
+}
+
+// Trechos 6–23 (mundo 4x, Cris 2026-12-21): gerados por padrão
+// autorado com variação determinística (ordem das coberturas,
+// composição/arma dos capangas, desenho dos telhados), na mesma
+// densidade dos trechos 1–5. O trecho 24 é o último beco aprovado,
+// deslocado p/ o fim do mundo maior; a arena do Dente é no chão.
+const SEG6_BASE = 6500;
+const SEG_LEN = 1400;
+const FINAL_OFF = 25200; // deslocamento do último beco (8400 → 33600)
+const ROOF_SEGS = [7, 9, 11, 13, 15, 17, 19, 21];
+export const FASE3_SEGMENTS: Fase3Segment[] = (() => {
+  const types: Record<number, Fase3SegType> = {
+    6: 'beco', 7: 'telhado', 8: 'granada', 9: 'telhado', 10: 'flanco',
+    11: 'telhado', 12: 'granada', 13: 'telhado', 14: 'beco', 15: 'telhado',
+    16: 'flanco', 17: 'telhado', 18: 'beco', 19: 'telhado', 20: 'granada',
+    21: 'telhado', 22: 'beco', 23: 'beco', 24: 'final',
+  };
+  const objetivos: Record<Fase3SegType, string> = {
+    beco: 'Beco das ruínas: avance de cobertura em cobertura · X troca Jay ⇄ Palito',
+    granada: 'Eles avançam e jogam granada: troque de cobertura!',
+    flanco: 'Segure a frente e olhe a retaguarda · X troca Jay ⇄ Palito',
+    telhado: 'Escada ↑ sobe · pule de telhado em telhado (ou siga pelo chão) · ↓ na escada desce',
+    final: 'Último beco: segure a frente e olhe a retaguarda · X troca Jay ⇄ Palito',
+  };
+  const out: Fase3Segment[] = [];
+  for (let seg = 6; seg <= 24; seg++) {
+    const type = types[seg];
+    out.push({
+      seg,
+      base: seg === 24 ? 31700 : SEG6_BASE + (seg - 6) * SEG_LEN,
+      type,
+      variant: (seg * 7) % 4,
+      objetivo: objetivos[type],
+      balao: seg === 7 ? 'Escada! Sobe, Jay — telhado a telhado!'
+        : seg === 21 ? 'Últimos telhados. Depois é o beco do Dente, no chão.'
+        : seg === 24 ? 'Último beco. O Dente tá logo ali — retaguarda, Palito!'
+        : type === 'flanco' ? 'Encurralando o Dente… mas olha a retaguarda, Jay!'
+        : type === 'granada' ? 'Eles não param de vir! Prata, atrás de mim!'
+        : undefined,
+      balaoQuem: seg === 7 || seg === 21 || type === 'flanco' ? 'Palito' : 'Jay',
+    });
+  }
+  return out;
+})();
+export function segmentDef(seg: number): Fase3Segment | undefined {
+  return FASE3_SEGMENTS.find((d) => d.seg === seg);
+}
+
+// Telhados jogáveis dos trechos de telhado: lajes de casas de
+// Tamaré com vãos de 80px (pulo da Jay alcança ~193px correndo,
+// o do Palito ~118px — vão justo pros dois) e desnível ≤40px.
+// A rua embaixo segue jogável: cair não trava, há escada de volta.
+export const FASE3_PLATFORMS: Fase3Platform[] = (() => {
+  const layouts: Array<Array<[number, number, number]>> = [
+    // [x local, largura, altura acima do chão]
+    [[360, 420, 190], [860, 300, 205]],
+    [[340, 300, 175], [720, 280, 215], [1080, 260, 185]],
+    [[360, 520, 210], [960, 340, 180]],
+    [[340, 260, 185], [680, 260, 225], [1020, 300, 195]],
+  ];
+  const out: Fase3Platform[] = [];
+  for (const d of FASE3_SEGMENTS) {
+    if (d.type !== 'telhado') continue;
+    for (const [lx, w, h] of layouts[d.variant]) {
+      out.push({ x: d.base + lx, w, y: GROUND_Y - h, seg: d.seg });
+    }
+  }
+  return out;
+})();
+export const FASE3_LADDERS: Fase3Ladder[] = (() => {
+  const out: Fase3Ladder[] = [];
+  for (const d of FASE3_SEGMENTS) {
+    if (d.type !== 'telhado') continue;
+    const plats = FASE3_PLATFORMS.filter((p) => p.seg === d.seg);
+    const first = plats[0];
+    const last = plats[plats.length - 1];
+    out.push({ x: first.x + 44, topY: first.y, seg: d.seg }); // sobe
+    out.push({ x: last.x + last.w - 44, topY: last.y, seg: d.seg }); // desce
+  }
+  return out;
+})();
 
 // Coberturas de Tamaré: pneus pixel art da Fase 2 (mantidos a pedido
 // do Cris) e, no lugar das reaproveitadas, muretas quebradas e blocos
@@ -204,22 +308,56 @@ export const FASE3_COVERS: Cover[] = [
   { x: 5760, w: 150, h: 68, kind: 'pneus' },
   { x: 5980, w: 150, h: 64, kind: 'destrocos' },
   { x: 6200, w: 120, h: 92, kind: 'bloco' },
-  { x: 6420, w: 120, h: 92, kind: 'mureta' },
-  { x: 6640, w: 150, h: 76, kind: 'muro' },
-  { x: 6860, w: 150, h: 68, kind: 'pneus' },
-  { x: 7080, w: 150, h: 64, kind: 'destrocos' },
-  { x: 7340, w: 120, h: 92, kind: 'mureta' },
-  // arena final LIMPA (Cris, 2026-12-21, com print): o bloco que
-  // ficava em 7520 escondia o Prata inteiro na cena do Dente (só o
-  // topo da cabeça aparecia). Sem obstáculo na marca dele (7580):
-  // ele fica visível a cena inteira, entre a mureta e o escombro.
-  // escombro do fim do beco (2026-12-21): deslocado p/ a direita p/ o
-  // Dente emergir de trás dele na cena final, sem aparecer do nada
-  { x: 7920, w: 190, h: 72, kind: 'muretaLarga' },
+  // trechos 6–23 + último beco entram gerados logo abaixo
+  ...generatedCovers(),
 ];
 
+// Coberturas dos trechos novos: chão a cada ~260px variando o tipo
+// (sem cópia colada), caixa d'água/mureta baixa nos telhados e o
+// último beco igual ao aprovado, deslocado p/ o fim do mundo.
+function generatedCovers(): Cover[] {
+  const kinds: Array<Cover['kind']> = ['mureta', 'pneus', 'bloco', 'muro', 'destrocos', 'muretaLarga'];
+  const dims: Record<string, { w: number; h: number }> = {
+    pneus: { w: 150, h: 68 }, muro: { w: 150, h: 76 }, mureta: { w: 120, h: 92 },
+    bloco: { w: 120, h: 92 }, destrocos: { w: 150, h: 64 }, muretaLarga: { w: 190, h: 72 },
+  };
+  const out: Cover[] = [];
+  for (const d of FASE3_SEGMENTS) {
+    if (d.seg === 24) continue;
+    for (let i = 0; i < 6; i++) {
+      const kind = kinds[(i + d.variant + d.seg) % kinds.length];
+      const lx = 20 + i * 260;
+      // não planta cobertura em cima da escada de subir/descer
+      if (d.type === 'telhado' && FASE3_LADDERS.some((l) =>
+        l.seg === d.seg && l.x > d.base + lx - 30 && l.x < d.base + lx + dims[kind].w + 30)) continue;
+      out.push({ x: d.base + lx, ...dims[kind], kind });
+    }
+    if (d.type === 'telhado') {
+      const plats = FASE3_PLATFORMS.filter((p) => p.seg === d.seg);
+      plats.forEach((pl, i) => {
+        // caixa d'água numa laje, mureta baixa na outra: cobertura
+        // de telhado protege agachado como a do chão
+        if (i % 2 === 0) out.push({ x: pl.x + pl.w * 0.42, w: 110, h: 84, kind: 'caixa', y: pl.y });
+        else out.push({ x: pl.x + pl.w * 0.36, w: 120, h: 92, kind: 'mureta', y: pl.y });
+      });
+    }
+  }
+  // último beco (trecho 24) = layout aprovado deslocado; arena
+  // final LIMPA na marca do Prata (7580+25200), sem obstáculo na
+  // frente dele, e o escombro de onde o Dente emerge à direita
+  out.push(
+    { x: 6420 + FINAL_OFF, w: 120, h: 92, kind: 'mureta' },
+    { x: 6640 + FINAL_OFF, w: 150, h: 76, kind: 'muro' },
+    { x: 6860 + FINAL_OFF, w: 150, h: 68, kind: 'pneus' },
+    { x: 7080 + FINAL_OFF, w: 150, h: 64, kind: 'destrocos' },
+    { x: 7340 + FINAL_OFF, w: 120, h: 92, kind: 'mureta' },
+    { x: 7920 + FINAL_OFF, w: 190, h: 72, kind: 'muretaLarga' },
+  );
+  return out;
+}
+
 const WORLD_MIN = 90;
-const WORLD_MAX = 8400; // fase dobrada (Cris, 2026-12-21): 4200 → 8400px
+const WORLD_MAX = 33600; // mundo 4x (Cris, 2026-12-21): 8400 → 33600px
 const ROOF_Y = GROUND_Y - 148;
 
 function actor(kind: Kind, x: number, feetY = GROUND_Y): Actor {
@@ -248,9 +386,10 @@ export interface Fase3State {
   shotCooldown: number;
   shotsFired: number;
   tiroteioT: number;
-  grenade: { x: number; y: number; tx: number; t: number; dur: number; sx: number; sy: number } | null;
+  grenade: { x: number; y: number; tx: number; ty: number; t: number; dur: number; sx: number; sy: number } | null;
   grenadeTimer: number;
-  segment: 1 | 2 | 3 | 4 | 5 | 6; // trecho atual do tiroteio
+  segment: number; // trecho atual do tiroteio (1–24)
+  heroPrevX: number; heroVelX: number; // velocidade do herói ativo (IA reativa)
   flankWarned: boolean;  // balão de aviso do flanco já dado
   flankTimer: number;    // contagem entre o aviso e a entrada do flanco
   flankSpawned: boolean;
@@ -273,7 +412,7 @@ export interface Fase3State {
   } | null;
   prataShots: number;    // tiros do Prata na fase (só o do Dente: deve ser 1)
   silenceT: number;
-  checkpoint: 'trecho1' | 'trecho2' | 'trecho3' | 'trecho4' | 'trecho5' | 'trecho6' | 'dente';
+  checkpoint: string; // 'trecho<n>' (1–24) | 'dente'
   introPage: number;     // página atual das caixas de contexto
   rngState: number;
   endStats: { shots: number; hits: number; time: number };
@@ -291,13 +430,14 @@ function rng(s: Fase3State): number {
 
 function makeEnemy(
   id: number, x: number, hp: number, roof = false,
-  role: Enemy['role'] = 'static', advanceTo = x,
+  role: Enemy['role'] = 'static', advanceTo = x, feetY?: number,
 ): Enemy {
   return {
-    ...actor('inimigo', x, roof ? ROOF_Y : GROUND_Y),
+    ...actor('inimigo', x, feetY ?? (roof ? ROOF_Y : GROUND_Y)),
     weapon: (id % 3) as 0 | 1 | 2, // alterna escopeta/pistola/submetralhadora
     face: roof ? -1 : (role === 'flank' ? 1 : -1), pose: 'crouch', id, hp, roof,
-    phase: 'hide', timer: 1 + id * 0.37, entered: true, role, advanceTo,
+    phase: 'hide', timer: 1 + (id % 9) * 0.37, entered: true, role, advanceTo,
+    aiMode: 'normal', reactT: 0, reactCd: 0, retreatTo: x,
   };
 }
 
@@ -314,7 +454,7 @@ export function createFase3State(skipIntro = false): Fase3State {
     segment: 1, flankWarned: false, flankTimer: 0, flankSpawned: false,
     invuln: 0, dialogue: null, objective: '', beatsFired: new Set(),
     triggerHeld: false, denteShotFired: false, denteScene: null, prataShots: 0,
-    silenceT: 0, checkpoint: 'trecho1', rngState: 1234567,
+    silenceT: 0, checkpoint: 'trecho1', rngState: 1234567, heroPrevX: 445, heroVelX: 0,
     endStats: { shots: 0, hits: 0, time: 0 }, hits: 0,
     introPage: 0,
   };
@@ -430,8 +570,17 @@ function setAct(s: Fase3State, act: Fase3Act): void {
 // Tiroteio em 6 trechos, com checkpoint no início de cada um. Os
 // inimigos de cada trecho nascem fora da câmera (à frente, nas ruínas)
 // e nunca na cara do jogador.
-type Seg = 1 | 2 | 3 | 4 | 5 | 6;
+type Seg = number;
 function spawnTrecho(s: Fase3State, seg: Seg): void {
+  if (seg >= 6 && seg <= 23) { spawnGenerated(s, seg); return; }
+  if (seg === 24) {
+    // último beco aprovado, deslocado p/ o fim do mundo 4x
+    s.enemies = [
+      makeEnemy(241, 7355 + FINAL_OFF, 3, false, 'advance', 7035 + FINAL_OFF),
+      makeEnemy(242, 7755 + FINAL_OFF, 3, false, 'advance', 7400 + FINAL_OFF),
+    ];
+    return;
+  }
   if (seg === 1) {
     s.enemies = [
       makeEnemy(1, 1210, 3),
@@ -471,23 +620,62 @@ function spawnTrecho(s: Fase3State, seg: Seg): void {
       makeEnemy(20, 6120, 2, true), // telhado do terceiro prédio
       makeEnemy(21, 6435, 3, false, 'advance', 6375),
     ];
-  } else {
-    // trecho final: frente enxuta + flanco por trás (ver updateTiroteio)
-    s.enemies = [
-      makeEnemy(22, 7355, 3, false, 'advance', 7035),
-      makeEnemy(23, 7755, 3, false, 'advance', 7400), // avança até a mureta (arena do Dente é limpa)
-    ];
   }
 }
 
-const TRECHO_OBJETIVO: Record<Seg, string> = {
+// Inimigos dos trechos novos: nascem à frente, fora da câmera
+// (≥700px do ponto de entrada), composição variando por tipo —
+// telhado tem capanga nas lajes + rua embaixo; granada/flanco/beco
+// avançam de cobertura em cobertura. Arma varia pelo id (a
+// personalidade da IA vem da arma).
+function spawnGenerated(s: Fase3State, seg: number): void {
+  const d = segmentDef(seg)!;
+  const B = d.base;
+  const late = seg >= 18;
+  const list: Enemy[] = [];
+  let n = 0;
+  const add = (x: number, hp: number, roof = false,
+    role: Enemy['role'] = 'static', advanceTo = x, feetY?: number) => {
+    list.push(makeEnemy(seg * 10 + n, x, hp, roof, role, advanceTo, feetY));
+    n++;
+  };
+  if (d.type === 'telhado') {
+    const plats = FASE3_PLATFORMS.filter((p) => p.seg === seg);
+    // capangas nos telhados (um por laje a partir da segunda, e um
+    // na primeira nos trechos tardios), atrás da cobertura da laje
+    plats.forEach((pl, i) => {
+      if (i === 0 && !late) return;
+      add(pl.x + pl.w * 0.62, 2, true, 'static', pl.x + pl.w * 0.62, pl.y);
+    });
+    // rua embaixo segue disputada
+    add(B + 1080, 3, false, 'advance', B + 920);
+    add(B + 1300, late ? 4 : 3, false, 'advance', B + 1160);
+  } else if (d.type === 'granada') {
+    add(B + 880, 3, false, 'advance', B + 720);
+    add(B + 1120, 3, false, 'advance', B + 960);
+    add(B + 1340, late ? 4 : 3, false, 'advance', B + 1200);
+  } else if (d.type === 'flanco') {
+    add(B + 960, 3, false, 'advance', B + 800);
+    add(B + 1260, 3, false, 'advance', B + 1100);
+    // o flanco por trás entra depois do aviso (updateTiroteio)
+  } else {
+    add(B + 860, 3, false, 'static', B + 860);
+    add(B + 1100, 3, false, 'advance', B + 940);
+    add(B + 1340, late ? 4 : 3, false, 'advance', B + 1200);
+  }
+  s.enemies = list;
+}
+
+const TRECHO_OBJETIVO: Record<number, string> = {
   1: 'Jay: ←→ anda atirando (C) · ↑ cima · parado ↑+→ diagonal · ↓ abaixa e atira · Espaço pula · X Palito',
   2: 'Ruínas: telhado — mire na diagonal · granada: troque de cobertura!',
   3: 'Segure a frente e olhe a retaguarda · X troca Jay ⇄ Palito',
   4: 'Ruínas profundas: eles avançam — granada, troque de cobertura!',
   5: 'Outro telhado: mire na diagonal · granada: troque de cobertura!',
-  6: 'Último beco: segure a frente e olhe a retaguarda · X troca Jay ⇄ Palito',
 };
+function trechoObjetivo(seg: number): string {
+  return TRECHO_OBJETIVO[seg] ?? segmentDef(seg)?.objetivo ?? '';
+}
 
 // Monta o trecho do zero (início da fase ou respawn no checkpoint):
 // trio junto nas coberturas do trecho, inimigos restaurados.
@@ -508,7 +696,7 @@ function setupTrecho(s: Fase3State, seg: Seg): void {
   s.triggerHeld = true; // Espaço segurado da cena não vira tiro
   // Dente fora de cena até o confronto (a negociação virou texto;
   // ele só entra na cena automática do fim do beco)
-  s.dente.x = 8150; // fora de cena (showDente só no confronto/fuga)
+  s.dente.x = 8150 + FINAL_OFF; // fora de cena (showDente só no confronto/fuga)
   s.capanga.x = 890; s.capanga.pose = 'dead'; s.capanga.face = -1;
   if (seg === 1) {
     // Jay ativa no muro, Prata agachado nos pneus atrás dela,
@@ -538,14 +726,23 @@ function setupTrecho(s: Fase3State, seg: Seg): void {
     s.prata.x = 4960; s.prata.feetY = GROUND_Y; s.prata.pose = 'crouch'; s.prata.face = 1;
     s.palito.x = 5255; s.palito.feetY = GROUND_Y; s.palito.pose = 'prone'; s.palito.face = 1;
     s.camera.x = 4980;
+  } else if (seg === 24) {
+    s.jay.x = 6735 + FINAL_OFF; s.jay.feetY = GROUND_Y; s.jay.pose = 'aimCrouch'; s.jay.face = 1;
+    s.prata.x = 6295 + FINAL_OFF; s.prata.feetY = GROUND_Y; s.prata.pose = 'crouch'; s.prata.face = 1;
+    s.palito.x = 6515 + FINAL_OFF; s.palito.feetY = GROUND_Y; s.palito.pose = 'prone'; s.palito.face = 1;
+    s.camera.x = 6320 + FINAL_OFF;
   } else {
-    s.jay.x = 6735; s.jay.feetY = GROUND_Y; s.jay.pose = 'aimCrouch'; s.jay.face = 1;
-    s.prata.x = 6295; s.prata.feetY = GROUND_Y; s.prata.pose = 'crouch'; s.prata.face = 1;
-    s.palito.x = 6515; s.palito.feetY = GROUND_Y; s.palito.pose = 'prone'; s.palito.face = 1;
-    s.camera.x = 6320;
+    // trecho novo: trio junto na primeira cobertura do trecho
+    const B = segmentDef(seg)!.base;
+    s.jay.x = B + 130; s.jay.feetY = GROUND_Y; s.jay.pose = 'aimCrouch'; s.jay.face = 1;
+    s.prata.x = B - 140; s.prata.feetY = GROUND_Y; s.prata.pose = 'crouch'; s.prata.face = 1;
+    s.palito.x = B + 60; s.palito.feetY = GROUND_Y; s.palito.pose = 'prone'; s.palito.face = 1;
+    s.camera.x = B - 240;
   }
+  s.jay.climbing = false; s.palito.climbing = false;
+  s.heroPrevX = s.jay.x; s.heroVelX = 0;
   spawnTrecho(s, seg);
-  s.objective = TRECHO_OBJETIVO[seg];
+  s.objective = trechoObjetivo(seg);
 }
 
 function setupTiroteio(s: Fase3State, fromCheckpoint = false): void {
@@ -556,27 +753,28 @@ function setupTiroteio(s: Fase3State, fromCheckpoint = false): void {
 // Avanço de trecho em jogo (sem reposicionar ninguém): checkpoint
 // novo, inimigos do trecho seguinte já nas ruínas à frente, fôlego
 // parcial de HP para a fase maior não punir demais.
-function advanceTrecho(s: Fase3State, seg: Exclude<Seg, 1>): void {
+function isFlankSeg(seg: number): boolean {
+  return seg === 3 || seg === 24 || segmentDef(seg)?.type === 'flanco';
+}
+function advanceTrecho(s: Fase3State, seg: number): void {
   s.segment = seg;
-  s.checkpoint = `trecho${seg}` as Fase3State['checkpoint'];
-  s.hp = Math.max(s.hp, 70);
+  s.checkpoint = `trecho${seg}`;
+  s.hp = Math.max(s.hp, 70); // fôlego a cada trecho, como sempre
+  // reserva mínima p/ a fase 4x maior não virar fome de munição
+  s.jay.reserve = Math.max(s.jay.reserve ?? 0, 24);
+  s.palito.reserve = Math.max(s.palito.reserve ?? 0, 15);
   s.grenadeTimer = 4.5;
-  if (seg === 3 || seg === 6) {
+  if (isFlankSeg(seg)) {
     s.flankWarned = false; s.flankTimer = 0; s.flankSpawned = false;
   }
   spawnTrecho(s, seg);
-  s.objective = TRECHO_OBJETIVO[seg];
-  if (seg === 2) {
-    say(s, 'Jay', 'Telhado! Resolvo na diagonal!', 3.2);
-  } else if (seg === 3) {
-    say(s, 'Palito', 'Encurralando o Dente… mas olha a retaguarda, Jay!', 3);
-  } else if (seg === 4) {
-    say(s, 'Jay', 'Eles não param de vir! Prata, atrás de mim!', 3);
-  } else if (seg === 5) {
-    say(s, 'Palito', 'Outro telhado, Jay! Diagonal nele!', 3);
-  } else {
-    say(s, 'Jay', 'Último beco. O Dente tá logo ali — retaguarda, Palito!', 3);
-  }
+  s.objective = trechoObjetivo(seg);
+  const d = segmentDef(seg);
+  if (seg === 2) say(s, 'Jay', 'Telhado! Resolvo na diagonal!', 3.2);
+  else if (seg === 3) say(s, 'Palito', 'Encurralando o Dente… mas olha a retaguarda, Jay!', 3);
+  else if (seg === 4) say(s, 'Jay', 'Eles não param de vir! Prata, atrás de mim!', 3);
+  else if (seg === 5) say(s, 'Palito', 'Outro telhado, Jay! Diagonal nele!', 3);
+  else if (d?.balao) say(s, d.balaoQuem ?? 'Jay', d.balao, 3.2);
 }
 
 // Cena automática do Dente (coreografia refeita a pedido do Cris em
@@ -597,48 +795,56 @@ function setupDente(s: Fase3State): void {
   // quem restou do trecho vira a ameaça invisível da retaguarda:
   // tiros entrando pela esquerda, sem sprite nenhum em cena
   s.enemies = [];
-  const prataMark = 7580; // arena limpa: nenhum obstáculo na frente dele
+  const prataMark = 7580 + FINAL_OFF; // arena limpa: nenhum obstáculo na frente dele
   s.denteScene = {
     phase: 'retaguarda', t: 0,
     prataMark,
     jayMark: prataMark - 140,
     palitoMark: prataMark - 260,
     // Dente para na zona livre entre o Prata e o escombro
-    denteMark: Math.min(7860, Math.max(prataMark + 240, 7720)),
+    denteMark: Math.min(7860 + FINAL_OFF, Math.max(prataMark + 240, 7720 + FINAL_OFF)),
     rearT: 0, jayShotT: 0, palitoShotT: 0, aimT: 0,
   };
   // Dente atrás do escombro do fim do beco (mureta larga em 7920),
   // mas NÃO desenhado ainda: só aparece depois que a Jay já virou
   // de costas atirando p/ a retaguarda (pedido do Cris, 2026-12-21)
-  s.dente.x = 7980;
+  s.dente.x = 7980 + FINAL_OFF;
   s.dente.feetY = GROUND_Y;
   s.dente.pose = 'stand';
   s.dente.face = -1;
   s.objective = '';
 }
 
-// Atalho de teste: ?fase3=1&act=tiroteio|trecho2|trecho3|trecho4|
-// trecho5|trecho6|dente (&act=chegada|libertacao|kadu, dos atos
-// removidos, caem no trecho final)
+// Atalhos de teste: ?fase3=1&act=tiroteio|trecho2..trecho24|
+// telhado1..telhado8|dente (&act=chegada|libertacao|kadu, dos atos
+// removidos, caem no último beco, trecho 24)
 export function debugWarpFase3(s: Fase3State, act: string): void {
   if (act === 'tiroteio') { setupTrecho(s, 1); return; }
-  if (act === 'trecho2') { setupTrecho(s, 2); return; }
-  if (act === 'trecho3') { setupTrecho(s, 3); return; }
-  if (act === 'trecho4') { setupTrecho(s, 4); return; }
-  if (act === 'trecho5') { setupTrecho(s, 5); return; }
-  if (act === 'trecho6' || act === 'kadu' || act === 'chegada' || act === 'libertacao') {
-    setupTrecho(s, 6); return;
+  const trecho = /^trecho(\d+)$/.exec(act);
+  if (trecho) {
+    const n = Math.max(1, Math.min(24, Number(trecho[1])));
+    setupTrecho(s, n);
+    return;
+  }
+  const telhado = /^telhado(\d+)$/.exec(act);
+  if (telhado) {
+    const n = Math.max(1, Math.min(ROOF_SEGS.length, Number(telhado[1])));
+    setupTrecho(s, ROOF_SEGS[n - 1]);
+    return;
+  }
+  if (act === 'kadu' || act === 'chegada' || act === 'libertacao') {
+    setupTrecho(s, 24); return;
   }
   if (act === 'dente') {
-    setupTrecho(s, 6);
+    setupTrecho(s, 24);
     s.enemies = [];
     s.flankSpawned = true;
     // posições naturais do fim do tiroteio: Jay na frente, Prata
     // agachado atrás dela na arena limpa, Palito deitado na retaguarda
-    s.jay.x = 7760; s.jay.pose = 'aimCrouch'; s.jay.face = 1;
-    s.prata.x = 7580; s.prata.pose = 'crouch'; s.prata.face = 1;
-    s.palito.x = 7360; s.palito.pose = 'prone'; s.palito.face = 1;
-    s.camera.x = 7250;
+    s.jay.x = 7760 + FINAL_OFF; s.jay.pose = 'aimCrouch'; s.jay.face = 1;
+    s.prata.x = 7580 + FINAL_OFF; s.prata.pose = 'crouch'; s.prata.face = 1;
+    s.palito.x = 7360 + FINAL_OFF; s.palito.pose = 'prone'; s.palito.face = 1;
+    s.camera.x = 7250 + FINAL_OFF;
     setupDente(s);
   }
 }
@@ -683,7 +889,7 @@ export function updateFase3(
           setupDente(s); // cena automática de novo, do início
         } else {
           // respawn limpo no checkpoint do trecho, trio junto
-          setupTrecho(s, Number(s.checkpoint.slice(-1)) as Seg);
+          setupTrecho(s, Number(s.checkpoint.slice(6)) || 1);
         }
       }
       break;
@@ -782,11 +988,71 @@ export function activeCovers(s: Fase3State): Cover[] {
 // do desenho, da frente ou do flanco. Coberturas baixas (pneus 68,
 // destroços 64) seguem protegendo agachado — abstração da fase.
 // Em pé a cabeça aparece acima do muro: não protege.
-export function coverProtects(s: Fase3State, fromX: number, who: Actor = s.prata): boolean {
+export function coverProtects(
+  s: Fase3State, fromX: number, who: Actor = s.prata, fromY = GROUND_Y,
+): boolean {
   if (who.pose !== 'crouch' && who.pose !== 'aimCrouch' && who.pose !== 'crouchShoot' && who.pose !== 'prone') return false;
-  if (who.feetY < GROUND_Y - 0.5) return false;
-  return activeCovers(s).some((c) =>
-    who.x >= c.x && who.x <= c.x + c.w && (fromX < c.x || fromX > c.x + c.w));
+  // cobertura do MESMO nível de quem se esconde (chão ou telhado);
+  // atirador fora do vão desenhado, ou abaixo do topo dela (tiro de
+  // baixo p/ cima bate na mureta/caixa d'água da laje)
+  return activeCovers(s).some((c) => {
+    const baseY = c.y ?? GROUND_Y;
+    return Math.abs(baseY - who.feetY) < 3
+      && who.x >= c.x && who.x <= c.x + c.w
+      && (fromX < c.x || fromX > c.x + c.w || fromY > baseY - c.h);
+  });
+}
+
+// ── Telhados e escadas ─────────────────────────────────────────────
+// Apoio sob os pés: a laje mais alta que está no nível dos pés ou
+// abaixo deles; sem laje, o chão da rua (sempre jogável embaixo).
+function supportY(x: number, feetY: number): number {
+  let best = GROUND_Y;
+  for (const pl of FASE3_PLATFORMS) {
+    if (x >= pl.x - 4 && x <= pl.x + pl.w + 4 && pl.y >= feetY - 2 && pl.y < best) {
+      best = pl.y;
+    }
+  }
+  return best;
+}
+function ladderAt(x: number): Fase3Ladder | undefined {
+  return FASE3_LADDERS.find((l) => Math.abs(x - l.x) <= 28);
+}
+// Escada: encostar e ↑ sobe, ↓ desce (teclado, joystick do celular
+// e direcional/analógico do controle escrevem as mesmas teclas).
+// Sair andando no topo/base; direção no meio solta e cai com
+// gravidade — nunca prende o jogador.
+function updateClimb(p: Actor, input: Fase3Input, dt: number): boolean {
+  const k = input.keys;
+  const lad = ladderAt(p.x);
+  if (!p.climbing) {
+    if (!lad) return false;
+    const upEdge = k.up && !p.prevUp;
+    const downEdge = k.down && !p.prevDown;
+    if (upEdge && p.feetY > lad.topY + 4) {
+      p.climbing = true; p.x = lad.x; p.vy = 0;
+    } else if (downEdge && p.feetY <= lad.topY + 4 && p.feetY < GROUND_Y - 4) {
+      p.climbing = true; p.x = lad.x; p.vy = 0;
+    } else return false;
+  }
+  if (!lad) { p.climbing = false; return false; }
+  const dir = (k.right ? 1 : 0) - (k.left ? 1 : 0);
+  if (dir !== 0 && p.feetY > lad.topY + 4 && p.feetY < GROUND_Y - 4) {
+    p.climbing = false; p.vy = 0; // soltou da escada: cai com gravidade
+    return false;
+  }
+  const speed = 155;
+  if (k.up) p.feetY -= speed * dt;
+  if (k.down) p.feetY += speed * dt;
+  p.pose = 'climb';
+  p.face = 1;
+  if (k.up || k.down) p.anim += dt * 16;
+  if (p.feetY <= lad.topY) {
+    p.feetY = lad.topY; p.climbing = false; p.pose = 'stand'; // saiu no telhado
+  } else if (p.feetY >= GROUND_Y) {
+    p.feetY = GROUND_Y; p.climbing = false; p.pose = 'stand'; // saiu na rua
+  }
+  return true;
 }
 
 function damagePlayer(s: Fase3State, dmg: number, events: Fase3Event[], who: Actor = s.prata): void {
@@ -927,9 +1193,16 @@ function updateJayCombat(
   const prof = HERO_PROFILE.jay;
   const k = input.keys;
   const dir = (k.right ? 1 : 0) - (k.left ? 1 : 0);
-  const grounded = p.feetY >= GROUND_Y - 0.5 && (p.vy ?? 0) >= 0;
+  const support = supportY(p.x, p.feetY);
+  const grounded = p.feetY >= support - 0.5 && (p.vy ?? 0) >= 0;
   const trigger = !!k.c; // C é o único botão de tiro (Cris, 2026-12-21); Espaço é pulo
   updateReload(s, input, dt, events, p);
+  if (updateClimb(p, input, dt)) {
+    p.prevDir = dir; p.prevDown = k.down; p.prevSpace = k.space; p.prevUp = k.up; p.prevUp = k.up;
+    s.triggerHeld = trigger;
+    syncAmmoHud(s, p);
+    return;
+  }
 
   const moveX = (vx: number) => {
     const nx = p.x + vx * dt;
@@ -952,6 +1225,13 @@ function updateJayCombat(
     if (dir === p.rollDir) p.rollSpeed = JAY_ROLL_SPEED;
     else p.rollSpeed = (p.rollSpeed ?? JAY_ROLL_SPEED) * Math.pow(0.97, dt * 60);
     moveX((p.rollDir ?? 1) * (p.rollSpeed ?? JAY_ROLL_SPEED));
+    // rolou p/ fora da laje: cai com gravidade, sem flutuar
+    const sup = supportY(p.x, p.feetY);
+    if (p.feetY < sup - 0.5) {
+      p.vy = Math.min(18 * 60, (p.vy ?? 0) + JAY_GRAVITY * dt);
+      p.feetY = Math.min(sup, p.feetY + (p.vy ?? 0) * dt);
+      if (p.feetY >= sup) p.vy = 0;
+    }
     p.pose = 'roll';
     p.aim = 'front';
     p.anim += dt * 30;
@@ -965,7 +1245,7 @@ function updateJayCombat(
         p.pose = k.down ? 'crouch' : 'stand';
       }
     }
-    p.prevDir = dir; p.prevDown = k.down; p.prevSpace = k.space;
+    p.prevDir = dir; p.prevDown = k.down; p.prevSpace = k.space; p.prevUp = k.up;
     s.triggerHeld = trigger;
     syncAmmoHud(s, p);
     return;
@@ -973,6 +1253,7 @@ function updateJayCombat(
 
   // ── No ar: gravidade das outras fases, controle horizontal ──
   if (!grounded) {
+    const prevFeet = p.feetY;
     p.vy = Math.min(18 * 60, (p.vy ?? 0) + JAY_GRAVITY * dt);
     p.feetY += (p.vy ?? 0) * dt;
     if (dir !== 0) {
@@ -985,18 +1266,25 @@ function updateJayCombat(
       : trigger ? 'jumpShoot' : 'jump';
     p.diag = false;
     if (trigger) tryFire(s, events, p, () => jayShoot(s, events, p));
-    if (p.feetY >= GROUND_Y) {
-      p.feetY = GROUND_Y;
+    // pouso na laje que cruzou caindo, ou na rua
+    const landY = (p.vy ?? 0) > 0
+      ? Math.min(GROUND_Y, ...FASE3_PLATFORMS
+        .filter((pl) => p.x >= pl.x - 4 && p.x <= pl.x + pl.w + 4
+          && prevFeet <= pl.y + 2 && p.feetY >= pl.y)
+        .map((pl) => pl.y), GROUND_Y)
+      : GROUND_Y;
+    if ((p.vy ?? 0) > 0 && p.feetY >= landY) {
+      p.feetY = landY;
       p.vy = 0;
       p.pose = k.down ? 'crouch' : 'stand';
       p.crouchT = k.down ? 0.2 : 0;
     }
-    p.prevDir = dir; p.prevDown = k.down; p.prevSpace = k.space;
+    p.prevDir = dir; p.prevDown = k.down; p.prevSpace = k.space; p.prevUp = k.up;
     s.triggerHeld = trigger;
     syncAmmoHud(s, p);
     return;
   }
-  p.feetY = GROUND_Y;
+  p.feetY = support;
   p.vy = 0;
 
   // ── Pulo (Espaço, borda — segurar não repete ao pousar) ──
@@ -1008,7 +1296,7 @@ function updateJayCombat(
     p.aim = k.up ? 'up' : 'front';
     p.pose = p.aim === 'up' ? 'jumpUp' : trigger ? 'jumpShoot' : 'jump';
     if (trigger) tryFire(s, events, p, () => jayShoot(s, events, p));
-    p.prevDir = dir; p.prevDown = k.down; p.prevSpace = k.space;
+    p.prevDir = dir; p.prevDown = k.down; p.prevSpace = k.space; p.prevUp = k.up;
     s.triggerHeld = trigger;
     syncAmmoHud(s, p);
     return;
@@ -1034,7 +1322,7 @@ function updateJayCombat(
       p.pose = trigger ? 'crouchShoot' : 'crouch';
       if (trigger) tryFire(s, events, p, () => jayShoot(s, events, p));
     }
-    p.prevDir = dir; p.prevDown = k.down; p.prevSpace = k.space;
+    p.prevDir = dir; p.prevDown = k.down; p.prevSpace = k.space; p.prevUp = k.up;
     s.triggerHeld = trigger;
     syncAmmoHud(s, p);
     return;
@@ -1075,7 +1363,7 @@ function updateJayCombat(
     }
   }
   if (trigger) tryFire(s, events, p, () => jayShoot(s, events, p));
-  p.prevDir = dir; p.prevDown = k.down; p.prevSpace = k.space;
+  p.prevDir = dir; p.prevDown = k.down; p.prevSpace = k.space; p.prevUp = k.up;
   s.triggerHeld = trigger;
   syncAmmoHud(s, p);
 }
@@ -1086,9 +1374,60 @@ function updatePalitoCombat(
   s: Fase3State, input: Fase3Input, dt: number, events: Fase3Event[], p: Actor, maxX: number,
 ): void {
   const prof = HERO_PROFILE.palito;
-  const crouching = input.keys.down;
-  const dir = (input.keys.right ? 1 : 0) - (input.keys.left ? 1 : 0);
+  const k = input.keys;
+  const crouching = k.down;
+  const dir = (k.right ? 1 : 0) - (k.left ? 1 : 0);
   updateReload(s, input, dt, events, p);
+  // escada dos telhados: o Palito também sobe/desce (mais lento)
+  if (updateClimb(p, input, dt)) {
+    p.prevDown = k.down; p.prevUp = k.up; p.prevSpace = k.space;
+    s.triggerHeld = !!k.c;
+    syncAmmoHud(s, p);
+    return;
+  }
+  const support = supportY(p.x, p.feetY);
+  const grounded = p.feetY >= support - 0.5 && (p.vy ?? 0) >= 0;
+  if (!grounded) {
+    // no ar (pulou o vão entre telhados ou caiu da laje): mesma
+    // gravidade da Jay, controle horizontal na velocidade dele
+    const prevFeet = p.feetY;
+    p.vy = Math.min(18 * 60, (p.vy ?? 0) + JAY_GRAVITY * dt);
+    p.feetY += (p.vy ?? 0) * dt;
+    if (dir !== 0) {
+      p.face = dir as 1 | -1;
+      p.x = Math.max(WORLD_MIN, Math.min(maxX, p.x + dir * prof.speed * dt));
+      p.anim += dt * prof.speed * 0.041;
+    }
+    p.pose = 'jump';
+    if (k.c) tryFire(s, events, p, () => playerShoot(s, events, p));
+    const landY = (p.vy ?? 0) > 0
+      ? Math.min(GROUND_Y, ...FASE3_PLATFORMS
+        .filter((pl) => p.x >= pl.x - 4 && p.x <= pl.x + pl.w + 4
+          && prevFeet <= pl.y + 2 && p.feetY >= pl.y)
+        .map((pl) => pl.y), GROUND_Y)
+      : GROUND_Y;
+    if ((p.vy ?? 0) > 0 && p.feetY >= landY) {
+      p.feetY = landY; p.vy = 0;
+      p.pose = crouching ? 'prone' : 'stand';
+    }
+    p.prevDown = k.down; p.prevUp = k.up; p.prevSpace = k.space;
+    s.triggerHeld = !!k.c;
+    syncAmmoHud(s, p);
+    return;
+  }
+  p.feetY = support;
+  p.vy = 0;
+  // pulo (Espaço, borda): vão entre telhados também é dele
+  if (k.space && !p.prevSpace && !crouching) {
+    p.vy = JAY_JUMP_VY;
+    p.feetY += p.vy * dt;
+    p.pose = 'jump';
+    if (k.c) tryFire(s, events, p, () => playerShoot(s, events, p));
+    p.prevDown = k.down; p.prevUp = k.up; p.prevSpace = k.space;
+    s.triggerHeld = !!k.c;
+    syncAmmoHud(s, p);
+    return;
+  }
   if (dir !== 0) {
     p.face = dir as 1 | -1;
     p.x = Math.max(WORLD_MIN, Math.min(maxX, p.x + dir * (crouching ? prof.crouchSpeed : prof.speed) * dt));
@@ -1099,9 +1438,10 @@ function updatePalitoCombat(
   } else {
     p.pose = s.shotCooldown > 0.12 ? 'aim' : 'stand';
   }
-  if (!crouching && dir === 0 && input.keys.up) p.pose = 'aim';
-  if (input.keys.c) tryFire(s, events, p, () => playerShoot(s, events, p));
-  s.triggerHeld = !!input.keys.c;
+  if (!crouching && dir === 0 && k.up) p.pose = 'aim';
+  if (k.c) tryFire(s, events, p, () => playerShoot(s, events, p));
+  p.prevDown = k.down; p.prevUp = k.up; p.prevSpace = k.space;
+  s.triggerHeld = !!k.c;
   syncAmmoHud(s, p);
 }
 
@@ -1120,7 +1460,9 @@ function updateTiroteio(s: Fase3State, input: Fase3Input, dt: number, events: Fa
   // a troca tem que importar.
   if (input.swap) {
     const out = activeActor(s);
-    out.pose = out.kind === 'palito' ? 'prone' : 'aimCrouch';
+    if (!out.climbing && out.feetY >= supportY(out.x, out.feetY) - 0.5) {
+      out.pose = out.kind === 'palito' ? 'prone' : 'aimCrouch';
+    }
     out.face = 1;
     if (out.kind === 'jay') { out.rollT = 0; out.diag = false; }
     s.activeHero = s.activeHero === 'jay' ? 'palito' : 'jay';
@@ -1133,32 +1475,51 @@ function updateTiroteio(s: Fase3State, input: Fase3Input, dt: number, events: Fa
     syncAmmoHud(s, inc);
     events.push('swap');
     s.objective = inc.kind === 'jay'
-      ? TRECHO_OBJETIVO[s.segment]
+      ? trechoObjetivo(s.segment)
       : 'Palito: rifle longe e lento · ↓ deitado atira · X troca p/ Jay';
+    s.heroPrevX = inc.x; s.heroVelX = 0;
     say(s, inc.kind === 'jay' ? 'Jay' : 'Palito',
       inc.kind === 'jay' ? 'Comigo! Perto e rápido!' : 'Eco na mira… longe, mas certeiro.', 1.8);
   }
   const p = activeActor(s);
   const inactive = s.activeHero === 'jay' ? s.palito : s.jay;
-  // Jay deixada no ar (troca no meio do pulo) pousa com gravidade,
-  // sem congelar flutuando; no chão fica protegida na cobertura
-  if (inactive.kind === 'jay' && inactive.feetY < GROUND_Y) {
+  // Quem ficou atrás: na escada desce até um apoio, no ar pousa com
+  // gravidade na laje/rua, e no apoio fica protegido onde foi
+  // deixado (telhado inclusive — não cai p/ a rua sozinho)
+  if (inactive.climbing) {
+    const lad = ladderAt(inactive.x);
+    inactive.feetY += 155 * dt;
+    inactive.pose = 'climb';
+    if (!lad || inactive.feetY >= GROUND_Y) {
+      inactive.feetY = GROUND_Y; inactive.climbing = false;
+    }
+  } else if (inactive.feetY < supportY(inactive.x, inactive.feetY) - 0.5) {
+    const sup = supportY(inactive.x, inactive.feetY);
     inactive.vy = Math.min(18 * 60, (inactive.vy ?? 0) + JAY_GRAVITY * dt);
-    inactive.feetY = Math.min(GROUND_Y, inactive.feetY + (inactive.vy ?? 0) * dt);
+    inactive.feetY = Math.min(sup, inactive.feetY + (inactive.vy ?? 0) * dt);
     inactive.pose = 'jump';
-    if (inactive.feetY >= GROUND_Y) { inactive.vy = 0; inactive.pose = 'aimCrouch'; }
+    if (inactive.feetY >= sup) {
+      inactive.vy = 0;
+      inactive.pose = inactive.kind === 'palito' ? 'prone' : 'aimCrouch';
+    }
   } else {
     inactive.pose = inactive.kind === 'palito' ? 'prone' : 'aimCrouch';
   }
-  // quem ficou atrás vigia a retaguarda nos trechos de flanco (3 e 6)
-  inactive.face = (s.segment === 3 || s.segment === 6) && s.flankSpawned && inactive.x < p.x ? -1 : 1;
+  // quem ficou atrás vigia a retaguarda nos trechos de flanco
+  inactive.face = isFlankSeg(s.segment) && s.flankSpawned && inactive.x < p.x ? -1 : 1;
 
   // Limite de avanço é só o fim de cada trecho (checkpoint seguinte /
   // cena do Dente): nenhum encontro trava o beco. A Jay atravessa a
   // fase toda sozinha — resolve os telhados na diagonal ou
   // passa sob fogo; o Palito (X) é opção, nunca obrigação.
-  const maxX = [1680, 2770, 3980, 5300, 6620, 7880][s.segment - 1];
+  const maxX = s.segment <= 5
+    ? [1680, 2770, 3980, 5300, 6620][s.segment - 1]
+    : s.segment === 24 ? 7880 + FINAL_OFF
+    : segmentDef(s.segment)!.base + SEG_LEN + 180;
   updateHeroCombat(s, input, dt, events, p, maxX);
+  // velocidade do herói ativo p/ a IA reativa perceber o avanço
+  s.heroVelX = dt > 0 ? Math.max(-460, Math.min(460, (p.x - s.heroPrevX) / dt)) : 0;
+  s.heroPrevX = p.x;
   updatePrataFollow(s, dt);
 
 
@@ -1172,7 +1533,7 @@ function updateTiroteio(s: Fase3State, input: Fase3Input, dt: number, events: Fa
     const thrower = s.enemies.find((e) => e.phase !== 'dead' && !e.roof && Math.abs(e.x - p.x) < 1350);
     if (thrower) {
       s.grenade = {
-        x: thrower.x, y: thrower.feetY - 100, tx: p.x, t: 0,
+        x: thrower.x, y: thrower.feetY - 100, tx: p.x, ty: p.feetY, t: 0,
         // voo mais longo p/ arremesso de longe: reação sempre justa
         dur: Math.max(1.55, Math.min(2.2, Math.abs(thrower.x - p.x) / 650)),
         sx: thrower.x, sy: thrower.feetY - 100,
@@ -1189,18 +1550,27 @@ function updateTiroteio(s: Fase3State, input: Fase3Input, dt: number, events: Fa
   // por trás bem longe do trio (nunca na cara de ninguém, nem do herói
   // inativo nem do Prata) e eles só miram no herói ATIVO — quem ficou
   // protegido atrás não morre sem o jogador poder reagir.
-  const flankAt = s.segment === 3 ? 2900 : s.segment === 6 ? 6920 : Infinity;
+  const flankAt = s.segment === 3 ? 2900
+    : s.segment === 24 ? 6920 + FINAL_OFF
+    : isFlankSeg(s.segment) ? segmentDef(s.segment)!.base + 500
+    : Infinity;
   if (!s.flankWarned && p.x >= flankAt) {
     s.flankWarned = true;
     s.flankTimer = 1.6;
     say(s, 'Palito', 'Estão vindo por trás! Jay, cobre a retaguarda!', 2.8);
   }
-  if ((s.segment === 3 || s.segment === 6) && s.flankWarned && !s.flankSpawned) {
+  if (isFlankSeg(s.segment) && s.flankWarned && !s.flankSpawned) {
     s.flankTimer -= dt;
     if (s.flankTimer <= 0) {
       s.flankSpawned = true;
-      const spawnX = Math.max(120, Math.min(p.x - 820, inactive.x - 300, s.prata.x - 300));
-      const baseId = s.segment === 6 ? 24 : 14; // arma varia pelo id
+      // flanco nasce atrás do trio NO trecho: quem ficou esquecido
+      // a quilômetros atrás não puxa o nascimento p/ o início da fase
+      const inactiveNear = inactive.x > p.x - 1500 ? inactive.x - 300 : Infinity;
+      const segFloor = s.segment === 3 ? 2100
+        : s.segment === 24 ? 31700 - 700
+        : segmentDef(s.segment)!.base - 700;
+      const spawnX = Math.max(segFloor, Math.min(p.x - 820, inactiveNear, s.prata.x - 300));
+      const baseId = s.segment * 10 + 7; // arma varia pelo id
       const f1 = makeEnemy(baseId, spawnX, 2, false, 'flank');
       const f2 = makeEnemy(baseId + 1, spawnX - 90, 2, false, 'flank');
       f1.pose = 'run'; f2.pose = 'run';
@@ -1214,26 +1584,27 @@ function updateTiroteio(s: Fase3State, input: Fase3Input, dt: number, events: Fa
   // seguinte). O flanco dos trechos 3 e 6 precisa ter entrado antes
   // de avançar p/ o aviso/entrada não serem pulados correndo.
   const alive = s.enemies.some((e) => e.phase !== 'dead');
+  if (!alive && s.segment < 24) {
+    s.objective = 'Trecho limpo. Avance →, com o Prata atrás';
+  }
   if (s.segment === 1) {
-    if (!alive) s.objective = 'Trecho limpo. Avance → pelas ruínas, com o Prata atrás';
     if (p.x >= 1500) advanceTrecho(s, 2);
   } else if (s.segment === 2) {
-    if (!alive) s.objective = 'Ruínas limpas. Avance →, o Dente está encurralado';
     if (p.x >= 2550) advanceTrecho(s, 3);
-  } else if (s.segment === 3 && s.flankSpawned) {
-    if (!alive) s.objective = 'Retaguarda limpa. Avance → pelas ruínas profundas';
-    if (p.x >= 3860) advanceTrecho(s, 4);
+  } else if (s.segment === 3) {
+    if (s.flankSpawned && p.x >= 3860) advanceTrecho(s, 4);
   } else if (s.segment === 4) {
-    if (!alive) s.objective = 'Ruínas profundas limpas. Avance →, outro telhado à frente';
     if (p.x >= 5180) advanceTrecho(s, 5);
   } else if (s.segment === 5) {
-    if (!alive) s.objective = 'Telhado limpo. Avance →, o Dente está encurralado';
-    if (p.x >= 6500) advanceTrecho(s, 6);
-  } else if (s.segment === 6 && s.flankSpawned) {
+    if (p.x >= SEG6_BASE) advanceTrecho(s, 6);
+  } else if (s.segment >= 6 && s.segment <= 23) {
+    const nextBase = s.segment === 23 ? 31700 : segmentDef(s.segment + 1)!.base;
+    const flankOk = !isFlankSeg(s.segment) || s.flankSpawned;
+    if (flankOk && p.x >= nextBase) advanceTrecho(s, s.segment + 1);
+  } else if (s.segment === 24 && s.flankSpawned) {
     if (!alive) s.objective = 'Beco limpo. Avance → até o fim, com o Prata atrás';
     // cena só abre com o Prata já na arena limpa e 100% visível
-    // (>= 7530: corpo inteiro fora da mureta, a caminho da marca 7580)
-    if (p.x >= 7760 && s.prata.x >= 7530) {
+    if (p.x >= 7760 + FINAL_OFF && s.prata.x >= 7530 + FINAL_OFF) {
       setupDente(s); // a cena abre com os tiros da retaguarda
     }
   }
@@ -1251,6 +1622,7 @@ function updatePrataFollow(s: Fase3State, dt: number): void {
   const limit = Math.max(s.jay.x, s.palito.x) - 130;
   let target = Math.min(limit, 355);
   for (const c of FASE3_COVERS) {
+    if ((c.y ?? GROUND_Y) !== GROUND_Y) continue; // Prata segue pela rua
     const cx = c.x + c.w / 2;
     if (cx <= limit) target = cx;
   }
@@ -1259,9 +1631,9 @@ function updatePrataFollow(s: Fase3State, dt: number): void {
   // última cobertura é a mureta (7400) e o Prata avança até o ponto
   // limpo da cena (7580) conforme a frente avança — visível, sem
   // obstáculo na frente dele quando a cena abrir
-  if (s.segment === 6 && limit > 7400) target = Math.min(limit, 7580);
+  if (s.segment === 24 && limit > 7400 + FINAL_OFF) target = Math.min(limit, 7580 + FINAL_OFF);
   // granada caindo perto: não atravessa a zona da explosão
-  if (s.grenade && Math.abs(prata.x - s.grenade.tx) < 150) {
+  if (s.grenade && s.grenade.ty >= GROUND_Y - 4 && Math.abs(prata.x - s.grenade.tx) < 150) {
     const away = prata.x < s.grenade.tx ? s.grenade.tx - 190 : s.grenade.tx + 190;
     target = Math.max(180, Math.min(limit, away));
   }
@@ -1285,8 +1657,15 @@ function playerShoot(s: Fase3State, events: Fase3Event[], p: Actor): void {
     say(s, '', 'Nenhum alvo à vista — avance entre as coberturas (→).', 1.6);
     return;
   }
-  inRange.sort((a, b) => Math.abs(a.x - p.x) - Math.abs(b.x - p.x));
-  const target = inRange[0];
+  // alvo exposto primeiro: em pé atrás da cobertura toma tiro;
+  // agachado atrás dela está protegido (Cris, 2026-12-21)
+  const exposed = inRange.filter((e) => !coverProtects(s, p.x, e, p.feetY));
+  if (exposed.length === 0) {
+    say(s, '', 'Atrás da cobertura — espera ele levantar!', 1.6);
+    return;
+  }
+  exposed.sort((a, b) => Math.abs(a.x - p.x) - Math.abs(b.x - p.x));
+  const target = exposed[0];
   p.face = target.x >= p.x ? 1 : -1;
   if (p.pose !== 'prone') p.pose = 'aim';
   p.mag = (p.mag ?? prof.magSize) - 1;
@@ -1310,11 +1689,98 @@ function playerShoot(s: Fase3State, events: Fase3Event[], p: Actor): void {
   syncAmmoHud(s, p);
 }
 
+// IA reativa (Cris, 2026-12-21): o capanga percebe o herói ativo
+// CORRENDO na direção dele (velocidade + distância + nível) ou
+// atirando nele, e reage pela arma, com atraso humano:
+//  escopeta (0) atira logo · pistola (1) recua p/ a próxima
+//  cobertura atrás · submetralhadora (2) se esconde e sai atirando.
+// Telhado/flanco não recuam p/ fora do lugar: escondem ou atiram.
+function enemyPerceives(s: Fase3State, e: Enemy, target: Actor): boolean {
+  const dx = e.x - target.x;
+  const dist = Math.abs(dx);
+  if (dist > 640 || Math.abs(e.feetY - target.feetY) > 260) return false;
+  const approaching = Math.sign(s.heroVelX) === Math.sign(dx) && Math.abs(s.heroVelX) > 120;
+  const underFire = target.kind === 'jay' && target.muzzle > 0
+    && Math.sign(target.face) === Math.sign(dx) && dist < 760;
+  return approaching || underFire;
+}
+function reactBalloon(s: Fase3State, e: Enemy, text: string): void {
+  const key = `react-${s.segment}-${e.id}`;
+  if (s.beatsFired.has(key)) return; // um balão por capanga/trecho
+  s.beatsFired.add(key);
+  say(s, '', text, 1.7);
+}
+function executeReaction(s: Fase3State, e: Enemy, target: Actor): void {
+  const dist = Math.abs(e.x - target.x);
+  const dirAway = e.x >= target.x ? 1 : -1;
+  let mode: 'hide' | 'quick' | 'retreat' = e.weapon === 0 ? 'quick'
+    : e.weapon === 1 ? 'retreat' : 'hide';
+  if (e.roof || e.role === 'flank') {
+    if (mode === 'retreat') mode = 'hide'; // não desce fugindo sem caminho
+  }
+  if (mode === 'quick' && coverProtects(s, e.x, target, e.feetY)) mode = 'hide';
+  if (mode === 'retreat' && dist > 380) mode = 'hide'; // longe: esconde primeiro
+  if (mode === 'retreat') {
+    // destino real: centro da próxima cobertura do mesmo nível
+    // atrás dele, sem sair do mundo nem entrar na arena do Dente
+    const dest = activeCovers(s)
+      .filter((c) => Math.abs((c.y ?? GROUND_Y) - e.feetY) < 3)
+      .map((c) => c.x + c.w / 2)
+      .filter((cx) => (cx - e.x) * dirAway > 150 && cx > 140 && cx < 32540)
+      .sort((a, b) => Math.abs(a - e.x) - Math.abs(b - e.x))[0];
+    if (dest === undefined) mode = 'hide';
+    else {
+      e.aiMode = 'retreat';
+      e.retreatTo = dest;
+      e.role = 'static'; e.advanceTo = dest;
+      reactBalloon(s, e, 'Recua! Recua!');
+      return;
+    }
+  }
+  e.aiMode = 'normal';
+  e.reactCd = 2.8;
+  e.role = 'static'; e.advanceTo = e.x; // segura a posição reagindo
+  if (mode === 'quick') {
+    e.phase = 'aim'; e.pose = 'aim';
+    e.timer = Math.max(0.42, Math.min(e.timer, 0.42)); // mira legível antes do tiro
+    reactBalloon(s, e, 'Vem então!');
+  } else {
+    e.phase = 'hide'; e.pose = 'crouch';
+    e.timer = Math.max(e.timer, 1.15);
+    reactBalloon(s, e, 'Ele tá vindo!');
+  }
+}
+
 function updateEnemies(
   s: Fase3State, dt: number, events: Fase3Event[], target: Actor = s.prata,
 ): void {
   for (const e of s.enemies) {
     if (e.phase === 'dead') continue;
+    e.reactCd = Math.max(0, (e.reactCd ?? 0) - dt);
+    // recuando p/ a próxima cobertura: corre de costas p/ o herói,
+    // para lá e volta ao ciclo esconde/mira
+    if (e.aiMode === 'retreat') {
+      const arrived = moveToward(e, e.retreatTo ?? e.x, 205, dt);
+      if (arrived) {
+        e.aiMode = 'normal';
+        e.phase = 'hide'; e.pose = 'crouch'; e.timer = 0.9;
+        e.face = target.x >= e.x ? 1 : -1;
+        e.reactCd = 3.5;
+      }
+      continue;
+    }
+    // atraso humano da reação: percebeu, está decidindo
+    if (e.aiMode === 'pending') {
+      e.reactT = (e.reactT ?? 0) - dt;
+      e.face = target.x >= e.x ? 1 : -1;
+      if ((e.reactT ?? 0) <= 0) executeReaction(s, e, target);
+      continue;
+    }
+    if ((e.reactCd ?? 0) <= 0 && enemyPerceives(s, e, target)) {
+      e.aiMode = 'pending';
+      e.reactT = e.weapon === 0 ? 0.30 : e.weapon === 1 ? 0.40 : 0.35;
+      continue;
+    }
     // capanga avançando: corre de cobertura em cobertura (sem atirar
     // no caminho) e só entra no ciclo esconde/mira ao chegar
     if (e.role === 'advance' && e.x > e.advanceTo + 4) {
@@ -1353,7 +1819,7 @@ function updateEnemies(
         const chest = chestOf(target);
         // probabilidade de acerto decidida no disparo (inalterada);
         // a chegada só respeita a reação do alvo durante o voo
-        const exposed = !coverProtects(s, e.x, target);
+        const exposed = !coverProtects(s, e.x, target, e.feetY);
         const crouchedOpen = target.pose === 'crouch' || target.pose === 'crouchShoot';
         const hitChance = !exposed ? 0
           : target.pose === 'roll' ? 0.15
@@ -1370,10 +1836,12 @@ function updateEnemies(
             wasAir: target.feetY < GROUND_Y - 0.5,
           });
         } else {
-          // bate na cobertura / parede perto do Prata
-          const cover = activeCovers(s).reduce((best, c) =>
+          // bate na cobertura do nível do alvo / parede perto dele
+          const sameLevel = activeCovers(s).filter((c) =>
+            Math.abs((c.y ?? GROUND_Y) - target.feetY) < 3);
+          const cover = (sameLevel.length ? sameLevel : activeCovers(s)).reduce((best, c) =>
             Math.abs(c.x + c.w / 2 - target.x) < Math.abs(best.x + best.w / 2 - target.x) ? c : best);
-          fireBullet(s, 'enemy', m.x, m.y, cover.x + cover.w / 2, GROUND_Y - cover.h + 8);
+          fireBullet(s, 'enemy', m.x, m.y, cover.x + cover.w / 2, (cover.y ?? GROUND_Y) - cover.h + 8);
         }
       }
     }
@@ -1386,17 +1854,17 @@ function updateGrenade(s: Fase3State, dt: number, events: Fase3Event[], hurt: bo
   g.t += dt;
   const k = Math.min(1, g.t / g.dur);
   g.x = g.sx + (g.tx - g.sx) * k;
-  g.y = g.sy + (GROUND_Y - 6 - g.sy) * k - Math.sin(k * Math.PI) * 130;
+  g.y = g.sy + (g.ty - 6 - g.sy) * k - Math.sin(k * Math.PI) * 130;
   if (k >= 1) {
     s.grenade = null;
     s.shake = Math.max(s.shake, 9);
     events.push('explosion');
-    dust(s, g.tx, GROUND_Y - 8, 26);
-    dust(s, g.tx, GROUND_Y - 30, 14, '#6e6252');
+    dust(s, g.tx, g.ty - 8, 26);
+    dust(s, g.tx, g.ty - 30, 14, '#6e6252');
     const hero = activeActor(s);
     // raio da explosão conta a altura dos pés: pular sobre a granada
     // (ápice ~154px) sai do raio; no chão, o raio é o mesmo de sempre
-    const blast = Math.hypot(hero.x - g.tx, GROUND_Y - hero.feetY);
+    const blast = Math.hypot(hero.x - g.tx, g.ty - hero.feetY);
     if (hurt && blast < 95) {
       s.invuln = 0; // explosão ignora a invencibilidade curta de tiro
       damagePlayer(s, 26, events, hero);
@@ -1465,7 +1933,10 @@ function updateDente(s: Fase3State, input: Fase3Input, dtRaw: number, events: Fa
   } else if (sc.phase === 'retaguarda' && sc.t < 0.55) {
     jay.pose = 'aimCrouch'; jay.face = 1; // ainda de frente: o balão vem antes da virada
   } else if (!jayArrived) {
-    jayArrived = moveToward(jay, sc.jayMark, 300, dt);
+    // alcance proporcional à distância: quem ficou p/ trás no mundo
+    // 4x chega em segundos, desacelerando ao entrar no enquadramento
+    const dist = Math.abs(sc.jayMark - jay.x);
+    jayArrived = moveToward(jay, sc.jayMark, Math.min(6000, Math.max(300, dist * 0.8)), dt);
     if (jayArrived) { jay.pose = 'aim'; jay.face = -1; }
   } else {
     jay.pose = 'aim'; jay.face = -1;
@@ -1483,8 +1954,9 @@ function updateDente(s: Fase3State, input: Fase3Input, dtRaw: number, events: Fa
   if (sc.phase === 'retaguarda' && sc.t < 0.35 && !palitoArrived) {
     palito.pose = 'prone'; palito.face = 1;
   } else if (!palitoArrived) {
+    const dist = Math.abs(sc.palitoMark - palito.x);
     palitoArrived = moveToward(palito, sc.palitoMark,
-      Math.abs(sc.palitoMark - palito.x) > 620 ? 330 : 210, dt);
+      Math.min(6000, Math.max(210, dist * 0.8)), dt);
     if (palitoArrived) { palito.pose = 'prone'; palito.face = -1; }
   } else {
     palito.pose = 'prone'; palito.face = -1;
@@ -1608,9 +2080,9 @@ function updateFuga(s: Fase3State, dt: number, events: Fase3Event[]): void {
     return;
   }
   beat(s, 'fuga-corre', 2.1, () => say(s, 'Jay', 'Corre. Pro beco, agora.', 2.4));
-  const doneP = moveToward(s.prata, 8285, 255, dt);
-  moveToward(s.jay, 8235, 300, dt);
-  moveToward(s.palito, 8185, 240, dt); // Palito é o mais lento, até fugindo
+  const doneP = moveToward(s.prata, 8285 + FINAL_OFF, 255, dt);
+  moveToward(s.jay, 8235 + FINAL_OFF, 300, dt);
+  moveToward(s.palito, 8185 + FINAL_OFF, 240, dt); // Palito é o mais lento, até fugindo
   if (doneP && s.actT > 4) {
     setAct(s, 'fim');
     s.endStats = { shots: s.shotsFired, hits: s.hits, time: s.tiroteioT };
@@ -1676,14 +2148,47 @@ function updateBullets(s: Fase3State, dt: number, events: Fase3Event[]): void {
       let hitCover = false;
       for (const e of s.enemies) {
         if (e.phase === 'dead') continue;
-        const top = e.feetY - (e.pose === 'crouch' ? 88 : 118);
+        // agachado atrás da cobertura está protegido da bala manual
+        // também (mesma regra do tiro inimigo, inclusive cobertura
+        // baixa: a abstração da fase protege quem agacha atrás)
+        if (e.pose === 'crouch' && coverProtects(s, b.ox ?? b.x, e, b.y)) continue;
+        const top = e.feetY - (e.pose === 'crouch' ? 88 : e.pose === 'aim' ? 118 : 112);
         const t = segRectT(b.x, b.y, nx, ny, e.x - 26, top, 52, e.feetY - top);
         if (t !== null && t < bestT) { bestT = t; bestEnemy = e; hitCover = false; }
       }
       for (const c of FASE3_COVERS) {
         // a cobertura de quem atira não bloqueia o próprio tiro
         if ((b.ox ?? 0) >= c.x - 10 && (b.ox ?? 0) <= c.x + c.w + 10) continue;
-        const t = segRectT(b.x, b.y, nx, ny, c.x, GROUND_Y - c.h, c.w, c.h);
+        const baseY = c.y ?? GROUND_Y;
+        const t = segRectT(b.x, b.y, nx, ny, c.x, baseY - c.h, c.w, c.h);
+        if (t === null || t >= bestT) continue;
+        // EM PÉ atrás da cobertura toma tiro (Cris, 2026-12-21): a
+        // bala horizontal da Jay sai a 77–84px e a mureta/bloco têm
+        // topo a 92px — a cobertura consumia a bala antes do corpo
+        // exposto (cabeça/tronco acima do topo). Se a trajetória
+        // acerta o corpo de quem está EM PÉ atrás DESTA cobertura,
+        // ela não para nela. Agachado atrás segue protegido, e
+        // quem está AO LADO (fora do vão) não ganha acerto fantasma
+        // pela quina: o centro dele tem que estar dentro do vão.
+        const standingBehind = s.enemies.some((e) => {
+          if (e.phase === 'dead' || e.pose === 'crouch') return false;
+          if (Math.abs(e.feetY - baseY) > 3) return false;
+          if (e.x < c.x - 10 || e.x > c.x + c.w + 10) return false;
+          const vx = nx - b.x;
+          if (Math.abs(vx) < 0.001) return Math.abs(b.x - e.x) <= 26;
+          const k = (e.x - b.x) / vx;
+          if (k < 0) return false;
+          const yAt = b.y + (ny - b.y) * k;
+          return yAt >= e.feetY - 122 && yAt <= e.feetY - 38;
+        });
+        if (standingBehind) continue;
+        bestT = t; bestEnemy = null; hitCover = true;
+      }
+      // laje do telhado bloqueia tiro de baixo p/ cima (quem atira
+      // de cima dela não é bloqueado pela própria laje)
+      for (const pl of FASE3_PLATFORMS) {
+        if (b.y < pl.y) continue;
+        const t = segRectT(b.x, b.y, nx, ny, pl.x, pl.y, pl.w, 14);
         if (t !== null && t < bestT) { bestT = t; bestEnemy = null; hitCover = true; }
       }
       let consumed = false;
@@ -1723,7 +2228,7 @@ function resolveBullet(s: Fase3State, b: Bullet, events: Fase3Event[]): void {
     // o tiro no Dente: tomba com o meio sorriso congelado
     s.dente.pose = 'dead';
     s.dente.flash = 160;
-    dust(s, s.dente.x, GROUND_Y - 4, 8);
+    dust(s, s.dente.x, s.dente.feetY - 4, 8);
     return;
   }
   if (b.enemyId >= 0) {
@@ -1745,7 +2250,7 @@ function resolveBullet(s: Fase3State, b: Bullet, events: Fase3Event[]): void {
       : b.hero === 'jay' ? s.jay : activeActor(s);
     const dx = hero.x - b.tx;
     const reacted = (b.hero !== undefined && s.activeHero !== b.hero)
-      || (b.fromX !== undefined && coverProtects(s, b.fromX, hero))
+      || (b.fromX !== undefined && coverProtects(s, b.fromX, hero, b.ty + 86))
       || (!b.wasRoll && hero.pose === 'roll')
       || (!b.wasAir && hero.feetY < b.ty)
       || ((b.moveDir ?? 0) === 0 ? Math.abs(dx) > 48 : dx * (b.moveDir ?? 0) < -48);
@@ -1782,6 +2287,7 @@ export interface Fase3DrawAssets {
   jayJumpDown?: HTMLImageElement | null;
   jayJump?: HTMLImageElement | null;
   jayRoll?: HTMLImageElement | null;
+  jayClimb?: HTMLImageElement | null;
   palitoIdle?: HTMLImageElement | null;
   palitoRun?: HTMLImageElement | null;
   palitoCrouch?: HTMLImageElement | null;
@@ -1983,6 +2489,23 @@ function drawActor(
     ctx.restore();
     ctx.imageSmoothingEnabled = true;
     if (showMuzzle) drawMuzzleFlash3(ctx, x + a.face * 88, feet - 30, a.face);
+    return;
+  }
+
+  // ── Subindo a escada dos telhados ──
+  if (a.pose === 'climb') {
+    if (a.kind === 'jay' && imgOk(assets.jayClimb)) {
+      // folha de escalada das fases 1/2 (quadros 106×150), mesmo
+      // tamanho de exibição da corrida dela
+      const frame = Math.floor(a.anim * 0.55) % 2;
+      drawFrame(ctx, assets.jayClimb, frame * 106, 106, 150, x, feet, 152, a.face, 0, a.flash);
+      return;
+    }
+    if (a.kind === 'palito' && imgOk(assets.palitoRun)) {
+      drawFrame(ctx, assets.palitoRun, runFrame * 212, 212, 316, x, feet, 152, a.face, -5, a.flash);
+      return;
+    }
+    drawSilhouette(ctx, a, camX);
     return;
   }
 
@@ -2525,12 +3048,13 @@ function drawCoverShadow(ctx: CanvasRenderingContext2D, c: Cover, camX: number):
   // sombra longa do entardecer no chão (como na Fase 2, mais quente)
   ctx.fillStyle = 'rgba(24,12,8,0.5)';
   ctx.beginPath();
-  ctx.ellipse(cx + c.w / 2 + 16, GROUND_Y + 4, c.w / 2 + 30, 7, 0, 0, Math.PI * 2);
+  ctx.ellipse(cx + c.w / 2 + 16, (c.y ?? GROUND_Y) + 4, c.w / 2 + 30, 7, 0, 0, Math.PI * 2);
   ctx.fill();
 }
 
 function drawCover(ctx: CanvasRenderingContext2D, c: Cover, camX: number, assets: Fase3DrawAssets): void {
   const cx = c.x - camX;
+  const GROUND_Y = c.y ?? 410; // nível da cobertura (rua ou laje do telhado)
   if (cx + c.w < -30 || cx > CANVAS_W + 30) return;
 
   const img = c.kind === 'pneus' ? assets.coverPneus
@@ -2558,7 +3082,54 @@ function drawCover(ctx: CanvasRenderingContext2D, c: Cover, camX: number, assets
     ctx.imageSmoothingEnabled = true;
     return;
   }
-  if (c.kind === 'mureta' || c.kind === 'muretaLarga') {
+  if (c.kind === 'caixa') {
+    // CAIXA D'ÁGUA da laje: tanque cilíndrico gasto sobre pernas de
+    // ferro, tampa, cintas, ferrugem escorrendo e cano — cobertura
+    // de telhado no mesmo detalhe das coberturas do chão.
+    const top = GROUND_Y - c.h;
+    // pernas de ferro enferrujado + travessas
+    ctx.strokeStyle = '#4a3428';
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.moveTo(cx + 16, GROUND_Y); ctx.lineTo(cx + 24, top + 34);
+    ctx.moveTo(cx + c.w - 16, GROUND_Y); ctx.lineTo(cx + c.w - 24, top + 34);
+    ctx.moveTo(cx + 20, GROUND_Y - 22); ctx.lineTo(cx + c.w - 20, GROUND_Y - 30);
+    ctx.moveTo(cx + c.w - 20, GROUND_Y - 22); ctx.lineTo(cx + 20, GROUND_Y - 30);
+    ctx.stroke();
+    // tanque
+    const tg = ctx.createLinearGradient(cx, 0, cx + c.w, 0);
+    tg.addColorStop(0, '#5d4a3a');
+    tg.addColorStop(0.35, '#7a5f47');
+    tg.addColorStop(0.7, '#66503d');
+    tg.addColorStop(1, '#45362c');
+    ctx.fillStyle = tg;
+    ctx.beginPath();
+    ctx.roundRect(cx + 6, top + 10, c.w - 12, 52, 7);
+    ctx.fill();
+    // tampa pegando o entardecer + respiro
+    ctx.fillStyle = '#8a6238';
+    ctx.beginPath();
+    ctx.ellipse(cx + c.w / 2, top + 11, c.w / 2 - 4, 8, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#54402f';
+    ctx.fillRect(cx + c.w / 2 - 9, top - 2, 18, 8);
+    // cintas do tanque + rebite
+    ctx.fillStyle = 'rgba(30,22,18,0.55)';
+    ctx.fillRect(cx + 6, top + 26, c.w - 12, 4);
+    ctx.fillRect(cx + 6, top + 46, c.w - 12, 4);
+    ctx.fillStyle = 'rgba(255,170,100,0.16)';
+    ctx.fillRect(cx + 14, top + 14, 16, 44);
+    // ferrugem escorrendo + cano de descida
+    rust3(ctx, cx + c.w * 0.3, top + 30, 30, 7);
+    rust3(ctx, cx + c.w * 0.72, top + 24, 36, 6);
+    ctx.strokeStyle = '#3d2f26';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(cx + c.w - 18, top + 58);
+    ctx.lineTo(cx + c.w - 18, GROUND_Y);
+    ctx.stroke();
+    vine3(ctx, cx + 12, GROUND_Y, 34, c.x + 31);
+  } else if (c.kind === 'mureta' || c.kind === 'muretaLarga') {
     // mureta QUEBRADA das ruínas: topo irregular em degraus, concreto
     // descascado, tijolo exposto, vergalhão e mato na base — no lugar
     // das coberturas reaproveitadas da Fase 2 (mesma hitbox).
@@ -2814,19 +3385,120 @@ function drawWorld3(ctx: CanvasRenderingContext2D, s: Fase3State, assets: Fase3D
   const camX = s.camera.x;
   drawBackdrop3(ctx, s);
 
-  // Paredes do beco entre os blocos (fundo imediato, atrás dos atores)
-  for (const seg of [
-    { x: 90, w: 340, h: 168 }, { x: 560, w: 300, h: 128 },
-    { x: 1180, w: 360, h: 158 }, { x: 1920, w: 380, h: 142 },
-    { x: 2560, w: 340, h: 150 }, { x: 3160, w: 360, h: 136 },
-    { x: 3660, w: 320, h: 160 },
-    // trechos 4–6: paredes do beco acompanhando o mundo dobrado
-    { x: 4300, w: 340, h: 150 }, { x: 4940, w: 360, h: 140 },
-    { x: 5580, w: 340, h: 158 }, { x: 6220, w: 380, h: 142 },
-    { x: 6860, w: 340, h: 150 }, { x: 7500, w: 360, h: 136 },
-  ]) {
-    const sx = seg.x - camX;
-    if (sx + seg.w > -20 && sx < CANVAS_W + 20) drawRuinWall3(ctx, sx, seg.w, seg.h, seg.x);
+  // Paredes do beco entre os blocos (fundo imediato, atrás dos
+  // atores), geradas ao longo do mundo 4x com variação determinística
+  for (let wx = 90; wx < WORLD_MAX - 300; wx += 620) {
+    const w = 300 + Math.floor(rand3(wx, 401) * 90);
+    const h = 128 + Math.floor(rand3(wx, 409) * 42);
+    const sx = wx - camX;
+    if (sx + w > -20 && sx < CANVAS_W + 20) drawRuinWall3(ctx, sx, w, h, wx);
+  }
+
+  // Casas dos trechos de telhado: fachada de Tamaré até a laje
+  // jogável (telhas/laje rachada no topo, caixa d'água e antena em
+  // algumas, varal esquecido, mato subindo) + escada de ferro
+  // enferrujado na fachada. A rua embaixo segue jogável na frente.
+  for (const pl of FASE3_PLATFORMS) {
+    const sx = pl.x - camX;
+    if (sx + pl.w < -30 || sx > CANVAS_W + 30) continue;
+    const seed = pl.x;
+    ctx.fillStyle = '#4d4137';
+    ctx.fillRect(sx, pl.y, pl.w, GROUND_Y - pl.y);
+    ctx.fillStyle = 'rgba(255,170,100,0.07)';
+    ctx.fillRect(sx, pl.y, pl.w * 0.4, GROUND_Y - pl.y);
+    // janelas vazias da fachada
+    for (let col = 0; sx + 30 + col * 78 < sx + pl.w - 24; col++) {
+      for (let row = 0; row < 2; row++) {
+        const wy = pl.y + 34 + row * 74;
+        if (wy + 46 > GROUND_Y - 8) continue;
+        if (rand3(seed + col * 3 + row, 421) < 0.2) continue;
+        ctx.fillStyle = 'rgba(14,11,12,0.95)';
+        ctx.fillRect(sx + 30 + col * 78, wy, 34, 46);
+        ctx.strokeStyle = 'rgba(158,130,100,0.4)';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(sx + 31 + col * 78, wy + 1, 32, 44);
+        rust3(ctx, sx + 47 + col * 78, wy + 46, 26, 7);
+      }
+    }
+    peel3(ctx, sx + pl.w * 0.3, pl.y + (GROUND_Y - pl.y) * 0.55, 54, 40, seed + 3);
+    crack3(ctx, sx + pl.w * 0.68, pl.y + 10, (GROUND_Y - pl.y) * 0.7, seed + 7, 0.55);
+    vine3(ctx, sx + 14, GROUND_Y, (GROUND_Y - pl.y) * 0.62, seed + 11);
+    // laje do telhado: espessura, topo pegando o sol, telhas rachadas
+    ctx.fillStyle = '#463c32';
+    ctx.fillRect(sx - 6, pl.y - 3, pl.w + 12, 10);
+    ctx.fillStyle = '#96683e';
+    ctx.fillRect(sx - 6, pl.y - 3, pl.w + 12, 3);
+    ctx.strokeStyle = 'rgba(24,18,14,0.6)';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    for (let tx = sx + 26; tx < sx + pl.w - 8; tx += 42) {
+      ctx.moveTo(tx, pl.y + 1);
+      ctx.lineTo(tx + 12, pl.y + 6);
+    }
+    ctx.stroke();
+    // antena torta / varal em algumas lajes
+    if (rand3(seed, 431) > 0.45) {
+      const ax = sx + pl.w - 52;
+      ctx.strokeStyle = 'rgba(28,22,20,0.9)';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.moveTo(ax, pl.y - 2);
+      ctx.lineTo(ax + 8, pl.y - 52);
+      ctx.moveTo(ax - 12, pl.y - 40);
+      ctx.lineTo(ax + 26, pl.y - 44);
+      ctx.moveTo(ax - 8, pl.y - 28);
+      ctx.lineTo(ax + 22, pl.y - 31);
+      ctx.stroke();
+    }
+    if (rand3(seed, 433) > 0.55 && pl.w > 300) {
+      const vx = sx + 40;
+      ctx.strokeStyle = 'rgba(30,26,24,0.85)';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(vx, pl.y - 34);
+      ctx.lineTo(vx + 96, pl.y - 30);
+      ctx.stroke();
+      ctx.fillStyle = 'rgba(122,96,84,0.8)';
+      ctx.fillRect(vx + 14, pl.y - 33, 16, 20);
+      ctx.fillStyle = 'rgba(84,92,104,0.75)';
+      ctx.fillRect(vx + 52, pl.y - 32, 13, 16);
+      ctx.strokeStyle = '#3a2f28';
+      ctx.beginPath();
+      ctx.moveTo(vx, pl.y); ctx.lineTo(vx, pl.y - 34);
+      ctx.moveTo(vx + 96, pl.y); ctx.lineTo(vx + 96, pl.y - 30);
+      ctx.stroke();
+    }
+  }
+  // escadas de ferro enferrujado (atrás de quem sobe)
+  for (const lad of FASE3_LADDERS) {
+    const sx = lad.x - camX;
+    if (sx < -40 || sx > CANVAS_W + 40) continue;
+    ctx.strokeStyle = '#5a3a28';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(sx - 15, GROUND_Y);
+    ctx.lineTo(sx - 15, lad.topY - 26);
+    ctx.moveTo(sx + 15, GROUND_Y);
+    ctx.lineTo(sx + 15, lad.topY - 26);
+    ctx.stroke();
+    ctx.strokeStyle = '#6e4a32';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    for (let ry = GROUND_Y - 18; ry > lad.topY - 14; ry -= 24) {
+      ctx.moveTo(sx - 15, ry);
+      ctx.lineTo(sx + 15, ry);
+    }
+    ctx.stroke();
+    // suportes na fachada + ferrugem
+    ctx.strokeStyle = 'rgba(74,52,40,0.8)';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    for (let ry = GROUND_Y - 60; ry > lad.topY; ry -= 84) {
+      ctx.moveTo(sx - 15, ry); ctx.lineTo(sx - 26, ry + 8);
+      ctx.moveTo(sx + 15, ry); ctx.lineTo(sx + 26, ry + 8);
+    }
+    ctx.stroke();
+    rust3(ctx, sx - 15, lad.topY + 30, 70, 6);
   }
 
   // Coluna rachada onde o Dente espera (negociação)
@@ -2892,23 +3564,24 @@ function drawWorld3(ctx: CanvasRenderingContext2D, s: Fase3State, assets: Fase3D
   drawRoofBuilding(6020); // atirador do trecho 5 (x=6120)
 
   // Muros das pontas + boca do beco seguro (concreto descascado)
+  const endWallX = 8220 + FINAL_OFF;
   ctx.fillStyle = '#4d4137';
   ctx.fillRect(20 - camX, GROUND_Y - 210, 48, 210);
-  ctx.fillRect(8220 - camX, GROUND_Y - 190, 64, 190);
+  ctx.fillRect(endWallX - camX, GROUND_Y - 190, 64, 190);
   ctx.fillStyle = '#7a5a3c';
   ctx.fillRect(20 - camX, GROUND_Y - 210, 48, 5);
-  ctx.fillRect(8220 - camX, GROUND_Y - 190, 64, 5);
+  ctx.fillRect(endWallX - camX, GROUND_Y - 190, 64, 5);
   peel3(ctx, 44 - camX, GROUND_Y - 130, 36, 52, 20);
-  peel3(ctx, 8252 - camX, GROUND_Y - 140, 42, 44, 8220);
+  peel3(ctx, endWallX + 32 - camX, GROUND_Y - 140, 42, 44, 8220);
   crack3(ctx, 36 - camX, GROUND_Y - 204, 170, 23, 0.6);
-  crack3(ctx, 8236 - camX, GROUND_Y - 184, 150, 8223, 0.6);
+  crack3(ctx, endWallX + 16 - camX, GROUND_Y - 184, 150, 8223, 0.6);
   vine3(ctx, 26 - camX, GROUND_Y, 160, 29);
-  vine3(ctx, 8276 - camX, GROUND_Y, 130, 8227);
+  vine3(ctx, endWallX + 56 - camX, GROUND_Y, 130, 8227);
   ctx.fillStyle = '#14100e'; // boca escura do beco seguro
-  ctx.fillRect(8238 - camX, GROUND_Y - 110, 38, 110);
+  ctx.fillRect(endWallX + 18 - camX, GROUND_Y - 110, 38, 110);
   ctx.strokeStyle = 'rgba(158,130,100,0.35)';
   ctx.lineWidth = 2;
-  ctx.strokeRect(8239 - camX, GROUND_Y - 109, 36, 108);
+  ctx.strokeRect(endWallX + 19 - camX, GROUND_Y - 109, 36, 108);
 
   // Chão de terra/poeira das ruínas, quente do fim do dia
   const gg = ctx.createLinearGradient(0, GROUND_Y, 0, CANVAS_H);
@@ -2931,8 +3604,8 @@ function drawWorld3(ctx: CanvasRenderingContext2D, s: Fase3State, assets: Fase3D
     ctx.stroke();
   }
   // Destroços, poeira e mato no chão (determinísticos, presos ao mundo)
-  for (let i = 0; i < 176; i++) {
-    const gx = ((i * 173) % 8500) - camX;
+  for (let i = 0; i < 720; i++) {
+    const gx = ((i * 173) % WORLD_MAX) - camX;
     if (gx < -40 || gx > CANVAS_W + 40) continue;
     if (i % 3 === 0) {
       // tufo de mato seco/verde entre as pedras
@@ -2984,8 +3657,9 @@ export function drawFase3(ctx: CanvasRenderingContext2D, s: Fase3State, assets: 
   for (const a of [s.capanga, s.dente, s.prata, s.jay, s.palito, ...s.enemies]) {
     if (a.muzzle <= 0) continue;
     const m = muzzleOf(a);
-    const near = activeCovers(s).some((c) => Math.abs(c.x + c.w / 2 - a.x) < 95
-      || (m.x >= c.x - 24 && m.x <= c.x + c.w + 24 && m.y > GROUND_Y - c.h - 24));
+    const near = activeCovers(s).some((c) => Math.abs((c.y ?? GROUND_Y) - a.feetY) < 3
+      && (Math.abs(c.x + c.w / 2 - a.x) < 95
+        || (m.x >= c.x - 24 && m.x <= c.x + c.w + 24 && m.y > (c.y ?? GROUND_Y) - c.h - 24)));
     if (near) behindCover.add(a);
   }
 
@@ -3021,7 +3695,7 @@ export function drawFase3(ctx: CanvasRenderingContext2D, s: Fase3State, assets: 
     const pulse = 0.45 + Math.sin(s.time * 14) * 0.3;
     ctx.fillStyle = `rgba(220,60,40,${pulse.toFixed(2)})`;
     ctx.beginPath();
-    ctx.ellipse(g.tx - camX, GROUND_Y - 3, 92, 10, 0, 0, Math.PI * 2);
+    ctx.ellipse(g.tx - camX, g.ty - 3, 92, 10, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.fillStyle = '#2c2f26';
     ctx.beginPath(); ctx.arc(g.x - camX, g.y, 6, 0, Math.PI * 2); ctx.fill();
