@@ -145,6 +145,7 @@ import {
   createFase3State, updateFase3, drawFase3, debugWarpFase3,
   type Fase3State, type Fase3Event,
 } from './fase3';
+import { GamepadInput, applyPadKeys, emptyPadKeys, type PadKeys } from './gamepad';
 
 function makePlayer(): Player {
   return {
@@ -833,6 +834,14 @@ export default function Game() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const gsRef = useRef<GameState | null>(null);
   const keysRef = useRef<Keys>({ left: false, right: false, up: false, down: false, space: false, shift: false, z: false, dive: false });
+  // Controle USB/gamepad: alimenta o mesmo keysRef e as mesmas bordas do
+  // teclado. kbKeysRef espelha só o teclado, para soltar um botão do
+  // controle (ou desconectar) não apagar uma tecla segurada no teclado.
+  const kbKeysRef = useRef<PadKeys>(emptyPadKeys());
+  const padInputRef = useRef(new GamepadInput());
+  const padKeysRef = useRef<PadKeys>(emptyPadKeys());
+  const [padNotice, setPadNotice] = useState<string | null>(null);
+  const padNoticeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   // ?rolllog=1 — gravador de diagnóstico do rolamento: R inicia/para e baixa
   // um JSON com comandos + estado do Prata quadro a quadro.
   const rollLogRef = useRef<{ on: boolean; frames: any[] }>({ on: false, frames: [] });
@@ -2113,6 +2122,11 @@ export default function Game() {
     const k = keysRef.current;
     k.left = false; k.right = false; k.up = false; k.down = false;
     k.space = false; k.shift = false; k.z = false; k.dive = false;
+    kbKeysRef.current = emptyPadKeys();
+    padKeysRef.current = emptyPadKeys();
+    // Botão do controle segurado através do reset só volta a agir depois
+    // de solto (nada de ✕ grudado confirmando no menu e pulando na fase).
+    padInputRef.current.latch();
     spaceJustPressed.current = false;
     zJustPressed.current = false;
     pauseUpJustPressed.current = false;
@@ -3641,17 +3655,17 @@ export default function Game() {
       }
       switch (e.code) {
         case 'ArrowLeft':
-          k.left = down;
+          k.left = down; kbKeysRef.current.left = down;
           if (down) raceLeftJustPressed.current = true;
           break;
         case 'ArrowRight':
-          k.right = down;
+          k.right = down; kbKeysRef.current.right = down;
           if (down) raceRightJustPressed.current = true;
           break;
-        case 'KeyA': k.left = down; break;
-        case 'KeyD': k.right = down; break;
+        case 'KeyA': k.left = down; kbKeysRef.current.left = down; break;
+        case 'KeyD': k.right = down; kbKeysRef.current.right = down; break;
         case 'ArrowUp':   case 'KeyW':
-          k.up = down;
+          k.up = down; kbKeysRef.current.up = down;
           if (down) {
             lastJumpPressTime.current = performance.now();
             pauseUpJustPressed.current = true;
@@ -3674,21 +3688,21 @@ export default function Game() {
             e.preventDefault();
             break;
           }
-          k.down = down;
+          k.down = down; kbKeysRef.current.down = down;
           if (down) {
             lastDownPressTime.current = performance.now();
             pauseDownJustPressed.current = true;
           }
           break;
         case 'Space':
-          k.space = down;
+          k.space = down; kbKeysRef.current.space = down;
           if (down) {
             spaceJustPressed.current = true;
             lastJumpPressTime.current = performance.now();
           }
           break;
         case 'ShiftLeft': case 'ShiftRight': k.shift = down; break;
-        case 'KeyZ': k.z = down; if (down) zJustPressed.current = true; break;
+        case 'KeyZ': k.z = down; kbKeysRef.current.z = down; if (down) zJustPressed.current = true; break;
         case 'KeyG': if (down) gJustPressed.current = true; break;
         case 'KeyR': if (down) rJustPressed.current = true; break;
         case 'KeyC': if (down && !e.repeat) cJustPressed.current = true; break;
@@ -3828,6 +3842,18 @@ export default function Game() {
     const ku = (e: KeyboardEvent) => { if (isTypingInField(e)) return; onKey(e, false); };
     window.addEventListener('keydown', kd);
     window.addEventListener('keyup', ku);
+    // Perder o foco (trocar de aba/app na TV) não pode deixar tecla nem
+    // botão do controle grudado: solta tudo; o que continuar segurado no
+    // controle só volta a agir depois de solto.
+    const onBlur = () => {
+      const k = keysRef.current;
+      k.left = false; k.right = false; k.up = false; k.down = false;
+      k.space = false; k.shift = false; k.z = false; k.dive = false;
+      kbKeysRef.current = emptyPadKeys();
+      padKeysRef.current = emptyPadKeys();
+      padInputRef.current.latch();
+    };
+    window.addEventListener('blur', onBlur);
 
     const EDITOR_GROUND_Y = 410;
     const HANDLE_R = 8; // px hit radius for handles
@@ -5875,7 +5901,79 @@ export default function Game() {
     // renderização continua a cada rAF.
     const STEP_MS = 1000 / 60;
     let accumulator = 0;
+
+    // ── Controle USB/gamepad ──────────────────────────────────────────
+    // Polling uma vez por frame, antes dos passos fixos: escreve no mesmo
+    // keysRef e nas mesmas bordas "just pressed" do teclado, então menus,
+    // fases 1/2/3 e treino respondem sem lógica duplicada. Sem controle
+    // conectado, é só um getGamepads() vazio por frame.
+    const showPadNotice = (text: string) => {
+      setPadNotice(text);
+      if (padNoticeTimerRef.current) clearTimeout(padNoticeTimerRef.current);
+      padNoticeTimerRef.current = setTimeout(() => setPadNotice(null), 2600);
+    };
+    const pollGamepad = () => {
+      if (typeof navigator === 'undefined' || !navigator.getGamepads) return;
+      const { keys: padKeys, edges, justConnected, justDisconnected } =
+        padInputRef.current.poll(navigator.getGamepads(), performance.now());
+      applyPadKeys(keysRef.current, kbKeysRef.current, padKeysRef.current, padKeys);
+      padKeysRef.current = padKeys;
+      if (justConnected) showPadNotice(t('🎮 Controle conectado'));
+      if (justDisconnected) showPadNotice(t('🎮 Controle desconectado'));
+      const anyEdge = edges.left || edges.right || edges.up || edges.down ||
+        edges.space || edges.z || edges.swap || edges.esc ||
+        edges.reload || edges.start || edges.mute;
+      if (!anyEdge) return;
+      initAudio();
+      const phase = gsRef.current?.gamePhase;
+      // Como a primeira tecla no menu: liga a trilha da tela inicial.
+      if (phase === 'menu' && !menuMutedRef.current) {
+        setMusicType(menuMusicType());
+        startBeat();
+      }
+      if (edges.left) raceLeftJustPressed.current = true;
+      if (edges.right) raceRightJustPressed.current = true;
+      if (edges.up) {
+        pauseUpJustPressed.current = true;
+        lastJumpPressTime.current = performance.now();
+      }
+      if (edges.down) {
+        pauseDownJustPressed.current = true;
+        lastDownPressTime.current = performance.now();
+      }
+      if (edges.space) { // ✕ = Espaço
+        spaceJustPressed.current = true;
+        lastJumpPressTime.current = performance.now();
+      }
+      if (edges.z) zJustPressed.current = true; // □ = Z
+      if (edges.swap) cJustPressed.current = true; // △ = C
+      if (edges.reload) rJustPressed.current = true; // L1/R1 = R
+      if (edges.esc) escJustPressed.current = true; // ○ = ESC
+      if (edges.start) {
+        // Start: pausa onde ESC pausa (corrida e Fase 2 têm tela de
+        // pausa); nos menus e na Fase 3 (onde ESC sai da fase) confirma,
+        // como Enter.
+        if (phase === 'playing' || phase === 'paused' || phase === 'fase2') {
+          escJustPressed.current = true;
+        } else {
+          enterJustPressed.current = true;
+        }
+      }
+      if (edges.mute && phase === 'menu') { // Select = M (só no menu, como o M)
+        menuMutedRef.current = !menuMutedRef.current;
+        setMenuMutedUi(menuMutedRef.current);
+        try { localStorage.setItem('pursuit_menu_muted', menuMutedRef.current ? '1' : '0'); } catch (_) {}
+        if (menuMutedRef.current) {
+          stopBeat();
+        } else {
+          setMusicType(menuMusicType());
+          startBeat();
+        }
+      }
+    };
+
     const loop = (timestamp: number) => {
+      pollGamepad();
       const frameDt = lastTime.current === 0
         ? STEP_MS
         : Math.min(timestamp - lastTime.current, 250);
@@ -8694,6 +8792,7 @@ export default function Game() {
     return () => {
       window.removeEventListener('keydown', kd);
       window.removeEventListener('keyup', ku);
+      window.removeEventListener('blur', onBlur);
       window.removeEventListener('mouseup', onMouseUp);
       if (cvs) {
         cvs.removeEventListener('mousemove', onCanvasMouseMove);
@@ -9564,6 +9663,31 @@ export default function Game() {
             textOverflow: 'ellipsis',
           }}
         >{onlineNotice}</div>
+      )}
+
+      {/* Aviso curto do controle USB (conectou/desconectou) */}
+      {padNotice && (
+        <div
+          style={{
+            position: 'absolute',
+            top: onlineNotice ? 44 : 8,
+            left: '50%',
+            transform: 'translateX(-50%)',
+            background: 'rgba(12,18,38,0.85)',
+            border: '1px solid rgba(200,160,75,0.55)',
+            borderRadius: 6,
+            color: '#ffe9b8',
+            fontFamily: 'monospace',
+            fontSize: 12,
+            padding: '6px 12px',
+            zIndex: 250,
+            whiteSpace: 'nowrap',
+            maxWidth: 'calc(100% - 24px)',
+            overflow: 'hidden',
+            textOverflow: 'ellipsis',
+            pointerEvents: 'none',
+          }}
+        >{padNotice}</div>
       )}
 
       {/* Lobby da corrida 1v1 ao vivo — mesmo padrão do painel do ranking */}

@@ -5979,6 +5979,10 @@ export function drawOptionsScreen(
     ctx.fillText(tr('→ + ↓ = ROLAMENTO  |  ↓ + ESPAÇO = DIVE ROLL / KONG VAULT'), cx, panelY + 142);
     ctx.fillText(tr('→ + ESPAÇO = WALL RUN  |  ↑ ↓ = USAR ESCADA'), cx, panelY + 162);
     ctx.fillText(tr('encoste no obstáculo + pulo = MONKEY'), cx, panelY + 182);
+    // Controle USB (estilo PlayStation): mesmos comandos, nos símbolos dele
+    ctx.fillStyle = 'rgba(232,200,122,0.95)';
+    ctx.font = 'bold 11px monospace';
+    ctx.fillText(tr('🎮 ✕ PULO · □ ATIRAR · △ TROCAR · ○ VOLTAR · L1/R1 RECARREGAR'), cx, panelY + 204);
     blueBtn(getOptionsHitAreas().dronesBtn, tr('DRONES'), optionsFocus === 0);
     blueBtn(getOptionsHitAreas().musicBtn, tr('MÚSICA'), optionsFocus === 1);
   } else if (view === 'music') {
