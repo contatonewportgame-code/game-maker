@@ -142,6 +142,15 @@ interface Bullet {
   manual?: boolean;
   vx?: number; vy?: number;
   ox?: number; // x da origem (a cobertura de quem atira não bloqueia)
+  // tiro inimigo certeiro: quem era o alvo e como ele estava no
+  // disparo, p/ a chegada respeitar a reação dele (abaixar atrás da
+  // cobertura, rolar, trocar de herói) sem mudar a probabilidade
+  // decidida no disparo — e sem o dano cair em quem acabou de entrar
+  hero?: 'jay' | 'palito';
+  fromX?: number;    // x do atirador (lado de onde a cobertura protege)
+  moveDir?: number;  // movimento do alvo no disparo (0 = parado)
+  wasRoll?: boolean; // já rolando no disparo (chance menor já aplicada)
+  wasAir?: boolean;  // já no ar no disparo (idem)
 }
 
 interface Particle { x: number; y: number; vx: number; vy: number; life: number; color: string; size: number }
@@ -294,8 +303,9 @@ function dust(s: Fase3State, x: number, y: number, n: number, color = '#9a8f7d')
 function fireBullet(
   s: Fase3State, from: Bullet['from'], sx: number, sy: number,
   tx: number, ty: number, enemyId = -1, hitPlayer = false,
+  extra?: Partial<Bullet>,
 ): void {
-  s.bullets.push({ x: sx, y: sy, tx, ty, speed: 950, from, enemyId, hitPlayer });
+  s.bullets.push({ x: sx, y: sy, tx, ty, speed: 950, from, enemyId, hitPlayer, ...extra });
 }
 
 // Boca da arma de um ator (origem medida do clarão/projétil)
@@ -416,6 +426,7 @@ function setupTrecho(s: Fase3State, seg: 1 | 2 | 3): void {
   s.palito.mag = 5; s.palito.reserve = Math.max(s.palito.reserve ?? 0, 20);
   s.mag = s.jay.mag; s.reserve = s.jay.reserve;
   s.reloading = 0; s.shotCooldown = 0; s.grenade = null;
+  s.bullets = []; // respawn/início limpo: nenhuma bala do trecho anterior sobrevive
   s.grenadeTimer = seg === 1 ? 10 : 4.5;
   s.invuln = 1;
   s.flankWarned = false; s.flankTimer = 0; s.flankSpawned = false;
@@ -627,14 +638,23 @@ export function activeCovers(s: Fase3State): Cover[] {
   return FASE3_COVERS;
 }
 
-// Cobertura entre o atirador e o herói (protege agachado)
+// Cobertura protege quem está agachado/deitado ATRÁS DO VÃO DESENHADO
+// dela (centro do corpo dentro de [c.x, c.x+c.w], atirador fora do vão).
+// A regra antiga (centro da cobertura a <88px e do lado do atirador)
+// protegia quem agachava AO LADO do muro, corpo inteiro visível
+// (proteção invisível), e deixava desprotegido quem agachava no centro
+// exato da cobertura e vários nascimentos do trio (Jay 5–10px além do
+// centro do bloco/mureta, Palito deitado no centro do muro). A cobertura
+// é desenhada na frente dos personagens e o topo da Jay agachada (84px)
+// fica abaixo do topo da mureta/bloco (92px): dentro do vão, some atrás
+// do desenho, da frente ou do flanco. Coberturas baixas (pneus 68,
+// destroços 64) seguem protegendo agachado — abstração da fase.
+// Em pé a cabeça aparece acima do muro: não protege.
 export function coverProtects(s: Fase3State, fromX: number, who: Actor = s.prata): boolean {
   if (who.pose !== 'crouch' && who.pose !== 'aimCrouch' && who.pose !== 'crouchShoot' && who.pose !== 'prone') return false;
-  return activeCovers(s).some((c) => {
-    const cx = c.x + c.w / 2;
-    const between = (cx - who.x) * (fromX - who.x) > 0;
-    return between && Math.abs(cx - who.x) < 88;
-  });
+  if (who.feetY < GROUND_Y - 0.5) return false;
+  return activeCovers(s).some((c) =>
+    who.x >= c.x && who.x <= c.x + c.w && (fromX < c.x || fromX > c.x + c.w));
 }
 
 function damagePlayer(s: Fase3State, dmg: number, events: Fase3Event[], who: Actor = s.prata): void {
@@ -1182,7 +1202,8 @@ function updateEnemies(
         events.push('enemyShot');
         const m = muzzleOf(e);
         const chest = chestOf(target);
-        // decisão de acerto na chegada do projétil (cobertura pode salvar)
+        // probabilidade de acerto decidida no disparo (inalterada);
+        // a chegada só respeita a reação do alvo durante o voo
         const exposed = !coverProtects(s, e.x, target);
         const crouchedOpen = target.pose === 'crouch' || target.pose === 'crouchShoot';
         const hitChance = !exposed ? 0
@@ -1191,7 +1212,14 @@ function updateEnemies(
           : target.feetY < GROUND_Y ? 0.38 : 0.48;
         const willHit = rng(s) < hitChance;
         if (willHit) {
-          fireBullet(s, 'enemy', m.x, m.y, chest.x, chest.y, -1, true);
+          fireBullet(s, 'enemy', m.x, m.y, chest.x, chest.y, -1, true, {
+            hero: target.kind as 'jay' | 'palito',
+            fromX: e.x,
+            moveDir: target.pose === 'run' || target.pose === 'runShoot' ? target.face
+              : target.pose === 'roll' ? (target.rollDir ?? target.face) : 0,
+            wasRoll: target.pose === 'roll',
+            wasAir: target.feetY < GROUND_Y - 0.5,
+          });
         } else {
           // bate na cobertura / parede perto do Prata
           const cover = activeCovers(s).reduce((best, c) =>
@@ -1217,7 +1245,10 @@ function updateGrenade(s: Fase3State, dt: number, events: Fase3Event[], hurt: bo
     dust(s, g.tx, GROUND_Y - 8, 26);
     dust(s, g.tx, GROUND_Y - 30, 14, '#6e6252');
     const hero = activeActor(s);
-    if (hurt && Math.abs(hero.x - g.tx) < 95) {
+    // raio da explosão conta a altura dos pés: pular sobre a granada
+    // (ápice ~154px) sai do raio; no chão, o raio é o mesmo de sempre
+    const blast = Math.hypot(hero.x - g.tx, GROUND_Y - hero.feetY);
+    if (hurt && blast < 95) {
       s.invuln = 0; // explosão ignora a invencibilidade curta de tiro
       damagePlayer(s, 26, events, hero);
       say(s, hero.kind === 'jay' ? 'Palito' : 'Jay', 'Eu falei pra sair daí!', 2);
@@ -1325,11 +1356,13 @@ function updateFuga(s: Fase3State, dt: number, events: Fase3Event[]): void {
   }
 }
 
-// Segmento cruza o retângulo? (colisão da bala manual da Jay)
-function segHitsRect(
+// Em que ponto do segmento (0–1) ele entra no retângulo, ou null se
+// não cruza (colisão da bala manual da Jay: vale o cruzamento mais
+// próximo, p/ a cobertura na frente do corpo parar a bala)
+function segRectT(
   x1: number, y1: number, x2: number, y2: number,
   rx: number, ry: number, rw: number, rh: number,
-): boolean {
+): number | null {
   const dx = x2 - x1;
   const dy = y2 - y1;
   let t0 = 0;
@@ -1341,8 +1374,9 @@ function segHitsRect(
     else { if (r < t0) return false; if (r < t1) t1 = r; }
     return true;
   };
-  return clip(-dx, x1 - rx) && clip(dx, rx + rw - x1)
+  const ok = clip(-dx, x1 - rx) && clip(dx, rx + rw - x1)
     && clip(-dy, y1 - ry) && clip(dy, ry + rh - y1);
+  return ok ? t0 : null;
 }
 
 function hitEnemy(s: Fase3State, e: Enemy, events: Fase3Event[], from: Bullet['from']): void {
@@ -1371,26 +1405,31 @@ function updateBullets(s: Fase3State, dt: number, events: Fase3Event[]): void {
       const step = b.speed * dt;
       const nx = b.x + ((b.vx ?? 0) / b.speed) * step;
       const ny = b.y + ((b.vy ?? 0) / b.speed) * step;
-      let consumed = false;
+      // vale o cruzamento mais próximo no caminho: cobertura na
+      // frente do corpo para a bala, mesmo se um mesmo quadro de
+      // 15,8px cruzar a quina do muro e o retângulo do capanga
+      let bestT = Infinity;
+      let bestEnemy: Enemy | null = null;
+      let hitCover = false;
       for (const e of s.enemies) {
         if (e.phase === 'dead') continue;
         const top = e.feetY - (e.pose === 'crouch' ? 88 : 118);
-        if (segHitsRect(b.x, b.y, nx, ny, e.x - 26, top, 52, e.feetY - top)) {
-          hitEnemy(s, e, events, b.from);
-          consumed = true;
-          break;
-        }
+        const t = segRectT(b.x, b.y, nx, ny, e.x - 26, top, 52, e.feetY - top);
+        if (t !== null && t < bestT) { bestT = t; bestEnemy = e; hitCover = false; }
       }
-      if (!consumed) {
-        for (const c of FASE3_COVERS) {
-          // a cobertura de quem atira não bloqueia o próprio tiro
-          if ((b.ox ?? 0) >= c.x - 10 && (b.ox ?? 0) <= c.x + c.w + 10) continue;
-          if (segHitsRect(b.x, b.y, nx, ny, c.x, GROUND_Y - c.h, c.w, c.h)) {
-            dust(s, nx, ny, 4, '#c9b896');
-            consumed = true;
-            break;
-          }
-        }
+      for (const c of FASE3_COVERS) {
+        // a cobertura de quem atira não bloqueia o próprio tiro
+        if ((b.ox ?? 0) >= c.x - 10 && (b.ox ?? 0) <= c.x + c.w + 10) continue;
+        const t = segRectT(b.x, b.y, nx, ny, c.x, GROUND_Y - c.h, c.w, c.h);
+        if (t !== null && t < bestT) { bestT = t; bestEnemy = null; hitCover = true; }
+      }
+      let consumed = false;
+      if (bestEnemy) {
+        hitEnemy(s, bestEnemy, events, b.from);
+        consumed = true;
+      } else if (hitCover) {
+        dust(s, nx, ny, 4, '#c9b896');
+        consumed = true;
       }
       b.x = nx; b.y = ny;
       if (consumed || b.y >= GROUND_Y || b.y < -80
@@ -1430,7 +1469,28 @@ function resolveBullet(s: Fase3State, b: Bullet, events: Fase3Event[]): void {
     return;
   }
   if (b.hitPlayer) {
-    damagePlayer(s, 10, events, activeActor(s));
+    // A probabilidade foi decidida no disparo; aqui só a reação do
+    // alvo durante o voo (~0,3–0,7s) pode salvar: trocou de herói
+    // (o dano não cai em quem acabou de entrar, longe dali), abaixou
+    // atrás da cobertura do lado do atirador, começou a rolar, pulou
+    // sobre a linha da bala ou saiu do ponto de impacto estando
+    // parado no disparo. Quem já corria/rolava/pulava no disparo e
+    // continuou fere como sempre (a chance menor já foi aplicada e a
+    // mira acompanhou o movimento) — dificuldade inalterada. Tiro que
+    // era erro (mirado na cobertura) nunca passa por aqui.
+    const hero = b.hero === 'palito' ? s.palito
+      : b.hero === 'jay' ? s.jay : activeActor(s);
+    const dx = hero.x - b.tx;
+    const reacted = (b.hero !== undefined && s.activeHero !== b.hero)
+      || (b.fromX !== undefined && coverProtects(s, b.fromX, hero))
+      || (!b.wasRoll && hero.pose === 'roll')
+      || (!b.wasAir && hero.feetY < b.ty)
+      || ((b.moveDir ?? 0) === 0 ? Math.abs(dx) > 48 : dx * (b.moveDir ?? 0) < -48);
+    if (reacted) {
+      dust(s, b.tx, b.ty, 4, '#c9b896'); // bate na cobertura / no ponto
+      return;
+    }
+    damagePlayer(s, 10, events, hero);
     return;
   }
   // impacto em cobertura/parede: faísca de poeira
