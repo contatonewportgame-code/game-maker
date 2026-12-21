@@ -213,7 +213,7 @@ interface Particle { x: number; y: number; vx: number; vy: number; life: number;
 
 interface Cover {
   x: number; w: number; h: number;
-  kind: 'pneus' | 'muro' | 'mureta' | 'muretaLarga' | 'bloco' | 'destrocos' | 'caixa';
+  kind: 'pneus' | 'mureta' | 'muretaLarga' | 'bloco'; // SÓ pixel art (Cris, 2026-12-21)
   y?: number; // nível dos pés da cobertura (telhado); padrão = chão
 }
 export interface Fase3Platform { x: number; w: number; y: number; seg: number }
@@ -305,61 +305,67 @@ export const FASE3_LADDERS: Fase3Ladder[] = (() => {
   return out;
 })();
 
-// Coberturas de Tamaré: pneus pixel art da Fase 2 (mantidos a pedido
-// do Cris) e, no lugar das reaproveitadas, muretas quebradas e blocos
-// de concreto das ruínas. `h` é a altura do TOPO DESENHADO acima do
-// chão — a hitbox casa com o desenho, sem parede invisível acima do
-// sprite (antes mureta/bloco tinham h=120 com topo desenhado a
-// 106/103,5px). Mureta e bloco afundados no chão a pedido do Cris
-// (2026-12-19): topo a 92px — Jay em pé (topo da cabeça a 107px)
-// mostra a cabeça inteira e o pescoço acima do muro; abaixada (topo
-// a 84px) some atrás e segue protegida. O sprite é desenhado no
-// tamanho natural, só enterrado (ver drawCover), sem achatar.
+// Coberturas de Tamaré: SÓ pixel art (Cris, 2026-12-21: 'os
+// obstaculos do tipo vetor não precisa ter, só os estilo pixel
+// arte') — pneus da Fase 2, muretas quebradas, mureta larga e bloco
+// de concreto das ruínas. Os antigos muro/destroços/caixa d'água
+// desenhados por código saíram: muro virou mureta larga, destroços
+// viraram pneus e a caixa do telhado virou bloco de laje caída.
+// ALTURA (Cris, 2026-12-21): cobertura é p/ se esconder ABAIXADO,
+// não muro que o tiro não atravessa — bloco/mureta tinham topo a
+// 92px e a bala da Jay em pé sai a 77–84px, então o bloco na frente
+// do capanga consumia o tiro e sobrava pular por cima ou tomar
+// facada. Agora TODAS têm topo desenhado a ≤72px (pneus 68, resto
+// 72): a bala de quem está em pé passa por cima e acerta quem está
+// em pé atrás; abaixado atrás segue protegido (regra da fase, como
+// já era nos pneus/mureta larga). `h` = topo desenhado acima do
+// chão, hitbox casando com o desenho. O sprite entra no tamanho
+// natural, só mais enterrado (ver drawCover), sem achatar a arte.
 export const FASE3_COVERS: Cover[] = [
   { x: 280, w: 150, h: 68, kind: 'pneus' },
-  { x: 500, w: 150, h: 76, kind: 'muro' },
-  { x: 720, w: 120, h: 92, kind: 'mureta' },
-  { x: 940, w: 150, h: 64, kind: 'destrocos' },
+  { x: 480, w: 190, h: 72, kind: 'muretaLarga' },
+  { x: 720, w: 120, h: 72, kind: 'mureta' },
+  { x: 940, w: 150, h: 68, kind: 'pneus' },
   { x: 1160, w: 150, h: 68, kind: 'pneus' },
-  { x: 1380, w: 150, h: 76, kind: 'muro' },
-  { x: 1600, w: 120, h: 92, kind: 'bloco' },
-  { x: 1820, w: 150, h: 64, kind: 'destrocos' },
+  { x: 1360, w: 190, h: 72, kind: 'muretaLarga' },
+  { x: 1600, w: 120, h: 72, kind: 'bloco' },
+  { x: 1820, w: 150, h: 68, kind: 'pneus' },
   { x: 2040, w: 190, h: 72, kind: 'muretaLarga' },
   // trecho 2 (ruínas) e trecho 3 (flanco): mesma linguagem de cobertura
   { x: 2260, w: 150, h: 68, kind: 'pneus' },
-  { x: 2480, w: 150, h: 76, kind: 'muro' },
-  { x: 2700, w: 120, h: 92, kind: 'mureta' },
-  { x: 2920, w: 150, h: 64, kind: 'destrocos' },
+  { x: 2460, w: 190, h: 72, kind: 'muretaLarga' },
+  { x: 2700, w: 120, h: 72, kind: 'mureta' },
+  { x: 2920, w: 150, h: 68, kind: 'pneus' },
   { x: 3140, w: 150, h: 68, kind: 'pneus' },
-  { x: 3360, w: 120, h: 92, kind: 'bloco' },
+  { x: 3360, w: 120, h: 72, kind: 'bloco' },
   { x: 3560, w: 190, h: 72, kind: 'muretaLarga' },
   // trechos 4–6 (fase dobrada, 2026-12-21): mesma linguagem e
   // espaçamento (~220px) das coberturas dos trechos 1–3, variando
   // a ordem dos tipos p/ não ser cópia colada
   { x: 3780, w: 150, h: 68, kind: 'pneus' },
-  { x: 4000, w: 150, h: 76, kind: 'muro' },
-  { x: 4220, w: 120, h: 92, kind: 'mureta' },
-  { x: 4440, w: 150, h: 64, kind: 'destrocos' },
+  { x: 3980, w: 190, h: 72, kind: 'muretaLarga' },
+  { x: 4220, w: 120, h: 72, kind: 'mureta' },
+  { x: 4440, w: 150, h: 68, kind: 'pneus' },
   { x: 4660, w: 150, h: 68, kind: 'pneus' },
-  { x: 4880, w: 120, h: 92, kind: 'bloco' },
+  { x: 4880, w: 120, h: 72, kind: 'bloco' },
   { x: 5100, w: 190, h: 72, kind: 'muretaLarga' },
-  { x: 5320, w: 150, h: 76, kind: 'muro' },
-  { x: 5540, w: 120, h: 92, kind: 'mureta' },
+  { x: 5300, w: 190, h: 72, kind: 'muretaLarga' },
+  { x: 5540, w: 120, h: 72, kind: 'mureta' },
   { x: 5760, w: 150, h: 68, kind: 'pneus' },
-  { x: 5980, w: 150, h: 64, kind: 'destrocos' },
-  { x: 6200, w: 120, h: 92, kind: 'bloco' },
+  { x: 5980, w: 150, h: 68, kind: 'pneus' },
+  { x: 6200, w: 120, h: 72, kind: 'bloco' },
   // trechos 6–23 + último beco entram gerados logo abaixo
   ...generatedCovers(),
 ];
 
 // Coberturas dos trechos novos: chão a cada ~260px variando o tipo
-// (sem cópia colada), caixa d'água/mureta baixa nos telhados e o
+// pixel art (sem cópia colada), bloco/mureta baixa nos telhados e o
 // último beco igual ao aprovado, deslocado p/ o fim do mundo.
 function generatedCovers(): Cover[] {
-  const kinds: Array<Cover['kind']> = ['mureta', 'pneus', 'bloco', 'muro', 'destrocos', 'muretaLarga'];
+  const kinds: Array<Cover['kind']> = ['mureta', 'pneus', 'bloco', 'muretaLarga', 'pneus', 'bloco'];
   const dims: Record<string, { w: number; h: number }> = {
-    pneus: { w: 150, h: 68 }, muro: { w: 150, h: 76 }, mureta: { w: 120, h: 92 },
-    bloco: { w: 120, h: 92 }, destrocos: { w: 150, h: 64 }, muretaLarga: { w: 190, h: 72 },
+    pneus: { w: 150, h: 68 }, mureta: { w: 120, h: 72 },
+    bloco: { w: 120, h: 72 }, muretaLarga: { w: 190, h: 72 },
   };
   const out: Cover[] = [];
   for (const d of FASE3_SEGMENTS) {
@@ -367,6 +373,9 @@ function generatedCovers(): Cover[] {
     for (let i = 0; i < 6; i++) {
       const kind = kinds[(i + d.variant + d.seg) % kinds.length];
       const lx = 20 + i * 260;
+      // não invade o trecho seguinte (a primeira cobertura dele já
+      // está lá): sem empilhar cobertura sobre cobertura
+      if (lx + dims[kind].w > SEG_LEN) continue;
       // não planta cobertura em cima da escada de subir/descer
       if (d.type === 'telhado' && FASE3_LADDERS.some((l) =>
         l.seg === d.seg && l.x > d.base + lx - 30 && l.x < d.base + lx + dims[kind].w + 30)) continue;
@@ -375,10 +384,10 @@ function generatedCovers(): Cover[] {
     if (d.type === 'telhado') {
       const plats = FASE3_PLATFORMS.filter((p) => p.seg === d.seg);
       plats.forEach((pl, i) => {
-        // caixa d'água numa laje, mureta baixa na outra: cobertura
-        // de telhado protege agachado como a do chão
-        if (i % 2 === 0) out.push({ x: pl.x + pl.w * 0.42, w: 110, h: 84, kind: 'caixa', y: pl.y });
-        else out.push({ x: pl.x + pl.w * 0.36, w: 120, h: 92, kind: 'mureta', y: pl.y });
+        // bloco de laje caída numa laje, mureta baixa na outra:
+        // cobertura de telhado pixel art, topo a 72px como a do chão
+        if (i % 2 === 0) out.push({ x: pl.x + pl.w * 0.42, w: 120, h: 72, kind: 'bloco', y: pl.y });
+        else out.push({ x: pl.x + pl.w * 0.36, w: 120, h: 72, kind: 'mureta', y: pl.y });
       });
     }
   }
@@ -386,11 +395,11 @@ function generatedCovers(): Cover[] {
   // final LIMPA na marca do Prata (7580+25200), sem obstáculo na
   // frente dele, e o escombro de onde o Dente emerge à direita
   out.push(
-    { x: 6420 + FINAL_OFF, w: 120, h: 92, kind: 'mureta' },
-    { x: 6640 + FINAL_OFF, w: 150, h: 76, kind: 'muro' },
+    { x: 6420 + FINAL_OFF, w: 120, h: 72, kind: 'mureta' },
+    { x: 6620 + FINAL_OFF, w: 190, h: 72, kind: 'muretaLarga' },
     { x: 6860 + FINAL_OFF, w: 150, h: 68, kind: 'pneus' },
-    { x: 7080 + FINAL_OFF, w: 150, h: 64, kind: 'destrocos' },
-    { x: 7340 + FINAL_OFF, w: 120, h: 92, kind: 'mureta' },
+    { x: 7080 + FINAL_OFF, w: 150, h: 68, kind: 'pneus' },
+    { x: 7340 + FINAL_OFF, w: 120, h: 72, kind: 'mureta' },
     { x: 7920 + FINAL_OFF, w: 190, h: 72, kind: 'muretaLarga' },
   );
   return out;
@@ -1079,10 +1088,10 @@ export function activeCovers(s: Fase3State): Cover[] {
 // (proteção invisível), e deixava desprotegido quem agachava no centro
 // exato da cobertura e vários nascimentos do trio (Jay 5–10px além do
 // centro do bloco/mureta, Palito deitado no centro do muro). A cobertura
-// é desenhada na frente dos personagens e o topo da Jay agachada (84px)
-// fica abaixo do topo da mureta/bloco (92px): dentro do vão, some atrás
-// do desenho, da frente ou do flanco. Coberturas baixas (pneus 68,
-// destroços 64) seguem protegendo agachado — abstração da fase.
+// é desenhada na frente dos personagens; com o topo a ≤72px (Cris,
+// 2026-12-21) a bala de quem está em pé passa por cima, e agachado
+// dentro do vão segue protegido — abstração da fase, como já era
+// nos pneus (68) e na mureta larga (72).
 // Em pé a cabeça aparece acima do muro: não protege.
 export function coverProtects(
   s: Fase3State, fromX: number, who: Actor = s.prata, fromY = GROUND_Y,
@@ -1090,7 +1099,7 @@ export function coverProtects(
   if (who.pose !== 'crouch' && who.pose !== 'aimCrouch' && who.pose !== 'crouchShoot' && who.pose !== 'prone') return false;
   // cobertura do MESMO nível de quem se esconde (chão ou telhado);
   // atirador fora do vão desenhado, ou abaixo do topo dela (tiro de
-  // baixo p/ cima bate na mureta/caixa d'água da laje)
+  // baixo p/ cima bate na mureta/bloco da laje)
   return activeCovers(s).some((c) => {
     const baseY = c.y ?? GROUND_Y;
     return Math.abs(baseY - who.feetY) < 3
@@ -2780,7 +2789,7 @@ function updateBullets(s: Fase3State, dt: number, events: Fase3Event[]): void {
         // baixa). O rifle do PALITO atravessa cobertura (Cris,
         // 2026-12-21: 'os bloqueios não devem funcionar com o
         // sniper dele') — abaixado atrás de pneus/mureta/bloco/
-        // destroços/muro/caixa morre na hora se a mira estiver
+        // pneus/mureta larga morre na hora se a mira estiver
         // nele, cabeça ou corpo. Continua precisando mirar no
         // capanga: o retângulo dele decide, sem acerto ao lado.
         if (b.from !== 'palito' && e.pose === 'crouch' && coverProtects(s, b.ox ?? b.x, e, b.y)) {
@@ -2798,10 +2807,10 @@ function updateBullets(s: Fase3State, dt: number, events: Fase3Event[]): void {
         const baseY = c.y ?? GROUND_Y;
         const t = segRectT(b.x, b.y, nx, ny, c.x, baseY - c.h, c.w, c.h);
         if (t === null || t >= bestT) continue;
-        // EM PÉ atrás da cobertura toma tiro (Cris, 2026-12-21): a
-        // bala horizontal da Jay sai a 77–84px e a mureta/bloco têm
-        // topo a 92px — a cobertura consumia a bala antes do corpo
-        // exposto (cabeça/tronco acima do topo). Se a trajetória
+        // EM PÉ atrás da cobertura toma tiro (Cris, 2026-12-21): com
+        // o topo a ≤72px a bala horizontal da Jay (77–84px) já passa
+        // por cima; esta exceção cobre o tiro abaixado/diagonal cuja
+        // trajetória acerta o corpo exposto. Se a trajetória
         // acerta o corpo de quem está EM PÉ atrás DESTA cobertura,
         // ela não para nela. Agachado atrás segue protegido, e
         // quem está AO LADO (fora do vão) não ganha acerto fantasma
@@ -3705,275 +3714,33 @@ function drawCover(ctx: CanvasRenderingContext2D, c: Cover, camX: number, assets
   const GROUND_Y = c.y ?? 410; // nível da cobertura (rua ou laje do telhado)
   if (cx + c.w < -30 || cx > CANVAS_W + 30) return;
 
+  // SÓ pixel art (Cris, 2026-12-21): sem obstáculo vetor desenhado
+  // por código. Se o sprite ainda não carregou, fica só a sombra
+  // (drawCoverShadow) até ele chegar — nada de parede chapada.
   const img = c.kind === 'pneus' ? assets.coverPneus
     : c.kind === 'mureta' ? assets.coverMureta
     : c.kind === 'muretaLarga' ? assets.coverMuretaLarga
-    : c.kind === 'bloco' ? assets.coverBloco
-    : null;
-  if (imgOk(img)) {
-    // Sprite no tamanho natural de exibição, só ENTERRADO: mureta e
-    // bloco afundam 14/11,5px p/ o topo desenhado ficar a 92px do
-    // chão (cabeça da Jay em pé, a 107px, aparece inteira acima;
-    // Cris, 2026-12-19). Sem achatar o sprite aprovado: a parte
-    // enterrada é recortada na linha do chão (+2, base de sempre).
-    const sprite = c.kind === 'pneus' ? { h: 70, sink: 0 }
-      : c.kind === 'mureta' ? { h: 120, sink: 14 }
-      : c.kind === 'bloco' ? { h: 120, sink: 11.5 }
-      : { h: 83, sink: 0 }; // muretaLarga
-    ctx.save();
-    ctx.beginPath();
-    ctx.rect(cx - 4, 0, c.w + 8, GROUND_Y + 2);
-    ctx.clip();
-    ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(img, cx, GROUND_Y - sprite.h + 2 + sprite.sink, c.w, sprite.h);
-    ctx.restore();
-    ctx.imageSmoothingEnabled = true;
-    return;
-  }
-  if (c.kind === 'caixa') {
-    // CAIXA D'ÁGUA da laje: tanque cilíndrico gasto sobre pernas de
-    // ferro, tampa, cintas, ferrugem escorrendo e cano — cobertura
-    // de telhado no mesmo detalhe das coberturas do chão.
-    const top = GROUND_Y - c.h;
-    // pernas de ferro enferrujado + travessas
-    ctx.strokeStyle = '#4a3428';
-    ctx.lineWidth = 5;
-    ctx.beginPath();
-    ctx.moveTo(cx + 16, GROUND_Y); ctx.lineTo(cx + 24, top + 34);
-    ctx.moveTo(cx + c.w - 16, GROUND_Y); ctx.lineTo(cx + c.w - 24, top + 34);
-    ctx.moveTo(cx + 20, GROUND_Y - 22); ctx.lineTo(cx + c.w - 20, GROUND_Y - 30);
-    ctx.moveTo(cx + c.w - 20, GROUND_Y - 22); ctx.lineTo(cx + 20, GROUND_Y - 30);
-    ctx.stroke();
-    // tanque
-    const tg = ctx.createLinearGradient(cx, 0, cx + c.w, 0);
-    tg.addColorStop(0, '#5d4a3a');
-    tg.addColorStop(0.35, '#7a5f47');
-    tg.addColorStop(0.7, '#66503d');
-    tg.addColorStop(1, '#45362c');
-    ctx.fillStyle = tg;
-    ctx.beginPath();
-    ctx.roundRect(cx + 6, top + 10, c.w - 12, 52, 7);
-    ctx.fill();
-    // tampa pegando o entardecer + respiro
-    ctx.fillStyle = '#8a6238';
-    ctx.beginPath();
-    ctx.ellipse(cx + c.w / 2, top + 11, c.w / 2 - 4, 8, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#54402f';
-    ctx.fillRect(cx + c.w / 2 - 9, top - 2, 18, 8);
-    // cintas do tanque + rebite
-    ctx.fillStyle = 'rgba(30,22,18,0.55)';
-    ctx.fillRect(cx + 6, top + 26, c.w - 12, 4);
-    ctx.fillRect(cx + 6, top + 46, c.w - 12, 4);
-    ctx.fillStyle = 'rgba(255,170,100,0.16)';
-    ctx.fillRect(cx + 14, top + 14, 16, 44);
-    // ferrugem escorrendo + cano de descida
-    rust3(ctx, cx + c.w * 0.3, top + 30, 30, 7);
-    rust3(ctx, cx + c.w * 0.72, top + 24, 36, 6);
-    ctx.strokeStyle = '#3d2f26';
-    ctx.lineWidth = 4;
-    ctx.beginPath();
-    ctx.moveTo(cx + c.w - 18, top + 58);
-    ctx.lineTo(cx + c.w - 18, GROUND_Y);
-    ctx.stroke();
-    vine3(ctx, cx + 12, GROUND_Y, 34, c.x + 31);
-  } else if (c.kind === 'mureta' || c.kind === 'muretaLarga') {
-    // mureta QUEBRADA das ruínas: topo irregular em degraus, concreto
-    // descascado, tijolo exposto, vergalhão e mato na base — no lugar
-    // das coberturas reaproveitadas da Fase 2 (mesma hitbox).
-    const top = GROUND_Y - c.h;
-    const steps = 6;
-    const prof: number[] = [];
-    for (let k = 0; k <= steps; k++) {
-      const edge = k === 0 || k === steps;
-      prof.push(top + (edge ? rand3(c.x + k, 211) * 8 : 8 + rand3(c.x + k, 223) * Math.min(30, c.h * 0.3)));
-    }
-    ctx.fillStyle = '#635343';
-    ctx.beginPath();
-    ctx.moveTo(cx, GROUND_Y);
-    for (let k = 0; k <= steps; k++) ctx.lineTo(cx + (c.w * k) / steps, prof[k]);
-    ctx.lineTo(cx + c.w, GROUND_Y);
-    ctx.closePath(); ctx.fill();
-    // base cheia encostada no chão (pés de quem agacha atrás não vazam)
-    ctx.fillRect(cx, GROUND_Y - 20, c.w, 20);
-    // aresta do topo quebrado pegando o sol baixo
-    ctx.strokeStyle = '#8a6238';
-    ctx.lineWidth = 4;
-    ctx.beginPath();
-    for (let k = 0; k <= steps; k++) {
-      const px = cx + (c.w * k) / steps;
-      if (k === 0) ctx.moveTo(px, prof[k] + 2); else ctx.lineTo(px, prof[k] + 2);
-    }
-    ctx.stroke();
-    ctx.fillStyle = 'rgba(255,170,100,0.10)';
-    ctx.fillRect(cx, top + 16, c.w, 10);
-    // fiadas de tijolo expostas onde o reboco caiu
-    for (const [bx, by, bw] of [[0.16, 0.42, 0.34], [0.58, 0.66, 0.3]] as const) {
-      const x0 = cx + c.w * bx, y0 = top + c.h * by, w0 = c.w * bw;
-      ctx.fillStyle = '#6e4a38';
-      ctx.fillRect(x0, y0, w0, 22);
-      ctx.strokeStyle = 'rgba(28,20,16,0.65)';
-      ctx.lineWidth = 1.4;
-      for (let r = 1; r < 3; r++) {
-        ctx.beginPath(); ctx.moveTo(x0, y0 + r * 7.3); ctx.lineTo(x0 + w0, y0 + r * 7.3); ctx.stroke();
-      }
-      for (let vx = x0 + 12; vx < x0 + w0; vx += 16) {
-        ctx.beginPath(); ctx.moveTo(vx, y0); ctx.lineTo(vx, y0 + 22); ctx.stroke();
-      }
-    }
-    peel3(ctx, cx + c.w * 0.78, top + c.h * 0.34, 40, 28, c.x + 7);
-    crack3(ctx, cx + c.w * 0.34, top + 16, c.h - 30, c.x + 11, 0.6);
-    crack3(ctx, cx + c.w * 0.82, top + 12, c.h * 0.55, c.x + 15, 0.5);
-    rust3(ctx, cx + c.w * 0.52, top + 20, c.h - 34, 8);
-    // vergalhões tortos saindo do topo quebrado
-    ctx.strokeStyle = 'rgba(96,54,34,0.95)';
-    ctx.lineWidth = 2.2;
-    ctx.beginPath();
-    ctx.moveTo(cx + c.w * 0.3, prof[2] + 4);
-    ctx.quadraticCurveTo(cx + c.w * 0.27, prof[2] - 14, cx + c.w * 0.36, prof[2] - 18);
-    ctx.moveTo(cx + c.w * 0.68, prof[4] + 4);
-    ctx.quadraticCurveTo(cx + c.w * 0.72, prof[4] - 12, cx + c.w * 0.8, prof[4] - 10);
-    ctx.stroke();
-    // pedaços caídos encostados na base + mato
-    ctx.fillStyle = '#5d4e40';
-    ctx.beginPath();
-    ctx.moveTo(cx + 4, GROUND_Y); ctx.lineTo(cx + 22, GROUND_Y - 14); ctx.lineTo(cx + 44, GROUND_Y); ctx.closePath(); ctx.fill();
-    ctx.beginPath();
-    ctx.moveTo(cx + c.w - 48, GROUND_Y); ctx.lineTo(cx + c.w - 26, GROUND_Y - 11); ctx.lineTo(cx + c.w - 4, GROUND_Y); ctx.closePath(); ctx.fill();
-    ctx.fillStyle = '#6e4a38';
-    ctx.fillRect(cx + c.w * 0.44, GROUND_Y - 9, 20, 8);
-    vine3(ctx, cx + 10, GROUND_Y, c.h * 0.62, c.x + 21);
-    vine3(ctx, cx + c.w - 12, GROUND_Y, c.h * 0.45, c.x + 27);
-  } else if (c.kind === 'bloco') {
-    // BLOCO/pedaço de laje de concreto caído das ruínas: placa grossa
-    // inclinada, face lateral escura, rachaduras, entulho na base.
-    const top = GROUND_Y - c.h;
-    ctx.fillStyle = '#6a5847';
-    ctx.beginPath();
-    ctx.moveTo(cx + 14, top + 10);
-    ctx.lineTo(cx + c.w - 26, top);
-    ctx.lineTo(cx + c.w - 6, GROUND_Y);
-    ctx.lineTo(cx, GROUND_Y);
-    ctx.closePath(); ctx.fill();
-    // espessura da laje no topo, pegando o entardecer
-    ctx.fillStyle = '#8a6238';
-    ctx.beginPath();
-    ctx.moveTo(cx + 14, top + 10);
-    ctx.lineTo(cx + c.w - 26, top);
-    ctx.lineTo(cx + c.w - 12, top + 14);
-    ctx.lineTo(cx + 26, top + 24);
-    ctx.closePath(); ctx.fill();
-    // lateral direita em sombra
-    ctx.fillStyle = '#3f352c';
-    ctx.beginPath();
-    ctx.moveTo(cx + c.w - 26, top);
-    ctx.lineTo(cx + c.w - 12, top + 14);
-    ctx.lineTo(cx + c.w - 6, GROUND_Y);
-    ctx.closePath(); ctx.fill();
-    ctx.fillRect(cx, GROUND_Y - 18, c.w - 6, 18); // base cheia no chão
-    ctx.fillStyle = 'rgba(255,170,100,0.12)';
-    ctx.beginPath();
-    ctx.moveTo(cx + 18, top + 26); ctx.lineTo(cx + c.w - 30, top + 16);
-    ctx.lineTo(cx + c.w - 24, top + 40); ctx.lineTo(cx + 24, top + 50);
-    ctx.closePath(); ctx.fill();
-    peel3(ctx, cx + c.w * 0.42, top + c.h * 0.52, 46, 34, c.x + 3);
-    crack3(ctx, cx + c.w * 0.3, top + 22, c.h - 40, c.x + 9, 0.65);
-    crack3(ctx, cx + c.w * 0.66, top + 18, c.h * 0.6, c.x + 13, 0.5);
-    // agregados/pedrinhas expostos no concreto quebrado
-    ctx.fillStyle = 'rgba(190,164,134,0.5)';
-    for (let k = 0; k < 14; k++) {
-      const px = cx + 14 + rand3(c.x + k, 307) * (c.w - 44);
-      const py = top + 30 + rand3(c.x + k, 311) * (c.h - 48);
-      ctx.fillRect(px, py, 3.4, 2.6);
-    }
-    rust3(ctx, cx + c.w * 0.74, top + 26, c.h - 44, 8);
-    // vergalhão dobrado saindo da laje
-    ctx.strokeStyle = 'rgba(96,54,34,0.95)';
-    ctx.lineWidth = 2.4;
-    ctx.beginPath();
-    ctx.moveTo(cx + c.w * 0.52, top + 12);
-    ctx.quadraticCurveTo(cx + c.w * 0.5, top - 16, cx + c.w * 0.62, top - 20);
-    ctx.moveTo(cx + c.w * 0.24, top + 18);
-    ctx.quadraticCurveTo(cx + c.w * 0.18, top - 8, cx + c.w * 0.26, top - 14);
-    ctx.stroke();
-    // entulho e tijolo encostados na base + mato
-    ctx.fillStyle = '#5d4e40';
-    ctx.beginPath();
-    ctx.moveTo(cx + 2, GROUND_Y); ctx.lineTo(cx + 26, GROUND_Y - 16); ctx.lineTo(cx + 52, GROUND_Y); ctx.closePath(); ctx.fill();
-    ctx.fillStyle = '#6e4a38';
-    ctx.fillRect(cx + c.w - 46, GROUND_Y - 10, 24, 9);
-    ctx.fillRect(cx + c.w * 0.4, GROUND_Y - 8, 18, 7);
-    vine3(ctx, cx + c.w - 16, GROUND_Y, c.h * 0.55, c.x + 25);
-    vine3(ctx, cx + 12, GROUND_Y, c.h * 0.4, c.x + 29);
-  } else if (c.kind === 'muro') {
-    // muro de concreto DESCASCADO do beco, luz quente do fim do dia no topo
-    ctx.fillStyle = '#50443a';
-    ctx.fillRect(cx, GROUND_Y - c.h, c.w, c.h);
-    ctx.fillStyle = '#7a5a3c'; // topo pegando o sol baixo
-    ctx.fillRect(cx, GROUND_Y - c.h, c.w, 6);
-    ctx.fillStyle = 'rgba(255,170,100,0.14)';
-    ctx.fillRect(cx, GROUND_Y - c.h + 6, c.w, 12);
-    peel3(ctx, cx + c.w * 0.3, GROUND_Y - c.h * 0.55, 52, 36, c.x);
-    peel3(ctx, cx + c.w * 0.74, GROUND_Y - c.h * 0.32, 38, 26, c.x + 5);
-    ctx.strokeStyle = 'rgba(20,15,12,0.55)';
-    ctx.lineWidth = 1;
-    for (let fx = cx + 30; fx < cx + c.w; fx += 38) {
-      ctx.beginPath(); ctx.moveTo(fx, GROUND_Y - c.h + 8); ctx.lineTo(fx, GROUND_Y); ctx.stroke();
-    }
-    crack3(ctx, cx + 24, GROUND_Y - c.h + 8, c.h - 16, c.x + 9, 0.6);
-    crack3(ctx, cx + c.w - 30, GROUND_Y - c.h + 6, c.h * 0.6, c.x + 13, 0.5);
-    rust3(ctx, cx + c.w - 18, GROUND_Y - c.h + 10, c.h - 18, 9);
-    vine3(ctx, cx + 12, GROUND_Y, c.h * 0.8, c.x + 17);
-    vine3(ctx, cx + c.w - 8, GROUND_Y, c.h * 0.55, c.x + 19);
-    // pichação apagada de quem morava aqui
-    ctx.strokeStyle = 'rgba(168,140,110,0.28)';
-    ctx.lineWidth = 2.4;
-    ctx.beginPath();
-    ctx.moveTo(cx + c.w * 0.42, GROUND_Y - 22);
-    ctx.quadraticCurveTo(cx + c.w * 0.52, GROUND_Y - 38, cx + c.w * 0.6, GROUND_Y - 24);
-    ctx.quadraticCurveTo(cx + c.w * 0.66, GROUND_Y - 14, cx + c.w * 0.72, GROUND_Y - 26);
-    ctx.stroke();
-  } else {
-    // pilha de destroços: concreto quebrado, tijolo, vergalhão, poeira
-    ctx.fillStyle = '#4d4137';
-    ctx.beginPath();
-    ctx.moveTo(cx, GROUND_Y);
-    ctx.lineTo(cx + 26, GROUND_Y - c.h);
-    ctx.lineTo(cx + c.w - 30, GROUND_Y - c.h + 10);
-    ctx.lineTo(cx + c.w, GROUND_Y);
-    ctx.closePath(); ctx.fill();
-    ctx.fillStyle = '#54463a'; // face pegando o entardecer
-    ctx.beginPath();
-    ctx.moveTo(cx + 26, GROUND_Y - c.h);
-    ctx.lineTo(cx + c.w - 30, GROUND_Y - c.h + 10);
-    ctx.lineTo(cx + c.w - 44, GROUND_Y - c.h + 24);
-    ctx.lineTo(cx + 40, GROUND_Y - c.h + 16);
-    ctx.closePath(); ctx.fill();
-    ctx.fillStyle = '#6e4a38'; // pedaços de tijolo
-    ctx.fillRect(cx + 34, GROUND_Y - c.h + 18, 30, 11);
-    ctx.fillRect(cx + c.w - 64, GROUND_Y - 24, 26, 9);
-    ctx.fillRect(cx + 58, GROUND_Y - 16, 20, 8);
-    ctx.strokeStyle = 'rgba(24,18,14,0.6)';
-    ctx.lineWidth = 1.4;
-    ctx.beginPath();
-    ctx.moveTo(cx + 60, GROUND_Y - c.h + 6);
-    ctx.lineTo(cx + 86, GROUND_Y - 16);
-    ctx.moveTo(cx + c.w - 52, GROUND_Y - c.h + 14);
-    ctx.lineTo(cx + c.w - 70, GROUND_Y - 20);
-    ctx.stroke();
-    // vergalhões tortos saindo do concreto
-    ctx.strokeStyle = 'rgba(90,52,34,0.9)';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(cx + 44, GROUND_Y - c.h + 12);
-    ctx.quadraticCurveTo(cx + 38, GROUND_Y - c.h - 12, cx + 52, GROUND_Y - c.h - 16);
-    ctx.moveTo(cx + c.w - 40, GROUND_Y - c.h + 18);
-    ctx.quadraticCurveTo(cx + c.w - 30, GROUND_Y - c.h - 4, cx + c.w - 20, GROUND_Y - c.h - 2);
-    ctx.stroke();
-    vine3(ctx, cx + c.w * 0.55, GROUND_Y, c.h * 0.7, c.x + 23);
-  }
+    : assets.coverBloco;
+  if (!imgOk(img)) return;
+  // Sprite no tamanho natural de exibição, só ENTERRADO p/ o topo
+  // desenhado ficar a ≤72px do chão (Cris, 2026-12-21: bloco mais
+  // achatado, bala de quem está em pé passa por cima, abaixado se
+  // esconde atrás). Sem achatar a arte: a parte enterrada é
+  // recortada na linha do chão (+2, base de sempre). Topo medido
+  // no alfa de cada sprite: mureta afunda 34, bloco 31,5.
+  const sprite = c.kind === 'pneus' ? { h: 70, sink: 0 }
+    : c.kind === 'mureta' ? { h: 120, sink: 34 }
+    : c.kind === 'bloco' ? { h: 120, sink: 31.5 }
+    : { h: 83, sink: 0 }; // muretaLarga
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(cx - 4, 0, c.w + 8, GROUND_Y + 2);
+  ctx.clip();
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(img, cx, GROUND_Y - sprite.h + 2 + sprite.sink, c.w, sprite.h);
+  ctx.restore();
+  ctx.imageSmoothingEnabled = true;
 }
-
 // Parede de fundo do beco: resto de bloco habitacional atrás dos atores —
 // janela vazia, reboco descascado, rachadura, mato e ferrugem.
 function drawRuinWall3(ctx: CanvasRenderingContext2D, x: number, w: number, h: number, seed: number): void {
