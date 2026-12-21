@@ -195,6 +195,9 @@ interface Bullet {
   // sem limite de alcance — colide com quem cruzar o caminho
   manual?: boolean;
   kill?: boolean; // tiro do rifle do Palito: mata na hora (Cris, 2026-12-21)
+  companion?: boolean; // tiro automático de retaguarda: não gasta munição nem conta como acerto do jogador
+  airShot?: boolean; // Jay atirou pulando: pode acertar capanga de telhado
+  oy?: number; // y da origem do tiro (nível de quem atirou)
   vx?: number; vy?: number;
   ox?: number; // x da origem (a cobertura de quem atira não bloqueia)
   // tiro inimigo certeiro: quem era o alvo e como ele estava no
@@ -213,7 +216,7 @@ interface Particle { x: number; y: number; vx: number; vy: number; life: number;
 
 interface Cover {
   x: number; w: number; h: number;
-  kind: 'pneus' | 'mureta' | 'muretaLarga' | 'bloco'; // SÓ pixel art (Cris, 2026-12-21)
+  kind: 'pneus' | 'mureta' | 'muretaLarga' | 'bloco' | 'caixa'; // SÓ pixel art (Cris, 2026-12-21)
   y?: number; // nível dos pés da cobertura (telhado); padrão = chão
 }
 export interface Fase3Platform { x: number; w: number; y: number; seg: number }
@@ -244,7 +247,7 @@ export const FASE3_SEGMENTS: Fase3Segment[] = (() => {
     beco: 'Beco das ruínas: avance de cobertura em cobertura',
     granada: 'Eles avançam e jogam granada: troque de cobertura!',
     flanco: 'Segure a frente — quem segue atrás vigia a retaguarda',
-    telhado: 'Escada ↑ sobe · pule de telhado em telhado (ou siga pelo chão) · ↓ na escada desce',
+    telhado: 'Escada ↑ sobe · capanga no telhado: Palito sniper (X) ou pule atirando · siga pelo chão ou laje a laje',
     final: 'Último beco: segure a frente e olhe a retaguarda',
   };
   const out: Fase3Segment[] = [];
@@ -322,37 +325,37 @@ export const FASE3_LADDERS: Fase3Ladder[] = (() => {
 // chão, hitbox casando com o desenho. O sprite entra no tamanho
 // natural, só mais enterrado (ver drawCover), sem achatar a arte.
 export const FASE3_COVERS: Cover[] = [
-  { x: 280, w: 150, h: 68, kind: 'pneus' },
+  { x: 280, w: 150, h: 60, kind: 'pneus' },
   { x: 480, w: 190, h: 72, kind: 'muretaLarga' },
   { x: 720, w: 120, h: 72, kind: 'mureta' },
-  { x: 940, w: 150, h: 68, kind: 'pneus' },
-  { x: 1160, w: 150, h: 68, kind: 'pneus' },
+  { x: 940, w: 150, h: 60, kind: 'pneus' },
+  { x: 1160, w: 150, h: 60, kind: 'pneus' },
   { x: 1360, w: 190, h: 72, kind: 'muretaLarga' },
   { x: 1600, w: 120, h: 72, kind: 'bloco' },
-  { x: 1820, w: 150, h: 68, kind: 'pneus' },
+  { x: 1820, w: 150, h: 60, kind: 'pneus' },
   { x: 2040, w: 190, h: 72, kind: 'muretaLarga' },
   // trecho 2 (ruínas) e trecho 3 (flanco): mesma linguagem de cobertura
-  { x: 2260, w: 150, h: 68, kind: 'pneus' },
+  { x: 2260, w: 150, h: 60, kind: 'pneus' },
   { x: 2460, w: 190, h: 72, kind: 'muretaLarga' },
   { x: 2700, w: 120, h: 72, kind: 'mureta' },
-  { x: 2920, w: 150, h: 68, kind: 'pneus' },
-  { x: 3140, w: 150, h: 68, kind: 'pneus' },
+  { x: 2920, w: 150, h: 60, kind: 'pneus' },
+  { x: 3140, w: 150, h: 60, kind: 'pneus' },
   { x: 3360, w: 120, h: 72, kind: 'bloco' },
   { x: 3560, w: 190, h: 72, kind: 'muretaLarga' },
   // trechos 4–6 (fase dobrada, 2026-12-21): mesma linguagem e
   // espaçamento (~220px) das coberturas dos trechos 1–3, variando
   // a ordem dos tipos p/ não ser cópia colada
-  { x: 3780, w: 150, h: 68, kind: 'pneus' },
+  { x: 3780, w: 150, h: 60, kind: 'pneus' },
   { x: 3980, w: 190, h: 72, kind: 'muretaLarga' },
   { x: 4220, w: 120, h: 72, kind: 'mureta' },
-  { x: 4440, w: 150, h: 68, kind: 'pneus' },
-  { x: 4660, w: 150, h: 68, kind: 'pneus' },
+  { x: 4440, w: 150, h: 60, kind: 'pneus' },
+  { x: 4660, w: 150, h: 60, kind: 'pneus' },
   { x: 4880, w: 120, h: 72, kind: 'bloco' },
   { x: 5100, w: 190, h: 72, kind: 'muretaLarga' },
   { x: 5300, w: 190, h: 72, kind: 'muretaLarga' },
   { x: 5540, w: 120, h: 72, kind: 'mureta' },
-  { x: 5760, w: 150, h: 68, kind: 'pneus' },
-  { x: 5980, w: 150, h: 68, kind: 'pneus' },
+  { x: 5760, w: 150, h: 60, kind: 'pneus' },
+  { x: 5980, w: 150, h: 60, kind: 'pneus' },
   { x: 6200, w: 120, h: 72, kind: 'bloco' },
   // trechos 6–23 + último beco entram gerados logo abaixo
   ...generatedCovers(),
@@ -364,7 +367,7 @@ export const FASE3_COVERS: Cover[] = [
 function generatedCovers(): Cover[] {
   const kinds: Array<Cover['kind']> = ['mureta', 'pneus', 'bloco', 'muretaLarga', 'pneus', 'bloco'];
   const dims: Record<string, { w: number; h: number }> = {
-    pneus: { w: 150, h: 68 }, mureta: { w: 120, h: 72 },
+    pneus: { w: 150, h: 60 }, mureta: { w: 120, h: 72 },
     bloco: { w: 120, h: 72 }, muretaLarga: { w: 190, h: 72 },
   };
   const out: Cover[] = [];
@@ -384,9 +387,10 @@ function generatedCovers(): Cover[] {
     if (d.type === 'telhado') {
       const plats = FASE3_PLATFORMS.filter((p) => p.seg === d.seg);
       plats.forEach((pl, i) => {
-        // bloco de laje caída numa laje, mureta baixa na outra:
-        // cobertura de telhado pixel art, topo a 72px como a do chão
-        if (i % 2 === 0) out.push({ x: pl.x + pl.w * 0.42, w: 120, h: 72, kind: 'bloco', y: pl.y });
+        // caixa d'água rachada de concreto numa laje (Cris,
+        // 2026-12-21: substituir os blocos em cima das casas),
+        // mureta baixa na outra: topo a 72px como a do chão
+        if (i % 2 === 0) out.push({ x: pl.x + pl.w * 0.42, w: 150, h: 72, kind: 'caixa', y: pl.y });
         else out.push({ x: pl.x + pl.w * 0.36, w: 120, h: 72, kind: 'mureta', y: pl.y });
       });
     }
@@ -397,8 +401,8 @@ function generatedCovers(): Cover[] {
   out.push(
     { x: 6420 + FINAL_OFF, w: 120, h: 72, kind: 'mureta' },
     { x: 6620 + FINAL_OFF, w: 190, h: 72, kind: 'muretaLarga' },
-    { x: 6860 + FINAL_OFF, w: 150, h: 68, kind: 'pneus' },
-    { x: 7080 + FINAL_OFF, w: 150, h: 68, kind: 'pneus' },
+    { x: 6860 + FINAL_OFF, w: 150, h: 60, kind: 'pneus' },
+    { x: 7080 + FINAL_OFF, w: 150, h: 60, kind: 'pneus' },
     { x: 7340 + FINAL_OFF, w: 120, h: 72, kind: 'mureta' },
     { x: 7920 + FINAL_OFF, w: 190, h: 72, kind: 'muretaLarga' },
   );
@@ -482,6 +486,7 @@ export interface Fase3State {
   aimManual: boolean;    // mira manual assumida pelo jogador
   aimWalkT: number;      // andando sem mexer na mira: realinha p/ frente
   advanceDir: 1 | -1;    // sentido do avanço (retaguarda = oposto)
+  companionShotT?: number; // cadência do tiro de retaguarda do companheiro
   heroTrail: { x: number; y: number; climb: boolean }[]; // trilha do ativo p/ o companheiro
 }
 
@@ -1381,7 +1386,7 @@ function jayShoot(s: Fase3State, events: Fase3Event[], p: Actor): void {
     x: m.x, y: m.y, tx: m.x + vx * 10000, ty: m.y + vy * 10000,
     speed: 950, from: 'jay', enemyId: -1, hitPlayer: false,
     manual: true, vx: vx * 950, vy: vy * 950,
-    ox: p.x,
+    ox: p.x, oy: m.y, airShot: p.feetY < GROUND_Y - 30,
   });
   syncAmmoHud(s, p);
 }
@@ -1884,22 +1889,102 @@ function trailTarget(s: Fase3State, offset: number): { x: number; y: number; cli
   return { x: first.x - s.advanceDir * (offset - acc), y: first.y, climb: first.climb };
 }
 
+// RETAGUARDA É LEI (Cris, 2026-12-21: 'as vezes o palito
+// automatico fica na frente da jay viajando. ele sempre deve
+// ficar na retaguarda quando nao ta sendo controlado'): a fase
+// avança p/ a direita, então quem não é controlado fica SEMPRE
+// à esquerda do ativo, com respiro de 58px — em chão, escada e
+// telhado, ao trocar, respawnar, avançar rápido ou recuar. Se o
+// ativo recua p/ cima do companheiro, o companheiro recua junto
+// (a trava empurra ele p/ trás); nunca ultrapassa nem toma a
+// frente. O defeito era o sentido do avanço virar quando o ativo
+// andava p/ a esquerda e a trava antiga só valer correndo no
+// mesmo nível.
+function clampCompanionRear(s: Fase3State, c: Actor): void {
+  const active = activeActor(s);
+  const maxX = active.x - 58;
+  // ativo recuou p/ cima do companheiro: empurra ele junto, sem
+  // ultrapassar. Se o companheiro ficou bem à frente (troca de
+  // personagem), nada de teleporte: ele volta correndo rápido
+  // p/ a retaguarda (velocidade de retorno no follow).
+  if (c.x > maxX && c.x - maxX < 42) c.x = Math.max(WORLD_MIN, maxX);
+}
+
+// Companheiro MATA quem vem de surpresa atrás (Cris, 2026-12-21):
+// capanga vivo atrás do ativo (flanco pela retaguarda), a até
+// 880px do companheiro, vira alvo dele — vira, mira e atira até
+// derrubar, sem gastar a munição do jogador nem travar o ciclo
+// 5/12, e sem atirar nos capangas da frente (esses são do
+// jogador). Números: primeiro tiro após 0,35s de mira legível;
+// Jay automática a cada 0,50s, dano 1 (flanqueador de 2 HP cai
+// em ~1,2s); Palito automático a cada 0,85s, dano 1 com o rifle
+// atravessando cobertura, sem consumir os 5 tiros do jogador.
+// Só a retaguarda: não vira torre que limpa a fase.
+function companionRearShot(s: Fase3State, c: Actor, dt: number, events: Fase3Event[]): boolean {
+  const active = activeActor(s);
+  s.companionShotT = Math.max(0, (s.companionShotT ?? 0) - dt);
+  if (c.climbing || (c.vy ?? 0) !== 0) return false;
+  const target = s.enemies
+    .filter((e) => e.phase !== 'dead'
+      && e.x < active.x - 50 // só atrás do ativo
+      && Math.abs(e.x - c.x) <= 880
+      && Math.abs(e.feetY - c.feetY) <= 170
+      // Jay automática do chão não acerta capanga de telhado
+      // (mesma regra da Jay do jogador); Palito acerta
+      && !(c.kind === 'jay' && e.roof && c.feetY >= GROUND_Y - 2)
+      // Jay não gasta tiro em agachado protegido atrás de
+      // cobertura; o rifle do Palito atravessa
+      && !(c.kind === 'jay' && e.pose === 'crouch' && coverProtects(s, c.x, e, c.feetY - 84)))
+    .sort((a, b) => Math.abs(a.x - c.x) - Math.abs(b.x - c.x))[0];
+  if (!target) {
+    // sem ameaça atrás: próximo alvo espera a mira de 0,35s
+    s.companionShotT = Math.max(s.companionShotT, 0.35);
+    return false;
+  }
+  c.face = target.x >= c.x ? 1 : -1;
+  const inCover = activeCovers(s).some((cv) =>
+    Math.abs((cv.y ?? GROUND_Y) - c.feetY) < 3 && c.x >= cv.x && c.x <= cv.x + cv.w);
+  c.pose = inCover ? 'aimCrouch' : 'aim';
+  if (s.companionShotT > 0) return true; // mirando, ainda não atirou
+  s.companionShotT = c.kind === 'jay' ? 0.5 : 0.85;
+  c.muzzle = 90;
+  events.push(c.kind === 'jay' ? 'jayShot' : 'shot');
+  const m = muzzleOf(c);
+  const tx = target.x;
+  const ty = target.feetY - (target.roof ? 100 : target.pose === 'crouch' ? 58 : 84);
+  const dx = tx - m.x;
+  const dy = ty - m.y;
+  const len = Math.max(1, Math.hypot(dx, dy));
+  const speed = c.kind === 'jay' ? 950 : 1650;
+  s.bullets.push({
+    x: m.x, y: m.y, tx: m.x + (dx / len) * 10000, ty: m.y + (dy / len) * 10000,
+    speed, from: c.kind === 'jay' ? 'jay' : 'palito', enemyId: -1, hitPlayer: false,
+    manual: true, companion: true, vx: (dx / len) * speed, vy: (dy / len) * speed,
+    ox: c.x,
+  });
+  return true;
+}
+
 // Companheiro inativo: segue a trilha do ativo com física de
 // verdade — corre (pernas casadas), sobe escada, pula vão de
 // telhado, pousa com gravidade. Assentado, fica na retaguarda
 // mirando p/ trás vigiando o lado oposto — Jay e Palito iguais
 // no automático (Cris, 2026-12-21; o Palito recarrega enquanto
-// segue, sem quebrar o ciclo 5/12). Nunca atira sozinho (o pente
-// só gasta com o jogador) e nunca toma a frente do ativo.
-function updateCompanionFollow(s: Fase3State, dt: number): void {
+// segue, sem quebrar o ciclo 5/12). Só atira sozinho na ameaça
+// da retaguarda (acima), sem gastar o pente do jogador, e nunca
+// toma a frente do ativo.
+function updateCompanionFollow(s: Fase3State, dt: number, events: Fase3Event[]): void {
   const active = activeActor(s);
   const c = s.activeHero === 'jay' ? s.palito : s.jay;
   const offset = 245; // mesma distância de retaguarda p/ os dois
-  const target = trailTarget(s, offset);
+  const rawTarget = trailTarget(s, offset);
+  const target = { ...rawTarget, x: Math.min(rawTarget.x, active.x - 70) };
   const baseSpeed = c.kind === 'jay' ? 288 : 258;
   const distT = Math.hypot(target.x - c.x, target.y - c.feetY);
   // longe demais: alcança correndo mais (sem teleporte visível)
-  const speed = distT > 520 ? Math.min(1150, baseSpeed + (distT - 520) * 1.35) : baseSpeed;
+  const aheadOfActive = c.x > active.x - 58;
+  const speed = aheadOfActive ? 640 // ficou à frente (troca): volta já p/ a retaguarda
+    : distT > 520 ? Math.min(1150, baseSpeed + (distT - 520) * 1.35) : baseSpeed;
 
   if (c.climbing) {
     const lad = ladderAt(c.x);
@@ -1916,6 +2001,8 @@ function updateCompanionFollow(s: Fase3State, dt: number): void {
       } else if (c.feetY >= GROUND_Y - 1 && target.y >= GROUND_Y - 4) {
         c.feetY = GROUND_Y; c.climbing = false; c.pose = 'stand';
       }
+      if (c.climbing && c.x > active.x - 16) { c.climbing = false; c.vy = 0; }
+      clampCompanionRear(s, c);
       return;
     }
   }
@@ -1943,10 +2030,15 @@ function updateCompanionFollow(s: Fase3State, dt: number): void {
     if ((c.vy ?? 0) > 0 && c.feetY >= landY) {
       c.feetY = landY; c.vy = 0; c.pose = 'stand';
     }
+    clampCompanionRear(s, c);
     return;
   }
   c.feetY = support;
   c.vy = 0;
+
+  // Ameaça atrás: para, vira e mata o flanqueador (depois alcança
+  // o ativo correndo, sem teleporte)
+  if (companionRearShot(s, c, dt, events)) { clampCompanionRear(s, c); return; }
 
   const dx = target.x - c.x;
   const dy = target.y - c.feetY;
@@ -1976,11 +2068,9 @@ function updateCompanionFollow(s: Fase3State, dt: number): void {
     const dirX = Math.sign(tx - c.x) || s.advanceDir;
     c.face = dirX as 1 | -1;
     let nx = c.x + dirX * Math.min(Math.abs(tx - c.x), speed * dt);
-    // nunca toma a frente do ativo no mesmo nível
-    if (Math.abs(c.feetY - active.feetY) < 60) {
-      if (s.advanceDir > 0) nx = Math.min(nx, active.x - 58);
-      else nx = Math.max(nx, active.x + 58);
-    }
+    // nunca cruza p/ a frente do ativo, em nenhum nível (se já
+    // estava à frente pela troca, o passo acima já o traz de volta)
+    if (c.x <= active.x - 58) nx = Math.min(nx, active.x - 58);
     // vão de telhado / salto p/ nível acima sem escada: pula
     const aheadSupport = supportY(c.x + dirX * 48, c.feetY);
     const gapAhead = aheadSupport > c.feetY + 34 && Math.abs(dx) > 70;
@@ -1999,11 +2089,12 @@ function updateCompanionFollow(s: Fase3State, dt: number): void {
   // Assentado na retaguarda — igual p/ Jay e Palito: vigiando o
   // lado oposto ao avanço, mirando p/ trás (agachado mirando
   // quando há cobertura no ponto, em pé mirando quando não há)
-  c.face = (s.advanceDir > 0 ? -1 : 1) as 1 | -1;
+  c.face = -1;
   const inCover = activeCovers(s).some((cv) =>
     Math.abs((cv.y ?? GROUND_Y) - c.feetY) < 3 && c.x >= cv.x && c.x <= cv.x + cv.w);
   c.pose = inCover ? 'aimCrouch' : 'aim';
   c.anim += dt * 8;
+  clampCompanionRear(s, c);
 }
 
 function updateTiroteio(s: Fase3State, input: Fase3Input, dt: number, events: Fase3Event[]): void {
@@ -2045,7 +2136,7 @@ function updateTiroteio(s: Fase3State, input: Fase3Input, dt: number, events: Fa
   if (s.heroVelX > 40) s.advanceDir = 1;
   else if (s.heroVelX < -40) s.advanceDir = -1;
   sampleTrail(s);
-  updateCompanionFollow(s, dt);
+  updateCompanionFollow(s, dt, events);
 
   // Limite de avanço é só o fim de cada trecho (checkpoint seguinte /
   // cena do Dente): nenhum encontro trava o beco. A Jay atravessa a
@@ -2294,7 +2385,18 @@ function updateEnemies(
   s: Fase3State, dt: number, events: Fase3Event[], target: Actor = s.prata,
 ): void {
   for (const e of s.enemies) {
-    if (e.phase === 'dead') continue;
+    if (e.phase === 'dead') {
+      // corpo encostado na base (Cris, 2026-12-21: mortos
+      // flutuando): quem morre fora da laje — ou é empurrado p/
+      // fora dela — cai com gravidade até pousar no chão/laje
+      const sup = supportY(e.x, e.feetY);
+      if (e.feetY < sup - 0.5) {
+        e.vy = Math.min(18 * 60, (e.vy ?? 0) + JAY_GRAVITY * dt);
+        e.feetY = Math.min(sup, e.feetY + (e.vy ?? 0) * dt);
+        if (e.feetY >= sup - 0.5) { e.feetY = sup; e.vy = 0; }
+      } else { e.feetY = sup; e.vy = 0; }
+      continue;
+    }
     e.knifeCd = Math.max(0, (e.knifeCd ?? 0) - dt);
     if ((e.knifeT ?? 0) > 0) {
       // golpe de faca em curso: segura a pose, não atira nem anda
@@ -2710,6 +2812,9 @@ export function jayAimTarget(
   let blocked = false;
   for (const e of s.enemies) {
     if (e.phase === 'dead') continue;
+    // capanga de telhado não é alvo da Jay do chão (Cris,
+    // 2026-12-21): só sniper do Palito, Jay pulando ou na laje
+    if (e.roof && p.feetY >= GROUND_Y - 2) continue;
     if (e.pose === 'crouch' && coverProtects(s, p.x, e, m.y)) continue;
     const top = e.feetY - (e.pose === 'crouch' ? 88 : e.pose === 'aim' ? 118 : 112);
     const t = segRectT(m.x, m.y, ex, ey, e.x - 26, top, 52, e.feetY - top);
@@ -2750,12 +2855,12 @@ export function jayAimTarget(
   return { x: e.x, y: cy, enemyId: e.id };
 }
 
-function hitEnemy(s: Fase3State, e: Enemy, events: Fase3Event[], from: Bullet['from'], kill = false): void {
+function hitEnemy(s: Fase3State, e: Enemy, events: Fase3Event[], from: Bullet['from'], kill = false, companion = false): void {
   if (e.phase === 'dead') return;
   e.hp = kill ? 0 : e.hp - 1; // rifle do Palito mata na hora
   e.flash = 150;
   events.push('hit');
-  if (from === 'jay' || from === 'palito') s.hits += 1;
+  if (!companion && (from === 'jay' || from === 'palito')) s.hits += 1;
   if (e.hp <= 0) {
     e.phase = 'dead';
     e.pose = 'dead';
@@ -2784,6 +2889,16 @@ function updateBullets(s: Fase3State, dt: number, events: Fase3Event[]): void {
       let hitCover = false;
       for (const e of s.enemies) {
         if (e.phase === 'dead') continue;
+        // Capanga na parte alta das casas SÓ é atingido pelo
+        // sniper do Palito (Cris, 2026-12-21): a Jay do chão não
+        // acerta a cabeça dele lá em cima, mesmo fora da
+        // proteção, reto ou diagonal. Exceção dele: Jay pulando
+        // e atirando pode acertar (difícil, mas possível); Jay na
+        // laje, no mesmo nível, acerta normal.
+        // vale o nível no DISPARO (ela pode pousar antes da bala
+        // chegar): do chão não acerta, pulando acerta, da laje idem
+        if (b.from === 'jay' && e.roof && !b.airShot
+          && (b.oy ?? GROUND_Y) > e.feetY + 40) continue;
         // Agachado atrás da cobertura está protegido da bala da
         // JAY (mesma regra do tiro inimigo, inclusive cobertura
         // baixa). O rifle do PALITO atravessa cobertura (Cris,
@@ -2830,15 +2945,19 @@ function updateBullets(s: Fase3State, dt: number, events: Fase3Event[]): void {
         bestT = t; bestEnemy = null; hitCover = true;
       }
       // laje do telhado bloqueia tiro de baixo p/ cima (quem atira
-      // de cima dela não é bloqueado pela própria laje)
+      // de cima dela não é bloqueado pela própria laje) — menos o
+      // sniper do Palito: capanga de telhado só ele acerta do
+      // chão (Cris, 2026-12-21), e a borda da laje é cobertura
+      // como outra qualquer p/ o rifle dele
       for (const pl of FASE3_PLATFORMS) {
+        if (b.from === 'palito') break;
         if (b.y < pl.y) continue;
         const t = segRectT(b.x, b.y, nx, ny, pl.x, pl.y, pl.w, 14);
         if (t !== null && t < bestT) { bestT = t; bestEnemy = null; hitCover = true; }
       }
       let consumed = false;
       if (bestEnemy) {
-        hitEnemy(s, bestEnemy, events, b.from, !!b.kill);
+        hitEnemy(s, bestEnemy, events, b.from, !!b.kill, !!b.companion);
         consumed = true;
       } else if (hitCover) {
         dust(s, nx, ny, 4, '#c9b896');
@@ -2969,6 +3088,7 @@ export interface Fase3DrawAssets {
   coverMureta?: HTMLImageElement | null;
   coverMuretaLarga?: HTMLImageElement | null;
   coverBloco?: HTMLImageElement | null;
+  coverCaixa?: HTMLImageElement | null;
 }
 
 // Conjunto de folhas do capanga pela arma (mesmo corpo largo)
@@ -3068,8 +3188,14 @@ function drawActor(
   const feet = a.feetY;
   const runFrame = Math.floor(a.anim * 0.75) % 4;
 
-  // ── Caído: corpo inteiro onde morreu ──
+  // ── Caído: corpo inteiro onde morreu, ENCOSTADO na base ──
+  // (Cris, 2026-12-21: mortos flutuando) — sombra de contato na
+  // linha dos pés e base do sprite 4px enterrada, sem vão embaixo
   if (a.pose === 'dead') {
+    ctx.fillStyle = 'rgba(20,12,8,0.45)';
+    ctx.beginPath();
+    ctx.ellipse(x, feet + 3, 74, 7, 0, 0, Math.PI * 2);
+    ctx.fill();
     if (a.kind === 'prata' || a.kind === 'jay') {
       const img = a.kind === 'prata' ? assets.prataIdle : assets.jayCrouch;
       if (!imgOk(img)) { drawSilhouette(ctx, a, camX); return; }
@@ -3096,7 +3222,7 @@ function drawActor(
       if (a.face < 0) { ctx.translate(x, 0); ctx.scale(-1, 1); ctx.translate(-x, 0); }
       ctx.imageSmoothingEnabled = false;
       if (a.flash > 0) ctx.filter = 'brightness(2.1) saturate(0.35)';
-      ctx.drawImage(assets.palitoDown, 0, 0, 520, 316, x - 130, feet - 156, 260, 158);
+      ctx.drawImage(assets.palitoDown, 0, 0, 520, 316, x - 130, feet - 152, 260, 158);
       ctx.restore();
       ctx.imageSmoothingEnabled = true;
       return;
@@ -3109,7 +3235,7 @@ function drawActor(
       if (a.face < 0) { ctx.translate(x, 0); ctx.scale(-1, 1); ctx.translate(-x, 0); }
       ctx.imageSmoothingEnabled = false;
       if (a.flash > 0) ctx.filter = 'brightness(2.1) saturate(0.35)';
-      ctx.drawImage(img, 0, 0, 520, 316, x - 130, feet - 156, 260, 158);
+      ctx.drawImage(img, 0, 0, 520, 316, x - 130, feet - 152, 260, 158);
       ctx.restore();
       ctx.imageSmoothingEnabled = true;
       return;
@@ -3122,7 +3248,7 @@ function drawActor(
       if (a.face < 0) { ctx.translate(x, 0); ctx.scale(-1, 1); ctx.translate(-x, 0); }
       ctx.imageSmoothingEnabled = false;
       if (a.flash > 0) ctx.filter = 'brightness(2.1) saturate(0.35)';
-      ctx.drawImage(assets.denteDown, 0, 0, 520, 316, x - 130, feet - 156, 260, 158);
+      ctx.drawImage(assets.denteDown, 0, 0, 520, 316, x - 130, feet - 152, 260, 158);
       ctx.restore();
       ctx.imageSmoothingEnabled = true;
       return;
@@ -3619,65 +3745,80 @@ function drawBackdrop3(ctx: CanvasRenderingContext2D, s: Fase3State): void {
             ctx.lineTo(x + w * 0.78 + 16, baseY - h - 34);
             ctx.stroke();
           }
-          // fileiras de janelas de moradia: vazias, quebradas, tapadas
-          for (let row = 0; baseY - h + 16 + row * 30 < baseY - 18; row++) {
-            const wy = baseY - h + 16 + row * 30;
-            for (let col = 0; x + 12 + col * 26 < x + w - 18; col++) {
-              const wx = x + 12 + col * 26;
+          // Janelas em TAMANHO REAL p/ os personagens (Cris,
+          // 2026-12-21: 'desproporcionais, pequenas demais; deixe
+          // no tamanho real mesmo que precise reduzir o número'):
+          // personagem ~118px, janela da camada próxima 40×68,
+          // da distante 26×44 (menor pela distância, sem virar
+          // grade de quadradinhos) — bem menos janelas por prédio
+          const winW = detail ? 40 : 26;
+          const winH = detail ? 68 : 44;
+          const colStep = detail ? 74 : 50;
+          const rowStep = detail ? 94 : 62;
+          for (let row = 0; baseY - h + 14 + row * rowStep + winH < baseY - 10; row++) {
+            const wy = baseY - h + 14 + row * rowStep;
+            for (let col = 0; x + 14 + col * colStep + winW < x + w - 8; col++) {
+              const wx = x + 14 + col * colStep;
               const wid = id * 37 + row * 11 + col;
               const r = rand3(wid, seed + 4);
               if (r < 0.18) continue; // parede cega / janela sumida
               ctx.fillStyle = 'rgba(12,10,12,0.92)'; // vão vazio, sem vidro
-              ctx.fillRect(wx, wy, 13, 17);
+              ctx.fillRect(wx, wy, winW, winH);
               if (detail) {
-                ctx.strokeStyle = 'rgba(150,124,96,0.35)'; // caixilho gasto
-                ctx.lineWidth = 1;
-                ctx.strokeRect(wx + 0.5, wy + 0.5, 12, 16);
+                ctx.strokeStyle = 'rgba(150,124,96,0.4)'; // caixilho gasto
+                ctx.lineWidth = 2;
+                ctx.strokeRect(wx + 1, wy + 1, winW - 2, winH - 2);
+                ctx.beginPath(); // travessas da janela grande
+                ctx.moveTo(wx + winW / 2, wy); ctx.lineTo(wx + winW / 2, wy + winH);
+                ctx.moveTo(wx, wy + winH / 2); ctx.lineTo(wx + winW, wy + winH / 2);
+                ctx.stroke();
                 if (r > 0.9) { // tábuas pregadas
-                  ctx.strokeStyle = 'rgba(96,72,50,0.8)';
+                  ctx.strokeStyle = 'rgba(96,72,50,0.85)';
+                  ctx.lineWidth = 5;
                   ctx.beginPath();
-                  ctx.moveTo(wx - 1, wy + 3); ctx.lineTo(wx + 14, wy + 7);
-                  ctx.moveTo(wx - 1, wy + 12); ctx.lineTo(wx + 14, wy + 9);
+                  ctx.moveTo(wx - 2, wy + 14); ctx.lineTo(wx + winW + 2, wy + 26);
+                  ctx.moveTo(wx - 2, wy + 46); ctx.lineTo(wx + winW + 2, wy + 36);
                   ctx.stroke();
                 } else if (r > 0.8) { // caco de vidro pegando o entardecer
                   ctx.fillStyle = 'rgba(255,166,92,0.4)';
                   ctx.beginPath();
-                  ctx.moveTo(wx + 1, wy + 16);
-                  ctx.lineTo(wx + 8, wy + 5);
-                  ctx.lineTo(wx + 12, wy + 16);
+                  ctx.moveTo(wx + 3, wy + winH - 3);
+                  ctx.lineTo(wx + winW * 0.6, wy + 16);
+                  ctx.lineTo(wx + winW - 3, wy + winH - 3);
                   ctx.closePath();
                   ctx.fill();
                 }
-                if (rand3(wid, seed + 8) > 0.72) rust3(ctx, wx + 6, wy + 17, 18 + rand3(wid, seed + 9) * 24, 4);
+                if (rand3(wid, seed + 8) > 0.72) rust3(ctx, wx + winW / 2, wy + winH, 22 + rand3(wid, seed + 9) * 30, 6);
               }
             }
             // varanda de um apartamento por andar (camada da frente)
-            if (detail && rand3(id + row, seed + 10) > 0.45) {
-              const bx = x + 14 + rand3(id + row, seed + 11) * Math.max(10, w - 84);
+            if (detail && w > 150 && rand3(id + row, seed + 10) > 0.5) {
+              const bx = x + 14 + rand3(id + row, seed + 11) * Math.max(10, w - 120);
+              const bw = 88; // varanda proporcional à janela grande
               ctx.fillStyle = 'rgba(40,33,29,0.95)';
-              ctx.fillRect(bx, wy + 19, 52, 5); // laje
+              ctx.fillRect(bx, wy + winH + 2, bw, 6); // laje
               ctx.strokeStyle = 'rgba(20,17,16,0.9)';
-              ctx.lineWidth = 1.6;
+              ctx.lineWidth = 2;
               ctx.beginPath();
-              ctx.moveTo(bx, wy + 19); ctx.lineTo(bx, wy + 4);
-              ctx.moveTo(bx + 52, wy + 19); ctx.lineTo(bx + 52, wy + 4);
-              ctx.moveTo(bx, wy + 4); ctx.lineTo(bx + 52, wy + 4);
-              for (let k = 1; k < 6; k++) {
-                ctx.moveTo(bx + k * 8.6, wy + 19);
-                ctx.lineTo(bx + k * 8.6, wy + 4);
+              ctx.moveTo(bx, wy + winH + 2); ctx.lineTo(bx, wy + 30);
+              ctx.moveTo(bx + bw, wy + winH + 2); ctx.lineTo(bx + bw, wy + 30);
+              ctx.moveTo(bx, wy + 30); ctx.lineTo(bx + bw, wy + 30);
+              for (let k = 1; k < 8; k++) {
+                ctx.moveTo(bx + k * (bw / 8), wy + winH + 2);
+                ctx.lineTo(bx + k * (bw / 8), wy + 30);
               }
               ctx.stroke();
               if (rand3(id + row, seed + 12) > 0.6) { // roupa esquecida no varal
                 ctx.strokeStyle = 'rgba(30,26,24,0.8)';
                 ctx.beginPath();
-                ctx.moveTo(bx + 4, wy - 2); ctx.lineTo(bx + 48, wy - 2);
+                ctx.moveTo(bx + 6, wy + 24); ctx.lineTo(bx + bw - 6, wy + 24);
                 ctx.stroke();
                 ctx.fillStyle = 'rgba(122,96,84,0.75)';
-                ctx.fillRect(bx + 10, wy - 2, 12, 15);
+                ctx.fillRect(bx + 16, wy + 24, 20, 26);
                 ctx.fillStyle = 'rgba(84,92,104,0.7)';
-                ctx.fillRect(bx + 28, wy - 2, 10, 12);
+                ctx.fillRect(bx + 48, wy + 24, 17, 21);
               }
-              rust3(ctx, bx + 8, wy + 24, 26, 6);
+              rust3(ctx, bx + 12, wy + winH + 8, 30, 7);
             }
           }
           if (detail) {
@@ -3720,6 +3861,7 @@ function drawCover(ctx: CanvasRenderingContext2D, c: Cover, camX: number, assets
   const img = c.kind === 'pneus' ? assets.coverPneus
     : c.kind === 'mureta' ? assets.coverMureta
     : c.kind === 'muretaLarga' ? assets.coverMuretaLarga
+    : c.kind === 'caixa' ? assets.coverCaixa
     : assets.coverBloco;
   if (!imgOk(img)) return;
   // Sprite no tamanho natural de exibição, só ENTERRADO p/ o topo
@@ -3728,9 +3870,14 @@ function drawCover(ctx: CanvasRenderingContext2D, c: Cover, camX: number, assets
   // esconde atrás). Sem achatar a arte: a parte enterrada é
   // recortada na linha do chão (+2, base de sempre). Topo medido
   // no alfa de cada sprite: mureta afunda 34, bloco 31,5.
-  const sprite = c.kind === 'pneus' ? { h: 70, sink: 0 }
+  // pneus AFUNDADOS no chão (Cris, 2026-12-21: pareciam
+  // flutuando): base enterrada 8px, topo desenhado a 60px e
+  // hitbox acompanhando (h=60); caixa d'água rachada do telhado
+  // no mesmo topo achatado de 72px (alfa medido: topo a 26/240)
+  const sprite = c.kind === 'pneus' ? { h: 70, sink: 8 }
     : c.kind === 'mureta' ? { h: 120, sink: 34 }
     : c.kind === 'bloco' ? { h: 120, sink: 31.5 }
+    : c.kind === 'caixa' ? { h: 120, sink: 33 }
     : { h: 83, sink: 0 }; // muretaLarga
   ctx.save();
   ctx.beginPath();
@@ -3754,31 +3901,32 @@ function drawRuinWall3(ctx: CanvasRenderingContext2D, x: number, w: number, h: n
     const nx = x + rand3(seed + i, 113) * (w - 40);
     ctx.fillRect(nx, GROUND_Y - h - 2, 26 + rand3(seed + i, 127) * 30, 8 + rand3(seed + i, 131) * 12);
   }
-  // janelas vazias da moradia antiga
-  for (let col = 0; x + 26 + col * 74 < x + w - 30; col++) {
-    const wx = x + 26 + col * 74;
-    const wy = GROUND_Y - h + 26;
-    if (h < 120 && col % 2 === 1) continue;
+  // janelas vazias da moradia antiga em tamanho real (48×84,
+  // personagem ~118px) — menos janelas, proporcionais
+  for (let col = 0; x + 30 + col * 112 < x + w - 40; col++) {
+    const wx = x + 30 + col * 112;
+    const wy = GROUND_Y - h + 20;
+    if (wy + 84 > GROUND_Y - 16) continue;
     ctx.fillStyle = 'rgba(14,11,12,0.95)';
-    ctx.fillRect(wx, wy, 34, 48);
+    ctx.fillRect(wx, wy, 48, 84);
     ctx.strokeStyle = 'rgba(158,130,100,0.4)';
     ctx.lineWidth = 2;
-    ctx.strokeRect(wx + 1, wy + 1, 32, 46);
+    ctx.strokeRect(wx + 1, wy + 1, 46, 82);
     ctx.beginPath();
-    ctx.moveTo(wx + 17, wy); ctx.lineTo(wx + 17, wy + 48);
-    ctx.moveTo(wx, wy + 24); ctx.lineTo(wx + 34, wy + 24);
+    ctx.moveTo(wx + 24, wy); ctx.lineTo(wx + 24, wy + 84);
+    ctx.moveTo(wx, wy + 42); ctx.lineTo(wx + 48, wy + 42);
     ctx.stroke();
     if (rand3(seed + col, 137) > 0.55) { // cortina esquecida, desbotada
       ctx.fillStyle = 'rgba(140,116,96,0.55)';
       ctx.beginPath();
-      ctx.moveTo(wx + 2, wy + 2);
-      ctx.lineTo(wx + 16, wy + 2);
-      ctx.lineTo(wx + 12, wy + 34);
-      ctx.lineTo(wx + 3, wy + 30);
+      ctx.moveTo(wx + 3, wy + 3);
+      ctx.lineTo(wx + 23, wy + 3);
+      ctx.lineTo(wx + 17, wy + 58);
+      ctx.lineTo(wx + 4, wy + 50);
       ctx.closePath();
       ctx.fill();
     }
-    rust3(ctx, wx + 17, wy + 48, 30, 8);
+    rust3(ctx, wx + 24, wy + 84, 34, 9);
   }
   peel3(ctx, x + w * 0.22, GROUND_Y - h * 0.42, 64, 44, seed + 3);
   peel3(ctx, x + w * 0.78, GROUND_Y - h * 0.6, 48, 34, seed + 7);
@@ -3821,19 +3969,22 @@ function drawWorld3(ctx: CanvasRenderingContext2D, s: Fase3State, assets: Fase3D
     ctx.fillRect(sx, pl.y, pl.w, GROUND_Y - pl.y);
     ctx.fillStyle = 'rgba(255,170,100,0.07)';
     ctx.fillRect(sx, pl.y, pl.w * 0.4, GROUND_Y - pl.y);
-    // janelas vazias da fachada
-    for (let col = 0; sx + 30 + col * 78 < sx + pl.w - 24; col++) {
-      for (let row = 0; row < 2; row++) {
-        const wy = pl.y + 34 + row * 74;
-        if (wy + 46 > GROUND_Y - 8) continue;
-        if (rand3(seed + col * 3 + row, 421) < 0.2) continue;
-        ctx.fillStyle = 'rgba(14,11,12,0.95)';
-        ctx.fillRect(sx + 30 + col * 78, wy, 34, 46);
-        ctx.strokeStyle = 'rgba(158,130,100,0.4)';
-        ctx.lineWidth = 2;
-        ctx.strokeRect(sx + 31 + col * 78, wy + 1, 32, 44);
-        rust3(ctx, sx + 47 + col * 78, wy + 46, 26, 7);
-      }
+    // janelas vazias da fachada em tamanho real (48×80 ao lado
+    // do personagem de ~118px) — uma fileira, menos janelas
+    for (let col = 0; sx + 34 + col * 116 < sx + pl.w - 44; col++) {
+      const wy = pl.y + 30;
+      if (wy + 80 > GROUND_Y - 10) continue;
+      if (rand3(seed + col * 3, 421) < 0.2) continue;
+      ctx.fillStyle = 'rgba(14,11,12,0.95)';
+      ctx.fillRect(sx + 34 + col * 116, wy, 48, 80);
+      ctx.strokeStyle = 'rgba(158,130,100,0.4)';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(sx + 35 + col * 116, wy + 1, 46, 78);
+      ctx.beginPath();
+      ctx.moveTo(sx + 58 + col * 116, wy); ctx.lineTo(sx + 58 + col * 116, wy + 80);
+      ctx.moveTo(sx + 34 + col * 116, wy + 40); ctx.lineTo(sx + 82 + col * 116, wy + 40);
+      ctx.stroke();
+      rust3(ctx, sx + 58 + col * 116, wy + 80, 30, 8);
     }
     peel3(ctx, sx + pl.w * 0.3, pl.y + (GROUND_Y - pl.y) * 0.55, 54, 40, seed + 3);
     crack3(ctx, sx + pl.w * 0.68, pl.y + 10, (GROUND_Y - pl.y) * 0.7, seed + 7, 0.55);

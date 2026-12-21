@@ -29,6 +29,7 @@ import coverCacambaUrl from '/cover_cacamba.webp';
 import coverMuretaUrl from '/cover_mureta.webp';
 import coverMuretaLargaUrl from '/cover_mureta_larga.webp';
 import coverBlocoUrl from '/cover_bloco_concreto.webp';
+import coverCaixaUrl from '/cover_caixa_dagua.webp';
 import guardWalkSheetUrl from '/guard_walk_sheet.webp';
 import manCoatSheetUrl from '/man_coat_sheet.webp';
 import guardDownSheetUrl from '/guard_down_sheet.webp';
@@ -1371,6 +1372,7 @@ export default function Game() {
   const coverMuretaImgRef = useRef<HTMLImageElement | null>(null);
   const coverMuretaLargaImgRef = useRef<HTMLImageElement | null>(null);
   const coverBlocoImgRef = useRef<HTMLImageElement | null>(null);
+  const coverCaixaImgRef = useRef<HTMLImageElement | null>(null);
   const guardWalkSheetImgRef = useRef<HTMLImageElement | null>(null);
   const manCoatSheetImgRef = useRef<HTMLImageElement | null>(null);
   const guardDownSheetImgRef = useRef<HTMLImageElement | null>(null);
@@ -3352,6 +3354,7 @@ export default function Game() {
     loadImageWithRetry(coverMuretaUrl, (img) => { coverMuretaImgRef.current = img; });
     loadImageWithRetry(coverMuretaLargaUrl, (img) => { coverMuretaLargaImgRef.current = img; });
     loadImageWithRetry(coverBlocoUrl, (img) => { coverBlocoImgRef.current = img; });
+    loadImageWithRetry(coverCaixaUrl, (img) => { coverCaixaImgRef.current = img; });
     loadImageWithRetry(guardWalkSheetUrl, (img) => { guardWalkSheetImgRef.current = img; });
     loadImageWithRetry(manCoatSheetUrl, (img) => { manCoatSheetImgRef.current = img; });
     loadImageWithRetry(guardDownSheetUrl, (img) => { guardDownSheetImgRef.current = img; });
@@ -8247,6 +8250,7 @@ export default function Game() {
           coverMureta: coverMuretaImgRef.current,
           coverMuretaLarga: coverMuretaLargaImgRef.current,
           coverBloco: coverBlocoImgRef.current,
+          coverCaixa: coverCaixaImgRef.current,
         });
       } else if (gs.gamePhase === 'training') {
         // ── Render da Sala de Treino ────────────────────────────────────────
