@@ -115,6 +115,11 @@ export interface Fase3Input {
   aimPoint?: { x: number; y: number } | null;
   aimFire?: boolean; // mouse segurado (nível, igual ao C): alternativa de disparo do Palito
   aimStick?: { x: number; y: number } | null; // analógico direito (-1..1)
+  // Direcional próprio da mira no celular (Cris, 2026-12-21): fica
+  // ACIMA do direcional de andar e só aparece com o Palito ativo.
+  // Vetor -1..1; aimDirActive = dedo encostado nele agora.
+  aimDir?: { x: number; y: number } | null;
+  aimDirActive?: boolean;
 }
 
 export type Fase3Action = 'none' | 'menu' | 'restart';
@@ -460,6 +465,13 @@ export interface Fase3State {
   aim: { x: number; y: number }; // mira do Palito (mundo)
   aimPrevPoint: { x: number; y: number } | null; // cursor na tela (p/ medir firmeza)
   aimSettle: number;     // tempo parado mirando (tremida firma)
+  // Posse da mira (Cris, 2026-12-21): a mira manual (mouse mexido,
+  // analógico direito, direcional de mira do celular) só manda
+  // quando o jogador realmente mira. Sem mirar, o tiro sai p/ a
+  // FRENTE dele (direção que está indo/virado) — nunca p/ a
+  // retaguarda por causa de cursor parado atrás na tela.
+  aimManual: boolean;    // mira manual assumida pelo jogador
+  aimWalkT: number;      // andando sem mexer na mira: realinha p/ frente
   advanceDir: 1 | -1;    // sentido do avanço (retaguarda = oposto)
   heroTrail: { x: number; y: number; climb: boolean }[]; // trilha do ativo p/ o companheiro
 }
@@ -509,7 +521,7 @@ export function createFase3State(skipIntro = false): Fase3State {
     endStats: { shots: 0, hits: 0, time: 0 }, hits: 0,
     introPage: 0,
     jayCycleShots: 0, palitoLocked: false, palitoReloadT: 0, autoSwapT: 0,
-    aim: { x: 800, y: GROUND_Y - 86 }, aimPrevPoint: null, aimSettle: 0, advanceDir: 1,
+    aim: { x: 800, y: GROUND_Y - 86 }, aimPrevPoint: null, aimSettle: 0, aimManual: false, aimWalkT: 0, advanceDir: 1,
     heroTrail: [],
   };
   s.dente.face = -1; s.capanga.face = -1;
@@ -802,6 +814,7 @@ function setupTrecho(s: Fase3State, seg: Seg): void {
   // alternação só entra depois que ele gasta tudo (Cris, 2026-12-21)
   s.jayCycleShots = 0; s.palitoLocked = false; s.palitoReloadT = 0; s.autoSwapT = 0;
   s.aimSettle = 0; s.advanceDir = 1;
+  s.aimManual = false; s.aimWalkT = 0;
   s.aim = { x: s.palito.x + 520, y: s.palito.feetY - 86 };
   s.heroTrail = [{ x: s.jay.x, y: s.jay.feetY, climb: false }];
   s.heroPrevX = s.jay.x; s.heroVelX = 0;
@@ -926,6 +939,12 @@ export function updateFase3(
 ): { action: Fase3Action; events: Fase3Event[] } {
   const events: Fase3Event[] = [];
   const dt = Math.min(dtRaw, 0.05);
+  // Cursor parado/mexido enquanto a Jay joga não vira mira do
+  // Palito ao trocar: a posição atual vira a referência, e só
+  // mexer o mouse já com ele ativo assume a mira manual.
+  if (s.act !== 'tiroteio' || s.activeHero !== 'palito') {
+    s.aimPrevPoint = input.aimPoint ? { ...input.aimPoint } : s.aimPrevPoint;
+  }
   s.time += dt;
   s.actT += dt;
   s.shake = Math.max(0, s.shake - dt * 26);
@@ -1284,7 +1303,7 @@ function syncAmmoHud(s: Fase3State, p: Actor): void {
   s.reserve = p.reserve ?? 0;
 }
 
-const PALITO_OBJETIVO = 'Palito sniper: mouse mira · clique ou C atira (5 tiros, mata na hora, atravessa cobertura) · ↓ deitado · X Jay · capanga vivo bloqueia: facada −50% HP';
+const PALITO_OBJETIVO = 'Palito sniper: mouse/direcional de cima mira · clique ou C atira p/ frente sem mirar (5 tiros, mata na hora, atravessa cobertura) · ↓ deitado · X Jay · capanga vivo bloqueia: facada −50% HP';
 
 // Recarga da Jay (R ou pente vazio). O Palito NÃO recarrega na mão:
 // ele recarrega enquanto a Jay joga (ciclo do Cris, 2026-12-21).
@@ -1661,35 +1680,61 @@ function updatePalitoCombat(
     return;
   }
 
-  // ── Mira manual ──
+  // ── Mira: manual só quando o jogador mira de verdade ──
+  // Cris (2026-12-21): apertar C andando p/ frente sem mirar com
+  // o mouse atirava p/ a retaguarda (cursor parado atrás na tela
+  // mandava). Regra: mexer o mouse / analógico direito /
+  // direcional de mira do celular assume a mira manual; andando
+  // sem mexer em nenhum deles por 0,22s, a mira realinha p/ a
+  // FRENTE (direção que ele está indo), na altura do corpo.
+  // Parado sem mirar, atira p/ onde está virado. ↑/↓ no teclado
+  // ajustam a altura da mira à frente. A retícula mostra sempre
+  // a direção real do tiro (s.aim é a única fonte).
   const prevAim = { ...s.aim };
   let cursorSpeed: number | null = null;
+  let manualInput = false;
+  const pointMoved = !!input.aimPoint && (!s.aimPrevPoint
+    || Math.hypot(input.aimPoint.x - s.aimPrevPoint.x,
+      input.aimPoint.y - s.aimPrevPoint.y) > 1.5);
   if (input.aimPoint) {
-    // mouse (PC) / cursor arrastável (celular): ponto do canvas → mundo.
-    // Firmeza mede o cursor NA TELA: câmera deslizando com o cursor
-    // parado não desfirma a mira.
     if (s.aimPrevPoint && dt > 0) {
       cursorSpeed = Math.hypot(
         input.aimPoint.x - s.aimPrevPoint.x,
         input.aimPoint.y - s.aimPrevPoint.y) / dt;
     }
     s.aimPrevPoint = { ...input.aimPoint };
-    s.aim.x = s.camera.x + input.aimPoint.x;
-    s.aim.y = input.aimPoint.y;
-  } else if (input.aimStick
-    && Math.hypot(input.aimStick.x, input.aimStick.y) > 0.22) {
+  }
+  // Clique é mirar: apertar o mouse no ponto assume a mira nele.
+  if (pointMoved || (input.aimFire && input.aimPoint)) {
+    s.aimManual = true;
+    manualInput = true;
+  }
+  const stickMag = input.aimStick
+    ? Math.hypot(input.aimStick.x, input.aimStick.y) : 0;
+  const dirMag = input.aimDir
+    ? Math.hypot(input.aimDir.x, input.aimDir.y) : 0;
+  if (stickMag > 0.22 || (input.aimDirActive && dirMag > 0.18)) {
+    s.aimManual = true;
+    manualInput = true;
+  }
+
+  if (s.aimManual && input.aimDirActive && dirMag > 0.18) {
+    // direcional de mira do celular: ângulo livre a partir dele
+    const inv = 520 / Math.max(1, dirMag);
+    s.aim.x = p.x + input.aimDir!.x * inv;
+    s.aim.y = Math.max(-240, Math.min(GROUND_Y + 12, p.feetY - 86 + input.aimDir!.y * inv));
+  } else if (s.aimManual && stickMag > 0.22) {
     // analógico direito do controle move a mira
-    s.aim.x += input.aimStick.x * 780 * dt;
-    s.aim.y += input.aimStick.y * 780 * dt;
+    s.aim.x += input.aimStick!.x * 780 * dt;
+    s.aim.y += input.aimStick!.y * 780 * dt;
     s.aim.x = Math.max(s.camera.x - 60, Math.min(s.camera.x + CANVAS_W + 60, s.aim.x));
     s.aim.y = Math.max(16, Math.min(GROUND_Y + 12, s.aim.y));
-  } else if (dir === 0) {
-    // só teclado: ↑/↓ sobem/descem a mira à frente dele (↓ também deita)
-    if (k.up) s.aim.y -= 430 * dt;
-    if (k.down) s.aim.y += 430 * dt;
-    const aheadX = p.x + p.face * 520;
-    s.aim.x += Math.max(-900 * dt, Math.min(900 * dt, aheadX - s.aim.x));
-    s.aim.y = Math.max(p.feetY - 340, Math.min(p.feetY + 4, s.aim.y));
+  } else if (s.aimManual && input.aimPoint) {
+    // mouse (PC) / arrastar na tela (celular): cursor → mundo.
+    // Firmeza mede o cursor NA TELA: câmera deslizando com o
+    // cursor parado não desfirma a mira.
+    s.aim.x = s.camera.x + input.aimPoint.x;
+    s.aim.y = input.aimPoint.y;
   }
   const aimSpeed = cursorSpeed ?? (dt > 0
     ? Math.hypot(s.aim.x - prevAim.x, s.aim.y - prevAim.y) / dt : 0);
@@ -1701,12 +1746,29 @@ function updatePalitoCombat(
     p.pose = crouching ? 'prone' : 'run';
     p.anim += dt * (crouching ? prof.crouchSpeed : prof.speed) * 0.041;
     s.aimSettle = 0;
-    if (!input.aimPoint && !input.aimStick) {
-      s.aim.x = p.x + p.face * 520;
-      s.aim.y = p.feetY - 86;
+    if (manualInput) {
+      s.aimWalkT = 0;
+    } else {
+      s.aimWalkT += dt;
+      if (!s.aimManual || s.aimWalkT > 0.22) {
+        // sem mirar: mira acompanha a frente dele
+        s.aimManual = false;
+        s.aim.x = p.x + p.face * 520;
+        s.aim.y = p.feetY - 86;
+      }
     }
   } else {
-    p.face = s.aim.x >= p.x ? 1 : -1;
+    s.aimWalkT = 0;
+    if (!s.aimManual) {
+      // parado sem mirar: frente, na altura ajustada por ↑/↓
+      if (k.up) s.aim.y -= 430 * dt;
+      if (k.down) s.aim.y += 430 * dt;
+      s.aim.x = p.x + p.face * 520;
+      s.aim.y = Math.max(p.feetY - 340, Math.min(p.feetY + 4, s.aim.y));
+    }
+    p.face = s.aimManual
+      ? (s.aim.x >= p.x ? 1 : -1)
+      : p.face;
     p.pose = crouching ? 'prone' : 'aim';
     // parado mirando: a tremida firma; mexer a mira rápido desfirma
     if (aimSpeed < 260) s.aimSettle = Math.min(1.2, s.aimSettle + dt);
@@ -1747,6 +1809,7 @@ function doSwap(s: Fase3State, input: Fase3Input, events: Fase3Event[], auto = f
   if (out.kind === 'jay') { out.rollT = 0; out.diag = false; }
   s.activeHero = s.activeHero === 'jay' ? 'palito' : 'jay';
   const inc = activeActor(s);
+  inc.face = s.advanceDir; // entra virado p/ o avanço, não p/ a retaguarda
   if (inc.kind === 'jay') {
     resetJayMotion(inc);
     inc.pose = input.keys.down ? 'crouch' : 'stand';
@@ -1756,6 +1819,7 @@ function doSwap(s: Fase3State, input: Fase3Input, events: Fase3Event[], auto = f
     inc.pose = input.keys.down ? 'prone' : 'aim';
     s.aim = { x: inc.x + inc.face * 520, y: inc.feetY - 86 };
     s.aimSettle = 0;
+    s.aimManual = false; s.aimWalkT = 0; // entra mirando p/ frente
   }
   s.reloading = 0;
   s.shotCooldown = Math.max(s.shotCooldown, 0.18);

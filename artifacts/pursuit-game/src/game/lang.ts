@@ -41,8 +41,9 @@ const EN: Record<string, string> = {
   '→ + ↓ = ROLAMENTO  |  ↓ + ESPAÇO = DIVE ROLL / KONG VAULT': '→ + ↓ = ROLL  |  ↓ + SPACE = DIVE ROLL / KONG VAULT',
   '→ + ESPAÇO = WALL RUN  |  ↑ ↓ = USAR ESCADA': '→ + SPACE = WALL RUN  |  ↑ ↓ = USE LADDER',
   'encoste no obstáculo + pulo = MONKEY': 'touch the obstacle + jump = MONKEY',
-  'FASE 3: JAY C ATIRA  |  PALITO: MOUSE MIRA, CLIQUE ATIRA (5, ATRAVESSA COBERTURA)':
-    'LEVEL 3: JAY C SHOOTS  |  PALITO: MOUSE AIMS, CLICK SHOOTS (5, PIERCES COVER)',
+  'FASE 3: JAY C ATIRA  |  PALITO: MOUSE/DIRECIONAL DE CIMA MIRA, CLIQUE/C ATIRA':
+    'LEVEL 3: JAY C SHOOTS  |  PALITO: MOUSE/TOP STICK AIMS, CLICK/C SHOOTS',
+  'MIRA': 'AIM',
   'FASE 3: CAPANGA VIVO BLOQUEIA — ATRAVESSAR = FACADA −50% HP · HP SEPARADO':
     'LEVEL 3: LIVE HENCHMAN BLOCKS — CROSSING = KNIFE −50% HP · SEPARATE HP',
   '🎮 ✕ PULO · □ ATIRAR · △ TROCAR · ○ VOLTAR · L1/R1 RECARREGAR': '🎮 ✕ JUMP · □ SHOOT · △ SWAP · ○ BACK · L1/R1 RELOAD',
@@ -184,8 +185,8 @@ const EN: Record<string, string> = {
   'Nenhum alvo à vista — avance entre as coberturas (→).':
     'No target in sight — advance between cover (→).',
 
-  'Palito sniper: mouse mira · clique ou C atira (5 tiros, mata na hora, atravessa cobertura) · ↓ deitado · X Jay · capanga vivo bloqueia: facada −50% HP':
-    'Palito sniper: mouse aims · click or C shoots (5 shots, one-hit kill, pierces cover) · ↓ prone · X Jay · live henchman blocks: knife −50% HP',
+  'Palito sniper: mouse/direcional de cima mira · clique ou C atira p/ frente sem mirar (5 tiros, mata na hora, atravessa cobertura) · ↓ deitado · X Jay · capanga vivo bloqueia: facada −50% HP':
+    'Palito sniper: mouse/top stick aims · click or C shoots forward unaimed (5 shots, one-hit kill, pierces cover) · ↓ prone · X Jay · live henchman blocks: knife −50% HP',
 
   // Fase 3 — tiroteio em 6 trechos (sem galpão: isso fica no livro)
   'Ruínas: telhado — mire na diagonal · granada: troque de cobertura!':

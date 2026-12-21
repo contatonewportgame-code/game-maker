@@ -967,6 +967,9 @@ export default function Game() {
   // primeiro pointerdown de mouse depois só foca (tecla limpa a marca)
   const fase3WindowBlurredRef = useRef(false);
   const fase3AimStickRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
+  // Direcional próprio da mira do Palito no celular (Cris,
+  // 2026-12-21): acima do direcional de andar, só com ele ativo.
+  const fase3TouchAimRef = useRef<{ x: number; y: number; active: boolean }>({ x: 1, y: 0, active: false });
   // ── Corrida 1v1 ao vivo (Cloudflare PartyServer) ───────────────────────
   // racePlayerRef vira o oponente remoto quando onlineActiveRef está ligado:
   // a posição vem da rede (OpponentInterpolator), nunca da IA do fantasma.
@@ -7720,6 +7723,8 @@ export default function Game() {
             aimPoint: fase3AimRef.current,
             aimFire: fase3MouseHeldRef.current,
             aimStick: fase3AimStickRef.current,
+            aimDir: fase3TouchAimRef.current,
+            aimDirActive: fase3TouchAimRef.current.active,
           }, dt / 1000);
           handleFase3Events(events);
           gs.screenShake = f3.shake;
@@ -10529,6 +10534,8 @@ export default function Game() {
         navLeftRef={raceLeftJustPressed}
         navRightRef={raceRightJustPressed}
         swapJustPressed={swapJustPressedRef}
+        fase3Ref={fase3Ref}
+        touchAimRef={fase3TouchAimRef}
         onPausePress={() => {
           // Num submenu (corrida CPU, opções, online) o botão é VOLTAR.
           // Na gameplay faz o papel do ESC: pausa e retoma — exceto no
@@ -10553,6 +10560,8 @@ function MobileControls({
   navLeftRef,
   navRightRef,
   swapJustPressed,
+  fase3Ref,
+  touchAimRef,
   onPausePress,
 }: {
   keysRef: React.MutableRefObject<Keys>;
@@ -10565,6 +10574,8 @@ function MobileControls({
   navLeftRef: React.MutableRefObject<boolean>;
   navRightRef: React.MutableRefObject<boolean>;
   swapJustPressed: React.MutableRefObject<boolean>;
+  fase3Ref: React.MutableRefObject<Fase3State | null>;
+  touchAimRef: React.MutableRefObject<{ x: number; y: number; active: boolean }>;
   onPausePress: () => void;
 }) {
   const [isTouch] = useState(() => isTouchDevice());
@@ -10575,6 +10586,26 @@ function MobileControls({
   const joyDirRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
   const phaseRef = useRef(phase);
   phaseRef.current = phase;
+  // Direcional de mira só existe com o Palito ativo na Fase 3
+  const [palitoActive, setPalitoActive] = useState(false);
+  const aimJoystickRef = useRef<HTMLDivElement>(null);
+  const [aimKnob, setAimKnob] = useState({ x: 0, y: 0 });
+  const aimJoystickPointer = useRef<number | null>(null);
+  useEffect(() => {
+    if (!isTouch) return;
+    const id = setInterval(() => {
+      const on = phaseRef.current === 'fase3'
+        && fase3Ref.current?.activeHero === 'palito'
+        && fase3Ref.current?.act === 'tiroteio';
+      setPalitoActive((prev) => (prev === on ? prev : on));
+      if (!on && touchAimRef.current.active) {
+        touchAimRef.current.active = false;
+        aimJoystickPointer.current = null;
+        setAimKnob({ x: 0, y: 0 });
+      }
+    }, 120);
+    return () => clearInterval(id);
+  }, [isTouch, fase3Ref, touchAimRef]);
 
   // Nos menus (inicial, pausa, pré-corrida), empurrar o direcional
   // navega como as setas do teclado — com repetição se segurar.
@@ -10631,8 +10662,11 @@ function MobileControls({
     );
   }
 
-  const BASE = 118;
-  const KNOB = 44;
+  const BASE = palitoActive ? 104 : 118;
+  const KNOB = palitoActive ? 40 : 44;
+  const AIM_BASE = 92;
+  const AIM_KNOB = 38;
+  const aimMaxDist = AIM_BASE / 2 - AIM_KNOB / 2;
   const maxDist = BASE / 2 - KNOB / 2;
   const THRESH = 0.32;
 
@@ -10664,7 +10698,7 @@ function MobileControls({
         ref={joystickRef}
         style={{
           position: 'fixed',
-          bottom: '16vh',
+          bottom: palitoActive ? '6vh' : '16vh',
           left: (TOUCH_LEFT_W - BASE) / 2,
           width: BASE, height: BASE,
           borderRadius: '50%',
@@ -10731,6 +10765,81 @@ function MobileControls({
           pointerEvents: 'none',
         }} />
       </div>
+
+      {/* ── Direcional da MIRA do Palito — ACIMA do de andar ──
+          Só com o Palito ativo (Cris, 2026-12-21). Ângulo livre;
+          soltar mantém a última direção mirando; ATIRAR atira.
+          Multitouch: ponteiro próprio, não briga com andar/atirar. */}
+      {palitoActive && (
+      <div
+        ref={aimJoystickRef}
+        aria-label={t('MIRA')}
+        style={{
+          position: 'fixed',
+          bottom: 'calc(6vh + 116px)',
+          left: (TOUCH_LEFT_W - AIM_BASE) / 2,
+          width: AIM_BASE, height: AIM_BASE,
+          borderRadius: '50%',
+          background: 'rgba(40,14,10,0.72)',
+          border: '2px solid rgba(255,150,90,0.65)',
+          touchAction: 'none',
+          userSelect: 'none',
+          WebkitUserSelect: 'none',
+          zIndex: 200,
+          WebkitTapHighlightColor: 'transparent',
+        }}
+        onPointerDown={(e) => {
+          e.preventDefault();
+          e.currentTarget.setPointerCapture(e.pointerId);
+          aimJoystickPointer.current = e.pointerId;
+          touchAimRef.current.active = true;
+        }}
+        onPointerMove={(e) => {
+          if (aimJoystickPointer.current !== e.pointerId) return;
+          e.preventDefault();
+          const rect = aimJoystickRef.current!.getBoundingClientRect();
+          const dx = e.clientX - (rect.left + rect.width / 2);
+          const dy = e.clientY - (rect.top + rect.height / 2);
+          const dist = Math.hypot(dx, dy);
+          const clamped = Math.min(dist, aimMaxDist);
+          const angle = Math.atan2(dy, dx);
+          setAimKnob({ x: clamped * Math.cos(angle), y: clamped * Math.sin(angle) });
+          const mag = Math.min(1, dist / aimMaxDist);
+          touchAimRef.current.x = Math.cos(angle) * mag;
+          touchAimRef.current.y = Math.sin(angle) * mag;
+          touchAimRef.current.active = true;
+        }}
+        onPointerUp={(e) => {
+          if (aimJoystickPointer.current !== e.pointerId) return;
+          aimJoystickPointer.current = null;
+          touchAimRef.current.active = false; // mantém a última direção
+          setAimKnob({ x: 0, y: 0 });
+        }}
+        onPointerCancel={(e) => {
+          if (aimJoystickPointer.current !== e.pointerId) return;
+          aimJoystickPointer.current = null;
+          touchAimRef.current.active = false;
+          setAimKnob({ x: 0, y: 0 });
+        }}
+      >
+        <div style={{ position: 'absolute', left: AIM_BASE/2-1, top: 8, width: 2, height: AIM_BASE-16, background: 'rgba(255,150,90,0.20)', borderRadius: 1 }} />
+        <div style={{ position: 'absolute', top: AIM_BASE/2-1, left: 8, height: 2, width: AIM_BASE-16, background: 'rgba(255,150,90,0.20)', borderRadius: 1 }} />
+        <div style={{
+          position: 'absolute',
+          left: AIM_BASE/2 - AIM_KNOB/2 + aimKnob.x,
+          top: AIM_BASE/2 - AIM_KNOB/2 + aimKnob.y,
+          width: AIM_KNOB, height: AIM_KNOB,
+          borderRadius: '50%',
+          background: 'rgba(255,150,90,0.90)',
+          border: '2px solid rgba(255,210,170,0.85)',
+          boxShadow: '0 0 10px rgba(255,140,70,0.40)',
+          transition: aimJoystickPointer.current === null ? 'left 0.09s ease, top 0.09s ease' : 'none',
+          pointerEvents: 'none',
+          display: 'flex', alignItems: 'center', justifyContent: 'center',
+          color: '#3a1408', fontSize: 9, fontFamily: 'monospace', fontWeight: 'bold',
+        }}>{t('MIRA')}</div>
+      </div>
+      )}
 
       {/* ── Botão TROCAR (Fase 3: Jay ⇄ Palito) — acima do ATIRAR ── */}
       {phase === 'fase3' && (
