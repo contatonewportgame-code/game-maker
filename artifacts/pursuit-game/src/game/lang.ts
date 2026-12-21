@@ -41,8 +41,8 @@ const EN: Record<string, string> = {
   '→ + ↓ = ROLAMENTO  |  ↓ + ESPAÇO = DIVE ROLL / KONG VAULT': '→ + ↓ = ROLL  |  ↓ + SPACE = DIVE ROLL / KONG VAULT',
   '→ + ESPAÇO = WALL RUN  |  ↑ ↓ = USAR ESCADA': '→ + SPACE = WALL RUN  |  ↑ ↓ = USE LADDER',
   'encoste no obstáculo + pulo = MONKEY': 'touch the obstacle + jump = MONKEY',
-  'FASE 3: JAY C ATIRA (12 LIBERAM X)  |  PALITO: MOUSE MIRA, CLIQUE ATIRA (5)':
-    'LEVEL 3: JAY C SHOOTS (12 UNLOCK X)  |  PALITO: MOUSE AIMS, CLICK SHOOTS (5)',
+  'FASE 3: JAY C ATIRA  |  PALITO: MOUSE MIRA, CLIQUE ATIRA (5, ATRAVESSA COBERTURA)':
+    'LEVEL 3: JAY C SHOOTS  |  PALITO: MOUSE AIMS, CLICK SHOOTS (5, PIERCES COVER)',
   '🎮 ✕ PULO · □ ATIRAR · △ TROCAR · ○ VOLTAR · L1/R1 RECARREGAR': '🎮 ✕ JUMP · □ SHOOT · △ SWAP · ○ BACK · L1/R1 RELOAD',
   '🎮 Controle conectado': '🎮 Controller connected',
   '🎮 Controle desconectado': '🎮 Controller disconnected',
@@ -146,13 +146,13 @@ const EN: Record<string, string> = {
   'O PESO DO GATILHO': 'THE WEIGHT OF THE TRIGGER',
   'Jay e Palito atiram. O Prata, atrás da cobertura,': 'Jay and Palito shoot. Prata, behind cover,',
   'nunca matou ninguém — e a mão dele treme.': 'has never killed anyone — and his hand shakes.',
-  'Sobreviva ao beco. Jay anda atirando (C); gastando': 'Survive the alley. Jay runs and guns (C); spending',
-  'os 12 do pente, X chama o Palito: 5 tiros de rifle,': 'her 12 rounds, X calls Palito: 5 rifle shots,',
-  'mira no mouse, cada um derruba um.': 'mouse aim, each one drops a man.',
+  'Sobreviva ao beco. Jay anda atirando (C); X chama': 'Survive the alley. Jay runs and guns (C); X calls',
+  'o Palito já no início: 5 tiros de rifle que atravessam': 'Palito right from the start: 5 rifle shots that pierce',
+  'cobertura, mira no mouse, cada um derruba um.': 'cover, mouse aim, each one drops a man.',
 
   // Fase 3 — Jay/Palito jogáveis, Prata seguindo, cena do Dente
-  'Jay: ←→ anda atirando (C) · ↑ cima/diagonal · ↓ abaixa · Espaço pula · gaste 12 p/ X Palito':
-    'Jay: ←→ run & gun (C) · ↑ up/diagonal · ↓ crouch · Space jumps · spend 12 for X Palito',
+  'Jay: ←→ anda atirando (C) · ↑ cima/diagonal · ↓ abaixa · Espaço pula · X Palito (pente cheio)':
+    'Jay: ←→ run & gun (C) · ↑ up/diagonal · ↓ crouch · Space jumps · X Palito (full mag)',
   'Beco limpo. Avance → até o fim, com o Prata atrás':
     'Alley clear. Advance → to the end, Prata behind you',
   'Prata, fica atrás de mim e não levanta! Palito, retaguarda!':
@@ -179,8 +179,8 @@ const EN: Record<string, string> = {
   'Nenhum alvo à vista — avance entre as coberturas (→).':
     'No target in sight — advance between cover (→).',
 
-  'Palito sniper: mouse mira · clique ou C atira (5 tiros, mata na hora; cabeça exposta pega) · ↓ deitado · X Jay':
-    'Palito sniper: mouse aims · click or C shoots (5 shots, one-hit kill; exposed head counts) · ↓ prone · X Jay',
+  'Palito sniper: mouse mira · clique ou C atira (5 tiros, mata na hora, atravessa cobertura) · ↓ deitado · X Jay':
+    'Palito sniper: mouse aims · click or C shoots (5 shots, one-hit kill, pierces cover) · ↓ prone · X Jay',
 
   // Fase 3 — tiroteio em 6 trechos (sem galpão: isso fica no livro)
   'Ruínas: telhado — mire na diagonal · granada: troque de cobertura!':

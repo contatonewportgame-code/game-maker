@@ -434,7 +434,8 @@ export interface Fase3State {
   endStats: { shots: number; hits: number; time: number };
   hits: number;
   // Ciclo Jay ⇄ Palito sniper (Cris, 2026-12-21)
-  jayCycleShots: number; // tiros da Jay desde que entrou: 12 liberam o Palito
+  jayCycleShots: number; // tiros da Jay desde que o Palito zerou: 12 liberam ele
+  palitoLocked: boolean; // trava só nasce quando o pente dele zera (Cris, 2026-12-21)
   palitoReloadT: number; // recarga do Palito enquanto a Jay joga
   autoSwapT: number;     // respiro após o 5º tiro antes da troca automática
   aim: { x: number; y: number }; // mira do Palito (mundo)
@@ -482,7 +483,7 @@ export function createFase3State(skipIntro = false): Fase3State {
     silenceT: 0, checkpoint: 'trecho1', rngState: 1234567, heroPrevX: 445, heroVelX: 0,
     endStats: { shots: 0, hits: 0, time: 0 }, hits: 0,
     introPage: 0,
-    jayCycleShots: 0, palitoReloadT: 0, autoSwapT: 0,
+    jayCycleShots: 0, palitoLocked: false, palitoReloadT: 0, autoSwapT: 0,
     aim: { x: 800, y: GROUND_Y - 86 }, aimPrevPoint: null, aimSettle: 0, advanceDir: 1,
     heroTrail: [],
   };
@@ -695,7 +696,7 @@ function spawnGenerated(s: Fase3State, seg: number): void {
 }
 
 const TRECHO_OBJETIVO: Record<number, string> = {
-  1: 'Jay: ←→ anda atirando (C) · ↑ cima/diagonal · ↓ abaixa · Espaço pula · gaste 12 p/ X Palito',
+  1: 'Jay: ←→ anda atirando (C) · ↑ cima/diagonal · ↓ abaixa · Espaço pula · X Palito (pente cheio)',
   2: 'Ruínas: telhado — mire na diagonal · granada: troque de cobertura!',
   3: 'Segure a frente — a retaguarda é vigiada por quem segue atrás',
   4: 'Ruínas profundas: eles avançam — granada, troque de cobertura!',
@@ -768,7 +769,9 @@ function setupTrecho(s: Fase3State, seg: Seg): void {
     s.camera.x = B - 240;
   }
   s.jay.climbing = false; s.palito.climbing = false;
-  s.jayCycleShots = 0; s.palitoReloadT = 0; s.autoSwapT = 0;
+  // início/respawn: Palito de pente cheio e LIBERADO — a regra de
+  // alternação só entra depois que ele gasta tudo (Cris, 2026-12-21)
+  s.jayCycleShots = 0; s.palitoLocked = false; s.palitoReloadT = 0; s.autoSwapT = 0;
   s.aimSettle = 0; s.advanceDir = 1;
   s.aim = { x: s.palito.x + 520, y: s.palito.feetY - 86 };
   s.heroTrail = [{ x: s.jay.x, y: s.jay.feetY, climb: false }];
@@ -981,9 +984,9 @@ const INTRO_TEXT: { title: string; lines: string[] }[] = [
       'Jay e Palito atiram. O Prata, atrás da cobertura,',
       'nunca matou ninguém — e a mão dele treme.',
       '',
-      'Sobreviva ao beco. Jay anda atirando (C); gastando',
-      'os 12 do pente, X chama o Palito: 5 tiros de rifle,',
-      'mira no mouse, cada um derruba um.',
+      'Sobreviva ao beco. Jay anda atirando (C); X chama',
+      'o Palito já no início: 5 tiros de rifle que atravessam',
+      'cobertura, mira no mouse, cada um derruba um.',
     ],
   },
 ];
@@ -1141,7 +1144,7 @@ function syncAmmoHud(s: Fase3State, p: Actor): void {
   s.reserve = p.reserve ?? 0;
 }
 
-const PALITO_OBJETIVO = 'Palito sniper: mouse mira · clique ou C atira (5 tiros, mata na hora; cabeça exposta pega) · ↓ deitado · X Jay';
+const PALITO_OBJETIVO = 'Palito sniper: mouse mira · clique ou C atira (5 tiros, mata na hora, atravessa cobertura) · ↓ deitado · X Jay';
 
 // Recarga da Jay (R ou pente vazio). O Palito NÃO recarrega na mão:
 // ele recarrega enquanto a Jay joga (ciclo do Cris, 2026-12-21).
@@ -1198,7 +1201,8 @@ function jayShoot(s: Fase3State, events: Fase3Event[], p: Actor): void {
     : aim === 'diag' ? -Math.SQRT1_2 : 0;
   p.mag = (p.mag ?? prof.magSize) - 1;
   s.shotsFired += 1;
-  s.jayCycleShots += 1; // gastar os 12 libera o Palito (Cris, 2026-12-21)
+  s.jayCycleShots += 1;
+  if (s.palitoLocked && s.jayCycleShots >= 12) s.palitoLocked = false; // gastou os 12: liberou
   s.shotCooldown = prof.cooldown;
   p.muzzle = 90;
   events.push('jayShot');
@@ -1446,7 +1450,11 @@ function palitoShoot(s: Fase3State, events: Fase3Event[], p: Actor): void {
   });
   syncAmmoHud(s, p);
   if ((p.mag ?? 0) <= 0) {
-    // gastou os 5: respiro p/ ver o tombo e troca sozinho p/ a Jay
+    // gastou os 5: AGORA nasce a trava — Jay precisa gastar os 12
+    // do pente dela p/ liberar ele de novo (Cris, 2026-12-21)
+    s.palitoLocked = true;
+    s.jayCycleShots = 0;
+    // respiro p/ ver o tombo e troca sozinho p/ a Jay
     s.autoSwapT = 0.55;
     say(s, 'Palito', 'Recarregando! Cobre aí, Jay!', 2.6);
   }
@@ -1582,10 +1590,13 @@ function updateHeroCombat(
 
 
 // ── Troca Jay ⇄ Palito e companheiro de retaguarda ─────────────────
-// Ciclo do Cris (2026-12-21): Palito tem 5 tiros; ao gastar o 5º
-// troca sozinho p/ a Jay e recarrega enquanto ela joga. A Jay só
-// volta p/ ele depois de gastar os 12 tiros do pente dela (gastar
-// no vazio conta). Quem não está ativo SEGUE atrás como
+// Ciclo do Cris (2026-12-21): Palito começa de pente cheio e
+// LIBERADO — X chama ele já no início, sem a Jay gastar nada. Ele
+// tem 5 tiros; ao gastar o 5º troca sozinho p/ a Jay, recarrega
+// enquanto ela joga e SÓ AÍ nasce a trava: ela precisa gastar os
+// 12 tiros do pente dela (gastar no vazio conta) p/ liberar ele de
+// novo. Trocar manualmente com tiros restantes não trava: pode
+// voltar p/ ele direto. Quem não está ativo SEGUE atrás como
 // companheiro — Jay um pouco mais distante, na retaguarda, mirando
 // p/ trás vigiando o lado oposto; Palito recarregando — pela
 // TRILHA do ativo (escada e vão de telhado inclusos), então a
@@ -1599,7 +1610,7 @@ function doSwap(s: Fase3State, input: Fase3Input, events: Fase3Event[], auto = f
   if (inc.kind === 'jay') {
     resetJayMotion(inc);
     inc.pose = input.keys.down ? 'crouch' : 'stand';
-    s.jayCycleShots = 0; // novo ciclo: gastar 12 p/ chamar o Palito
+    if (s.palitoLocked) s.jayCycleShots = 0; // travado: contar os 12 dela a partir daqui
     s.palitoReloadT = 0;
   } else {
     inc.pose = input.keys.down ? 'prone' : 'aim';
@@ -1797,10 +1808,11 @@ function updateTiroteio(s: Fase3State, input: Fase3Input, dt: number, events: Fa
     if (s.autoSwapT <= 0 && s.activeHero === 'palito') doSwap(s, input, events, true);
   }
   // Troca manual (X / TROCAR): Palito→Jay a qualquer momento;
-  // Jay→Palito só depois de gastar os 12 do pente (gastar no
-  // vazio conta) e com o rifle já recarregado.
+  // Jay→Palito livre enquanto ele tiver tiros (inclusive no
+  // início, pente cheio); só depois que ele zera é que ela
+  // precisa gastar os 12 do pente p/ liberar (e o rifle recarregar).
   if (input.swap && s.autoSwapT <= 0) {
-    if (s.activeHero === 'jay' && s.jayCycleShots < 12) {
+    if (s.activeHero === 'jay' && s.palitoLocked) {
       say(s, 'Jay', 'Gasta o pente todo primeiro!', 1.8);
       events.push('empty');
     } else if (s.activeHero === 'jay' && (s.palito.mag ?? 0) <= 0) {
@@ -2439,36 +2451,15 @@ function updateBullets(s: Fase3State, dt: number, events: Fase3Event[]): void {
       let hitCover = false;
       for (const e of s.enemies) {
         if (e.phase === 'dead') continue;
-        // agachado atrás da cobertura está protegido da bala manual
-        // também (mesma regra do tiro inimigo, inclusive cobertura
-        // baixa: a abstração da fase protege quem agacha atrás) —
-        // EXCETO a cabeça exposta p/ o rifle do Palito (Cris,
-        // 2026-12-21): mirando na cabeça que aparece acima do topo
-        // desenhado da cobertura, o tiro mata na hora. O corpo
-        // atrás segue protegido e cabeça totalmente escondida
-        // (mureta/bloco de 92px > topo agachado de 88px) não tem
-        // headshot mágico através do concreto: a bala para nela.
-        // Vale em qualquer ângulo: o cruzamento mais próximo decide
-        // (de baixo p/ cima a cobertura cruza antes da cabeça).
-        if (e.pose === 'crouch' && coverProtects(s, b.ox ?? b.x, e, b.y)) {
-          if (b.from === 'palito') {
-            // cabeça agachada medida no sprite: topo a 88px dos pés,
-            // queixo a ~58px, centro deslocado p/ o lado que ele olha
-            const headTop = e.feetY - 88;
-            const headBottom = e.feetY - 58;
-            const headCx = e.x + e.face * 6;
-            for (const c of FASE3_COVERS) {
-              const baseY = c.y ?? GROUND_Y;
-              if (Math.abs(baseY - e.feetY) > 3) continue;
-              if (e.x < c.x || e.x > c.x + c.w) continue;
-              const coverTop = baseY - c.h;
-              const exposedBottom = Math.min(headBottom, coverTop);
-              if (exposedBottom <= headTop) continue; // cabeça escondida
-              const t = segRectT(b.x, b.y, nx, ny,
-                headCx - 16, headTop, 32, exposedBottom - headTop);
-              if (t !== null && t < bestT) { bestT = t; bestEnemy = e; hitCover = false; }
-            }
-          }
+        // Agachado atrás da cobertura está protegido da bala da
+        // JAY (mesma regra do tiro inimigo, inclusive cobertura
+        // baixa). O rifle do PALITO atravessa cobertura (Cris,
+        // 2026-12-21: 'os bloqueios não devem funcionar com o
+        // sniper dele') — abaixado atrás de pneus/mureta/bloco/
+        // destroços/muro/caixa morre na hora se a mira estiver
+        // nele, cabeça ou corpo. Continua precisando mirar no
+        // capanga: o retângulo dele decide, sem acerto ao lado.
+        if (b.from !== 'palito' && e.pose === 'crouch' && coverProtects(s, b.ox ?? b.x, e, b.y)) {
           continue;
         }
         const top = e.feetY - (e.pose === 'crouch' ? 88 : e.pose === 'aim' ? 118 : 112);
@@ -2476,7 +2467,9 @@ function updateBullets(s: Fase3State, dt: number, events: Fase3Event[]): void {
         if (t !== null && t < bestT) { bestT = t; bestEnemy = e; hitCover = false; }
       }
       for (const c of FASE3_COVERS) {
-        // a cobertura de quem atira não bloqueia o próprio tiro
+        // cobertura NÃO bloqueia o sniper do Palito (atravessa);
+        // p/ a Jay, a cobertura de quem atira não bloqueia o tiro
+        if (b.from === 'palito') break;
         if ((b.ox ?? 0) >= c.x - 10 && (b.ox ?? 0) <= c.x + c.w + 10) continue;
         const baseY = c.y ?? GROUND_Y;
         const t = segRectT(b.x, b.y, nx, ny, c.x, baseY - c.h, c.w, c.h);
@@ -4186,7 +4179,7 @@ function drawHUD3(ctx: CanvasRenderingContext2D, s: Fase3State): void {
   // ciclo Jay ⇄ Palito visível: quantos tiros faltam p/ liberar
   const swapHint = s.act !== 'tiroteio' ? ''
     : s.activeHero === 'palito' ? ' · X ⇄ JAY'
-    : s.jayCycleShots >= 12 ? ' · X ⇄ PALITO ✓'
+    : !s.palitoLocked ? ' · X ⇄ PALITO ✓'
     : ` · Palito em ${12 - s.jayCycleShots} tiros`;
   ctx.fillText(`${heroName} · ${ammo}${swapHint}`, PX + 14, PY + 69);
 
