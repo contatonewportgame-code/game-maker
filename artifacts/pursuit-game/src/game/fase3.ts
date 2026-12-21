@@ -208,7 +208,9 @@ export const FASE3_COVERS: Cover[] = [
   { x: 7080, w: 150, h: 64, kind: 'destrocos' },
   { x: 7340, w: 120, h: 92, kind: 'mureta' },
   { x: 7520, w: 120, h: 92, kind: 'bloco' },
-  { x: 7740, w: 190, h: 72, kind: 'muretaLarga' },
+  // escombro do fim do beco (2026-12-21): deslocado p/ a direita p/ o
+  // Dente emergir de trás dele na cena final, sem aparecer do nada
+  { x: 7920, w: 190, h: 72, kind: 'muretaLarga' },
 ];
 
 const WORLD_MIN = 90;
@@ -254,6 +256,16 @@ export interface Fase3State {
   // cena automática do Dente (sem controle do jogador)
   triggerHeld: boolean;
   denteShotFired: boolean;
+  // coreografia da cena final (2026-12-21): fases nomeadas e marcas
+  // ancoradas onde o Prata já está — ele nunca toma a frente da Jay
+  denteScene: {
+    phase: 'retaguarda' | 'dente-surge' | 'provoca1' | 'provoca2' | 'mira' | 'tiro';
+    t: number;            // segundos na fase atual da cena
+    prataMark: number; jayMark: number; palitoMark: number; denteMark: number;
+    rearT: number;        // cadência dos tiros vindos da retaguarda
+    jayShotT: number; palitoShotT: number; // cadência do fogo de cobertura
+    aimT: number;         // tempo mirando (retícula treme e firma)
+  } | null;
   prataShots: number;    // tiros do Prata na fase (só o do Dente: deve ser 1)
   silenceT: number;
   checkpoint: 'trecho1' | 'trecho2' | 'trecho3' | 'trecho4' | 'trecho5' | 'trecho6' | 'dente';
@@ -296,7 +308,7 @@ export function createFase3State(skipIntro = false): Fase3State {
     grenade: null, grenadeTimer: 10,
     segment: 1, flankWarned: false, flankTimer: 0, flankSpawned: false,
     invuln: 0, dialogue: null, objective: '', beatsFired: new Set(),
-    triggerHeld: false, denteShotFired: false, prataShots: 0,
+    triggerHeld: false, denteShotFired: false, denteScene: null, prataShots: 0,
     silenceT: 0, checkpoint: 'trecho1', rngState: 1234567,
     endStats: { shots: 0, hits: 0, time: 0 }, hits: 0,
     introPage: 0,
@@ -555,15 +567,36 @@ function advanceTrecho(s: Fase3State, seg: Exclude<Seg, 1>): void {
   }
 }
 
-// Cena automática do Dente: sai o controle do jogador. Marcas calculadas
-// a partir de onde o trio está (sem teleporte): Dente à frente, Prata
-// diante dele, Jay/Palito contidos atrás, vendo de longe (livro).
+// Cena automática do Dente (coreografia refeita a pedido do Cris em
+// 2026-12-21): o Prata NUNCA toma a frente da Jay. Ameaça pela
+// retaguarda (tiros vindos da esquerda, inimigos sem aparecer) ocupa
+// Jay e Palito atirando para trás, distraídos; o Dente emerge dos
+// escombros à direita, andando devagar, e fica só ele × Prata —
+// como no livro, em que o Dente surge do outro lado da parede e a
+// Jay só vê de longe depois do tiro. Marcas ancoradas onde o Prata
+// já está (bloco do fim do beco): ele no máximo se ajeita agachado
+// atrás da cobertura dele, sem avançar para a frente de ninguém.
 function setupDente(s: Fase3State): void {
   setAct(s, 'dente');
   s.checkpoint = 'dente';
   s.denteShotFired = false;
   s.grenade = null; s.bullets = [];
-  s.dente.x = 8060; // fim do beco (mundo dobrado), corpo inteiro visível no duelo
+  // quem restou do trecho vira a ameaça invisível da retaguarda:
+  // tiros entrando pela esquerda, sem sprite nenhum em cena
+  s.enemies = [];
+  const prataMark = Math.max(7380, Math.min(7640, s.prata.x));
+  s.denteScene = {
+    phase: 'retaguarda', t: 0,
+    prataMark,
+    jayMark: prataMark - 140,
+    palitoMark: prataMark - 260,
+    // Dente para na zona livre entre o bloco e o escombro
+    denteMark: Math.min(7860, Math.max(prataMark + 240, 7720)),
+    rearT: 0, jayShotT: 0, palitoShotT: 0, aimT: 0,
+  };
+  // Dente escondido atrás do escombro do fim do beco (mureta larga
+  // em 7920, desenhada na frente dele): emerge andando, sem pop-in
+  s.dente.x = 7980;
   s.dente.feetY = GROUND_Y;
   s.dente.pose = 'stand';
   s.dente.face = -1;
@@ -586,10 +619,12 @@ export function debugWarpFase3(s: Fase3State, act: string): void {
     setupTrecho(s, 6);
     s.enemies = [];
     s.flankSpawned = true;
-    s.prata.x = 7720; s.prata.pose = 'crouch'; s.prata.face = 1;
-    s.jay.x = 7510; s.jay.pose = 'aimCrouch'; s.jay.face = 1;
-    s.palito.x = 7370; s.palito.pose = 'prone'; s.palito.face = 1;
-    s.camera.x = 7300;
+    // posições naturais do fim do tiroteio: Jay na frente, Prata
+    // agachado atrás dela no bloco, Palito deitado na retaguarda
+    s.jay.x = 7760; s.jay.pose = 'aimCrouch'; s.jay.face = 1;
+    s.prata.x = 7580; s.prata.pose = 'crouch'; s.prata.face = 1;
+    s.palito.x = 7360; s.palito.pose = 'prone'; s.palito.face = 1;
+    s.camera.x = 7250;
     setupDente(s);
   }
 }
@@ -650,7 +685,11 @@ export function updateFase3(
   // Câmera: segue quem importa no ato com o movimento normal (sem corte);
   // na troca Jay⇄Palito ela desliza até o novo ativo, nunca corta.
   const focus = s.act === 'tiroteio' ? activeActor(s).x
-    : s.act === 'dente' ? s.prata.x - 30
+    // cena do Dente: enquadra o trio + Dente (Jay/Palito à esquerda
+    // atirando p/ trás, Prata no meio, Dente à direita) deslizando
+    // no movimento normal da câmera, sem corte
+    : s.act === 'dente' && s.denteScene
+      ? (s.denteScene.palitoMark + s.denteScene.denteMark) / 2 - CANVAS_W * 0.10
     : s.prata.x;
   const target = Math.max(0, Math.min(WORLD_MAX - CANVAS_W, focus - CANVAS_W * 0.40));
   const camStep = (target - s.camera.x) * Math.min(1, dt * 3.2);
@@ -1178,9 +1217,8 @@ function updateTiroteio(s: Fase3State, input: Fase3Input, dt: number, events: Fa
     if (p.x >= 6500) advanceTrecho(s, 6);
   } else if (s.segment === 6 && s.flankSpawned) {
     if (!alive) s.objective = 'Beco limpo. Avance → até o fim, com o Prata atrás';
-    if (p.x >= 7760 && s.prata.x >= p.x - 460) {
-      setupDente(s);
-      say(s, '', 'O tiroteio parou. Passos lentos do outro lado da parede…', 3);
+    if (p.x >= 7760 && s.prata.x >= p.x - 340) {
+      setupDente(s); // a cena abre com os tiros da retaguarda
     }
   }
 }
@@ -1346,76 +1384,183 @@ function updateGrenade(s: Fase3State, dt: number, events: Fase3Event[], hurt: bo
   }
 }
 
-// Cena automática do Dente (decisão do Cris): sai o controle do
-// jogador. Linha do tempo nomeada, ordem causal: Dente surge e provoca,
-// Jay/Palito contidos atrás (ela vê de longe e não intervém, livro),
-// Prata sai da cobertura, mira com a mão tremendo, respiro, hesitação,
-// UM tiro seco — o único dele na fase — e o silêncio.
+// Cena automática do Dente (coreografia do Cris, 2026-12-21): sai o
+// controle do jogador e a cena tem dono único até a fuga. Linha do
+// tempo nomeada, ordem causal legível:
+//  1. 'retaguarda' — tiros entram pela esquerda (inimigos sem
+//     aparecer), balão avisa ANTES, Jay se volta e recua atirando
+//     para trás, Palito deitado cobre a retaguarda (livro: "Eco,
+//     cobre a retaguarda!"). O Prata fica onde já estava, agachado
+//     atrás da cobertura dele, tremendo — nunca toma a frente.
+//  2. 'dente-surge' — com Jay/Palito ocupados à esquerda, o Dente
+//     emerge de trás do escombro à direita, andando devagar.
+//  3. 'provoca1'/'provoca2' — só Prata × Dente: provocação do livro
+//     em balões com respiro, Jay segue atirando para trás sem ver.
+//  4. 'mira' — Prata levanta da cobertura onde já está, mira com a
+//     mão tremendo, respira. 5. 'tiro' — UM tiro seco (o único dele
+//     na fase), bala acerta antes da queda, fogo da retaguarda para.
+// Chegadas gateadas por posição, não só por relógio: quem foi
+// deixado atrás alcança a marca a pé, sem teleporte nem corte.
 function updateDente(s: Fase3State, input: Fase3Input, dtRaw: number, events: Fase3Event[]): void {
   void input;
   const dt = dtRaw; // cena no tempo nominal; Espaço/C não aceleram
-  const t = s.actT;
+  const sc = s.denteScene;
+  if (!sc) { setupDente(s); return; }
+  sc.t += dt;
   const prata = s.prata;
   const dente = s.dente;
-  const prataMark = dente.x - 285;
-  const jayMark = prataMark - 190;
-  const palitoMark = prataMark - 320;
+  const firing = sc.phase !== 'tiro'; // o tiro do Prata cala o beco
 
-  // Jay e Palito vão até as marcas de contenção e ficam lá, vendo de
-  // longe (livro). Sem relógio cortando: quem foi deixado atrás no
-  // tiroteio (ex.: Palito deitado nos pneus a fase toda) alcança a
-  // marca a pé, correndo mais se estiver longe — antes o corte em
-  // 3,2s congelava o companheiro fora da tela e ele sumia da cena.
-  const jayArrived = moveToward(s.jay, jayMark,
-    Math.abs(jayMark - s.jay.x) > 620 ? 330 : 210, dt);
-  if (s.jay.feetY < GROUND_Y) { // chegou pulando: pousa com gravidade
-    s.jay.vy = Math.min(18 * 60, (s.jay.vy ?? 0) + JAY_GRAVITY * dt);
-    s.jay.feetY = Math.min(GROUND_Y, s.jay.feetY + (s.jay.vy ?? 0) * dt);
-    s.jay.pose = 'jump';
-    if (s.jay.feetY >= GROUND_Y) s.jay.vy = 0;
-  } else if (jayArrived) { s.jay.pose = 'crouch'; s.jay.face = 1; } // contida, arma baixa
-  const palitoArrived = moveToward(s.palito, palitoMark,
-    Math.abs(palitoMark - s.palito.x) > 620 ? 330 : 190, dt);
-  if (palitoArrived) { s.palito.pose = 'prone'; s.palito.face = 1; }
-  // Dente avança lento como um espectro até a distância do duelo
-  if (t >= 0.4 && t < 3.4) {
-    const arrived = moveToward(dente, prataMark + 285, 92, dt);
-    if (arrived) { dente.pose = 'stand'; dente.face = -1; }
+  // Tiros da retaguarda: entram pela borda esquerda e batem na
+  // cobertura do Palito — ameaça legível sem inimigo em cena e sem
+  // dano a ninguém (a cena não pune o jogador).
+  if (firing) {
+    sc.rearT -= dt;
+    if (sc.rearT <= 0) {
+      sc.rearT = 0.38 + rng(s) * 0.35;
+      events.push('enemyShot');
+      fireBullet(s, 'enemy',
+        Math.min(s.camera.x - 30, sc.palitoMark - 430), GROUND_Y - 92 + rng(s) * 26,
+        sc.palitoMark - 62, GROUND_Y - 46 + rng(s) * 18);
+    }
   }
-  // Prata: agachado tremendo → levanta → sai da cobertura → mira
-  if (t < 4.6) {
-    if (Math.abs(prata.x - (prataMark - 95)) > 16) moveToward(prata, prataMark - 95, 200, dt);
-    else { prata.pose = 'crouch'; prata.face = 1; prata.anim += dt * 26; }
-  } else if (t < 6.2) {
-    prata.pose = 'stand'; prata.face = 1;
-  } else if (t < 8.0) {
-    moveToward(prata, prataMark, 118, dt);
-  } else if (!s.denteShotFired) {
-    prata.pose = 'aim'; prata.face = 1;
+
+  // Jay: assenta do pulo/rolamento com física, recua p/ a marca da
+  // retaguarda e fica atirando p/ a esquerda, distraída do Dente.
+  const jay = s.jay;
+  let jayArrived = Math.abs(jay.x - sc.jayMark) < 4 && jay.feetY >= GROUND_Y;
+  if ((jay.rollT ?? 0) > 0) {
+    jay.rollT = Math.max(0, (jay.rollT ?? 0) - dt);
+    jay.rollSpeed = (jay.rollSpeed ?? JAY_ROLL_SPEED) * Math.pow(0.97, dt * 60);
+    jay.x += (jay.rollDir ?? 1) * (jay.rollSpeed ?? JAY_ROLL_SPEED) * dt;
+    jay.pose = 'roll'; jay.anim += dt * 30;
+    if (jay.rollT <= 0) jay.pose = 'crouch';
+  } else if (jay.feetY < GROUND_Y) {
+    jay.vy = Math.min(18 * 60, (jay.vy ?? 0) + JAY_GRAVITY * dt);
+    jay.feetY = Math.min(GROUND_Y, jay.feetY + (jay.vy ?? 0) * dt);
+    jay.pose = 'jump';
+    if (jay.feetY >= GROUND_Y) { jay.vy = 0; jay.pose = 'crouch'; }
+  } else if (sc.phase === 'retaguarda' && sc.t < 0.55) {
+    jay.pose = 'aimCrouch'; jay.face = 1; // ainda de frente: o balão vem antes da virada
+  } else if (!jayArrived) {
+    jayArrived = moveToward(jay, sc.jayMark, 300, dt);
+    if (jayArrived) { jay.pose = 'aim'; jay.face = -1; }
+  } else {
+    jay.pose = 'aim'; jay.face = -1;
+  }
+  jayArrived = Math.abs(jay.x - sc.jayMark) < 4 && jay.feetY >= GROUND_Y && (jay.rollT ?? 0) <= 0;
+
+  // Palito: alcança a marca a pé (correndo mais se ficou longe) e
+  // deita mirando p/ a retaguarda, no papel dele do livro.
+  const palito = s.palito;
+  let palitoArrived = Math.abs(palito.x - sc.palitoMark) < 4;
+  if (sc.phase === 'retaguarda' && sc.t < 0.35 && !palitoArrived) {
+    palito.pose = 'prone'; palito.face = 1;
+  } else if (!palitoArrived) {
+    palitoArrived = moveToward(palito, sc.palitoMark,
+      Math.abs(sc.palitoMark - palito.x) > 620 ? 330 : 210, dt);
+    if (palitoArrived) { palito.pose = 'prone'; palito.face = -1; }
+  } else {
+    palito.pose = 'prone'; palito.face = -1;
+  }
+  palitoArrived = Math.abs(palito.x - sc.palitoMark) < 4;
+
+  // Fogo de cobertura p/ a esquerda: clarão único por tiro, bala
+  // saindo da ponta do cano, cadência natural — sem contar nas
+  // estatísticas nem gastar o carregador do jogador.
+  if (firing && jayArrived) {
+    sc.jayShotT -= dt;
+    if (sc.jayShotT <= 0) {
+      sc.jayShotT = 0.3;
+      jay.muzzle = 90;
+      events.push('jayShot');
+      const m = muzzleOf(jay);
+      s.bullets.push({
+        x: m.x, y: m.y, tx: m.x - 10000, ty: m.y, speed: 950,
+        from: 'jay', enemyId: -1, hitPlayer: false,
+        manual: true, vx: -950, vy: 55, ox: jay.x, // cai na mureta ao fundo
+      });
+    }
+  }
+  if (firing && palitoArrived) {
+    sc.palitoShotT -= dt;
+    if (sc.palitoShotT <= 0) {
+      sc.palitoShotT = 0.95;
+      palito.muzzle = 90;
+      events.push('shot');
+      const m = muzzleOf(palito);
+      fireBullet(s, 'palito', m.x, m.y, palito.x - 780, GROUND_Y - 112);
+    }
+  }
+
+  // Prata: agachado tremendo atrás da cobertura onde já estava. Só
+  // se ajeita p/ a marca depois que a Jay já recuou p/ trás dele —
+  // ele nunca avança p/ a frente dela nem cruza o caminho dela.
+  prata.face = 1;
+  if (sc.phase === 'retaguarda' || sc.phase === 'dente-surge'
+    || (sc.phase === 'provoca1' && sc.t < 2.6)) {
+    prata.pose = 'crouch';
+    prata.anim += dt * 26; // tremor de quem está se escondendo
+    // só depois que a Jay já assentou na retaguarda atirando p/ trás
+    if (jayArrived && Math.abs(prata.x - sc.prataMark) > 3) {
+      prata.x += Math.sign(sc.prataMark - prata.x)
+        * Math.min(Math.abs(sc.prataMark - prata.x), 90 * dt);
+    }
+  } else if (sc.phase === 'mira' || sc.phase === 'tiro') {
+    prata.pose = 'aim';
     prata.anim += dt * 30; // mão tremendo (desenho usa o anim)
+    if (sc.phase === 'mira') sc.aimT += dt;
+  } else {
+    prata.pose = 'stand'; // levantou atrás da cobertura, sem sair dela
   }
 
-  beat(s, 'dente-chega', 0.8, () => say(s, 'Dente', 'Sabia… Sabia que era só pose, garoto.', 3.2));
-  beat(s, 'dente-arma', 4.4, () => { dente.pose = 'aim'; dente.face = -1; });
-  beat(s, 'dente-provoca', 5.2, () => {
-    say(s, 'Dente', 'Você tem o cheiro da dúvida. Vai, então… me mostra que é igual a nós.', 4.0);
-  });
-  beat(s, 'prata-respira', 9.4, () => say(s, 'Prata', '(respira… mira no peito…)', 2.4));
-  beat(s, 'prata-atira', 12.0, () => {
-    // o único tiro do Prata na fase: projétil sai, acerta, Dente tomba
-    s.denteShotFired = true;
-    s.prataShots += 1;
-    prata.pose = 'aim'; prata.face = 1; prata.muzzle = 110;
-    events.push('shot');
-    const m = muzzleOf(prata);
-    fireBullet(s, 'prata', m.x, m.y, dente.x, dente.feetY - 86, -3);
-    events.push('silence');
-  });
-  beat(s, 'dente-silencio', 12.7, () => {
-    s.objective = '';
-    setAct(s, 'fuga');
-    s.silenceT = 0;
-  });
+  // Linha do tempo: cada batida espera a chegada de quem ela depende
+  if (sc.phase === 'retaguarda') {
+    beat(s, 'retaguarda-aviso', 0.15, () =>
+      say(s, 'Palito', 'Estão vindo por trás! Jay, cobre a retaguarda!', 2.8));
+    if (jayArrived && palitoArrived && sc.t >= 2.4) {
+      sc.phase = 'dente-surge'; sc.t = 0;
+    }
+  } else if (sc.phase === 'dente-surge') {
+    // lento como um espectro (livro), emergindo do escombro
+    const arrived = moveToward(dente, sc.denteMark, 68, dt);
+    if (arrived) {
+      dente.pose = 'aim'; dente.face = -1;
+      sc.phase = 'provoca1'; sc.t = 0;
+      say(s, 'Dente', 'Sabia… Sabia que era só pose, garoto.', 3.2);
+    }
+  } else if (sc.phase === 'provoca1') {
+    dente.pose = 'aim'; dente.face = -1;
+    if (sc.t >= 3.4) {
+      sc.phase = 'provoca2'; sc.t = 0;
+      say(s, 'Dente', 'Você tem o cheiro da dúvida. Vai, então… me mostra que é igual a nós.', 4.0);
+    }
+  } else if (sc.phase === 'provoca2') {
+    dente.pose = 'aim'; dente.face = -1;
+    if (sc.t >= 3.6) {
+      sc.phase = 'mira'; sc.t = 0; sc.aimT = 0;
+      say(s, 'Prata', '(respira… mira no peito…)', 2.4);
+    }
+  } else if (sc.phase === 'mira') {
+    dente.pose = 'aim'; dente.face = -1;
+    if (sc.t >= 2.6) {
+      // o único tiro do Prata na fase: projétil sai, acerta, Dente tomba
+      sc.phase = 'tiro'; sc.t = 0;
+      s.denteShotFired = true;
+      s.prataShots += 1;
+      prata.pose = 'aim'; prata.face = 1; prata.muzzle = 110;
+      events.push('shot');
+      const m = muzzleOf(prata);
+      fireBullet(s, 'prata', m.x, m.y, dente.x, dente.feetY - 86, -3);
+      events.push('silence');
+    }
+  } else if (sc.phase === 'tiro') {
+    if (sc.t >= 0.75) {
+      s.objective = '';
+      setAct(s, 'fuga');
+      s.silenceT = 0;
+    }
+  }
 }
 
 // Fuga: silêncio de ~2s, depois o trio corre pelo beco e a fase
@@ -1424,14 +1569,16 @@ function updateFuga(s: Fase3State, dt: number, events: Fase3Event[]): void {
   s.silenceT += dt;
   if (s.silenceT < 2.1) {
     s.prata.pose = 'aim'; // arma ainda levantada, respirando
-    if (s.jay.feetY < GROUND_Y) {
-      s.jay.vy = Math.min(18 * 60, (s.jay.vy ?? 0) + JAY_GRAVITY * dt);
-      s.jay.feetY = Math.min(GROUND_Y, s.jay.feetY + (s.jay.vy ?? 0) * dt);
-      s.jay.pose = 'jump';
-      if (s.jay.feetY >= GROUND_Y) s.jay.vy = 0;
-    } else s.jay.pose = 'stand';
-    s.jay.face = 1;
-    s.palito.pose = 'stand'; s.palito.face = 1;
+    // O fogo da retaguarda calou: Jay baixa a arma ainda virada p/
+    // trás, estranha o silêncio, se volta e vê o Dente caído de
+    // longe — não diz nada (livro). Palito levanta do rifle.
+    if (s.silenceT < 0.9) {
+      s.jay.pose = 'aim'; s.jay.face = -1;
+      s.palito.pose = 'prone'; s.palito.face = -1;
+    } else {
+      s.jay.pose = 'stand'; s.jay.face = 1;
+      s.palito.pose = 'stand'; s.palito.face = 1;
+    }
     return;
   }
   beat(s, 'fuga-corre', 2.1, () => say(s, 'Jay', 'Corre. Pro beco, agora.', 2.4));
@@ -2993,7 +3140,8 @@ export function drawFase3(ctx: CanvasRenderingContext2D, s: Fase3State, assets: 
       tx = hero.x + hero.face * range - camX;
       ty = hero.feetY - 84;
     }
-    const amp = s.act === 'dente' ? Math.max(2, 15 - Math.max(0, s.actT - 8) * 3.2) : 0;
+    const amp = s.act === 'dente'
+      ? Math.max(2, 15 - (s.denteScene?.aimT ?? 0) * 5) : 0;
     const ox = Math.sin(s.time * 31) * amp;
     const oy = Math.cos(s.time * 27) * amp;
     ctx.strokeStyle = 'rgba(240,230,210,0.9)';
