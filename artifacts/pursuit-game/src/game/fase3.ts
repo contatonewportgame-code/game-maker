@@ -209,7 +209,10 @@ export const FASE3_COVERS: Cover[] = [
   { x: 6860, w: 150, h: 68, kind: 'pneus' },
   { x: 7080, w: 150, h: 64, kind: 'destrocos' },
   { x: 7340, w: 120, h: 92, kind: 'mureta' },
-  { x: 7520, w: 120, h: 92, kind: 'bloco' },
+  // arena final LIMPA (Cris, 2026-12-21, com print): o bloco que
+  // ficava em 7520 escondia o Prata inteiro na cena do Dente (só o
+  // topo da cabeça aparecia). Sem obstáculo na marca dele (7580):
+  // ele fica visível a cena inteira, entre a mureta e o escombro.
   // escombro do fim do beco (2026-12-21): deslocado p/ a direita p/ o
   // Dente emergir de trás dele na cena final, sem aparecer do nada
   { x: 7920, w: 190, h: 72, kind: 'muretaLarga' },
@@ -472,7 +475,7 @@ function spawnTrecho(s: Fase3State, seg: Seg): void {
     // trecho final: frente enxuta + flanco por trás (ver updateTiroteio)
     s.enemies = [
       makeEnemy(22, 7355, 3, false, 'advance', 7035),
-      makeEnemy(23, 7755, 3, false, 'advance', 7475),
+      makeEnemy(23, 7755, 3, false, 'advance', 7400), // avança até a mureta (arena do Dente é limpa)
     ];
   }
 }
@@ -582,9 +585,10 @@ function advanceTrecho(s: Fase3State, seg: Exclude<Seg, 1>): void {
 // Jay e Palito atirando para trás, distraídos; o Dente emerge dos
 // escombros à direita, andando devagar, e fica só ele × Prata —
 // como no livro, em que o Dente surge do outro lado da parede e a
-// Jay só vê de longe depois do tiro. Marcas ancoradas onde o Prata
-// já está (bloco do fim do beco): ele no máximo se ajeita agachado
-// atrás da cobertura dele, sem avançar para a frente de ninguém.
+// Jay só vê de longe depois do tiro. Marca do Prata na arena final
+// LIMPA (7580, sem obstáculo na frente — Cris, 2026-12-21): ele fica
+// visível a cena inteira e no máximo se ajeita agachado até a marca,
+// sem avançar para a frente de ninguém.
 function setupDente(s: Fase3State): void {
   setAct(s, 'dente');
   s.checkpoint = 'dente';
@@ -593,13 +597,13 @@ function setupDente(s: Fase3State): void {
   // quem restou do trecho vira a ameaça invisível da retaguarda:
   // tiros entrando pela esquerda, sem sprite nenhum em cena
   s.enemies = [];
-  const prataMark = Math.max(7380, Math.min(7640, s.prata.x));
+  const prataMark = 7580; // arena limpa: nenhum obstáculo na frente dele
   s.denteScene = {
     phase: 'retaguarda', t: 0,
     prataMark,
     jayMark: prataMark - 140,
     palitoMark: prataMark - 260,
-    // Dente para na zona livre entre o bloco e o escombro
+    // Dente para na zona livre entre o Prata e o escombro
     denteMark: Math.min(7860, Math.max(prataMark + 240, 7720)),
     rearT: 0, jayShotT: 0, palitoShotT: 0, aimT: 0,
   };
@@ -630,7 +634,7 @@ export function debugWarpFase3(s: Fase3State, act: string): void {
     s.enemies = [];
     s.flankSpawned = true;
     // posições naturais do fim do tiroteio: Jay na frente, Prata
-    // agachado atrás dela no bloco, Palito deitado na retaguarda
+    // agachado atrás dela na arena limpa, Palito deitado na retaguarda
     s.jay.x = 7760; s.jay.pose = 'aimCrouch'; s.jay.face = 1;
     s.prata.x = 7580; s.prata.pose = 'crouch'; s.prata.face = 1;
     s.palito.x = 7360; s.palito.pose = 'prone'; s.palito.face = 1;
@@ -1227,7 +1231,9 @@ function updateTiroteio(s: Fase3State, input: Fase3Input, dt: number, events: Fa
     if (p.x >= 6500) advanceTrecho(s, 6);
   } else if (s.segment === 6 && s.flankSpawned) {
     if (!alive) s.objective = 'Beco limpo. Avance → até o fim, com o Prata atrás';
-    if (p.x >= 7760 && s.prata.x >= p.x - 340) {
+    // cena só abre com o Prata já na arena limpa e 100% visível
+    // (>= 7530: corpo inteiro fora da mureta, a caminho da marca 7580)
+    if (p.x >= 7760 && s.prata.x >= 7530) {
       setupDente(s); // a cena abre com os tiros da retaguarda
     }
   }
@@ -1249,6 +1255,11 @@ function updatePrataFollow(s: Fase3State, dt: number): void {
     if (cx <= limit) target = cx;
   }
   target = Math.max(180, target);
+  // arena final limpa (Cris, 2026-12-21): sem bloco em 7520, a
+  // última cobertura é a mureta (7400) e o Prata avança até o ponto
+  // limpo da cena (7580) conforme a frente avança — visível, sem
+  // obstáculo na frente dele quando a cena abrir
+  if (s.segment === 6 && limit > 7400) target = Math.min(limit, 7580);
   // granada caindo perto: não atravessa a zona da explosão
   if (s.grenade && Math.abs(prata.x - s.grenade.tx) < 150) {
     const away = prata.x < s.grenade.tx ? s.grenade.tx - 190 : s.grenade.tx + 190;
@@ -1400,13 +1411,14 @@ function updateGrenade(s: Fase3State, dt: number, events: Fase3Event[], hurt: bo
 //  1. 'retaguarda' — tiros entram pela esquerda (inimigos sem
 //     aparecer), balão avisa ANTES, Jay se volta e recua atirando
 //     para trás, Palito deitado cobre a retaguarda (livro: "Eco,
-//     cobre a retaguarda!"). O Prata fica onde já estava, agachado
-//     atrás da cobertura dele, tremendo — nunca toma a frente.
+//     cobre a retaguarda!"). O Prata fica na arena limpa, agachado
+//     e VISÍVEL, tremendo — nunca toma a frente (Cris, 2026-12-21:
+//     nenhum obstáculo na frente dele na cena).
 //  2. 'dente-surge' — com Jay/Palito ocupados à esquerda, o Dente
 //     emerge de trás do escombro à direita, andando devagar.
 //  3. 'provoca1'/'provoca2' — só Prata × Dente: provocação do livro
 //     em balões com respiro, Jay segue atirando para trás sem ver.
-//  4. 'mira' — Prata levanta da cobertura onde já está, mira com a
+//  4. 'mira' — Prata levanta onde já está, visível, mira com a
 //     mão tremendo, respira. 5. 'tiro' — UM tiro seco (o único dele
 //     na fase), bala acerta antes da queda, fogo da retaguarda para.
 // Chegadas gateadas por posição, não só por relógio: quem foi
@@ -1507,8 +1519,8 @@ function updateDente(s: Fase3State, input: Fase3Input, dtRaw: number, events: Fa
     }
   }
 
-  // Prata: agachado tremendo atrás da cobertura onde já estava. Só
-  // se ajeita p/ a marca depois que a Jay já recuou p/ trás dele —
+  // Prata: agachado tremendo na arena limpa, visível a cena inteira.
+  // Só se ajeita p/ a marca depois que a Jay já recuou p/ trás dele —
   // ele nunca avança p/ a frente dela nem cruza o caminho dela.
   prata.face = 1;
   if (sc.phase === 'retaguarda' || sc.phase === 'dente-surge'
@@ -1525,7 +1537,7 @@ function updateDente(s: Fase3State, input: Fase3Input, dtRaw: number, events: Fa
     prata.anim += dt * 30; // mão tremendo (desenho usa o anim)
     if (sc.phase === 'mira') sc.aimT += dt;
   } else {
-    prata.pose = 'stand'; // levantou atrás da cobertura, sem sair dela
+    prata.pose = 'stand'; // levantou na arena limpa, sem sair do lugar
   }
 
   // Linha do tempo: cada batida espera a chegada de quem ela depende
