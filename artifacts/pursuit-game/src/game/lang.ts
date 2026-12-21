@@ -43,6 +43,8 @@ const EN: Record<string, string> = {
   'encoste no obstáculo + pulo = MONKEY': 'touch the obstacle + jump = MONKEY',
   'FASE 3: JAY C ATIRA  |  PALITO: MOUSE MIRA, CLIQUE ATIRA (5, ATRAVESSA COBERTURA)':
     'LEVEL 3: JAY C SHOOTS  |  PALITO: MOUSE AIMS, CLICK SHOOTS (5, PIERCES COVER)',
+  'FASE 3: CAPANGA VIVO BLOQUEIA — ATRAVESSAR = FACADA −50% HP · HP SEPARADO':
+    'LEVEL 3: LIVE HENCHMAN BLOCKS — CROSSING = KNIFE −50% HP · SEPARATE HP',
   '🎮 ✕ PULO · □ ATIRAR · △ TROCAR · ○ VOLTAR · L1/R1 RECARREGAR': '🎮 ✕ JUMP · □ SHOOT · △ SWAP · ○ BACK · L1/R1 RELOAD',
   '🎮 Controle conectado': '🎮 Controller connected',
   '🎮 Controle desconectado': '🎮 Controller disconnected',
@@ -149,10 +151,13 @@ const EN: Record<string, string> = {
   'Sobreviva ao beco. Jay anda atirando (C); X chama': 'Survive the alley. Jay runs and guns (C); X calls',
   'o Palito já no início: 5 tiros de rifle que atravessam': 'Palito right from the start: 5 rifle shots that pierce',
   'cobertura, mira no mouse, cada um derruba um.': 'cover, mouse aim, each one drops a man.',
+  'Capanga vivo bloqueia a passagem: tentar atravessar': 'A live henchman blocks the way: trying to cross',
+  'rende facada de metade do HP. Jay e Palito têm HP próprio.': 'earns a knife hit for half your HP. Jay and Palito have separate HP.',
+  'Sai daqui!': 'Get out of here!',
 
   // Fase 3 — Jay/Palito jogáveis, Prata seguindo, cena do Dente
-  'Jay: ←→ anda atirando (C) · ↑ cima/diagonal · ↓ abaixa · Espaço pula · X Palito (pente cheio)':
-    'Jay: ←→ run & gun (C) · ↑ up/diagonal · ↓ crouch · Space jumps · X Palito (full mag)',
+  'Jay: ←→ anda atirando (C) · ↑ cima/diagonal · ↓ abaixa · Espaço pula · X Palito · capanga vivo bloqueia: facada −50% HP':
+    'Jay: ←→ run & gun (C) · ↑ up/diagonal · ↓ crouch · Space jumps · X Palito · live henchman blocks: knife −50% HP',
   'Beco limpo. Avance → até o fim, com o Prata atrás':
     'Alley clear. Advance → to the end, Prata behind you',
   'Prata, fica atrás de mim e não levanta! Palito, retaguarda!':
@@ -179,8 +184,8 @@ const EN: Record<string, string> = {
   'Nenhum alvo à vista — avance entre as coberturas (→).':
     'No target in sight — advance between cover (→).',
 
-  'Palito sniper: mouse mira · clique ou C atira (5 tiros, mata na hora, atravessa cobertura) · ↓ deitado · X Jay':
-    'Palito sniper: mouse aims · click or C shoots (5 shots, one-hit kill, pierces cover) · ↓ prone · X Jay',
+  'Palito sniper: mouse mira · clique ou C atira (5 tiros, mata na hora, atravessa cobertura) · ↓ deitado · X Jay · capanga vivo bloqueia: facada −50% HP':
+    'Palito sniper: mouse aims · click or C shoots (5 shots, one-hit kill, pierces cover) · ↓ prone · X Jay · live henchman blocks: knife −50% HP',
 
   // Fase 3 — tiroteio em 6 trechos (sem galpão: isso fica no livro)
   'Ruínas: telhado — mire na diagonal · granada: troque de cobertura!':

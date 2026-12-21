@@ -30,6 +30,12 @@
 // beco no CHÃO até encurralar o Dente (a cena é no chão, como
 // aprovada). Capangas reagem ao avanço do herói (escondem,
 // atiram logo ou recuam p/ a próxima cobertura, por arma).
+// Capanga vivo no mesmo nível BLOQUEIA o corpo do herói ativo
+// (Cris, 2026-12-21): não dá p/ atravessar correndo/rolando/pulando
+// baixo — tentar rende facada de metade do HP e empurrão p/ trás;
+// p/ passar por aquele ponto, tem que derrubar ele (telhado/rua em
+// outro nível continua sendo rota legítima). Jay e Palito têm HP
+// INDIVIDUAL, como a munição: trocar não cura nem transfere dano.
 //
 // Arquitetura igual à da fase 2: estado, update e render PRÓPRIOS, sem
 // importar Game.tsx/render.ts/physics.ts. O Game.tsx só entra nos pontos
@@ -88,7 +94,7 @@ export type Fase3Act =
   | 'gameover';
 
 export type Fase3Event =
-  | 'shot' | 'enemyShot' | 'jayShot' | 'hit' | 'playerHit' | 'grenade'
+  | 'shot' | 'enemyShot' | 'jayShot' | 'hit' | 'playerHit' | 'knife' | 'grenade'
   | 'explosion' | 'estalo' | 'silence' | 'reload' | 'empty' | 'swap'
   | 'death' | 'finish';
 
@@ -109,7 +115,7 @@ export interface Fase3Input {
 
 export type Fase3Action = 'none' | 'menu' | 'restart';
 
-type Pose = 'stand' | 'crouch' | 'prone' | 'run' | 'aim' | 'aimCrouch' | 'dead' | 'fall'
+type Pose = 'stand' | 'crouch' | 'prone' | 'run' | 'aim' | 'aimCrouch' | 'dead' | 'fall' | 'knife'
   // Jay estilo Metal Slug (2026-12-19): mira manual, pulo e rolamento
   | 'runShoot' | 'aimUp' | 'aimDiag' | 'crouchShoot'
   | 'jump' | 'jumpShoot' | 'jumpUp' | 'jumpDown' | 'roll' | 'climb';
@@ -125,6 +131,10 @@ interface Actor {
   muzzle: number; // ms restantes do clarão
   flash: number;  // ms restantes do flash de dano
   mag?: number;     // munição própria (Jay/Palito jogáveis)
+  hp?: number;      // HP individual (Jay/Palito jogáveis; máx. 100)
+  invulnT?: number; // invencibilidade curta individual após dano
+  knockT?: number;  // empurrão da facada (segundos restantes)
+  knockDir?: 1 | -1;
   weapon?: 0 | 1 | 2; // capanga: 0 escopeta, 1 pistola, 2 submetralhadora (mesmo corpo largo)
   reserve?: number;
   // Jay Metal Slug: física vertical, mira e rolamento próprios
@@ -160,6 +170,9 @@ interface Enemy extends Actor {
   reactT?: number;   // atraso humano antes de reagir
   reactCd?: number;  // respiro entre reações (sem loop)
   retreatTo?: number;
+  knifeT?: number;   // animação da facada em curso (segundos)
+  knifeCd?: number;  // cooldown entre facadas
+  knifeDir?: 1 | -1; // lado do golpe (p/ onde a lâmina aponta)
 }
 
 interface Bullet {
@@ -464,6 +477,7 @@ function makeEnemy(
     face: roof ? -1 : (role === 'flank' ? 1 : -1), pose: 'crouch', id, hp, roof,
     phase: 'hide', timer: 1 + (id % 9) * 0.37, entered: true, role, advanceTo,
     aiMode: 'normal', reactT: 0, reactCd: 0, retreatTo: x,
+    knifeT: 0, knifeCd: 0, knifeDir: -1,
   };
 }
 
@@ -488,8 +502,8 @@ export function createFase3State(skipIntro = false): Fase3State {
     heroTrail: [],
   };
   s.dente.face = -1; s.capanga.face = -1;
-  s.jay.mag = 12; s.jay.reserve = 36;
-  s.palito.mag = 5; s.palito.reserve = 25;
+  s.jay.mag = 12; s.jay.reserve = 36; s.jay.hp = 100; s.jay.invulnT = 0;
+  s.palito.mag = 5; s.palito.reserve = 25; s.palito.hp = 100; s.palito.invulnT = 0;
   // nasce já montado no tiroteio (posições de cobertura); as caixas de
   // contexto rodam por cima e, ao terminar, o tiroteio começa direto
   setupTiroteio(s, true);
@@ -696,7 +710,7 @@ function spawnGenerated(s: Fase3State, seg: number): void {
 }
 
 const TRECHO_OBJETIVO: Record<number, string> = {
-  1: 'Jay: ←→ anda atirando (C) · ↑ cima/diagonal · ↓ abaixa · Espaço pula · X Palito (pente cheio)',
+  1: 'Jay: ←→ anda atirando (C) · ↑ cima/diagonal · ↓ abaixa · Espaço pula · X Palito · capanga vivo bloqueia: facada −50% HP',
   2: 'Ruínas: telhado — mire na diagonal · granada: troque de cobertura!',
   3: 'Segure a frente — a retaguarda é vigiada por quem segue atrás',
   4: 'Ruínas profundas: eles avançam — granada, troque de cobertura!',
@@ -712,7 +726,11 @@ function setupTrecho(s: Fase3State, seg: Seg): void {
   setAct(s, 'tiroteio');
   s.segment = seg;
   s.checkpoint = `trecho${seg}` as Fase3State['checkpoint'];
-  s.hp = 100; s.activeHero = 'jay';
+  s.activeHero = 'jay';
+  s.jay.hp = 100; s.palito.hp = 100; // respawn/início restaura os dois
+  s.jay.invulnT = 1; s.palito.invulnT = 1;
+  s.jay.knockT = 0; s.palito.knockT = 0;
+  s.hp = 100; // espelho do HP do ativo p/ compatibilidade
   s.jay.mag = 12; s.jay.reserve = Math.max(s.jay.reserve ?? 0, 36);
   resetJayMotion(s.jay);
   s.palito.mag = 5; s.palito.reserve = Math.max(s.palito.reserve ?? 0, 20);
@@ -794,7 +812,10 @@ function isFlankSeg(seg: number): boolean {
 function advanceTrecho(s: Fase3State, seg: number): void {
   s.segment = seg;
   s.checkpoint = `trecho${seg}`;
-  s.hp = Math.max(s.hp, 70); // fôlego a cada trecho, como sempre
+  // fôlego a cada trecho p/ os DOIS, sem curar quem estava bem
+  s.jay.hp = Math.max(s.jay.hp ?? 100, 70);
+  s.palito.hp = Math.max(s.palito.hp ?? 100, 70);
+  s.hp = (s.activeHero === 'jay' ? s.jay.hp : s.palito.hp) ?? 100;
   // reserva mínima p/ a fase 4x maior não virar fome de munição
   s.jay.reserve = Math.max(s.jay.reserve ?? 0, 24);
   s.palito.reserve = Math.max(s.palito.reserve ?? 0, 15);
@@ -897,6 +918,8 @@ export function updateFase3(
   s.time += dt;
   s.actT += dt;
   s.shake = Math.max(0, s.shake - dt * 26);
+  s.jay.invulnT = Math.max(0, (s.jay.invulnT ?? 0) - dt);
+  s.palito.invulnT = Math.max(0, (s.palito.invulnT ?? 0) - dt);
   s.invuln = Math.max(0, s.invuln - dt);
   for (const a of [s.prata, s.jay, s.palito, s.dente, s.capanga, ...s.enemies]) {
     a.muzzle = Math.max(0, a.muzzle - dt * 1000);
@@ -920,7 +943,7 @@ export function updateFase3(
     case 'gameover':
       if (input.confirm || input.reload) {
         if (s.checkpoint === 'dente') {
-          s.hp = 100;
+          s.jay.hp = 100; s.palito.hp = 100; s.hp = 100;
           setupDente(s); // cena automática de novo, do início
         } else {
           // respawn limpo no checkpoint do trecho, trio junto
@@ -937,6 +960,11 @@ export function updateFase3(
   }
   s.particles = s.particles.filter((p) => p.life > 0);
 
+  // espelhos do ativo (render/compatibilidade): HP e invencibilidade
+  // são individuais, o painel lê os dois direto dos atores
+  const mirror = activeActor(s);
+  s.hp = mirror.hp ?? s.hp;
+  s.invuln = mirror.invulnT ?? 0;
   // Câmera: segue quem importa no ato com o movimento normal (sem corte);
   // na troca Jay⇄Palito ela desliza até o novo ativo, nunca corta.
   const focus = s.act === 'tiroteio' ? activeActor(s).x
@@ -987,6 +1015,8 @@ const INTRO_TEXT: { title: string; lines: string[] }[] = [
       'Sobreviva ao beco. Jay anda atirando (C); X chama',
       'o Palito já no início: 5 tiros de rifle que atravessam',
       'cobertura, mira no mouse, cada um derruba um.',
+      'Capanga vivo bloqueia a passagem: tentar atravessar',
+      'rende facada de metade do HP. Jay e Palito têm HP próprio.',
     ],
   },
 ];
@@ -1091,19 +1121,118 @@ function updateClimb(p: Actor, input: Fase3Input, dt: number): boolean {
   return true;
 }
 
-function damagePlayer(s: Fase3State, dmg: number, events: Fase3Event[], who: Actor = s.prata): void {
-  if (s.invuln > 0 || s.act === 'gameover') return;
-  s.hp -= dmg;
+// HP INDIVIDUAL (Cris, 2026-12-21): dano tira só do HP de quem foi
+// atingido, como a munição. Trocar de personagem não cura nem
+// transfere dano; invencibilidade curta também é de cada um. O
+// companheiro inativo não é alvo (tiro inimigo e granada miram o
+// ativo) e não morre seguindo atrás fora de tela.
+function heroHp(a: Actor): number { return a.hp ?? 100; }
+function damagePlayer(
+  s: Fase3State, dmg: number, events: Fase3Event[], who: Actor = s.prata,
+  invulnAfter = 0.55,
+): boolean {
+  if (s.act === 'gameover') return false;
+  if (who.kind !== 'jay' && who.kind !== 'palito') return false;
+  if ((who.invulnT ?? 0) > 0) return false;
+  who.hp = Math.max(0, heroHp(who) - dmg);
   who.flash = 160;
-  s.invuln = 0.55;
+  who.invulnT = invulnAfter;
+  if (activeActor(s) === who) { s.hp = who.hp; s.invuln = invulnAfter; }
   s.shake = Math.max(s.shake, 5);
   events.push('playerHit');
-  if (s.hp <= 0) {
-    s.hp = 0;
+  if (who.hp <= 0) {
     who.pose = 'dead';
+    who.rollT = 0; who.knockT = 0; who.climbing = false;
     setAct(s, 'gameover');
     events.push('death');
   }
+  return true;
+}
+
+// ── Capanga bloqueia a passagem (Cris, 2026-12-21) ─────────────────
+// Corpo a corpo no MESMO nível: o herói ativo não atravessa capanga
+// vivo correndo, rolando ou pulando baixo — p/ passar por aquele
+// ponto tem que derrubar ele. Tentar rende facada de METADE do HP
+// total (50), empurrão p/ o lado de onde veio, invencibilidade
+// breve e cooldown do capanga. Outro nível (telhado sobre a rua,
+// rua sob a laje, pulo alto por cima) segue rota legítima.
+// Companheiro inativo e Prata não tomam facada nem bloqueiam.
+const BLOCK_DIST = 54;      // distância mínima entre centros (corpos encostados)
+const KNIFE_DMG = 50;       // metade do HP total (100)
+const KNIFE_ANIM = 0.38;    // segundos da animação do golpe
+const KNIFE_CD = 1.15;      // cooldown do capanga entre facadas
+const KNIFE_KNOCK_T = 0.28; // duração do empurrão
+const KNIFE_KNOCK_SPEED = 390;
+
+function bodyHeight(a: Actor): number {
+  return a.pose === 'crouch' || a.pose === 'aimCrouch' || a.pose === 'crouchShoot'
+    || a.pose === 'roll' || a.pose === 'prone' ? 88 : 112;
+}
+function bodiesOverlap(hero: Actor, e: Enemy): boolean {
+  if (hero.climbing) return false; // escada é rota vertical, não corpo a corpo
+  const heroTop = hero.feetY - bodyHeight(hero);
+  const enemyTop = e.feetY - bodyHeight(e);
+  return hero.feetY > enemyTop + 8 && heroTop < e.feetY - 8;
+}
+
+function resolveEnemyBlock(
+  s: Fase3State, hero: Actor, prevX: number, events: Fase3Event[],
+  enemyPrevX?: Map<number, number>,
+): void {
+  if (s.act !== 'tiroteio') return;
+  for (const e of s.enemies) {
+    if (e.phase === 'dead') continue; // caído não bloqueia
+    if (!bodiesOverlap(hero, e)) continue;
+    const ePrevX = enemyPrevX?.get(e.id) ?? e.x;
+    const dx = hero.x - e.x;
+    if (Math.abs(dx) >= BLOCK_DIST
+      && Math.sign(prevX - ePrevX) === Math.sign(dx)) continue;
+    // lado de onde o herói veio (antes do quadro); se já nasceu
+    // encostado, o lado mais próximo — sem facada por spawn/troca
+    const cameFrom = Math.sign(prevX - ePrevX) || Math.sign(dx) || -hero.face;
+    const heroMoved = hero.x - prevX;
+    const enemyMoved = e.x - ePrevX;
+    const tryingThrough = heroMoved * cameFrom < -0.4
+      || (Math.sign(prevX - ePrevX) !== 0
+        && Math.sign(hero.x - e.x) !== Math.sign(prevX - ePrevX));
+    // capanga avançando/recuando p/ cima do herói parado: quem para
+    // é ele (o jogador não tentou atravessar, sem facada nem empurrão)
+    if (!tryingThrough && Math.abs(heroMoved) <= 0.4
+      && enemyMoved * Math.sign(ePrevX - prevX) < -0.4) {
+      const side = Math.sign(ePrevX - prevX) || 1;
+      e.x = hero.x + side * BLOCK_DIST;
+      continue;
+    }
+    // barreira corporal: nunca cruza o plano do capanga vivo
+    hero.x = Math.max(WORLD_MIN, Math.min(WORLD_MAX - 40, e.x + cameFrom * BLOCK_DIST));
+    e.face = (cameFrom > 0 ? 1 : -1) as 1 | -1;
+    if (!tryingThrough) continue;
+    if ((e.knifeCd ?? 0) > 0 || (hero.invulnT ?? 0) > 0) continue;
+    // facada: animação, metade do HP, empurrão p/ trás
+    e.knifeT = KNIFE_ANIM;
+    e.knifeCd = KNIFE_CD;
+    e.knifeDir = cameFrom as 1 | -1;
+    e.pose = 'knife';
+    e.aiMode = 'normal'; // o golpe interrompe reação/recuo em curso
+    hero.rollT = 0; // o giro morre no corpo dele
+    hero.knockDir = cameFrom as 1 | -1;
+    hero.knockT = KNIFE_KNOCK_T;
+    events.push('knife');
+    reactBalloon(s, e, 'Sai daqui!');
+    damagePlayer(s, KNIFE_DMG, events, hero, 0.85);
+    if ((hero.hp ?? 1) <= 0) return; // morreu na facada: respawn normal
+  }
+}
+
+// Empurrão da facada: desliza p/ trás desacelerando, sem atravessar
+// outro capanga em cadeia (a barreira resolve de novo no fim do
+// quadro, já com invencibilidade/cooldown — sem facada dupla).
+function updateKnockback(s: Fase3State, hero: Actor, dt: number): void {
+  if ((hero.knockT ?? 0) <= 0) return;
+  const k = Math.max(0, (hero.knockT ?? 0) / KNIFE_KNOCK_T);
+  hero.x = Math.max(WORLD_MIN, Math.min(WORLD_MAX - 40,
+    hero.x + (hero.knockDir ?? -1) * KNIFE_KNOCK_SPEED * k * dt));
+  hero.knockT = Math.max(0, (hero.knockT ?? 0) - dt);
 }
 
 // Perfis jogáveis: Jay ágil (tiro SEM limite de alcance, Cris
@@ -1144,7 +1273,7 @@ function syncAmmoHud(s: Fase3State, p: Actor): void {
   s.reserve = p.reserve ?? 0;
 }
 
-const PALITO_OBJETIVO = 'Palito sniper: mouse mira · clique ou C atira (5 tiros, mata na hora, atravessa cobertura) · ↓ deitado · X Jay';
+const PALITO_OBJETIVO = 'Palito sniper: mouse mira · clique ou C atira (5 tiros, mata na hora, atravessa cobertura) · ↓ deitado · X Jay · capanga vivo bloqueia: facada −50% HP';
 
 // Recarga da Jay (R ou pente vazio). O Palito NÃO recarrega na mão:
 // ele recarrega enquanto a Jay joga (ciclo do Cris, 2026-12-21).
@@ -1847,14 +1976,41 @@ function updateTiroteio(s: Fase3State, input: Fase3Input, dt: number, events: Fa
     ? [1680, 2770, 3980, 5300, 6620][s.segment - 1]
     : s.segment === 24 ? 7880 + FINAL_OFF
     : segmentDef(s.segment)!.base + SEG_LEN + 180;
-  updateHeroCombat(s, input, dt, events, p, maxX);
+  const heroPrevX = p.x;
+  if ((p.knockT ?? 0) > 0) {
+    // empurrão da facada: breve atordoamento — segurar a direção
+    // não anula o empurrão nem cola de novo no capanga no mesmo
+    // encosto; só a gravidade assenta quem foi golpeado no ar
+    const support = supportY(p.x, p.feetY);
+    if (p.feetY < support - 0.5) {
+      p.vy = Math.min(18 * 60, (p.vy ?? 0) + JAY_GRAVITY * dt);
+      p.feetY = Math.min(support, p.feetY + (p.vy ?? 0) * dt);
+      if (p.feetY >= support) p.vy = 0;
+      p.pose = 'jump';
+    } else {
+      p.feetY = support; p.vy = 0;
+      p.pose = p.kind === 'palito' && input.keys.down ? 'prone' : 'crouch';
+    }
+    p.prevDown = input.keys.down; p.prevUp = input.keys.up;
+    p.prevSpace = input.keys.space; p.prevDir = 0;
+    syncAmmoHud(s, p);
+  } else {
+    updateHeroCombat(s, input, dt, events, p, maxX);
+  }
+  updateKnockback(s, p, dt);
+  // capanga vivo bloqueia o corpo: resolve ANTES da IA dele agir
+  resolveEnemyBlock(s, p, heroPrevX, events);
   // velocidade do herói ativo p/ a IA reativa perceber o avanço
   s.heroVelX = dt > 0 ? Math.max(-460, Math.min(460, (p.x - s.heroPrevX) / dt)) : 0;
   s.heroPrevX = p.x;
   updatePrataFollow(s, dt);
 
-
+  const enemyPrevX = new Map(s.enemies.map((e) => [e.id, e.x]));
+  const heroBeforeEnemies = p.x;
   updateEnemies(s, dt, events, p);
+  // capanga avançando/recuando/flanqueando também não atravessa o
+  // herói: a barreira vale dos dois lados, sem facada em quem parou
+  resolveEnemyBlock(s, p, heroBeforeEnemies, events, enemyPrevX);
 
   // granada telegrafada (trecho 2 em diante) obriga o herói ativo a
   // trocar de cobertura: balão + marcador vermelho no chão + 1,55s
@@ -1910,10 +2066,11 @@ function updateTiroteio(s: Fase3State, input: Fase3Input, dt: number, events: Fa
   }
 
   // Transições de trecho e fim do tiroteio: limpar o trecho muda o
-  // objetivo, mas avançar não exige matar todo mundo — passar sob
-  // fogo também progride (quem ficou para trás sai de cena no trecho
-  // seguinte). O flanco dos trechos 3 e 6 precisa ter entrado antes
-  // de avançar p/ o aviso/entrada não serem pulados correndo.
+  // objetivo. Capanga vivo bloqueia o corpo no mesmo nível (facada
+  // em quem tenta atravessar), mas rota por outro nível — telhado
+  // sobre a rua, rua sob a laje — continua progredindo sob fogo.
+  // O flanco dos trechos 3 e 6 precisa ter entrado antes de avançar
+  // p/ o aviso/entrada não serem pulados correndo.
   const alive = s.enemies.some((e) => e.phase !== 'dead');
   if (!alive && s.segment < 24) {
     s.objective = 'Trecho limpo. Avance →, com o Prata atrás';
@@ -2059,6 +2216,15 @@ function updateEnemies(
 ): void {
   for (const e of s.enemies) {
     if (e.phase === 'dead') continue;
+    e.knifeCd = Math.max(0, (e.knifeCd ?? 0) - dt);
+    if ((e.knifeT ?? 0) > 0) {
+      // golpe de faca em curso: segura a pose, não atira nem anda
+      e.knifeT = Math.max(0, (e.knifeT ?? 0) - dt);
+      e.pose = 'knife';
+      e.face = e.knifeDir ?? e.face;
+      if ((e.knifeT ?? 0) <= 0) { e.phase = 'hide'; e.timer = Math.max(e.timer, 0.7); e.pose = 'crouch'; }
+      continue;
+    }
     e.reactCd = Math.max(0, (e.reactCd ?? 0) - dt);
     // recuando p/ a próxima cobertura: corre de costas p/ o herói,
     // para lá e volta ao ciclo esconde/mira
@@ -2169,7 +2335,7 @@ function updateGrenade(s: Fase3State, dt: number, events: Fase3Event[], hurt: bo
     // (ápice ~154px) sai do raio; no chão, o raio é o mesmo de sempre
     const blast = Math.hypot(hero.x - g.tx, g.ty - hero.feetY);
     if (hurt && blast < 95) {
-      s.invuln = 0; // explosão ignora a invencibilidade curta de tiro
+      hero.invulnT = 0; // explosão ignora a invencibilidade curta de tiro
       damagePlayer(s, 26, events, hero);
       say(s, hero.kind === 'jay' ? 'Palito' : 'Jay', 'Eu falei pra sair daí!', 2);
     }
@@ -2998,10 +3164,12 @@ function drawActor(
       drawFrame(ctx, sheet, runFrame * 260, 260, 316, x, feet, 152, a.face, -5, a.flash);
       return;
     }
-    if (a.pose === 'aim') {
+    if (a.pose === 'aim' || a.pose === 'knife') {
       const img = set.aim;
       if (!imgOk(img)) { drawSilhouette(ctx, a, camX); return; }
       // capanga1_aim 380x316 exibido a 190x158; clarão na ponta do cano
+      // (pose 'knife' reusa a folha de mira — braço estendido — e a
+      // lâmina é desenhada por cima das coberturas em drawFase3)
       ctx.save();
       if (a.face < 0) { ctx.translate(x, 0); ctx.scale(-1, 1); ctx.translate(-x, 0); }
       ctx.imageSmoothingEnabled = false;
@@ -4000,6 +4168,44 @@ export function drawFase3(ctx: CanvasRenderingContext2D, s: Fase3State, assets: 
     drawMuzzleFlash3(ctx, m.x - camX, m.y, a.face, muzzleAngle(a));
   }
 
+  // Facada do capanga que bloqueia a passagem: arco da lâmina por
+  // cima das coberturas p/ o golpe ler mesmo atrás de pneus/mureta
+  for (const e of s.enemies) {
+    if ((e.knifeT ?? 0) <= 0 || e.phase === 'dead') continue;
+    const prog = 1 - (e.knifeT ?? 0) / KNIFE_ANIM; // 0→1 no golpe
+    const dir = e.knifeDir ?? e.face;
+    const hx = e.x - camX + dir * 34;
+    const hy = e.feetY - 78;
+    const ang = dir > 0
+      ? -2.25 + prog * 2.5   // varre de cima p/ baixo, p/ a frente
+      : Math.PI + 2.25 - prog * 2.5;
+    const bx = hx + Math.cos(ang) * 44;
+    const by = hy + Math.sin(ang) * 44;
+    ctx.save();
+    ctx.lineCap = 'round';
+    // rastro do arco
+    ctx.strokeStyle = `rgba(240,230,210,${(0.55 * (1 - prog)).toFixed(2)})`;
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    if (dir > 0) ctx.arc(hx, hy, 44, -2.25, ang);
+    else ctx.arc(hx, hy, 44, ang, Math.PI + 2.25);
+    ctx.stroke();
+    // braço + cabo + lâmina prateada
+    ctx.strokeStyle = '#3a2e26';
+    ctx.lineWidth = 9;
+    ctx.beginPath(); ctx.moveTo(e.x - camX + dir * 10, e.feetY - 84); ctx.lineTo(hx, hy); ctx.stroke();
+    ctx.strokeStyle = '#191b20';
+    ctx.lineWidth = 5;
+    ctx.beginPath(); ctx.moveTo(hx, hy); ctx.lineTo(hx + Math.cos(ang) * 12, hy + Math.sin(ang) * 12); ctx.stroke();
+    ctx.strokeStyle = '#e8eef4';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(hx + Math.cos(ang) * 12, hy + Math.sin(ang) * 12);
+    ctx.lineTo(bx, by);
+    ctx.stroke();
+    ctx.restore();
+  }
+
   // Granada: marcador telegrafado + arco (por cima das coberturas,
   // p/ o aviso nunca sumir atrás de uma mureta)
   if (s.grenade) {
@@ -4124,8 +4330,10 @@ function drawHUD3(ctx: CanvasRenderingContext2D, s: Fase3State): void {
     }
     return;
   }
-  // Painel HP/munição — mesma linguagem do HUD das fases 1/2
-  const PX = 10, PY = 10, PW = 252, PH = 78;
+  // Painel HP/munição — mesma linguagem do HUD das fases 1/2.
+  // HP INDIVIDUAL (Cris, 2026-12-21): Jay e Palito cada um com sua
+  // barra, ativo em destaque; munição segue sendo a do ativo.
+  const PX = 10, PY = 10, PW = 252, PH = 98;
   const grad = ctx.createLinearGradient(0, PY, 0, PY + PH);
   grad.addColorStop(0, 'rgba(24,20,28,0.90)');
   grad.addColorStop(1, 'rgba(10,9,14,0.90)');
@@ -4155,15 +4363,22 @@ function drawHUD3(ctx: CanvasRenderingContext2D, s: Fase3State): void {
     }
   };
   ctx.font = 'bold 9px monospace';
+  const hpRow = (y: number, label: string, hp: number, active: boolean) => {
+    ctx.fillStyle = active ? '#ffd34d' : 'rgba(216,208,200,0.62)';
+    ctx.fillText(`${active ? '▶' : ' '} ${label}`, PX + 10, y + 10);
+    segments(y, 10, Math.ceil(Math.max(0, hp) / 10),
+      active ? '#ff6a55' : '#c05a4c', active ? '#a80f1d' : '#6e0d18',
+      active ? 'rgba(255,130,115,0.55)' : 'rgba(200,120,110,0.35)');
+  };
+  hpRow(PY + 9, 'JAY HP', s.jay.hp ?? 100, s.activeHero === 'jay');
+  hpRow(PY + 27, 'PALITO HP', s.palito.hp ?? 100, s.activeHero === 'palito');
   ctx.fillStyle = 'rgba(216,208,200,0.75)';
-  ctx.fillText('HP', PX + 14, PY + 21);
-  ctx.fillText('MUNIÇÃO', PX + 14, PY + 41);
-  segments(PY + 11, 5, Math.ceil(Math.max(0, s.hp) / 20), '#ff6a55', '#a80f1d', 'rgba(255,130,115,0.55)');
+  ctx.fillText('MUNIÇÃO', PX + 14, PY + 57);
   // pente de verdade: 12 segmentos da Jay, 5 do Palito sniper
   const magTotal = s.activeHero === 'jay' ? 12 : 5;
-  segments(PY + 31, magTotal, Math.min(magTotal, s.mag), '#5ee9ff', '#0d74b8', 'rgba(110,225,255,0.55)');
+  segments(PY + 47, magTotal, Math.min(magTotal, s.mag), '#5ee9ff', '#0d74b8', 'rgba(110,225,255,0.55)');
   ctx.beginPath();
-  ctx.moveTo(PX + 14, PY + 54); ctx.lineTo(PX + PW - 14, PY + 54);
+  ctx.moveTo(PX + 14, PY + 70); ctx.lineTo(PX + PW - 14, PY + 70);
   ctx.strokeStyle = 'rgba(255,255,255,0.08)'; ctx.stroke();
   ctx.font = '10px monospace';
   ctx.fillStyle = 'rgba(220,210,190,0.8)';
@@ -4181,7 +4396,7 @@ function drawHUD3(ctx: CanvasRenderingContext2D, s: Fase3State): void {
     : s.activeHero === 'palito' ? ' · X ⇄ JAY'
     : !s.palitoLocked ? ' · X ⇄ PALITO ✓'
     : ` · Palito em ${12 - s.jayCycleShots} tiros`;
-  ctx.fillText(`${heroName} · ${ammo}${swapHint}`, PX + 14, PY + 69);
+  ctx.fillText(`${heroName} · ${ammo}${swapHint}`, PX + 14, PY + 86);
 
   // Objetivo atual (rodapé, discreto — como na Fase 2)
   if (s.objective) {
@@ -4395,8 +4610,8 @@ function drawEndPanel(ctx: CanvasRenderingContext2D, s: Fase3State): void {
     ctx.fillStyle = 'rgba(230,235,245,0.92)';
     ctx.fillText(s.checkpoint === 'dente'
       ? 'A cena roda de novo, do início.'
-      : 'Cobertura protege: ↓ agacha, levanta só pra atirar.', cx, y + 122);
-    if (s.checkpoint !== 'dente') ctx.fillText('X troca Jay ⇄ Palito (rifle longe, lento). C atira.', cx, y + 146);
+      : 'Capanga vivo bloqueia a passagem: atravessar rende facada de metade do HP.', cx, y + 122);
+    if (s.checkpoint !== 'dente') ctx.fillText('Derrube ele ou passe por outro nível. HP de Jay e Palito é separado.', cx, y + 146);
     ctx.textAlign = 'left';
     drawGlassButton(ctx, 'TENTAR DE NOVO  (Espaço)', cx, y + 216, true);
     drawGlassButton(ctx, 'MENU INICIAL  (Esc)', cx, y + 268, false);

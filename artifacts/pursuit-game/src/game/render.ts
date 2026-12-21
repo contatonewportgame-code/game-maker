@@ -5971,17 +5971,21 @@ export function drawOptionsScreen(
   if (view === 'main') {
     ctx.fillStyle = 'rgba(232,200,122,0.85)';
     ctx.font = 'bold 10px monospace';
-    ctx.fillText(tr('C O N T R O L E S'), cx, panelY + 92);
+    ctx.fillText(tr('C O N T R O L E S'), cx, panelY + 88);
     ctx.fillStyle = 'rgba(219,240,255,0.9)';
     ctx.font = '12px monospace';
     // Mesmos nomes e comandos dos balões da sala de treino
-    ctx.fillText(tr('←→ = CORRER  |  ESPAÇO = PULO  |  ESPAÇO + ESPAÇO = SIDE FLIP'), cx, panelY + 112);
-    ctx.fillText(tr('→ + ↓ = ROLAMENTO  |  ↓ + ESPAÇO = DIVE ROLL / KONG VAULT'), cx, panelY + 130);
-    ctx.fillText(tr('→ + ESPAÇO = WALL RUN  |  ↑ ↓ = USAR ESCADA'), cx, panelY + 148);
-    ctx.fillText(tr('encoste no obstáculo + pulo = MONKEY'), cx, panelY + 166);
+    ctx.fillText(tr('←→ = CORRER  |  ESPAÇO = PULO  |  ESPAÇO + ESPAÇO = SIDE FLIP'), cx, panelY + 104);
+    ctx.fillText(tr('→ + ↓ = ROLAMENTO  |  ↓ + ESPAÇO = DIVE ROLL / KONG VAULT'), cx, panelY + 120);
+    ctx.fillText(tr('→ + ESPAÇO = WALL RUN  |  ↑ ↓ = USAR ESCADA'), cx, panelY + 136);
+    ctx.fillText(tr('encoste no obstáculo + pulo = MONKEY'), cx, panelY + 152);
     // Fase 3: Palito liberado no início (pente cheio); só depois
-    // que ele zera a Jay gasta 12 p/ liberar — Cris 2026-12-21
-    ctx.fillText(tr('FASE 3: JAY C ATIRA  |  PALITO: MOUSE MIRA, CLIQUE ATIRA (5, ATRAVESSA COBERTURA)'), cx, panelY + 184);
+    // que ele zera a Jay gasta 12 p/ liberar — Cris 2026-12-21.
+    // Capanga vivo bloqueia o corpo (facada −50% HP) e o HP de
+    // Jay/Palito é individual — Cris 2026-12-21.
+    ctx.font = '11px monospace';
+    ctx.fillText(tr('FASE 3: JAY C ATIRA  |  PALITO: MOUSE MIRA, CLIQUE ATIRA (5, ATRAVESSA COBERTURA)'), cx, panelY + 168);
+    ctx.fillText(tr('FASE 3: CAPANGA VIVO BLOQUEIA — ATRAVESSAR = FACADA −50% HP · HP SEPARADO'), cx, panelY + 184);
     // Controle USB (estilo PlayStation): mesmos comandos, nos símbolos dele
     ctx.fillStyle = 'rgba(232,200,122,0.95)';
     ctx.font = 'bold 11px monospace';
