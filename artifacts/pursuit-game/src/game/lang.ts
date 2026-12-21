@@ -41,6 +41,7 @@ const EN: Record<string, string> = {
   '→ + ↓ = ROLAMENTO  |  ↓ + ESPAÇO = DIVE ROLL / KONG VAULT': '→ + ↓ = ROLL  |  ↓ + SPACE = DIVE ROLL / KONG VAULT',
   '→ + ESPAÇO = WALL RUN  |  ↑ ↓ = USAR ESCADA': '→ + SPACE = WALL RUN  |  ↑ ↓ = USE LADDER',
   'encoste no obstáculo + pulo = MONKEY': 'touch the obstacle + jump = MONKEY',
+  'FASE 3: C = ATIRAR  |  X = TROCAR JAY ⇄ PALITO  |  R = RECARREGAR': 'LEVEL 3: C = SHOOT  |  X = SWAP JAY ⇄ PALITO  |  R = RELOAD',
   '🎮 ✕ PULO · □ ATIRAR · △ TROCAR · ○ VOLTAR · L1/R1 RECARREGAR': '🎮 ✕ JUMP · □ SHOOT · △ SWAP · ○ BACK · L1/R1 RELOAD',
   '🎮 Controle conectado': '🎮 Controller connected',
   '🎮 Controle desconectado': '🎮 Controller disconnected',
@@ -144,12 +145,12 @@ const EN: Record<string, string> = {
   'O PESO DO GATILHO': 'THE WEIGHT OF THE TRIGGER',
   'Jay e Palito atiram. O Prata, atrás da cobertura,': 'Jay and Palito shoot. Prata, behind cover,',
   'nunca matou ninguém — e a mão dele treme.': 'has never killed anyone — and his hand shakes.',
-  'Sobreviva ao beco. Jay anda atirando (Z), mira': 'Survive the alley. Jay runs and guns (Z), aims',
-  'p/ cima e na diagonal; C troca p/ o rifle do Palito.': 'up and diagonal; C swaps to Palito\'s rifle.',
+  'Sobreviva ao beco. Jay anda atirando (C), mira': 'Survive the alley. Jay runs and guns (C), aims',
+  'p/ cima e na diagonal; X troca p/ o rifle do Palito.': 'up and diagonal; X swaps to Palito\'s rifle.',
 
   // Fase 3 — Jay/Palito jogáveis, Prata seguindo, cena do Dente
-  'Jay: ←→ anda atirando (Z) · ↑ cima · parado ↑+→ diagonal · ↓ abaixa e atira · Espaço pula · C Palito':
-    'Jay: ←→ run & gun (Z) · ↑ up · standing ↑+→ diagonal · ↓ crouch & shoot · Space jumps · C Palito',
+  'Jay: ←→ anda atirando (C) · ↑ cima · parado ↑+→ diagonal · ↓ abaixa e atira · Espaço pula · X Palito':
+    'Jay: ←→ run & gun (C) · ↑ up · standing ↑+→ diagonal · ↓ crouch & shoot · Space jumps · X Palito',
   'Beco limpo. Avance → até o fim, com o Prata atrás':
     'Alley clear. Advance → to the end, Prata behind you',
   'Prata, fica atrás de mim e não levanta! Palito, o rifle cobre longe!':
@@ -173,22 +174,40 @@ const EN: Record<string, string> = {
   'Nenhum alvo à vista — avance entre as coberturas (→).':
     'No target in sight — advance between cover (→).',
 
-  'Palito: rifle longe e lento · ↓ deitado atira · C troca p/ Jay':
-    'Palito: long, slow rifle · ↓ prone shoots · C swaps to Jay',
+  'Palito: rifle longe e lento · ↓ deitado atira · X troca p/ Jay':
+    'Palito: long, slow rifle · ↓ prone shoots · X swaps to Jay',
 
-  // Fase 3 — tiroteio em 3 trechos (sem galpão: isso fica no livro)
+  // Fase 3 — tiroteio em 6 trechos (sem galpão: isso fica no livro)
   'Ruínas: telhado — mire na diagonal · granada: troque de cobertura!':
     'Ruins: rooftop — aim diagonal · grenade: change cover!',
-  'Segure a frente e olhe a retaguarda · C troca Jay ⇄ Palito':
-    'Hold the front and watch the rear · C swaps Jay ⇄ Palito',
+  'Segure a frente e olhe a retaguarda · X troca Jay ⇄ Palito':
+    'Hold the front and watch the rear · X swaps Jay ⇄ Palito',
+  'Ruínas profundas: eles avançam — granada, troque de cobertura!':
+    'Deep ruins: they advance — grenade, change cover!',
+  'Outro telhado: mire na diagonal · granada: troque de cobertura!':
+    'Another rooftop: aim diagonal · grenade: change cover!',
+  'Último beco: segure a frente e olhe a retaguarda · X troca Jay ⇄ Palito':
+    'Last alley: hold the front and watch the rear · X swaps Jay ⇄ Palito',
   'Trecho limpo. Avance → pelas ruínas, com o Prata atrás':
     'Stretch clear. Advance → through the ruins, Prata behind you',
   'Ruínas limpas. Avance →, o Dente está encurralado':
     'Ruins clear. Advance →, Dente is cornered',
+  'Retaguarda limpa. Avance → pelas ruínas profundas':
+    'Rear clear. Advance → through the deep ruins',
+  'Ruínas profundas limpas. Avance →, outro telhado à frente':
+    'Deep ruins clear. Advance →, another rooftop ahead',
+  'Telhado limpo. Avance →, o Dente está encurralado':
+    'Rooftop clear. Advance →, Dente is cornered',
   'Telhado! Resolvo na diagonal!':
     'Rooftop! I\'ll take him diagonal!',
   'Encurralando o Dente… mas olha a retaguarda, Jay!':
     'Cornering Dente… but watch the rear, Jay!',
+  'Eles não param de vir! Prata, atrás de mim!':
+    'They keep coming! Prata, behind me!',
+  'Outro telhado, Jay! Diagonal nele!':
+    'Another rooftop, Jay! Diagonal him!',
+  'Último beco. O Dente tá logo ali — retaguarda, Palito!':
+    'Last alley. Dente is right there — watch the rear, Palito!',
   'Estão vindo por trás! Jay, cobre a retaguarda!':
     'They are coming from behind! Jay, cover the rear!',
   'Corre. Pro beco, agora.': 'Run. To the alley, now.',

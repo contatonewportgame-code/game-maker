@@ -318,6 +318,7 @@ export interface Keys {
   down: boolean;
   space: boolean;
   shift: boolean;
-  z: boolean;
+  z: boolean; // rolamento das fases 1/2 (Shift/Z) — NÃO é mais o tiro da Fase 3
+  c?: boolean; // Fase 3: gatilho da Jay/Palito (Cris, 2026-12-21; troca é X)
   dive: boolean;
 }

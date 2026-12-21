@@ -5,8 +5,8 @@
 //
 //   direcional / analógico esquerdo = setas ←→↑↓
 //   ✕ (cruz, botão de baixo)        = Espaço (pulo / confirmar)
-//   □ (quadrado, esquerda)          = Z (atirar na Fase 3)
-//   △ (triângulo, topo)             = C (trocar Jay ⇄ Palito)
+//   □ (quadrado, esquerda)          = C (atirar na Fase 3; também Z, rolamento fases 1/2)
+//   △ (triângulo, topo)             = X (trocar Jay ⇄ Palito)
 //   ○ (bolinha, direita)            = ESC (voltar / pausar)
 //   L1 / R1                         = R (recarregar)
 //   Start                           = confirmar nos menus, pausa na corrida/Fase 2
@@ -41,11 +41,12 @@ export interface PadKeys {
   up: boolean;
   down: boolean;
   space: boolean; // ✕
-  z: boolean;     // □
+  z: boolean;     // □ (rolamento fases 1/2)
+  c: boolean;     // □ (tiro da Fase 3)
 }
 
 export const emptyPadKeys = (): PadKeys => ({
-  left: false, right: false, up: false, down: false, space: false, z: false,
+  left: false, right: false, up: false, down: false, space: false, z: false, c: false,
 });
 
 // Bordas (pressionou agora). Direções repetem segurando, como as setas do
@@ -57,7 +58,7 @@ export interface PadEdges {
   down: boolean;
   space: boolean; // ✕
   z: boolean;     // □
-  swap: boolean;  // △ = C
+  swap: boolean;  // △ = X
   esc: boolean;   // ○ = ESC
   reload: boolean; // L1/R1 = R
   start: boolean; // Start
@@ -103,7 +104,7 @@ function readOnePad(pad: PadLike, out: PadKeys, btn: Record<string, boolean>): v
   if (b(12)) out.up = true;
   if (b(13)) out.down = true;
   if (b(0)) out.space = true; // ✕
-  if (b(2)) out.z = true;     // □
+  if (b(2)) { out.z = true; out.c = true; } // □ atira (C) e rola nas fases 1/2 (Z)
   if (b(3)) btn.swap = true;  // △
   if (b(1)) btn.esc = true;   // ○
   if (b(4) || b(5)) btn.reload = true; // L1/R1
@@ -158,7 +159,7 @@ export class GamepadInput {
    * continuar andando, como a repetição da seta no teclado revive a tecla.
    */
   latch(): void {
-    this.latched = { ...emptyPadKeys(), space: this.prevKeys.space, z: this.prevKeys.z };
+    this.latched = { ...emptyPadKeys(), space: this.prevKeys.space, z: this.prevKeys.z, c: this.prevKeys.c };
     this.latchedBtn = { ...this.prevBtn };
   }
 
@@ -176,6 +177,7 @@ export class GamepadInput {
     for (const d of DIRS) if (!keys[d]) this.latched[d] = false;
     if (!keys.space) this.latched.space = false;
     if (!keys.z) this.latched.z = false;
+    if (!keys.c) this.latched.c = false;
     for (const name of Object.keys(this.latchedBtn)) {
       if (!btn[name]) delete this.latchedBtn[name];
     }
@@ -186,6 +188,7 @@ export class GamepadInput {
       down: keys.down && !this.latched.down,
       space: keys.space && !this.latched.space,
       z: keys.z && !this.latched.z,
+      c: keys.c && !this.latched.c,
     };
     const effBtn = (name: string) => !!btn[name] && !this.latchedBtn[name];
 
@@ -227,7 +230,7 @@ export class GamepadInput {
  * ao que o teclado estiver segurando. `prev` é o PadKeys do poll anterior.
  */
 export function applyPadKeys(keys: Keys, kb: PadKeys, prev: PadKeys, next: PadKeys): void {
-  const fields: Array<keyof PadKeys> = ['left', 'right', 'up', 'down', 'space', 'z'];
+  const fields: Array<keyof PadKeys> = ['left', 'right', 'up', 'down', 'space', 'z', 'c'];
   for (const f of fields) {
     if (next[f]) keys[f] = true;
     else if (prev[f]) keys[f] = kb[f];

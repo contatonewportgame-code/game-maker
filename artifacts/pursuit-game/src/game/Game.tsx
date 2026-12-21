@@ -833,7 +833,7 @@ const _puddleGradCache = new Map<number, CanvasGradient>();
 export default function Game() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const gsRef = useRef<GameState | null>(null);
-  const keysRef = useRef<Keys>({ left: false, right: false, up: false, down: false, space: false, shift: false, z: false, dive: false });
+  const keysRef = useRef<Keys>({ left: false, right: false, up: false, down: false, space: false, shift: false, z: false, c: false, dive: false });
   // Controle USB/gamepad: alimenta o mesmo keysRef e as mesmas bordas do
   // teclado. kbKeysRef espelha só o teclado, para soltar um botão do
   // controle (ou desconectar) não apagar uma tecla segurada no teclado.
@@ -870,7 +870,7 @@ export default function Game() {
   const zJustPressed = useRef(false);
   const gJustPressed = useRef(false);
   const rJustPressed = useRef(false);
-  const cJustPressed = useRef(false); // Fase 3: troca Jay ⇄ Palito
+  const swapJustPressedRef = useRef(false); // Fase 3: X troca Jay ⇄ Palito (C atira)
   const isRecordingRef = useRef(false);
   const playerRecordingBufferRef = useRef<Keys[]>([]);
   const playerRecordingStartPosRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
@@ -2121,7 +2121,7 @@ export default function Game() {
   const clearKeys = useCallback(() => {
     const k = keysRef.current;
     k.left = false; k.right = false; k.up = false; k.down = false;
-    k.space = false; k.shift = false; k.z = false; k.dive = false;
+    k.space = false; k.shift = false; k.z = false; k.c = false; k.dive = false;
     kbKeysRef.current = emptyPadKeys();
     padKeysRef.current = emptyPadKeys();
     // Botão do controle segurado através do reset só volta a agir depois
@@ -2347,8 +2347,8 @@ export default function Game() {
 
   // ── Fase 3 — O Peso do Gatilho ──────────────────────────────────────────
   // Acesso pela seleção do Modo História (Fase 3, aberta p/ teste como a
-  // Fase 2) e pelo atalho ?fase3=1 (&act=tiroteio|trecho2|trecho3|dente
-  // ao trecho; atos antigos do galpão caem no trecho 3). Sem ranking.
+  // Fase 2) e pelo atalho ?fase3=1 (&act=tiroteio|trecho2..trecho6|dente
+  // ao trecho; atos antigos do galpão caem no trecho final). Sem ranking.
   // Fase 1/fase 2/online intocados.
   const startFase3 = useCallback((act: string | null = null) => {
     const f3 = createFase3State();
@@ -3705,7 +3705,8 @@ export default function Game() {
         case 'KeyZ': k.z = down; kbKeysRef.current.z = down; if (down) zJustPressed.current = true; break;
         case 'KeyG': if (down) gJustPressed.current = true; break;
         case 'KeyR': if (down) rJustPressed.current = true; break;
-        case 'KeyC': if (down && !e.repeat) cJustPressed.current = true; break;
+        case 'KeyC': k.c = down; kbKeysRef.current.c = down; break; // Fase 3: C atira
+        case 'KeyX': if (down && !e.repeat) swapJustPressedRef.current = true; break; // Fase 3: X troca
         case 'ControlLeft': case 'ControlRight': case 'Tab':
           if (down) editorSpawnJustPressed.current = true;
           break;
@@ -3848,7 +3849,7 @@ export default function Game() {
     const onBlur = () => {
       const k = keysRef.current;
       k.left = false; k.right = false; k.up = false; k.down = false;
-      k.space = false; k.shift = false; k.z = false; k.dive = false;
+      k.space = false; k.shift = false; k.z = false; k.c = false; k.dive = false;
       kbKeysRef.current = emptyPadKeys();
       padKeysRef.current = emptyPadKeys();
       padInputRef.current.latch();
@@ -5945,8 +5946,8 @@ export default function Game() {
         spaceJustPressed.current = true;
         lastJumpPressTime.current = performance.now();
       }
-      if (edges.z) zJustPressed.current = true; // □ = Z
-      if (edges.swap) cJustPressed.current = true; // △ = C
+      if (edges.z) zJustPressed.current = true; // □ = C (tiro Fase 3) + Z (rolamento 1/2)
+      if (edges.swap) swapJustPressedRef.current = true; // △ = X
       if (edges.reload) rJustPressed.current = true; // L1/R1 = R
       if (edges.esc) escJustPressed.current = true; // ○ = ESC
       if (edges.start) {
@@ -7653,7 +7654,7 @@ export default function Game() {
             confirm: spaceJustPressed.current || enterJustPressed.current,
             esc: escJustPressed.current,
             reload: rJustPressed.current,
-            swap: cJustPressed.current,
+            swap: swapJustPressedRef.current,
             click: fase2ClickRef.current,
           }, dt / 1000);
           handleFase3Events(events);
@@ -7686,7 +7687,7 @@ export default function Game() {
         zJustPressed.current = false;
         gJustPressed.current = false;
         rJustPressed.current = false;
-        cJustPressed.current = false;
+        swapJustPressedRef.current = false;
         fase2ClickRef.current = null;
       } else if (gs.gamePhase === 'training') {
         // ── Sala de Treino ───────────────────────────────────────────────────
@@ -10419,7 +10420,7 @@ export default function Game() {
         navDownRef={pauseDownJustPressed}
         navLeftRef={raceLeftJustPressed}
         navRightRef={raceRightJustPressed}
-        swapJustPressed={cJustPressed}
+        swapJustPressed={swapJustPressedRef}
         onPausePress={() => {
           // Num submenu (corrida CPU, opções, online) o botão é VOLTAR.
           // Na gameplay faz o papel do ESC: pausa e retoma — exceto no
@@ -10692,7 +10693,7 @@ function MobileControls({
       )}</div>
       )}
 
-      {/* ── Botão ATIRAR (Fase 3: Z) — acima do PULAR ── */}
+      {/* ── Botão ATIRAR (Fase 3: C) — acima do PULAR ── */}
       {phase === 'fase3' && (
       <div
         style={{
@@ -10718,10 +10719,10 @@ function MobileControls({
         onPointerDown={(e) => {
           e.preventDefault();
           e.currentTarget.setPointerCapture(e.pointerId);
-          keysRef.current.z = true;
+          keysRef.current.c = true;
         }}
-        onPointerUp={(e) => { e.preventDefault(); keysRef.current.z = false; }}
-        onPointerCancel={(e) => { e.preventDefault(); keysRef.current.z = false; }}
+        onPointerUp={(e) => { e.preventDefault(); keysRef.current.c = false; }}
+        onPointerCancel={(e) => { e.preventDefault(); keysRef.current.c = false; }}
       >ATIRAR</div>
       )}
 

@@ -5971,18 +5971,20 @@ export function drawOptionsScreen(
   if (view === 'main') {
     ctx.fillStyle = 'rgba(232,200,122,0.85)';
     ctx.font = 'bold 10px monospace';
-    ctx.fillText(tr('C O N T R O L E S'), cx, panelY + 100);
+    ctx.fillText(tr('C O N T R O L E S'), cx, panelY + 92);
     ctx.fillStyle = 'rgba(219,240,255,0.9)';
     ctx.font = '12px monospace';
     // Mesmos nomes e comandos dos balões da sala de treino
-    ctx.fillText(tr('←→ = CORRER  |  ESPAÇO = PULO  |  ESPAÇO + ESPAÇO = SIDE FLIP'), cx, panelY + 122);
-    ctx.fillText(tr('→ + ↓ = ROLAMENTO  |  ↓ + ESPAÇO = DIVE ROLL / KONG VAULT'), cx, panelY + 142);
-    ctx.fillText(tr('→ + ESPAÇO = WALL RUN  |  ↑ ↓ = USAR ESCADA'), cx, panelY + 162);
-    ctx.fillText(tr('encoste no obstáculo + pulo = MONKEY'), cx, panelY + 182);
+    ctx.fillText(tr('←→ = CORRER  |  ESPAÇO = PULO  |  ESPAÇO + ESPAÇO = SIDE FLIP'), cx, panelY + 112);
+    ctx.fillText(tr('→ + ↓ = ROLAMENTO  |  ↓ + ESPAÇO = DIVE ROLL / KONG VAULT'), cx, panelY + 130);
+    ctx.fillText(tr('→ + ESPAÇO = WALL RUN  |  ↑ ↓ = USAR ESCADA'), cx, panelY + 148);
+    ctx.fillText(tr('encoste no obstáculo + pulo = MONKEY'), cx, panelY + 166);
+    // Fase 3 (Jay/Palito): C atira, X troca — pedido do Cris 2026-12-21
+    ctx.fillText(tr('FASE 3: C = ATIRAR  |  X = TROCAR JAY ⇄ PALITO  |  R = RECARREGAR'), cx, panelY + 184);
     // Controle USB (estilo PlayStation): mesmos comandos, nos símbolos dele
     ctx.fillStyle = 'rgba(232,200,122,0.95)';
     ctx.font = 'bold 11px monospace';
-    ctx.fillText(tr('🎮 ✕ PULO · □ ATIRAR · △ TROCAR · ○ VOLTAR · L1/R1 RECARREGAR'), cx, panelY + 204);
+    ctx.fillText(tr('🎮 ✕ PULO · □ ATIRAR · △ TROCAR · ○ VOLTAR · L1/R1 RECARREGAR'), cx, panelY + 202);
     blueBtn(getOptionsHitAreas().dronesBtn, tr('DRONES'), optionsFocus === 0);
     blueBtn(getOptionsHitAreas().musicBtn, tr('MÚSICA'), optionsFocus === 1);
   } else if (view === 'music') {
