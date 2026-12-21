@@ -18,6 +18,15 @@
 // das ruínas; 6–23) becos, granadas, flancos e 8 trechos de
 // TELHADO (escada de ferro p/ subir numa casa e ir pulando de
 // telhado em telhado, com rota pelo chão embaixo); 24) último
+// Palito SNIPER (Cris, 2026-12-21): 5 tiros de mira MANUAL (mouse
+// no PC, cursor arrastável no celular, analógico direito no
+// controle, ↑/↓ no teclado), cada tiro mata na hora; ao gastar o
+// 5º troca sozinho p/ a Jay e recarrega enquanto ela joga — e ela
+// só volta p/ ele depois de gastar os 12 tiros do pente dela.
+// Quem não está ativo SEGUE atrás como companheiro (Jay na
+// retaguarda mirando p/ trás, vigiando o lado oposto), pela trilha
+// do ativo: escada, vão de telhado e tudo — a troca nunca volta
+// lá atrás.
 // beco no CHÃO até encurralar o Dente (a cena é no chão, como
 // aprovada). Capangas reagem ao avanço do herói (escondem,
 // atiram logo ou recuam p/ a próxima cobertura, por arma).
@@ -90,6 +99,12 @@ export interface Fase3Input {
   reload: boolean;  // R (borda)
   swap: boolean;    // X / botão TROCAR (borda): alterna Jay ⇄ Palito
   click?: { x: number; y: number } | null; // clique/toque (caixas da intro)
+  // Mira manual do Palito (Cris, 2026-12-21): ponto em coordenadas
+  // do canvas (mouse no PC / cursor arrastável no celular), clique
+  // p/ atirar e analógico direito do controle movendo a mira.
+  aimPoint?: { x: number; y: number } | null;
+  aimFire?: boolean; // clique do mouse (borda)
+  aimStick?: { x: number; y: number } | null; // analógico direito (-1..1)
 }
 
 export type Fase3Action = 'none' | 'menu' | 'restart';
@@ -156,6 +171,7 @@ interface Bullet {
   // tiro manual da Jay (Metal Slug): voa reto na direção mirada,
   // sem limite de alcance — colide com quem cruzar o caminho
   manual?: boolean;
+  kill?: boolean; // tiro do rifle do Palito: mata na hora (Cris, 2026-12-21)
   vx?: number; vy?: number;
   ox?: number; // x da origem (a cobertura de quem atira não bloqueia)
   // tiro inimigo certeiro: quem era o alvo e como ele estava no
@@ -201,11 +217,11 @@ export const FASE3_SEGMENTS: Fase3Segment[] = (() => {
     21: 'telhado', 22: 'beco', 23: 'beco', 24: 'final',
   };
   const objetivos: Record<Fase3SegType, string> = {
-    beco: 'Beco das ruínas: avance de cobertura em cobertura · X troca Jay ⇄ Palito',
+    beco: 'Beco das ruínas: avance de cobertura em cobertura',
     granada: 'Eles avançam e jogam granada: troque de cobertura!',
-    flanco: 'Segure a frente e olhe a retaguarda · X troca Jay ⇄ Palito',
+    flanco: 'Segure a frente — quem segue atrás vigia a retaguarda',
     telhado: 'Escada ↑ sobe · pule de telhado em telhado (ou siga pelo chão) · ↓ na escada desce',
-    final: 'Último beco: segure a frente e olhe a retaguarda · X troca Jay ⇄ Palito',
+    final: 'Último beco: segure a frente e olhe a retaguarda',
   };
   const out: Fase3Segment[] = [];
   for (let seg = 6; seg <= 24; seg++) {
@@ -417,6 +433,15 @@ export interface Fase3State {
   rngState: number;
   endStats: { shots: number; hits: number; time: number };
   hits: number;
+  // Ciclo Jay ⇄ Palito sniper (Cris, 2026-12-21)
+  jayCycleShots: number; // tiros da Jay desde que entrou: 12 liberam o Palito
+  palitoReloadT: number; // recarga do Palito enquanto a Jay joga
+  autoSwapT: number;     // respiro após o 5º tiro antes da troca automática
+  aim: { x: number; y: number }; // mira do Palito (mundo)
+  aimPrevPoint: { x: number; y: number } | null; // cursor na tela (p/ medir firmeza)
+  aimSettle: number;     // tempo parado mirando (tremida firma)
+  advanceDir: 1 | -1;    // sentido do avanço (retaguarda = oposto)
+  heroTrail: { x: number; y: number; climb: boolean }[]; // trilha do ativo p/ o companheiro
 }
 
 function rng(s: Fase3State): number {
@@ -457,6 +482,9 @@ export function createFase3State(skipIntro = false): Fase3State {
     silenceT: 0, checkpoint: 'trecho1', rngState: 1234567, heroPrevX: 445, heroVelX: 0,
     endStats: { shots: 0, hits: 0, time: 0 }, hits: 0,
     introPage: 0,
+    jayCycleShots: 0, palitoReloadT: 0, autoSwapT: 0,
+    aim: { x: 800, y: GROUND_Y - 86 }, aimPrevPoint: null, aimSettle: 0, advanceDir: 1,
+    heroTrail: [],
   };
   s.dente.face = -1; s.capanga.face = -1;
   s.jay.mag = 12; s.jay.reserve = 36;
@@ -667,9 +695,9 @@ function spawnGenerated(s: Fase3State, seg: number): void {
 }
 
 const TRECHO_OBJETIVO: Record<number, string> = {
-  1: 'Jay: ←→ anda atirando (C) · ↑ cima · parado ↑+→ diagonal · ↓ abaixa e atira · Espaço pula · X Palito',
+  1: 'Jay: ←→ anda atirando (C) · ↑ cima/diagonal · ↓ abaixa · Espaço pula · gaste 12 p/ X Palito',
   2: 'Ruínas: telhado — mire na diagonal · granada: troque de cobertura!',
-  3: 'Segure a frente e olhe a retaguarda · X troca Jay ⇄ Palito',
+  3: 'Segure a frente — a retaguarda é vigiada por quem segue atrás',
   4: 'Ruínas profundas: eles avançam — granada, troque de cobertura!',
   5: 'Outro telhado: mire na diagonal · granada: troque de cobertura!',
 };
@@ -740,6 +768,10 @@ function setupTrecho(s: Fase3State, seg: Seg): void {
     s.camera.x = B - 240;
   }
   s.jay.climbing = false; s.palito.climbing = false;
+  s.jayCycleShots = 0; s.palitoReloadT = 0; s.autoSwapT = 0;
+  s.aimSettle = 0; s.advanceDir = 1;
+  s.aim = { x: s.palito.x + 520, y: s.palito.feetY - 86 };
+  s.heroTrail = [{ x: s.jay.x, y: s.jay.feetY, climb: false }];
   s.heroPrevX = s.jay.x; s.heroVelX = 0;
   spawnTrecho(s, seg);
   s.objective = trechoObjetivo(seg);
@@ -768,7 +800,7 @@ function advanceTrecho(s: Fase3State, seg: number): void {
     s.flankWarned = false; s.flankTimer = 0; s.flankSpawned = false;
   }
   spawnTrecho(s, seg);
-  s.objective = trechoObjetivo(seg);
+  s.objective = s.activeHero === 'palito' ? PALITO_OBJETIVO : trechoObjetivo(seg);
   const d = segmentDef(seg);
   if (seg === 2) say(s, 'Jay', 'Telhado! Resolvo na diagonal!', 3.2);
   else if (seg === 3) say(s, 'Palito', 'Encurralando o Dente… mas olha a retaguarda, Jay!', 3);
@@ -949,8 +981,9 @@ const INTRO_TEXT: { title: string; lines: string[] }[] = [
       'Jay e Palito atiram. O Prata, atrás da cobertura,',
       'nunca matou ninguém — e a mão dele treme.',
       '',
-      'Sobreviva ao beco. Jay anda atirando (C), mira',
-      'p/ cima e na diagonal; X troca p/ o rifle do Palito.',
+      'Sobreviva ao beco. Jay anda atirando (C); gastando',
+      'os 12 do pente, X chama o Palito: 5 tiros de rifle,',
+      'mira no mouse, cada um derruba um.',
     ],
   },
 ];
@@ -966,7 +999,7 @@ function updateIntro(s: Fase3State, input: Fase3Input): void {
     if (s.introPage >= INTRO_PAGES) {
       setAct(s, 'tiroteio');
       s.triggerHeld = true;
-      say(s, 'Jay', 'Prata, fica atrás de mim e não levanta! Palito, o rifle cobre longe!', 3.4);
+      say(s, 'Jay', 'Prata, fica atrás de mim e não levanta! Palito, retaguarda!', 3.4);
     }
   }
 }
@@ -1108,7 +1141,10 @@ function syncAmmoHud(s: Fase3State, p: Actor): void {
   s.reserve = p.reserve ?? 0;
 }
 
-// Recarga comum (munição própria de cada herói; R recarrega)
+const PALITO_OBJETIVO = 'Palito sniper: mouse/cursor mira · clique ou C atira (5 tiros, mata na hora) · ↓ deitado · X Jay';
+
+// Recarga da Jay (R ou pente vazio). O Palito NÃO recarrega na mão:
+// ele recarrega enquanto a Jay joga (ciclo do Cris, 2026-12-21).
 function updateReload(
   s: Fase3State, input: Fase3Input, dt: number, events: Fase3Event[], p: Actor,
 ): void {
@@ -1116,6 +1152,7 @@ function updateReload(
   p.mag = p.mag ?? prof.magSize;
   p.reserve = p.reserve ?? 24;
   s.shotCooldown = Math.max(0, s.shotCooldown - dt);
+  if (p.kind === 'palito') return;
   if (s.reloading > 0) {
     s.reloading -= dt;
     if (s.reloading <= 0) {
@@ -1139,8 +1176,7 @@ function tryFire(
     events.push('empty');
     if ((p.reserve ?? 0) <= 0) {
       p.reserve = 12;
-      if (p.kind === 'jay') say(s, 'Palito', 'Jay! Carregador! Não desperdiça!', 2.4);
-      else say(s, 'Jay', 'Eco! Munição! Faz valer o rifle!', 2.4);
+      say(s, 'Palito', 'Jay! Carregador! Não desperdiça!', 2.4);
     }
     s.reloading = prof.reloadTime;
     events.push('reload');
@@ -1162,6 +1198,7 @@ function jayShoot(s: Fase3State, events: Fase3Event[], p: Actor): void {
     : aim === 'diag' ? -Math.SQRT1_2 : 0;
   p.mag = (p.mag ?? prof.magSize) - 1;
   s.shotsFired += 1;
+  s.jayCycleShots += 1; // gastar os 12 libera o Palito (Cris, 2026-12-21)
   s.shotCooldown = prof.cooldown;
   p.muzzle = 90;
   events.push('jayShot');
@@ -1368,8 +1405,53 @@ function updateJayCombat(
   syncAmmoHud(s, p);
 }
 
-// Palito: esquema de sempre (lento, rifle longe, deitado atira).
-// Só o gatilho acompanha o da Jay: C atira, Espaço não atira.
+// ── Palito SNIPER (Cris, 2026-12-21) ───────────────────────────────
+// 5 tiros, mira MANUAL (mouse no PC, cursor arrastável no celular,
+// analógico direito no controle, ↑/↓ no teclado), cada tiro mata
+// na hora. Atira parado ou deitado (↓) — andando não atira.
+// Tremida leve da mira que firma após ~0,5s parado mirando.
+// Ao gastar o 5º tiro, troca sozinho p/ a Jay e recarrega
+// enquanto ela joga; ela só volta p/ ele gastando os 12 dela.
+export function palitoSwayAmp(s: Fase3State): number {
+  return 15 * Math.exp(-s.aimSettle * 4) + 1.5;
+}
+export function palitoAimPoint(s: Fase3State): { x: number; y: number } {
+  const amp = palitoSwayAmp(s);
+  return {
+    x: s.aim.x + Math.sin(s.time * 2.7) * amp,
+    y: s.aim.y + Math.cos(s.time * 3.4) * amp * 0.7,
+  };
+}
+function palitoShoot(s: Fase3State, events: Fase3Event[], p: Actor): void {
+  const prof = HERO_PROFILE.palito;
+  const aim = palitoAimPoint(s);
+  p.face = aim.x >= p.x ? 1 : -1;
+  if (p.pose !== 'prone') p.pose = 'aim';
+  p.mag = (p.mag ?? prof.magSize) - 1;
+  s.shotsFired += 1;
+  s.shotCooldown = prof.cooldown; // ferrolho: cadência lenta
+  s.aimSettle = 0; // o recuo desfirma a mira
+  p.muzzle = 110;
+  events.push('shot');
+  const m = muzzleOf(p);
+  const dx = aim.x - m.x;
+  const dy = aim.y - m.y;
+  const len = Math.max(1, Math.hypot(dx, dy));
+  const speed = 1650; // projétil rápido, mas visível: acerta antes da queda
+  s.bullets.push({
+    x: m.x, y: m.y, tx: m.x + (dx / len) * 10000, ty: m.y + (dy / len) * 10000,
+    speed, from: 'palito', enemyId: -1, hitPlayer: false,
+    manual: true, kill: true, vx: (dx / len) * speed, vy: (dy / len) * speed,
+    ox: p.x,
+  });
+  syncAmmoHud(s, p);
+  if ((p.mag ?? 0) <= 0) {
+    // gastou os 5: respiro p/ ver o tombo e troca sozinho p/ a Jay
+    s.autoSwapT = 0.55;
+    say(s, 'Palito', 'Recarregando! Cobre aí, Jay!', 2.6);
+  }
+}
+
 function updatePalitoCombat(
   s: Fase3State, input: Fase3Input, dt: number, events: Fase3Event[], p: Actor, maxX: number,
 ): void {
@@ -1377,11 +1459,12 @@ function updatePalitoCombat(
   const k = input.keys;
   const crouching = k.down;
   const dir = (k.right ? 1 : 0) - (k.left ? 1 : 0);
-  updateReload(s, input, dt, events, p);
+  updateReload(s, input, dt, events, p); // só o cooldown; recarga é no ciclo
   // escada dos telhados: o Palito também sobe/desce (mais lento)
   if (updateClimb(p, input, dt)) {
     p.prevDown = k.down; p.prevUp = k.up; p.prevSpace = k.space;
     s.triggerHeld = !!k.c;
+    s.aimSettle = 0;
     syncAmmoHud(s, p);
     return;
   }
@@ -1389,7 +1472,8 @@ function updatePalitoCombat(
   const grounded = p.feetY >= support - 0.5 && (p.vy ?? 0) >= 0;
   if (!grounded) {
     // no ar (pulou o vão entre telhados ou caiu da laje): mesma
-    // gravidade da Jay, controle horizontal na velocidade dele
+    // gravidade da Jay, controle horizontal na velocidade dele.
+    // No ar não atira — sniper atira parado ou deitado.
     const prevFeet = p.feetY;
     p.vy = Math.min(18 * 60, (p.vy ?? 0) + JAY_GRAVITY * dt);
     p.feetY += (p.vy ?? 0) * dt;
@@ -1399,7 +1483,7 @@ function updatePalitoCombat(
       p.anim += dt * prof.speed * 0.041;
     }
     p.pose = 'jump';
-    if (k.c) tryFire(s, events, p, () => playerShoot(s, events, p));
+    s.aimSettle = 0;
     const landY = (p.vy ?? 0) > 0
       ? Math.min(GROUND_Y, ...FASE3_PLATFORMS
         .filter((pl) => p.x >= pl.x - 4 && p.x <= pl.x + pl.w + 4
@@ -1422,24 +1506,68 @@ function updatePalitoCombat(
     p.vy = JAY_JUMP_VY;
     p.feetY += p.vy * dt;
     p.pose = 'jump';
-    if (k.c) tryFire(s, events, p, () => playerShoot(s, events, p));
+    s.aimSettle = 0;
     p.prevDown = k.down; p.prevUp = k.up; p.prevSpace = k.space;
     s.triggerHeld = !!k.c;
     syncAmmoHud(s, p);
     return;
   }
+
+  // ── Mira manual ──
+  const prevAim = { ...s.aim };
+  let cursorSpeed: number | null = null;
+  if (input.aimPoint) {
+    // mouse (PC) / cursor arrastável (celular): ponto do canvas → mundo.
+    // Firmeza mede o cursor NA TELA: câmera deslizando com o cursor
+    // parado não desfirma a mira.
+    if (s.aimPrevPoint && dt > 0) {
+      cursorSpeed = Math.hypot(
+        input.aimPoint.x - s.aimPrevPoint.x,
+        input.aimPoint.y - s.aimPrevPoint.y) / dt;
+    }
+    s.aimPrevPoint = { ...input.aimPoint };
+    s.aim.x = s.camera.x + input.aimPoint.x;
+    s.aim.y = input.aimPoint.y;
+  } else if (input.aimStick
+    && Math.hypot(input.aimStick.x, input.aimStick.y) > 0.22) {
+    // analógico direito do controle move a mira
+    s.aim.x += input.aimStick.x * 780 * dt;
+    s.aim.y += input.aimStick.y * 780 * dt;
+    s.aim.x = Math.max(s.camera.x - 60, Math.min(s.camera.x + CANVAS_W + 60, s.aim.x));
+    s.aim.y = Math.max(16, Math.min(GROUND_Y + 12, s.aim.y));
+  } else if (dir === 0) {
+    // só teclado: ↑/↓ sobem/descem a mira à frente dele (↓ também deita)
+    if (k.up) s.aim.y -= 430 * dt;
+    if (k.down) s.aim.y += 430 * dt;
+    const aheadX = p.x + p.face * 520;
+    s.aim.x += Math.max(-900 * dt, Math.min(900 * dt, aheadX - s.aim.x));
+    s.aim.y = Math.max(p.feetY - 340, Math.min(p.feetY + 4, s.aim.y));
+  }
+  const aimSpeed = cursorSpeed ?? (dt > 0
+    ? Math.hypot(s.aim.x - prevAim.x, s.aim.y - prevAim.y) / dt : 0);
+
   if (dir !== 0) {
+    // andando (ou rastejando deitado) não atira
     p.face = dir as 1 | -1;
     p.x = Math.max(WORLD_MIN, Math.min(maxX, p.x + dir * (crouching ? prof.crouchSpeed : prof.speed) * dt));
     p.pose = crouching ? 'prone' : 'run';
     p.anim += dt * (crouching ? prof.crouchSpeed : prof.speed) * 0.041;
-  } else if (crouching) {
-    p.pose = 'prone';
+    s.aimSettle = 0;
+    if (!input.aimPoint && !input.aimStick) {
+      s.aim.x = p.x + p.face * 520;
+      s.aim.y = p.feetY - 86;
+    }
   } else {
-    p.pose = s.shotCooldown > 0.12 ? 'aim' : 'stand';
+    p.face = s.aim.x >= p.x ? 1 : -1;
+    p.pose = crouching ? 'prone' : 'aim';
+    // parado mirando: a tremida firma; mexer a mira rápido desfirma
+    if (aimSpeed < 260) s.aimSettle = Math.min(1.2, s.aimSettle + dt);
+    else s.aimSettle = Math.max(0, s.aimSettle - dt * 2.5);
+    const trigger = !!k.c || !!input.aimFire;
+    if (trigger && s.shotCooldown <= 0 && (p.mag ?? 0) > 0 && s.autoSwapT <= 0) {
+      palitoShoot(s, events, p);
+    }
   }
-  if (!crouching && dir === 0 && k.up) p.pose = 'aim';
-  if (k.c) tryFire(s, events, p, () => playerShoot(s, events, p));
   p.prevDown = k.down; p.prevUp = k.up; p.prevSpace = k.space;
   s.triggerHeld = !!k.c;
   syncAmmoHud(s, p);
@@ -1452,61 +1580,252 @@ function updateHeroCombat(
   else updatePalitoCombat(s, input, dt, events, p, maxX);
 }
 
+
+// ── Troca Jay ⇄ Palito e companheiro de retaguarda ─────────────────
+// Ciclo do Cris (2026-12-21): Palito tem 5 tiros; ao gastar o 5º
+// troca sozinho p/ a Jay e recarrega enquanto ela joga. A Jay só
+// volta p/ ele depois de gastar os 12 tiros do pente dela (gastar
+// no vazio conta). Quem não está ativo SEGUE atrás como
+// companheiro — Jay um pouco mais distante, na retaguarda, mirando
+// p/ trás vigiando o lado oposto; Palito recarregando — pela
+// TRILHA do ativo (escada e vão de telhado inclusos), então a
+// troca nunca volta lá atrás.
+function doSwap(s: Fase3State, input: Fase3Input, events: Fase3Event[], auto = false): void {
+  const out = activeActor(s);
+  out.face = s.advanceDir;
+  if (out.kind === 'jay') { out.rollT = 0; out.diag = false; }
+  s.activeHero = s.activeHero === 'jay' ? 'palito' : 'jay';
+  const inc = activeActor(s);
+  if (inc.kind === 'jay') {
+    resetJayMotion(inc);
+    inc.pose = input.keys.down ? 'crouch' : 'stand';
+    s.jayCycleShots = 0; // novo ciclo: gastar 12 p/ chamar o Palito
+    s.palitoReloadT = 0;
+  } else {
+    inc.pose = input.keys.down ? 'prone' : 'aim';
+    s.aim = { x: inc.x + inc.face * 520, y: inc.feetY - 86 };
+    s.aimSettle = 0;
+  }
+  s.reloading = 0;
+  s.shotCooldown = Math.max(s.shotCooldown, 0.18);
+  s.triggerHeld = true; // o toque da troca não vira tiro
+  s.heroTrail = [{ x: inc.x, y: inc.feetY, climb: !!inc.climbing }];
+  syncAmmoHud(s, inc);
+  events.push('swap');
+  s.objective = inc.kind === 'jay' ? trechoObjetivo(s.segment) : PALITO_OBJETIVO;
+  s.heroPrevX = inc.x; s.heroVelX = 0;
+  if (!auto) {
+    say(s, inc.kind === 'jay' ? 'Jay' : 'Palito',
+      inc.kind === 'jay' ? 'Comigo! Perto e rápido!' : 'Eco na mira… um tiro, um tombo.', 1.8);
+  }
+}
+
+function sampleTrail(s: Fase3State): void {
+  const a = activeActor(s);
+  const last = s.heroTrail[s.heroTrail.length - 1];
+  if (!last) {
+    s.heroTrail.push({ x: a.x, y: a.feetY, climb: !!a.climbing });
+    return;
+  }
+  if (Math.hypot(a.x - last.x, a.feetY - last.y) > 34 || !!a.climbing !== last.climb) {
+    s.heroTrail.push({ x: a.x, y: a.feetY, climb: !!a.climbing });
+    if (s.heroTrail.length > 500) s.heroTrail.splice(0, s.heroTrail.length - 500);
+  }
+}
+
+// Ponto da trilha a `offset` px atrás do ativo (comprimento de arco);
+// trilha curta extrapola p/ trás no sentido contrário ao avanço.
+function trailTarget(s: Fase3State, offset: number): { x: number; y: number; climb: boolean } {
+  const trail = s.heroTrail;
+  if (trail.length === 0) {
+    const a = activeActor(s);
+    return { x: a.x - s.advanceDir * offset, y: a.feetY, climb: false };
+  }
+  let acc = 0;
+  for (let i = trail.length - 1; i > 0; i--) {
+    const a = trail[i];
+    const b = trail[i - 1];
+    const segLen = Math.hypot(a.x - b.x, a.y - b.y);
+    if (acc + segLen >= offset) {
+      const k = segLen > 0 ? (offset - acc) / segLen : 0;
+      return {
+        x: a.x + (b.x - a.x) * k,
+        y: a.y + (b.y - a.y) * k,
+        climb: a.climb || b.climb,
+      };
+    }
+    acc += segLen;
+  }
+  const first = trail[0];
+  return { x: first.x - s.advanceDir * (offset - acc), y: first.y, climb: first.climb };
+}
+
+// Companheiro inativo: segue a trilha do ativo com física de
+// verdade — corre (pernas casadas), sobe escada, pula vão de
+// telhado, pousa com gravidade. Assentado, a Jay mira p/ a
+// retaguarda vigiando o lado oposto; o Palito recarrega agachado.
+// Nunca atira sozinho (o pente só gasta com o jogador) e nunca
+// toma a frente do ativo.
+function updateCompanionFollow(s: Fase3State, dt: number): void {
+  const active = activeActor(s);
+  const c = s.activeHero === 'jay' ? s.palito : s.jay;
+  const offset = c.kind === 'jay' ? 245 : 300;
+  const target = trailTarget(s, offset);
+  const baseSpeed = c.kind === 'jay' ? 288 : 258;
+  const distT = Math.hypot(target.x - c.x, target.y - c.feetY);
+  // longe demais: alcança correndo mais (sem teleporte visível)
+  const speed = distT > 520 ? Math.min(1150, baseSpeed + (distT - 520) * 1.35) : baseSpeed;
+
+  if (c.climbing) {
+    const lad = ladderAt(c.x);
+    if (!lad) { c.climbing = false; }
+    else {
+      c.x += Math.max(-160 * dt, Math.min(160 * dt, lad.x - c.x));
+      const dy = target.y - c.feetY;
+      c.feetY += Math.max(-175 * dt, Math.min(175 * dt, dy));
+      c.pose = 'climb';
+      c.face = 1;
+      if (Math.abs(dy) > 2) c.anim += dt * 16;
+      if (c.feetY <= lad.topY + 1 && target.y <= lad.topY + 4) {
+        c.feetY = lad.topY; c.climbing = false; c.pose = 'stand';
+      } else if (c.feetY >= GROUND_Y - 1 && target.y >= GROUND_Y - 4) {
+        c.feetY = GROUND_Y; c.climbing = false; c.pose = 'stand';
+      }
+      return;
+    }
+  }
+
+  const support = supportY(c.x, c.feetY);
+  const grounded = c.feetY >= support - 0.5 && (c.vy ?? 0) >= 0;
+  if (!grounded) {
+    const prevFeet = c.feetY;
+    c.vy = Math.min(18 * 60, (c.vy ?? 0) + JAY_GRAVITY * dt);
+    c.feetY += (c.vy ?? 0) * dt;
+    const dx = target.x - c.x;
+    if (Math.abs(dx) > 6) {
+      c.face = dx > 0 ? 1 : -1;
+      const airSpeed = Math.max(speed, Math.min(430, Math.abs(dx) * 1.6));
+      c.x += Math.sign(dx) * Math.min(Math.abs(dx), airSpeed * dt);
+      c.anim += dt * airSpeed * 0.041;
+    }
+    c.pose = 'jump';
+    const landY = (c.vy ?? 0) > 0
+      ? Math.min(GROUND_Y, ...FASE3_PLATFORMS
+        .filter((pl) => c.x >= pl.x - 4 && c.x <= pl.x + pl.w + 4
+          && prevFeet <= pl.y + 2 && c.feetY >= pl.y)
+        .map((pl) => pl.y), GROUND_Y)
+      : GROUND_Y;
+    if ((c.vy ?? 0) > 0 && c.feetY >= landY) {
+      c.feetY = landY; c.vy = 0; c.pose = 'stand';
+    }
+    return;
+  }
+  c.feetY = support;
+  c.vy = 0;
+
+  const dx = target.x - c.x;
+  const dy = target.y - c.feetY;
+  const lad = ladderAt(c.x);
+  // subir/descer atrás do ativo quando a trilha muda de nível na escada
+  if (lad && Math.abs(c.x - lad.x) <= 34
+    && ((dy < -42 && c.feetY > lad.topY + 4)
+      || (dy > 42 && c.feetY <= lad.topY + 6 && c.feetY < GROUND_Y - 4))) {
+    c.climbing = true;
+    c.x = lad.x;
+    c.pose = 'climb';
+    c.face = 1;
+    return;
+  }
+
+  if (Math.abs(dx) > 20 || Math.abs(dy) > 56) {
+    // correndo atrás pela trilha; se o nível muda sem escada aqui,
+    // mira a escada mais próxima do caminho
+    let tx = target.x;
+    if (Math.abs(dy) > 56) {
+      const near = FASE3_LADDERS
+        .filter((l) => Math.abs(l.x - c.x) < 420
+          && (dy < 0 ? c.feetY > l.topY + 4 : c.feetY <= l.topY + 6))
+        .sort((a, b) => Math.abs(a.x - c.x) - Math.abs(b.x - c.x))[0];
+      if (near && Math.abs(near.x - c.x) > 20) tx = near.x;
+    }
+    const dirX = Math.sign(tx - c.x) || s.advanceDir;
+    c.face = dirX as 1 | -1;
+    let nx = c.x + dirX * Math.min(Math.abs(tx - c.x), speed * dt);
+    // nunca toma a frente do ativo no mesmo nível
+    if (Math.abs(c.feetY - active.feetY) < 60) {
+      if (s.advanceDir > 0) nx = Math.min(nx, active.x - 58);
+      else nx = Math.max(nx, active.x + 58);
+    }
+    // vão de telhado / salto p/ nível acima sem escada: pula
+    const aheadSupport = supportY(c.x + dirX * 48, c.feetY);
+    const gapAhead = aheadSupport > c.feetY + 34 && Math.abs(dx) > 70;
+    if (gapAhead || (dy < -58 && Math.abs(dx) < 150 && !lad)) {
+      c.vy = JAY_JUMP_VY;
+      c.feetY += c.vy * dt;
+      c.pose = 'jump';
+    } else {
+      c.pose = 'run';
+    }
+    c.x = Math.max(WORLD_MIN, Math.min(WORLD_MAX - 40, nx));
+    c.anim += dt * speed * 0.041; // pernas casadas com o chão
+    return;
+  }
+
+  // Assentado na retaguarda
+  if (c.kind === 'jay') {
+    // vigiando o lado oposto ao avanço, mirando p/ trás
+    c.face = (s.advanceDir > 0 ? -1 : 1) as 1 | -1;
+    const inCover = activeCovers(s).some((cv) =>
+      Math.abs((cv.y ?? GROUND_Y) - c.feetY) < 3 && c.x >= cv.x && c.x <= cv.x + cv.w);
+    c.pose = inCover ? 'aimCrouch' : 'aim';
+    c.anim += dt * 8;
+  } else {
+    // Palito recarregando atrás, agachado na cobertura
+    c.face = s.advanceDir;
+    c.pose = 'crouch';
+    c.anim += dt * 10;
+  }
+}
+
 function updateTiroteio(s: Fase3State, input: Fase3Input, dt: number, events: Fase3Event[]): void {
   s.tiroteioT += dt;
 
-  // Troca Jay ⇄ Palito a qualquer momento (X / botão TROCAR).
-  // Quem sai fica protegido onde foi deixado e NÃO atira sozinho —
-  // a troca tem que importar.
-  if (input.swap) {
-    const out = activeActor(s);
-    if (!out.climbing && out.feetY >= supportY(out.x, out.feetY) - 0.5) {
-      out.pose = out.kind === 'palito' ? 'prone' : 'aimCrouch';
+  // Troca automática: Palito gastou os 5 tiros → Jay entra e ele
+  // recarrega enquanto ela joga (Cris, 2026-12-21)
+  if (s.autoSwapT > 0) {
+    s.autoSwapT -= dt;
+    if (s.autoSwapT <= 0 && s.activeHero === 'palito') doSwap(s, input, events, true);
+  }
+  // Troca manual (X / TROCAR): Palito→Jay a qualquer momento;
+  // Jay→Palito só depois de gastar os 12 do pente (gastar no
+  // vazio conta) e com o rifle já recarregado.
+  if (input.swap && s.autoSwapT <= 0) {
+    if (s.activeHero === 'jay' && s.jayCycleShots < 12) {
+      say(s, 'Jay', 'Gasta o pente todo primeiro!', 1.8);
+      events.push('empty');
+    } else if (s.activeHero === 'jay' && (s.palito.mag ?? 0) <= 0) {
+      say(s, 'Palito', 'Ainda recarregando, Jay!', 1.8);
+      events.push('empty');
+    } else {
+      doSwap(s, input, events);
     }
-    out.face = 1;
-    if (out.kind === 'jay') { out.rollT = 0; out.diag = false; }
-    s.activeHero = s.activeHero === 'jay' ? 'palito' : 'jay';
-    const inc = activeActor(s);
-    inc.pose = input.keys.down ? (inc.kind === 'palito' ? 'prone' : 'crouch') : 'stand';
-    if (inc.kind === 'jay') resetJayMotion(inc);
-    s.reloading = 0;
-    s.shotCooldown = Math.max(s.shotCooldown, 0.18);
-    s.triggerHeld = true; // o toque da troca não vira tiro
-    syncAmmoHud(s, inc);
-    events.push('swap');
-    s.objective = inc.kind === 'jay'
-      ? trechoObjetivo(s.segment)
-      : 'Palito: rifle longe e lento · ↓ deitado atira · X troca p/ Jay';
-    s.heroPrevX = inc.x; s.heroVelX = 0;
-    say(s, inc.kind === 'jay' ? 'Jay' : 'Palito',
-      inc.kind === 'jay' ? 'Comigo! Perto e rápido!' : 'Eco na mira… longe, mas certeiro.', 1.8);
   }
   const p = activeActor(s);
   const inactive = s.activeHero === 'jay' ? s.palito : s.jay;
-  // Quem ficou atrás: na escada desce até um apoio, no ar pousa com
-  // gravidade na laje/rua, e no apoio fica protegido onde foi
-  // deixado (telhado inclusive — não cai p/ a rua sozinho)
-  if (inactive.climbing) {
-    const lad = ladderAt(inactive.x);
-    inactive.feetY += 155 * dt;
-    inactive.pose = 'climb';
-    if (!lad || inactive.feetY >= GROUND_Y) {
-      inactive.feetY = GROUND_Y; inactive.climbing = false;
+  // Palito recarrega enquanto a Jay joga
+  if (s.activeHero === 'jay' && (s.palito.mag ?? 0) < HERO_PROFILE.palito.magSize) {
+    s.palitoReloadT += dt;
+    if (s.palitoReloadT >= 2.2) {
+      s.palito.mag = HERO_PROFILE.palito.magSize;
+      s.palitoReloadT = 0;
+      events.push('reload');
     }
-  } else if (inactive.feetY < supportY(inactive.x, inactive.feetY) - 0.5) {
-    const sup = supportY(inactive.x, inactive.feetY);
-    inactive.vy = Math.min(18 * 60, (inactive.vy ?? 0) + JAY_GRAVITY * dt);
-    inactive.feetY = Math.min(sup, inactive.feetY + (inactive.vy ?? 0) * dt);
-    inactive.pose = 'jump';
-    if (inactive.feetY >= sup) {
-      inactive.vy = 0;
-      inactive.pose = inactive.kind === 'palito' ? 'prone' : 'aimCrouch';
-    }
-  } else {
-    inactive.pose = inactive.kind === 'palito' ? 'prone' : 'aimCrouch';
   }
-  // quem ficou atrás vigia a retaguarda nos trechos de flanco
-  inactive.face = isFlankSeg(s.segment) && s.flankSpawned && inactive.x < p.x ? -1 : 1;
+  // sentido do avanço (retaguarda é o lado oposto)
+  if (s.heroVelX > 40) s.advanceDir = 1;
+  else if (s.heroVelX < -40) s.advanceDir = -1;
+  sampleTrail(s);
+  updateCompanionFollow(s, dt);
 
   // Limite de avanço é só o fim de cada trecho (checkpoint seguinte /
   // cena do Dente): nenhum encontro trava o beco. A Jay atravessa a
@@ -1627,6 +1946,18 @@ function updatePrataFollow(s: Fase3State, dt: number): void {
     if (cx <= limit) target = cx;
   }
   target = Math.max(180, target);
+  // ordem legível na retaguarda: não senta na mesma cobertura do
+  // companheiro inativo — recua p/ a cobertura anterior se colidir
+  const companion = s.activeHero === 'jay' ? s.palito : s.jay;
+  if (Math.abs(target - companion.x) < 84 && s.segment !== 24) {
+    let alt = target;
+    for (const c of FASE3_COVERS) {
+      if ((c.y ?? GROUND_Y) !== GROUND_Y) continue;
+      const cx = c.x + c.w / 2;
+      if (cx < target - 60 && Math.abs(cx - companion.x) >= 84) alt = cx;
+    }
+    target = Math.max(180, alt);
+  }
   // arena final limpa (Cris, 2026-12-21): sem bloco em 7520, a
   // última cobertura é a mureta (7400) e o Prata avança até o ponto
   // limpo da cena (7580) conforme a frente avança — visível, sem
@@ -1649,46 +1980,6 @@ function updatePrataFollow(s: Fase3State, dt: number): void {
   }
 }
 
-function playerShoot(s: Fase3State, events: Fase3Event[], p: Actor): void {
-  const prof = HERO_PROFILE.palito; // só o Palito usa este esquema
-  // alvo: inimigo vivo mais próximo dentro do alcance da arma
-  const inRange = s.enemies.filter((e) => e.phase !== 'dead' && Math.abs(e.x - p.x) <= prof.range);
-  if (inRange.length === 0) {
-    say(s, '', 'Nenhum alvo à vista — avance entre as coberturas (→).', 1.6);
-    return;
-  }
-  // alvo exposto primeiro: em pé atrás da cobertura toma tiro;
-  // agachado atrás dela está protegido (Cris, 2026-12-21)
-  const exposed = inRange.filter((e) => !coverProtects(s, p.x, e, p.feetY));
-  if (exposed.length === 0) {
-    say(s, '', 'Atrás da cobertura — espera ele levantar!', 1.6);
-    return;
-  }
-  exposed.sort((a, b) => Math.abs(a.x - p.x) - Math.abs(b.x - p.x));
-  const target = exposed[0];
-  p.face = target.x >= p.x ? 1 : -1;
-  if (p.pose !== 'prone') p.pose = 'aim';
-  p.mag = (p.mag ?? prof.magSize) - 1;
-  // estatísticas só de Jay+Palito (o Prata não atira no tiroteio;
-  // o tiro dele no Dente é cena e não entra na conta)
-  if (p.kind === 'jay' || p.kind === 'palito') s.shotsFired += 1;
-  s.shotCooldown = prof.cooldown;
-  p.muzzle = 90;
-  events.push(p.kind === 'jay' ? 'jayShot' : 'shot');
-  const m = muzzleOf(p);
-  const chest = chestOf(target);
-  // mira firme do Palito;
-  // alvo agachado longe às vezes escapa do primeiro tiro do rifle
-  const dist = Math.abs(target.x - p.x);
-  const missChance = p.kind === 'palito' && dist > 820 && target.phase === 'hide' ? 0.3 : 0;
-  if (rng(s) < missChance) {
-    fireBullet(s, p.kind as Bullet['from'], m.x, m.y, target.x - 46, target.feetY - 58, -1);
-  } else {
-    fireBullet(s, p.kind as Bullet['from'], m.x, m.y, chest.x, chest.y, target.id);
-  }
-  syncAmmoHud(s, p);
-}
-
 // IA reativa (Cris, 2026-12-21): o capanga percebe o herói ativo
 // CORRENDO na direção dele (velocidade + distância + nível) ou
 // atirando nele, e reage pela arma, com atraso humano:
@@ -1700,7 +1991,7 @@ function enemyPerceives(s: Fase3State, e: Enemy, target: Actor): boolean {
   const dist = Math.abs(dx);
   if (dist > 640 || Math.abs(e.feetY - target.feetY) > 260) return false;
   const approaching = Math.sign(s.heroVelX) === Math.sign(dx) && Math.abs(s.heroVelX) > 120;
-  const underFire = target.kind === 'jay' && target.muzzle > 0
+  const underFire = target.muzzle > 0
     && Math.sign(target.face) === Math.sign(dx) && dist < 760;
   return approaching || underFire;
 }
@@ -2114,9 +2405,9 @@ function segRectT(
   return ok ? t0 : null;
 }
 
-function hitEnemy(s: Fase3State, e: Enemy, events: Fase3Event[], from: Bullet['from']): void {
+function hitEnemy(s: Fase3State, e: Enemy, events: Fase3Event[], from: Bullet['from'], kill = false): void {
   if (e.phase === 'dead') return;
-  e.hp -= 1;
+  e.hp = kill ? 0 : e.hp - 1; // rifle do Palito mata na hora
   e.flash = 150;
   events.push('hit');
   if (from === 'jay' || from === 'palito') s.hits += 1;
@@ -2193,7 +2484,7 @@ function updateBullets(s: Fase3State, dt: number, events: Fase3Event[]): void {
       }
       let consumed = false;
       if (bestEnemy) {
-        hitEnemy(s, bestEnemy, events, b.from);
+        hitEnemy(s, bestEnemy, events, b.from, !!b.kill);
         consumed = true;
       } else if (hitCover) {
         dust(s, nx, ny, 4, '#c9b896');
@@ -3744,7 +4035,7 @@ export function drawFase3(ctx: CanvasRenderingContext2D, s: Fase3State, assets: 
   const jayAiming = s.act === 'tiroteio' && hero.kind === 'jay'
     && ['aim', 'aimUp', 'aimDiag', 'crouchShoot', 'jumpShoot', 'jumpUp', 'jumpDown'].includes(hero.pose);
   const heroAim = s.act === 'tiroteio'
-    && (jayAiming || hero.pose === 'aim' || hero.pose === 'prone');
+    && (jayAiming || hero.kind === 'palito');
   if (heroAim || (s.act === 'dente' && s.prata.pose === 'aim' && !s.denteShotFired)) {
     let tx: number;
     let ty: number;
@@ -3761,9 +4052,20 @@ export function drawFase3(ctx: CanvasRenderingContext2D, s: Fase3State, assets: 
       tx = m.x + vx * 190 - camX;
       ty = m.y + vy * 190;
     } else {
-      const range = Math.min(300, HERO_PROFILE.palito.range * 0.42);
-      tx = hero.x + hero.face * range - camX;
-      ty = hero.feetY - 84;
+      // mira manual do Palito: retícula no cursor/ponto de mira,
+      // com a tremida que firma parado; linha fina do cano até ela
+      const ap = palitoAimPoint(s);
+      tx = ap.x - camX;
+      ty = ap.y;
+      const m = muzzleOf(hero);
+      ctx.strokeStyle = 'rgba(240,230,210,0.20)';
+      ctx.lineWidth = 1;
+      ctx.setLineDash([4, 7]);
+      ctx.beginPath();
+      ctx.moveTo(m.x - camX, m.y);
+      ctx.lineTo(tx, ty);
+      ctx.stroke();
+      ctx.setLineDash([]);
     }
     const amp = s.act === 'dente'
       ? Math.max(2, 15 - (s.denteScene?.aimT ?? 0) * 5) : 0;
@@ -3814,15 +4116,16 @@ function drawHUD3(ctx: CanvasRenderingContext2D, s: Fase3State): void {
   ctx.strokeStyle = 'rgba(255,255,255,0.10)'; ctx.stroke();
 
   const segments = (y: number, total: number, filled: number, top: string, bottom: string, border: string) => {
+    const segW = Math.min(30, (PW - 92) / total - 4);
     for (let i = 0; i < total; i++) {
-      const x = PX + 74 + i * 35;
-      ctx.beginPath(); ctx.roundRect(x, y, 30, 13, 3);
+      const x = PX + 74 + i * (segW + 4);
+      ctx.beginPath(); ctx.roundRect(x, y, segW, 13, 3);
       if (i < filled) {
         const g = ctx.createLinearGradient(0, y, 0, y + 13);
         g.addColorStop(0, top); g.addColorStop(1, bottom);
         ctx.fillStyle = g; ctx.fill();
         ctx.strokeStyle = border; ctx.stroke();
-        ctx.beginPath(); ctx.roundRect(x + 1.5, y + 1.5, 27, 5, 2);
+        ctx.beginPath(); ctx.roundRect(x + 1.5, y + 1.5, Math.max(2, segW - 3), 5, 2);
         ctx.fillStyle = 'rgba(255,255,255,0.22)'; ctx.fill();
       } else {
         ctx.fillStyle = 'rgba(255,255,255,0.05)'; ctx.fill();
@@ -3835,16 +4138,28 @@ function drawHUD3(ctx: CanvasRenderingContext2D, s: Fase3State): void {
   ctx.fillText('HP', PX + 14, PY + 21);
   ctx.fillText('MUNIÇÃO', PX + 14, PY + 41);
   segments(PY + 11, 5, Math.ceil(Math.max(0, s.hp) / 20), '#ff6a55', '#a80f1d', 'rgba(255,130,115,0.55)');
-  segments(PY + 31, 5, Math.min(5, s.mag), '#5ee9ff', '#0d74b8', 'rgba(110,225,255,0.55)');
+  // pente de verdade: 12 segmentos da Jay, 5 do Palito sniper
+  const magTotal = s.activeHero === 'jay' ? 12 : 5;
+  segments(PY + 31, magTotal, Math.min(magTotal, s.mag), '#5ee9ff', '#0d74b8', 'rgba(110,225,255,0.55)');
   ctx.beginPath();
   ctx.moveTo(PX + 14, PY + 54); ctx.lineTo(PX + PW - 14, PY + 54);
   ctx.strokeStyle = 'rgba(255,255,255,0.08)'; ctx.stroke();
   ctx.font = '10px monospace';
   ctx.fillStyle = 'rgba(220,210,190,0.8)';
-  const ammo = s.reloading > 0 ? 'recarregando…' : `${s.mag} / ${s.reserve} balas`;
   const heroName = s.activeHero === 'jay' ? 'JAY' : 'PALITO';
-  const swapHint = s.act === 'tiroteio'
-    ? ` · X ⇄ ${s.activeHero === 'jay' ? 'PALITO' : 'JAY'}` : '';
+  let ammo: string;
+  if (s.activeHero === 'palito') {
+    ammo = `${s.mag} tiros de rifle`;
+  } else if (s.reloading > 0) {
+    ammo = 'recarregando…';
+  } else {
+    ammo = `${s.mag} / ${s.reserve} balas`;
+  }
+  // ciclo Jay ⇄ Palito visível: quantos tiros faltam p/ liberar
+  const swapHint = s.act !== 'tiroteio' ? ''
+    : s.activeHero === 'palito' ? ' · X ⇄ JAY'
+    : s.jayCycleShots >= 12 ? ' · X ⇄ PALITO ✓'
+    : ` · Palito em ${12 - s.jayCycleShots} tiros`;
   ctx.fillText(`${heroName} · ${ammo}${swapHint}`, PX + 14, PY + 69);
 
   // Objetivo atual (rodapé, discreto — como na Fase 2)

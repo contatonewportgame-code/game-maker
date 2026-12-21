@@ -5979,8 +5979,9 @@ export function drawOptionsScreen(
     ctx.fillText(tr('→ + ↓ = ROLAMENTO  |  ↓ + ESPAÇO = DIVE ROLL / KONG VAULT'), cx, panelY + 130);
     ctx.fillText(tr('→ + ESPAÇO = WALL RUN  |  ↑ ↓ = USAR ESCADA'), cx, panelY + 148);
     ctx.fillText(tr('encoste no obstáculo + pulo = MONKEY'), cx, panelY + 166);
-    // Fase 3 (Jay/Palito): C atira, X troca — pedido do Cris 2026-12-21
-    ctx.fillText(tr('FASE 3: C = ATIRAR  |  X = TROCAR JAY ⇄ PALITO  |  R = RECARREGAR'), cx, panelY + 184);
+    // Fase 3: Jay C atira (12 do pente liberam o Palito); Palito
+    // sniper mira no mouse, 5 tiros — pedido do Cris 2026-12-21
+    ctx.fillText(tr('FASE 3: JAY C ATIRA (12 LIBERAM X)  |  PALITO: MOUSE MIRA, CLIQUE ATIRA (5)'), cx, panelY + 184);
     // Controle USB (estilo PlayStation): mesmos comandos, nos símbolos dele
     ctx.fillStyle = 'rgba(232,200,122,0.95)';
     ctx.font = 'bold 11px monospace';

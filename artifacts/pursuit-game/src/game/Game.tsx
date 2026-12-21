@@ -952,6 +952,11 @@ export default function Game() {
   const fase2ClickRef = useRef<{ x: number; y: number } | null>(null);
   // Fase 3 (cap. 5) — estado próprio, mesmo padrão da fase 2
   const fase3Ref = useRef<Fase3State | null>(null);
+  // Mira manual do Palito sniper (Fase 3): mouse/cursor no canvas,
+  // clique p/ atirar, analógico direito do controle
+  const fase3AimRef = useRef<{ x: number; y: number } | null>(null);
+  const fase3AimFireRef = useRef(false);
+  const fase3AimStickRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
   // ── Corrida 1v1 ao vivo (Cloudflare PartyServer) ───────────────────────
   // racePlayerRef vira o oponente remoto quando onlineActiveRef está ligado:
   // a posição vem da rede (OpponentInterpolator), nunca da IA do fantasma.
@@ -4193,6 +4198,18 @@ export default function Game() {
 
     const onCanvasMouseMove = (e: MouseEvent) => {
       const gs = gsRef.current;
+      // Fase 3: o cursor do mouse é a mira do Palito sniper
+      if (gs?.gamePhase === 'fase3') {
+        const canvas = canvasRef.current;
+        if (canvas) {
+          const rect = canvas.getBoundingClientRect();
+          fase3AimRef.current = {
+            x: (e.clientX - rect.left) * (CANVAS_W / rect.width),
+            y: (e.clientY - rect.top) * (CANVAS_H / rect.height),
+          };
+        }
+        return;
+      }
       if (!gs || gs.gamePhase !== 'editor') return;
       const coords = getEditorWorldCoords(e);
       if (!coords) return;
@@ -4641,6 +4658,14 @@ export default function Game() {
           x: (e.clientX - rect.left) * (CANVAS_W / rect.width),
           y: (e.clientY - rect.top) * (CANVAS_H / rect.height),
         };
+        if (gs.gamePhase === 'fase3') {
+          fase3AimRef.current = fase2ClickRef.current;
+          // clique do MOUSE atira com o Palito; no toque, arrastar
+          // mira e o botão ATIRAR atira (sem tiro acidental ao mirar)
+          if (window.matchMedia?.('(pointer: fine)').matches) {
+            fase3AimFireRef.current = true;
+          }
+        }
         return;
       }
 
@@ -5930,8 +5955,9 @@ export default function Game() {
     };
     const pollGamepad = () => {
       if (typeof navigator === 'undefined' || !navigator.getGamepads) return;
-      const { keys: padKeys, edges, justConnected, justDisconnected } =
+      const { keys: padKeys, edges, aimStick, justConnected, justDisconnected } =
         padInputRef.current.poll(navigator.getGamepads(), performance.now());
+      fase3AimStickRef.current = aimStick;
       applyPadKeys(keysRef.current, kbKeysRef.current, padKeysRef.current, padKeys);
       padKeysRef.current = padKeys;
       if (justConnected) showPadNotice(t('🎮 Controle conectado'));
@@ -7671,7 +7697,11 @@ export default function Game() {
             reload: rJustPressed.current,
             swap: swapJustPressedRef.current,
             click: fase2ClickRef.current,
+            aimPoint: fase3AimRef.current,
+            aimFire: fase3AimFireRef.current,
+            aimStick: fase3AimStickRef.current,
           }, dt / 1000);
+          fase3AimFireRef.current = false;
           handleFase3Events(events);
           gs.screenShake = f3.shake;
           if (action === 'restart') {
@@ -8947,12 +8977,40 @@ export default function Game() {
         height={backingH}
         style={{
           display: 'block',
+          touchAction: 'none',
           width: cssW,
           height: cssH,
           border: '1px solid rgba(80,50,40,0.5)',
           outline: 'none',
           boxShadow: '0 0 60px rgba(0,0,0,0.95), 0 0 20px rgba(120,20,10,0.25)',
           flexShrink: 0,
+        }}
+        onPointerDown={(e) => {
+          // Celular: tocar/arrastar no canvas move o cursor de mira
+          // do Palito (o ATIRAR atira); joystick/botões são DOM por
+          // cima e não brigam com isto.
+          if (e.pointerType !== 'touch') return;
+          const gs = gsRef.current;
+          if (gs?.gamePhase !== 'fase3') return;
+          const canvas = canvasRef.current;
+          if (!canvas) return;
+          const rect = canvas.getBoundingClientRect();
+          fase3AimRef.current = {
+            x: (e.clientX - rect.left) * (CANVAS_W / rect.width),
+            y: (e.clientY - rect.top) * (CANVAS_H / rect.height),
+          };
+        }}
+        onPointerMove={(e) => {
+          if (e.pointerType !== 'touch' || e.buttons === 0) return;
+          const gs = gsRef.current;
+          if (gs?.gamePhase !== 'fase3') return;
+          const canvas = canvasRef.current;
+          if (!canvas) return;
+          const rect = canvas.getBoundingClientRect();
+          fase3AimRef.current = {
+            x: (e.clientX - rect.left) * (CANVAS_W / rect.width),
+            y: (e.clientY - rect.top) * (CANVAS_H / rect.height),
+          };
         }}
         onClick={(e) => {
           // Depuração (copiar coordenadas do clique + tooltip): só em

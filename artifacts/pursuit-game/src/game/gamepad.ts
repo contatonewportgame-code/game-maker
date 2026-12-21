@@ -9,6 +9,7 @@
 //   △ (triângulo, topo)             = X (trocar Jay ⇄ Palito)
 //   ○ (bolinha, direita)            = ESC (voltar / pausar)
 //   L1 / R1                         = R (recarregar)
+//   analógico direito               = mira do Palito sniper (Fase 3)
 //   Start                           = confirmar nos menus, pausa na corrida/Fase 2
 //   Select                          = M (mudo no menu)
 //
@@ -73,6 +74,8 @@ const emptyEdges = (): PadEdges => ({
 export interface PadPoll {
   keys: PadKeys;
   edges: PadEdges;
+  /** Analógico direito (-1..1): mira manual do Palito na Fase 3. */
+  aimStick: { x: number; y: number };
   connectedCount: number;
   /** true no poll em que um controle apareceu (para o aviso na tela). */
   justConnected: boolean;
@@ -97,7 +100,10 @@ const HAT_DIRS: Array<Partial<Record<Dir, boolean>>> = [
   { left: true }, { up: true, left: true },
 ];
 
-function readOnePad(pad: PadLike, out: PadKeys, btn: Record<string, boolean>): void {
+function readOnePad(
+  pad: PadLike, out: PadKeys, btn: Record<string, boolean>,
+  aim: { x: number; y: number },
+): void {
   const b = (i: number) => !!pad.buttons[i]?.pressed;
   if (b(14)) out.left = true;
   if (b(15)) out.right = true;
@@ -112,6 +118,10 @@ function readOnePad(pad: PadLike, out: PadKeys, btn: Record<string, boolean>): v
   if (b(8)) btn.mute = true;
 
   const ax = pad.axes;
+  // Analógico direito (eixos 2/3): mira do Palito sniper (Fase 3)
+  const rx = ax[2] ?? 0;
+  const ry = ax[3] ?? 0;
+  if (Math.hypot(rx, ry) > 0.22) { aim.x = rx; aim.y = ry; }
   // Analógico esquerdo — e, nos genéricos, o próprio direcional digital
   // (valores -1/0/1), que a zona morta já separa do repouso.
   const x = ax[0] ?? 0;
@@ -166,11 +176,12 @@ export class GamepadInput {
   poll(pads: ReadonlyArray<PadLike | null | undefined>, nowMs: number): PadPoll {
     const keys = emptyPadKeys();
     const btn: Record<string, boolean> = {};
+    const aimStick = { x: 0, y: 0 };
     let count = 0;
     for (const pad of pads) {
       if (!pad || !pad.connected) continue;
       count++;
-      readOnePad(pad, keys, btn);
+      readOnePad(pad, keys, btn, aimStick);
     }
 
     // Solta o latch do que já foi liberado fisicamente.
@@ -220,7 +231,7 @@ export class GamepadInput {
       start: effBtn('start'), mute: effBtn('mute'),
     };
     this.prevCount = count;
-    return { keys: effKeys, edges, connectedCount: count, justConnected, justDisconnected };
+    return { keys: effKeys, edges, aimStick, connectedCount: count, justConnected, justDisconnected };
   }
 }
 

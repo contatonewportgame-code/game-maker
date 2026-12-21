@@ -41,7 +41,8 @@ const EN: Record<string, string> = {
   '→ + ↓ = ROLAMENTO  |  ↓ + ESPAÇO = DIVE ROLL / KONG VAULT': '→ + ↓ = ROLL  |  ↓ + SPACE = DIVE ROLL / KONG VAULT',
   '→ + ESPAÇO = WALL RUN  |  ↑ ↓ = USAR ESCADA': '→ + SPACE = WALL RUN  |  ↑ ↓ = USE LADDER',
   'encoste no obstáculo + pulo = MONKEY': 'touch the obstacle + jump = MONKEY',
-  'FASE 3: C = ATIRAR  |  X = TROCAR JAY ⇄ PALITO  |  R = RECARREGAR': 'LEVEL 3: C = SHOOT  |  X = SWAP JAY ⇄ PALITO  |  R = RELOAD',
+  'FASE 3: JAY C ATIRA (12 LIBERAM X)  |  PALITO: MOUSE MIRA, CLIQUE ATIRA (5)':
+    'LEVEL 3: JAY C SHOOTS (12 UNLOCK X)  |  PALITO: MOUSE AIMS, CLICK SHOOTS (5)',
   '🎮 ✕ PULO · □ ATIRAR · △ TROCAR · ○ VOLTAR · L1/R1 RECARREGAR': '🎮 ✕ JUMP · □ SHOOT · △ SWAP · ○ BACK · L1/R1 RELOAD',
   '🎮 Controle conectado': '🎮 Controller connected',
   '🎮 Controle desconectado': '🎮 Controller disconnected',
@@ -145,18 +146,22 @@ const EN: Record<string, string> = {
   'O PESO DO GATILHO': 'THE WEIGHT OF THE TRIGGER',
   'Jay e Palito atiram. O Prata, atrás da cobertura,': 'Jay and Palito shoot. Prata, behind cover,',
   'nunca matou ninguém — e a mão dele treme.': 'has never killed anyone — and his hand shakes.',
-  'Sobreviva ao beco. Jay anda atirando (C), mira': 'Survive the alley. Jay runs and guns (C), aims',
-  'p/ cima e na diagonal; X troca p/ o rifle do Palito.': 'up and diagonal; X swaps to Palito\'s rifle.',
+  'Sobreviva ao beco. Jay anda atirando (C); gastando': 'Survive the alley. Jay runs and guns (C); spending',
+  'os 12 do pente, X chama o Palito: 5 tiros de rifle,': 'her 12 rounds, X calls Palito: 5 rifle shots,',
+  'mira no mouse, cada um derruba um.': 'mouse aim, each one drops a man.',
 
   // Fase 3 — Jay/Palito jogáveis, Prata seguindo, cena do Dente
-  'Jay: ←→ anda atirando (C) · ↑ cima · parado ↑+→ diagonal · ↓ abaixa e atira · Espaço pula · X Palito':
-    'Jay: ←→ run & gun (C) · ↑ up · standing ↑+→ diagonal · ↓ crouch & shoot · Space jumps · X Palito',
+  'Jay: ←→ anda atirando (C) · ↑ cima/diagonal · ↓ abaixa · Espaço pula · gaste 12 p/ X Palito':
+    'Jay: ←→ run & gun (C) · ↑ up/diagonal · ↓ crouch · Space jumps · spend 12 for X Palito',
   'Beco limpo. Avance → até o fim, com o Prata atrás':
     'Alley clear. Advance → to the end, Prata behind you',
-  'Prata, fica atrás de mim e não levanta! Palito, o rifle cobre longe!':
-    'Prata, stay behind me and keep down! Palito, cover us long!',
+  'Prata, fica atrás de mim e não levanta! Palito, retaguarda!':
+    'Prata, stay behind me and keep down! Palito, rear guard!',
   'Comigo! Perto e rápido!': 'On me! Close and fast!',
-  'Eco na mira… longe, mas certeiro.': 'Eco aiming… far, but sure.',
+  'Eco na mira… um tiro, um tombo.': 'Eco aiming… one shot, one down.',
+  'Recarregando! Cobre aí, Jay!': 'Reloading! Cover me, Jay!',
+  'Gasta o pente todo primeiro!': 'Spend the whole magazine first!',
+  'Ainda recarregando, Jay!': 'Still reloading, Jay!',
   'GRANADA! Sai daí, Jay!': 'GRENADE! Move, Jay!',
   'GRANADA! Eco, se mexe!': 'GRENADE! Eco, move!',
   'Retaguarda! Alguém vira pra trás!': 'Rear! Someone turn around!',
@@ -174,20 +179,20 @@ const EN: Record<string, string> = {
   'Nenhum alvo à vista — avance entre as coberturas (→).':
     'No target in sight — advance between cover (→).',
 
-  'Palito: rifle longe e lento · ↓ deitado atira · X troca p/ Jay':
-    'Palito: long, slow rifle · ↓ prone shoots · X swaps to Jay',
+  'Palito sniper: mouse/cursor mira · clique ou C atira (5 tiros, mata na hora) · ↓ deitado · X Jay':
+    'Palito sniper: mouse/cursor aims · click or C shoots (5 shots, one-hit kill) · ↓ prone · X Jay',
 
   // Fase 3 — tiroteio em 6 trechos (sem galpão: isso fica no livro)
   'Ruínas: telhado — mire na diagonal · granada: troque de cobertura!':
     'Ruins: rooftop — aim diagonal · grenade: change cover!',
-  'Segure a frente e olhe a retaguarda · X troca Jay ⇄ Palito':
-    'Hold the front and watch the rear · X swaps Jay ⇄ Palito',
+  'Segure a frente — a retaguarda é vigiada por quem segue atrás':
+    'Hold the front — whoever follows watches the rear',
   'Ruínas profundas: eles avançam — granada, troque de cobertura!':
     'Deep ruins: they advance — grenade, change cover!',
   'Outro telhado: mire na diagonal · granada: troque de cobertura!':
     'Another rooftop: aim diagonal · grenade: change cover!',
-  'Último beco: segure a frente e olhe a retaguarda · X troca Jay ⇄ Palito':
-    'Last alley: hold the front and watch the rear · X swaps Jay ⇄ Palito',
+  'Último beco: segure a frente e olhe a retaguarda':
+    'Last alley: hold the front and watch the rear',
   'Trecho limpo. Avance → pelas ruínas, com o Prata atrás':
     'Stretch clear. Advance → through the ruins, Prata behind you',
   'Ruínas limpas. Avance →, o Dente está encurralado':
@@ -210,8 +215,8 @@ const EN: Record<string, string> = {
     'Last alley. Dente is right there — watch the rear, Palito!',
   'Estão vindo por trás! Jay, cobre a retaguarda!':
     'They are coming from behind! Jay, cover the rear!',
-  'Beco das ruínas: avance de cobertura em cobertura · X troca Jay ⇄ Palito':
-    'Ruins alley: advance cover to cover · X swaps Jay ⇄ Palito',
+  'Beco das ruínas: avance de cobertura em cobertura':
+    'Ruins alley: advance cover to cover',
   'Eles avançam e jogam granada: troque de cobertura!':
     'They advance and throw grenades: change cover!',
   'Escada ↑ sobe · pule de telhado em telhado (ou siga pelo chão) · ↓ na escada desce':
