@@ -63,6 +63,11 @@ import capangapAimUrl from '/capangap_aim.webp';
 import capanga1DownUrl from '/capanga1_down.webp';
 import capangamDownUrl from '/capangam_down.webp';
 import capangapDownUrl from '/capangap_down.webp';
+import denteIdleUrl from '/dente_idle.webp';
+import denteWalkSheetUrl from '/dente_walk_sheet.webp';
+import denteCrouchUrl from '/dente_crouch.webp';
+import denteAimUrl from '/dente_aim.webp';
+import denteDownUrl from '/dente_down.webp';
 import jayThrowSheetUrl from '/jay_throw_sheet.webp';
 import rollSheetUrl from '/roll_sheet.webp';
 import jumpSheetUrl from '/jump_sheet.webp';
@@ -1382,6 +1387,11 @@ export default function Game() {
   const capanga1DownImgRef = useRef<HTMLImageElement | null>(null);
   const capangamDownImgRef = useRef<HTMLImageElement | null>(null);
   const capangapDownImgRef = useRef<HTMLImageElement | null>(null);
+  const denteIdleImgRef = useRef<HTMLImageElement | null>(null);
+  const denteWalkSheetImgRef = useRef<HTMLImageElement | null>(null);
+  const denteCrouchImgRef = useRef<HTMLImageElement | null>(null);
+  const denteAimImgRef = useRef<HTMLImageElement | null>(null);
+  const denteDownImgRef = useRef<HTMLImageElement | null>(null);
   const jayThrowSheetImgRef = useRef<HTMLImageElement | null>(null);
   const rollSheetImgRef = useRef<HTMLImageElement | null>(null);
   const jumpSheetImgRef = useRef<HTMLImageElement | null>(null);
@@ -3358,6 +3368,11 @@ export default function Game() {
     loadImageWithRetry(capanga1DownUrl, (img) => { capanga1DownImgRef.current = img; });
     loadImageWithRetry(capangamDownUrl, (img) => { capangamDownImgRef.current = img; });
     loadImageWithRetry(capangapDownUrl, (img) => { capangapDownImgRef.current = img; });
+    loadImageWithRetry(denteIdleUrl, (img) => { denteIdleImgRef.current = img; });
+    loadImageWithRetry(denteWalkSheetUrl, (img) => { denteWalkSheetImgRef.current = img; });
+    loadImageWithRetry(denteCrouchUrl, (img) => { denteCrouchImgRef.current = img; });
+    loadImageWithRetry(denteAimUrl, (img) => { denteAimImgRef.current = img; });
+    loadImageWithRetry(denteDownUrl, (img) => { denteDownImgRef.current = img; });
     loadImageWithRetry(jayThrowSheetUrl, (img) => { jayThrowSheetImgRef.current = img; });
 
     loadImageWithRetry(rollSheetUrl, (img) => { rollSheetImgRef.current = img; });
@@ -8168,8 +8183,11 @@ export default function Game() {
           capanga1Down: capanga1DownImgRef.current,
           capangamDown: capangamDownImgRef.current,
           capangapDown: capangapDownImgRef.current,
-          guardWalk: guardWalkSheetImgRef.current,
-          guardDown: guardDownSheetImgRef.current,
+          denteIdle: denteIdleImgRef.current,
+          denteWalk: denteWalkSheetImgRef.current,
+          denteCrouch: denteCrouchImgRef.current,
+          denteAim: denteAimImgRef.current,
+          denteDown: denteDownImgRef.current,
           coverPneus: coverPneusImgRef.current,
           coverMureta: coverMuretaImgRef.current,
           coverMuretaLarga: coverMuretaLargaImgRef.current,

@@ -42,17 +42,19 @@
 // remendada, em todos os inimigos (inclusive telhado e flanco; a
 // variante magra foi rejeitada pelo Cris no mesmo dia). A ARMA varia
 // entre eles no mesmo corpo largo: escopeta serrada, pistola gasta e
-// submetralhadora improvisada, clarão na ponta de cada cano. Só o
-// Dente segue derivado da folha do guarda em roxo escuro, com
-// sobretudo desenhado atrás e o dente de ouro. O PALITO
+// submetralhadora improvisada, clarão na ponta de cada cano. O
+// DENTE ganhou folhas próprias em 2026-12-21 (pedido do Cris: no
+// estilo do livro, não mais a skin dos guardas da Fase 2) — magro
+// como um espantalho, sobretudo escuro até perto do chão, botas
+// militares, barba rala, olho caído, cigarro e o canino dourado no
+// meio sorriso, fundo transparente de verdade. O PALITO
 // ganhou folhas próprias em 2026-12-18 (pedido do Cris, conforme o
 // livro: magro e esbugalhado, olhos que não param, mãos de graxa,
 // alicate/fios no cinto, colete remendado, rifle improvisado) no
 // mesmo pixel art e tamanho do Prata/Jay. Os sprites do KADU ficam
 // no repositório para uso futuro, fora do fluxo da fase (a cena de
 // lembrança do treino foi removida a pedido do Cris em 2026-12-19:
-// aparecia do nada no meio do jogo e atrapalhava). Folha própria
-// para o Dente fica para outra rodada.
+// aparecia do nada no meio do jogo e atrapalhava).
 //
 // Regras do Cris aplicadas: cenas com linha do tempo nomeada, poses
 // dedicadas, clarão de disparo, respiro/diálogo entre batidas, ordem causal
@@ -378,6 +380,13 @@ function muzzleOf(a: Actor): { x: number; y: number } {
       : { dx: 65, dy: 92 };
     return { x: a.x + a.face * m.dx, y: a.feetY - m.dy };
   }
+  // Dente (folhas próprias): ponta da pistola medida na pose de mira
+  // +54px/87px acima dos pés; agachado +30px/56px.
+  if (a.kind === 'dente') {
+    return a.pose === 'crouch' || a.pose === 'aimCrouch'
+      ? { x: a.x + a.face * 30, y: a.feetY - 56 }
+      : { x: a.x + a.face * 54, y: a.feetY - 87 };
+  }
   // Prata em pé mirando: sprite ancorado 11px acima (pés na linha do
   // chão, ver drawActor) — a pistola sobe junto. Agachado segue 72.
   const h = a.pose === 'crouch' || a.pose === 'aimCrouch' ? 72
@@ -594,8 +603,9 @@ function setupDente(s: Fase3State): void {
     denteMark: Math.min(7860, Math.max(prataMark + 240, 7720)),
     rearT: 0, jayShotT: 0, palitoShotT: 0, aimT: 0,
   };
-  // Dente escondido atrás do escombro do fim do beco (mureta larga
-  // em 7920, desenhada na frente dele): emerge andando, sem pop-in
+  // Dente atrás do escombro do fim do beco (mureta larga em 7920),
+  // mas NÃO desenhado ainda: só aparece depois que a Jay já virou
+  // de costas atirando p/ a retaguarda (pedido do Cris, 2026-12-21)
   s.dente.x = 7980;
   s.dente.feetY = GROUND_Y;
   s.dente.pose = 'stand';
@@ -1448,7 +1458,11 @@ function updateDente(s: Fase3State, input: Fase3Input, dtRaw: number, events: Fa
   } else {
     jay.pose = 'aim'; jay.face = -1;
   }
-  jayArrived = Math.abs(jay.x - sc.jayMark) < 4 && jay.feetY >= GROUND_Y && (jay.rollT ?? 0) <= 0;
+  // 'chegou' p/ a cena = na marca E já de costas atirando p/ trás:
+  // vindo de longe ela pode cruzar a marca ainda correndo de frente,
+  // e o Dente só pode aparecer depois que ela virou (Cris, 2026-12-21)
+  jayArrived = Math.abs(jay.x - sc.jayMark) < 4 && jay.feetY >= GROUND_Y
+    && (jay.rollT ?? 0) <= 0 && jay.face === -1 && jay.pose === 'aim';
 
   // Palito: alcança a marca a pé (correndo mais se ficou longe) e
   // deita mirando p/ a retaguarda, no papel dele do livro.
@@ -1463,7 +1477,7 @@ function updateDente(s: Fase3State, input: Fase3Input, dtRaw: number, events: Fa
   } else {
     palito.pose = 'prone'; palito.face = -1;
   }
-  palitoArrived = Math.abs(palito.x - sc.palitoMark) < 4;
+  palitoArrived = Math.abs(palito.x - sc.palitoMark) < 4 && palito.face === -1 && palito.pose === 'prone';
 
   // Fogo de cobertura p/ a esquerda: clarão único por tiro, bala
   // saindo da ponta do cano, cadência natural — sem contar nas
@@ -1738,7 +1752,7 @@ function resolveBullet(s: Fase3State, b: Bullet, events: Fase3Event[]): void {
 // Mesma estética das fases 1/2: fundo sombrio de Bravuna, sprites reais
 // do Prata/Jay nos tamanhos calibrados, coberturas pixel art da Fase 2,
 // HUD/balão/cartões nos padrões existentes. Palito e os capangas
-// do Dente têm folhas próprias; só o Dente segue derivado do guarda.
+// do Dente e o próprio Dente têm folhas próprias (2026-12-21).
 
 export interface Fase3DrawAssets {
   prataIdle?: HTMLImageElement | null;
@@ -1777,8 +1791,11 @@ export interface Fase3DrawAssets {
   capangamCrouch?: HTMLImageElement | null;
   capangamAim?: HTMLImageElement | null;
   capangamDown?: HTMLImageElement | null;
-  guardWalk?: HTMLImageElement | null;
-  guardDown?: HTMLImageElement | null;
+  denteIdle?: HTMLImageElement | null;
+  denteWalk?: HTMLImageElement | null;
+  denteCrouch?: HTMLImageElement | null;
+  denteAim?: HTMLImageElement | null;
+  denteDown?: HTMLImageElement | null;
   coverPneus?: HTMLImageElement | null;
   coverMureta?: HTMLImageElement | null;
   coverMuretaLarga?: HTMLImageElement | null;
@@ -1802,55 +1819,6 @@ function capangaSet(assets: Fase3DrawAssets, weapon: 0 | 1 | 2 | undefined) {
 }
 
 type Img = HTMLImageElement | HTMLCanvasElement;
-
-// Recolor derivado (mesma técnica do convidado online em render.ts):
-// gira o matiz das roupas p/ `hue`, preserva pele e brancos. Cacheado.
-const tintCache = new Map<string, Img>();
-function tinted(img: HTMLImageElement | null | undefined, hue: number, lightMul = 1, satFloor = 0.5): Img | null {
-  if (!img || !img.complete || img.naturalWidth === 0) return null;
-  const key = `${img.src}|${hue}|${lightMul}|${satFloor}`;
-  const cached = tintCache.get(key);
-  if (cached) return cached;
-  if (typeof document === 'undefined') return img;
-  const c = document.createElement('canvas');
-  c.width = img.naturalWidth;
-  c.height = img.naturalHeight;
-  const cx = c.getContext('2d');
-  if (!cx) return img;
-  cx.drawImage(img, 0, 0);
-  try {
-    const data = cx.getImageData(0, 0, c.width, c.height);
-    const px = data.data;
-    const h = hue / 360;
-    for (let i = 0; i < px.length; i += 4) {
-      if (px[i + 3] < 8) continue;
-      const r = px[i], g = px[i + 1], b = px[i + 2];
-      const max = Math.max(r, g, b), min = Math.min(r, g, b);
-      const isSkin = r > 45 && r > g && g >= b && r - b > 18 && max < 250;
-      if (isSkin) continue;
-      const l = Math.min(1, ((max + min) / 510) * lightMul);
-      if (l > 0.92) continue;
-      const sat = Math.max(satFloor, max === min ? 0 : (max - min) / (255 - Math.abs(max + min - 255)));
-      const chroma = (1 - Math.abs(2 * l - 1)) * sat;
-      const x = chroma * (1 - Math.abs(((h * 6) % 2) - 1));
-      const m = l - chroma / 2;
-      const sector = Math.floor(h * 6) % 6;
-      const rgb: [number, number, number][] = [
-        [chroma, x, 0], [x, chroma, 0], [0, chroma, x],
-        [0, x, chroma], [x, 0, chroma], [chroma, 0, x],
-      ];
-      const [rr, gg, bb] = rgb[sector];
-      px[i] = Math.round((rr + m) * 255);
-      px[i + 1] = Math.round((gg + m) * 255);
-      px[i + 2] = Math.round((bb + m) * 255);
-    }
-    cx.putImageData(data, 0, 0);
-  } catch {
-    return img;
-  }
-  tintCache.set(key, c);
-  return c;
-}
 
 function imgOk(img: HTMLImageElement | null | undefined): img is HTMLImageElement {
   return !!img && img.complete && img.naturalWidth > 0;
@@ -1973,21 +1941,20 @@ function drawActor(
       ctx.imageSmoothingEnabled = true;
       return;
     }
-    const down = a.kind === 'dente' ? tinted(assets.guardDown, 275, 0.5, 0.22)
-      : imgOk(assets.guardDown) ? assets.guardDown : null;
-    if (!down) { drawSilhouette(ctx, a, camX); return; }
-    // guard_down frame 2 = caído (260×158, pés na base, como na Fase 2)
-    ctx.save();
-    if (a.face < 0) { ctx.translate(x, 0); ctx.scale(-1, 1); ctx.translate(-x, 0); }
-    ctx.imageSmoothingEnabled = false;
-    if (a.flash > 0) ctx.filter = 'brightness(2.1) saturate(0.35)';
-    ctx.drawImage(down, 520, 0, 260, 158, x - 130, feet - 158, 260, 158);
-    ctx.restore();
-    ctx.imageSmoothingEnabled = true;
-    if (a.kind === 'dente') { // dente de ouro no meio sorriso congelado
-      ctx.fillStyle = '#f2c94c';
-      ctx.fillRect(x + a.face * 44, feet - 20, 5, 5);
+    if (a.kind === 'dente') {
+      if (!imgOk(assets.denteDown)) { drawSilhouette(ctx, a, camX); return; }
+      // dente_down 520x316 exibido a 260x158, corpo inteiro no chão,
+      // meio sorriso congelado com o canino dourado na própria folha
+      ctx.save();
+      if (a.face < 0) { ctx.translate(x, 0); ctx.scale(-1, 1); ctx.translate(-x, 0); }
+      ctx.imageSmoothingEnabled = false;
+      if (a.flash > 0) ctx.filter = 'brightness(2.1) saturate(0.35)';
+      ctx.drawImage(assets.denteDown, 0, 0, 520, 316, x - 130, feet - 156, 260, 158);
+      ctx.restore();
+      ctx.imageSmoothingEnabled = true;
+      return;
     }
+    drawSilhouette(ctx, a, camX);
     return;
   }
 
@@ -2209,78 +2176,45 @@ function drawActor(
     return;
   }
 
-  // ── Guarda derivado: só o Dente ──
-  const hue = a.kind === 'dente' ? 275 : -1;
-  const light = a.kind === 'dente' ? 0.5 : 1;
-  const sat = a.kind === 'dente' ? 0.22 : 0.3;
-  const walk = hue < 0
-    ? (imgOk(assets.guardWalk) ? assets.guardWalk : null)
-    : tinted(assets.guardWalk, hue, light, sat);
-  const down = hue < 0
-    ? (imgOk(assets.guardDown) ? assets.guardDown : null)
-    : tinted(assets.guardDown, hue, light, sat);
-  if (!walk && !down) { drawSilhouette(ctx, a, camX); return; }
-
+  // ── Dente (folhas próprias no estilo do livro, 2026-12-21) ──
+  // Magro como um espantalho, sobretudo escuro até perto do chão,
+  // botas militares, barba rala, olho caído, cigarro e canino
+  // dourado — mesmo tamanho de exibição do Prata/Jay (em pé ~108px,
+  // mirando ~118px, agachado ~87px, pés na linha do chão), fundo
+  // transparente de verdade, sem quadrado atrás.
   if (a.kind === 'dente') {
-    // Sobretudo escuro até o chão, atrás do corpo
-    ctx.save();
-    ctx.translate(x, feet);
-    ctx.scale(a.face, 1);
-    ctx.fillStyle = '#16131e';
-    ctx.beginPath();
-    ctx.moveTo(-36, -106); ctx.lineTo(28, -106); ctx.lineTo(46, 4); ctx.lineTo(-48, 4);
-    ctx.closePath(); ctx.fill();
-    ctx.strokeStyle = 'rgba(200,160,75,0.20)';
-    ctx.stroke();
-    ctx.restore();
-  }
-
-  if ((a.pose === 'crouch' || a.pose === 'aimCrouch') && down) {
-    // guard_down frame 0 = ajoelhado atrás da cobertura. Bbox alfa
-    // x[-58,+28]/cabeça -24 em relação a `x` (em pé: x[-32,+46]/+3):
-    // sem o deslocamento o corpo teleportava ~21px para trás ao
-    // agachar. (Hoje o Dente nunca assume esta pose; âncora preventiva.)
-    ctx.save();
-    if (a.face < 0) { ctx.translate(x, 0); ctx.scale(-1, 1); ctx.translate(-x, 0); }
-    ctx.imageSmoothingEnabled = false;
-    if (a.flash > 0) ctx.filter = 'brightness(2.1) saturate(0.35)';
-    // +21 constante: dentro do espelho (face<0) ele vira -21 no mundo
-    ctx.drawImage(down, 0, 0, 260, 158, x - 130 + 21, feet - 158, 260, 158);
-    ctx.restore();
-    ctx.imageSmoothingEnabled = true;
-  } else if (walk) {
-    const frame = a.pose === 'run' ? Math.floor(a.anim * 0.75) % 8 : 2;
-    // Guarda da Fase 2: frame 190×158 exibido a 142×118
-    ctx.save();
-    if (a.face < 0) { ctx.translate(x, 0); ctx.scale(-1, 1); ctx.translate(-x, 0); }
-    ctx.imageSmoothingEnabled = false;
-    if (a.flash > 0) ctx.filter = 'brightness(2.1) saturate(0.35)';
-    ctx.drawImage(walk, frame * 190, 0, 190, 158, x - 71, feet - 118, 142, 118);
-    ctx.restore();
-    ctx.imageSmoothingEnabled = true;
-  }
-
-  if (a.kind === 'dente') {
-    // Dente canino de ouro + cigarro aceso na negociação
-    ctx.fillStyle = '#f2c94c';
-    ctx.fillRect(x + a.face * 18 - 2, feet - 88, 5, 5);
-    if (act === 'dente' && a.pose === 'stand') {
-      const hx = x + a.face * 34;
-      ctx.fillStyle = '#e8e2d4';
-      ctx.fillRect(hx, feet - 68, a.face * 9, 3);
-      ctx.fillStyle = '#e07b2a';
-      ctx.fillRect(hx + a.face * 9 - 2, feet - 69, 4, 4);
-      ctx.strokeStyle = 'rgba(220,215,200,0.35)';
-      ctx.beginPath();
-      ctx.moveTo(hx + a.face * 11, feet - 72);
-      ctx.quadraticCurveTo(hx + a.face * 16, feet - 92, hx + a.face * 10, feet - 112);
-      ctx.stroke();
+    if (a.pose === 'run') {
+      if (!imgOk(assets.denteWalk)) { drawSilhouette(ctx, a, camX); return; }
+      // folha 4 quadros 260x316 exibida a 152px, como a corrida do
+      // Palito/capangas; cadência do moveToward casa perna e chão
+      drawFrame(ctx, assets.denteWalk, runFrame * 260, 260, 316, x, feet, 152, a.face, -5, a.flash);
+      return;
     }
+    if (a.pose === 'aim') {
+      if (!imgOk(assets.denteAim)) { drawSilhouette(ctx, a, camX); return; }
+      // dente_aim 380x316 exibido a 190x158; clarão na ponta do cano
+      ctx.save();
+      if (a.face < 0) { ctx.translate(x, 0); ctx.scale(-1, 1); ctx.translate(-x, 0); }
+      ctx.imageSmoothingEnabled = false;
+      if (a.flash > 0) ctx.filter = 'brightness(2.1) saturate(0.35)';
+      ctx.drawImage(assets.denteAim, 0, 0, 380, 316, x - 95, feet - 158, 190, 158);
+      ctx.restore();
+      ctx.imageSmoothingEnabled = true;
+      if (showMuzzle) {
+        const m = muzzleOf(a);
+        drawMuzzleFlash3(ctx, m.x - camX, m.y, a.face);
+      }
+      return;
+    }
+    // parado/provocando e agachado (216x270, âncora do Palito)
+    const crouching = a.pose === 'crouch' || a.pose === 'aimCrouch';
+    const img = crouching ? assets.denteCrouch : assets.denteIdle;
+    if (!imgOk(img)) { drawSilhouette(ctx, a, camX); return; }
+    drawFrame(ctx, img, 0, 216, 270, x, feet, crouching ? 131 : 127, a.face, -12, a.flash);
+    return;
   }
-  if (showMuzzle) {
-    const m = muzzleOf(a);
-    drawMuzzleFlash3(ctx, m.x - camX, m.y, a.face);
-  }
+
+  drawSilhouette(ctx, a, camX);
 }
 
 // ── Cenário: Ruínas de Tamaré ao entardecer (cap. 5) ───────────────────────
@@ -3043,8 +2977,13 @@ export function drawFase3(ctx: CanvasRenderingContext2D, s: Fase3State, assets: 
     if (near) behindCover.add(a);
   }
 
-  // Atores (capanga caído da negociação; Dente só no confronto)
-  const showDente = s.act !== 'intro' && s.act !== 'tiroteio';
+  // Atores (capanga caído da negociação; Dente só depois que a Jay
+  // já virou de costas atirando p/ a retaguarda — antes disso ele
+  // não é desenhado de jeito nenhum, nem atrás do escombro: pedido
+  // do Cris em 2026-12-21. A fase 'dente-surge' só abre com a Jay
+  // já assentada de costas (jayArrived, face=-1) e o Palito cobrindo.)
+  const showDente = s.act === 'fuga' || s.act === 'fim' || s.act === 'gameover'
+    || (s.act === 'dente' && !!s.denteScene && s.denteScene.phase !== 'retaguarda');
   const draw = (a: Actor) => drawActor(ctx, a, camX, assets, s.act, behindCover.has(a));
   if (s.act === 'intro' || s.act === 'tiroteio') draw(s.capanga);
   for (const e of s.enemies) draw(e);
