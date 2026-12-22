@@ -1672,23 +1672,49 @@ function launchKnife(s: Fase3State, events: Fase3Event[], p: Actor): void {
   events.push('knifeThrow');
 }
 
+// Orientação da faca fincada em superfície (Cris, 2026-12-22):
+// ela para na posição em que foi lançada — o ângulo do impacto
+// (que espelha o lançamento pela física simétrica) manda.
+// Diagonal baixa finca p/ a frente na diagonal baixa; lançada
+// p/ cima/íngreme, cai mais na vertical. Limites p/ não ficar
+// horizontal demais nem de cabeça p/ baixo em superfície plana:
+// entre 35° e 145° medidos do eixo horizontal (90° = vertical,
+// lâmina p/ baixo e cabo p/ cima, como aprovado).
+function knifeStickAngle(vx: number, vy: number): number {
+  const deg = Math.atan2(Math.max(0, vy), vx) * 180 / Math.PI;
+  const clamped = vx >= 0
+    ? Math.max(35, Math.min(90, deg))
+    : Math.max(90, Math.min(145, deg));
+  return clamped * Math.PI / 180;
+}
+
 function stickKnife(
   s: Fase3State, events: Fase3Event[], x: number, y: number, enemy: Enemy | null,
   angle = Math.PI / 2,
 ): void {
   const kn = s.knife;
   kn.state = 'stuck';
-  // cravada FINCADA (Cris, 2026-12-22): lâmina p/ baixo dentro da
-  // superfície/corpo e cabo p/ cima — nunca cabo na base com a
-  // lâmina p/ cima. No corpo em voo reto a lâmina aponta p/ dentro
-  // do corpo (direção do arremesso); na queda, p/ baixo.
+  // cravada FINCADA (Cris, 2026-12-22): lâmina dentro da
+  // superfície/corpo e cabo p/ fora — nunca cabo na base com a
+  // lâmina p/ cima, e nunca fincada no ar: quem chama só crava
+  // em topo de superfície (chão/laje/cobertura) ou em corpo, com
+  // a ponta no ponto (x, y). Batida em lateral/embaixo de
+  // cobertura ou laje NÃO crava: escorrega e cai até a
+  // superfície alcançável embaixo (ver updateKnife).
   kn.angle = angle;
   // nunca crava fora do alcance do corpo dela (ex.: jogada p/ trás
   // no início do mundo cairia atrás do limite que ela alcança)
   kn.x = Math.max(45, Math.min(WORLD_MAX - 60, x));
   kn.y = y; kn.vx = 0; kn.vy = 0;
   kn.enemyId = enemy ? enemy.id : -1;
-  if (enemy) { kn.relX = x - enemy.x; kn.relY = y - enemy.feetY; }
+  if (enemy) {
+    kn.relX = x - enemy.x;
+    // morreu com a faca: o corpo cai e ela vai junto, cravada no
+    // cadáver no chão — não fica fincada no ar onde era o peito
+    kn.relY = enemy.phase === 'dead'
+      ? Math.max(y - enemy.feetY, -24) : y - enemy.feetY;
+    kn.y = enemy.feetY + kn.relY;
+  }
   events.push('knifeHit');
   dust(s, x, y, 3, '#c9b896');
   if (!s.knifeHintShown && !s.dialogue) {
@@ -1738,7 +1764,10 @@ function updateKnife(s: Fase3State, dt: number, events: Fase3Event[]): void {
     // vale o cruzamento mais próximo, igual à bala manual dela
     let bestT = Infinity;
     let bestEnemy: Enemy | null = null;
-    let hitSurface = false;
+    // 'top' = pouso em topo de superfície (crava fincada);
+    // 'block' = lateral/embaixo (não crava no ar: escorrega e cai)
+    let hitKind: 'top' | 'block' | null = null;
+    let hitTopY = 0; // y do topo onde a ponta finca
     for (const e of s.enemies) {
       if (e.phase === 'dead') continue;
       // abaixado atrás da cobertura protegido do tiro reto dela;
@@ -1749,7 +1778,7 @@ function updateKnife(s: Fase3State, dt: number, events: Fase3Event[]): void {
         && !(kn.arc && kn.vy > 0)) continue;
       const top = e.feetY - (e.pose === 'crouch' ? 88 : e.pose === 'aim' ? 118 : 112);
       const t = segRectT(kn.x, kn.y, nx, ny, e.x - 26, top, 52, e.feetY - top);
-      if (t !== null && t < bestT) { bestT = t; bestEnemy = e; hitSurface = false; }
+      if (t !== null && t < bestT) { bestT = t; bestEnemy = e; hitKind = null; }
     }
     for (const c of FASE3_COVERS) {
       // a cobertura de onde ela jogou não bloqueia o arremesso
@@ -1772,7 +1801,10 @@ function updateKnife(s: Fase3State, dt: number, events: Fase3Event[]): void {
         return yAt >= e.feetY - 122 && yAt <= e.feetY - 38;
       });
       if (standingBehind) continue;
-      bestT = t; bestEnemy = null; hitSurface = true;
+      const ey = kn.y + (ny - kn.y) * t;
+      bestT = t; bestEnemy = null;
+      hitKind = kn.vy > 0 && ey <= baseY - c.h + 2.5 ? 'top' : 'block';
+      hitTopY = baseY - c.h - 2;
     }
     for (const pl of FASE3_PLATFORMS) {
       // laje bloqueia de baixo p/ cima e de lado; caindo sobre ela,
@@ -1786,11 +1818,18 @@ function updateKnife(s: Fase3State, dt: number, events: Fase3Event[]): void {
           e.x - 26, e.feetY - (e.pose === 'crouch' ? 88 : 118), 52,
           e.pose === 'crouch' ? 88 : 118) !== null)) continue;
       const t = segRectT(kn.x, kn.y, nx, ny, pl.x, pl.y, pl.w, 14);
-      if (t !== null && t < bestT) { bestT = t; bestEnemy = null; hitSurface = true; }
+      if (t !== null && t < bestT) {
+        const ey = kn.y + (ny - kn.y) * t;
+        bestT = t; bestEnemy = null;
+        hitKind = kn.vy > 0 && ey <= pl.y + 2.5 ? 'top' : 'block';
+        hitTopY = pl.y - 2;
+      }
     }
     if (ny >= GROUND_Y - 2 && uy > 0) {
       const t = (GROUND_Y - 2 - kn.y) / Math.max(0.001, ny - kn.y);
-      if (t >= 0 && t < bestT) { bestT = t; bestEnemy = null; hitSurface = true; }
+      if (t >= 0 && t < bestT) {
+        bestT = t; bestEnemy = null; hitKind = 'top'; hitTopY = GROUND_Y - 2;
+      }
     }
     if (bestEnemy) {
       const hx = kn.x + (nx - kn.x) * bestT;
@@ -1805,13 +1844,28 @@ function updateKnife(s: Fase3State, dt: number, events: Fase3Event[]): void {
       const kill = distHit <= (kn.aimDist ?? KNIFE_RANGE) + 0.5
         || ((kn.elev ?? 0) >= 45 && kn.vy > 0);
       hitEnemy(s, bestEnemy, events, 'jay', kill);
-      stickKnife(s, events, hx, hy, bestEnemy,
-        kn.arc && kn.vy > 0 ? Math.PI / 2 : Math.atan2(uy, ux));
+      // no corpo, lâmina p/ dentro na direção do impacto
+      stickKnife(s, events, hx, hy, bestEnemy, Math.atan2(uy, ux));
       return;
     }
-    if (hitSurface) {
+    if (hitKind === 'top') {
       stickKnife(s, events,
-        kn.x + (nx - kn.x) * bestT, kn.y + (ny - kn.y) * bestT, null);
+        kn.x + (nx - kn.x) * bestT, hitTopY, null,
+        knifeStickAngle(kn.vx, kn.vy));
+      return;
+    }
+    if (hitKind === 'block') {
+      // bateu na lateral/embaixo da cobertura ou da laje: NÃO
+      // fica fincada no ar (Cris, 2026-12-22) — perde o embalo
+      // horizontal e escorrega rente até a superfície embaixo
+      // (base da cobertura = rua; embaixo da laje = rua), onde
+      // crava alcançável e a Jay recolhe passando por cima.
+      kn.x = kn.x + (nx - kn.x) * bestT - Math.sign(kn.vx) * 0.5;
+      kn.y = kn.y + (ny - kn.y) * bestT;
+      if (kn.vy < 0) { kn.y += 0.5; kn.vy = 0; } // teto da laje
+      kn.vx = 0;
+      kn.dist += step * bestT;
+      kn.state = 'falling';
       return;
     }
     kn.x = nx; kn.y = ny; kn.dist += step;
@@ -1831,53 +1885,98 @@ function updateKnife(s: Fase3State, dt: number, events: Fase3Event[]): void {
     const prevX = kn.x;
     const prevY = kn.y;
     kn.vy = Math.min(18 * 60, kn.vy + 1600 * dt); // mesma gravidade do arco: curva sem quebra
+    // borda do mundo: não sai voando p/ fora do alcance dela
+    if (kn.x <= 45 && kn.vx < 0) { kn.x = 45; kn.vx = 0; }
+    if (kn.x >= WORLD_MAX - 60 && kn.vx > 0) { kn.x = WORLD_MAX - 60; kn.vx = 0; }
     const nx = kn.x + kn.vx * dt;
     const ny = kn.y + kn.vy * dt;
-    // pouso: laje, topo de cobertura ou rua — sempre alcançável
-    let landY = GROUND_Y - 2;
-    for (const pl of FASE3_PLATFORMS) {
-      if (nx >= pl.x - 4 && nx <= pl.x + pl.w + 4
-        && pl.y >= prevY - 2 && pl.y - 2 < landY) landY = pl.y - 2;
-    }
-    for (const c of FASE3_COVERS) {
-      const top = (c.y ?? GROUND_Y) - c.h;
-      if (nx >= c.x && nx <= c.x + c.w && top >= prevY - 2 && top - 2 < landY) {
-        landY = top - 2;
-      }
-    }
-    // Queda depois do ponto da mira (Cris, 2026-12-22): se cair
-    // em cima de um capanga, acerta — mas sem força, só tira 1
-    // dano (a exceção ≥45° mata na hora e roda no arco acima).
-    // Colisão real da trajetória: só vale o cruzamento ANTES do
-    // pouso, então laje/topo de cobertura entre a faca e o corpo
-    // bloqueiam (crava na superfície); abaixado atrás da
-    // cobertura exposto por cima dela toma a faca que vem do céu.
-    const tLand = ny >= landY && ny > prevY ? (landY - prevY) / (ny - prevY) : Infinity;
+    // Pouso sempre em superfície (Cris, 2026-12-22): vale o
+    // cruzamento mais próximo do segmento — topo de laje, topo
+    // de cobertura ou rua, com a ponta exatamente no topo e o x
+    // do cruzamento (nunca além da borda, flutuando no vão).
+    // Lateral/embaixo de cobertura ou laje não crava: perde o
+    // embalo horizontal e escorrega rente até embaixo.
+    // Queda depois do ponto da mira: se cair em cima de um
+    // capanga, acerta — mas sem força, só tira 1 dano (a exceção
+    // ≥45° mata na hora). Só vale o cruzamento ANTES do pouso,
+    // então laje/topo de cobertura entre a faca e o corpo
+    // bloqueiam; abaixado atrás da cobertura exposto por cima
+    // dela toma a faca que vem do céu.
     let bestT = Infinity;
     let bestEnemy: Enemy | null = null;
+    let hitKind: 'top' | 'block' | null = null;
+    let hitTopY = 0;
     for (const e of s.enemies) {
       if (e.phase === 'dead') continue;
       const top = e.feetY - (e.pose === 'crouch' ? 88 : e.pose === 'aim' ? 118 : 112);
       const t = segRectT(prevX, prevY, nx, ny, e.x - 26, top, 52, e.feetY - top);
-      if (t !== null && t < bestT && t < tLand) { bestT = t; bestEnemy = e; }
+      if (t !== null && t < bestT) { bestT = t; bestEnemy = e; hitKind = null; }
+    }
+    const rects: { x: number; y: number; w: number; h: number }[] = [
+      ...FASE3_PLATFORMS.map((pl) => ({ x: pl.x, y: pl.y, w: pl.w, h: 14 })),
+      ...FASE3_COVERS.map((c) => ({
+        x: c.x, y: (c.y ?? GROUND_Y) - c.h, w: c.w, h: c.h,
+      })),
+    ];
+    for (const r of rects) {
+      // já dentro do retângulo (ex.: arremesso curto de trás da
+      // própria cobertura, que não bloqueia a saída): ignora e
+      // segue caindo até a superfície embaixo, sem travar dentro
+      if (prevX > r.x && prevX < r.x + r.w && prevY > r.y && prevY < r.y + r.h) continue;
+      const t = segRectT(prevX, prevY, nx, ny, r.x, r.y, r.w, r.h);
+      if (t === null || t >= bestT) continue;
+      const ey = prevY + (ny - prevY) * t;
+      bestT = t; bestEnemy = null;
+      hitKind = kn.vy > 0 && ey <= r.y + 2.5 ? 'top' : 'block';
+      hitTopY = r.y - 2;
+    }
+    if (kn.vy > 0 && ny >= GROUND_Y - 2 && prevY <= GROUND_Y - 2) {
+      const t = (GROUND_Y - 2 - prevY) / Math.max(0.001, ny - prevY);
+      if (t < bestT) {
+        bestT = t; bestEnemy = null; hitKind = 'top'; hitTopY = GROUND_Y - 2;
+      }
     }
     if (bestEnemy) {
       const hx = prevX + (nx - prevX) * bestT;
       const hy = prevY + (ny - prevY) * bestT;
       const kill = (kn.elev ?? 0) >= 45 && kn.vy > 0;
       hitEnemy(s, bestEnemy, events, 'jay', kill);
-      stickKnife(s, events, hx, hy, bestEnemy, Math.PI / 2);
+      stickKnife(s, events, hx, hy, bestEnemy, Math.atan2(kn.vy, kn.vx));
       return;
     }
-    kn.x = nx; kn.y = ny;
-    if (kn.y >= landY) stickKnife(s, events, kn.x, landY, null);
+    if (hitKind === 'top') {
+      stickKnife(s, events, prevX + (nx - prevX) * bestT, hitTopY, null,
+        knifeStickAngle(kn.vx, kn.vy));
+      return;
+    }
+    if (hitKind === 'block') {
+      kn.x = prevX + (nx - prevX) * bestT - Math.sign(kn.vx) * 0.5;
+      kn.y = prevY + (ny - prevY) * bestT;
+      if (kn.vy < 0) { kn.y += 0.5; kn.vy = 0; }
+      kn.vx = 0;
+      return;
+    }
+    kn.x = Math.max(45, Math.min(WORLD_MAX - 60, nx));
+    kn.y = ny;
+    // rede de segurança: passou do chão sem cruzamento (dt grande)
+    if (kn.y >= GROUND_Y - 2) {
+      stickKnife(s, events, kn.x, GROUND_Y - 2, null,
+        knifeStickAngle(kn.vx, kn.vy));
+    }
     return;
   }
   if (kn.state === 'stuck') {
     // cravada no corpo: acompanha o corpo caído (telhado → rua)
     if (kn.enemyId >= 0) {
       const e = s.enemies.find((en) => en.id === kn.enemyId);
-      if (e) { kn.x = e.x + kn.relX; kn.y = e.feetY + kn.relY; }
+      if (e) {
+        // ferido que morre depois: a faca desce com o corpo até
+        // o cadáver, sem ficar flutuando na altura do peito
+        if (e.phase === 'dead' && kn.relY < -24) {
+          kn.relY = Math.min(-24, kn.relY + dt * 220);
+        }
+        kn.x = e.x + kn.relX; kn.y = e.feetY + kn.relY;
+      }
     }
     // recolhe passando a Jay por cima — controlada ou automática;
     // Palito e Prata passando não recolhem. Mesmo raio generoso da
@@ -5020,9 +5119,15 @@ export function drawFase3(ctx: CanvasRenderingContext2D, s: Fase3State, assets: 
         ctx.beginPath(); ctx.arc(kx, ky - 14, 1.8, 0, Math.PI * 2); ctx.fill();
       }
       ctx.save();
-      // cravada em superfície: centro acima do ponto p/ a ponta da
-      // lâmina ficar fincada nele e o cabo p/ cima (Cris)
-      ctx.translate(kx, kn.state === 'stuck' && kn.enemyId < 0 ? ky - 14 : ky);
+      // cravada em superfície: a PONTA da lâmina (local +19,0)
+      // fica exatamente no ponto da superfície, em qualquer
+      // inclinação — diagonal baixa finca p/ a frente, íngreme
+      // quase na vertical, cabo sempre p/ fora (Cris, 2026-12-22)
+      if (kn.state === 'stuck' && kn.enemyId < 0) {
+        ctx.translate(kx - Math.cos(kn.angle) * 19, ky - Math.sin(kn.angle) * 19);
+      } else {
+        ctx.translate(kx, ky);
+      }
       ctx.rotate(kn.angle);
       // cabo marrom + lâmina curva clara (Fase 2), ponta p/ a frente
       ctx.fillStyle = '#8a5a34';
