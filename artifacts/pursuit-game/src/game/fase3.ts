@@ -208,6 +208,8 @@ interface Enemy extends Actor {
   ammoDrop?: boolean; // morto de pistola: munição dele no chão p/ a Jay pegar
   shotgunDrop?: boolean; // morto de escopeta: a 12 piscando no chão p/ a Jay pegar com ↓
   roofReactT?: number; // atraso humano da reação da laje sob mira de baixo
+  sniper?: boolean;    // sniper inimigo da metade da fase (trecho 13)
+  recoilT?: number;    // sniper: segundos restantes do quadro de recuo
 }
 
 interface Bullet {
@@ -239,6 +241,8 @@ interface Bullet {
   wasRoll?: boolean; // já rolando no disparo (chance menor já aplicada)
   wasAir?: boolean;  // já no ar no disparo (idem)
   wasLow?: boolean;  // alvo já abaixado/deitado no disparo: tiro veio baixo
+  damage?: number;   // dano no herói (padrão 10; sniper inimigo 22)
+  sniperShot?: boolean; // tiro do sniper inimigo (traçante legível)
 }
 
 interface Particle { x: number; y: number; vx: number; vy: number; life: number; color: string; size: number }
@@ -287,7 +291,9 @@ export const FASE3_SEGMENTS: Fase3Segment[] = (() => {
       base: seg === 24 ? 31700 : SEG6_BASE + (seg - 6) * SEG_LEN,
       type,
       variant: (seg * 7) % 4,
-      objetivo: objetivos[type],
+      objetivo: seg === 13
+        ? 'Metade da fase: SNIPER inimigo no telhado — derrube ele e o Palito recarrega as munições'
+        : objetivos[type],
       balao: seg === 7 ? 'Escada! Sobe, Jay — telhado a telhado!'
         : seg === 21 ? 'Últimos telhados. Depois é o beco do Dente, no chão.'
         : seg === 24 ? 'Último beco. O Dente tá logo ali — retaguarda, Palito!'
@@ -543,6 +549,8 @@ export interface Fase3State {
   knifeThrowDir: { x: number; y: number; dist?: number } | null;    // direção guardada até soltar a faca
   knifeHintShown: boolean; // balão de ensino da faca já dado
   shotgunHintShown: boolean; // balão de ensino da 12 caída já dado
+  sniperKilled: boolean; // sniper inimigo já derrubado (recarga única do Palito)
+  sniperHintShown: boolean; // aviso da primeira mira do sniper já dado
   knifeFloat: { x: number; y: number; t: number } | null; // 'FACA ✓' na coleta
   companionShotT?: number; // cadência do tiro de retaguarda do companheiro
   companionShelterT?: number; // tempo sem fogo perto do companheiro (abrigo)
@@ -575,6 +583,45 @@ function makeEnemy(
     aiMode: 'normal', reactT: 0, reactCd: 0, retreatTo: x,
     knifeT: 0, knifeCd: 0, knifeDir: -1,
   };
+}
+
+// Sniper inimigo da metade da fase (Cris, 2026-12-22): UM só, deitado
+// na última laje do trecho 13 (telhado, meio dos 24), sprite próprio
+// aprovado (balaclava vermelha, rifle longo com luneta — lê diferente
+// do Palito de longe). Matando ele, o Palito recarrega as munições ao
+// máximo UMA vez (5 no rifle + 3 cartuchos) — é a única reposição dele
+// na fase. Justo e legível: ajoelhado vigiando, deita e MIRA por
+// 1,1s com brilho da luneta + linha de mira antes de atirar; tiro
+// perigoso (22 de dano) mas desviável — abaixar atrás de cobertura
+// protege, rolar durante o aviso/voo desvia. HP como os outros
+// capangas: 2 tiros da Jay, 1 do Palito, faca como nos outros.
+export const SNIPER_SEG = 13;
+export const SNIPER_AIM_TIME = 1.1;   // aviso de mira antes do tiro
+export const SNIPER_CYCLE = 1.5;      // vigia ajoelhado entre tiros
+export const SNIPER_DAMAGE = 22;
+export const SNIPER_RANGE = 1180;
+function makeSniper(x: number, feetY: number): Enemy {
+  const e = makeEnemy(139, x, 2, true, 'static', x, feetY);
+  e.sniper = true;
+  e.weapon = 2; // sem drop de pistola/12: a recompensa é a munição do Palito
+  e.pose = 'crouch'; // ajoelhado vigiando (quadro 2 da folha aprovada)
+  e.face = -1;
+  e.phase = 'hide';
+  e.timer = SNIPER_CYCLE;
+  e.recoilT = 0;
+  return e;
+}
+// Retângulo de acerto do inimigo: capanga comum 52px de largura;
+// sniper deitado é corpo longo na horizontal (156px, 64 de altura),
+// ajoelhado 90×88 — hitbox casando com o desenho aprovado.
+export function enemyHitRect(e: Enemy): { x: number; y: number; w: number; h: number } {
+  if (e.sniper) {
+    return e.pose === 'prone'
+      ? { x: e.x - 78, y: e.feetY - 64, w: 156, h: 64 }
+      : { x: e.x - 45, y: e.feetY - 88, w: 90, h: 88 };
+  }
+  const top = e.feetY - (e.pose === 'crouch' ? 88 : e.pose === 'aim' ? 118 : 112);
+  return { x: e.x - 26, y: top, w: 52, h: e.feetY - top };
 }
 
 // Munição FINITA da Jay (Cris, 2026-12-22): começa 12/24 (pente +
@@ -633,6 +680,7 @@ export function createFase3State(skipIntro = false): Fase3State {
     knifeAim: { x: 0, y: 0, show: false, alpha: 0 },
     knifeMouseIdle: Infinity,
     knifeThrowDir: null, knifeHintShown: false, knifeFloat: null, shotgunHintShown: false,
+    sniperKilled: false, sniperHintShown: false,
     heroTrail: [],
   };
   s.dente.face = -1; s.capanga.face = -1;
@@ -673,6 +721,7 @@ function muzzleOf(a: Actor): { x: number; y: number } {
   // Palito (folhas próprias, proporção adulta/caricatura do Prata/Jay):
   // ponta do cano medida nos sprites — deitado +88px/30px acima dos
   // pés; em pé mirando +72px/87px (cabeça ampliada p/ casar com a Jay).
+  if ((a as Enemy).sniper) return { x: a.x + a.face * 98, y: a.feetY - 34 }; // luneta/cano da folha aprovada
   if (a.pose === 'prone') return { x: a.x + a.face * 88, y: a.feetY - 30 };
   if (a.kind === 'palito') return { x: a.x + a.face * 72, y: a.feetY - 87 }; // rifle
   // Jay Metal Slug: ponta do cano medida em cada folha nova, já com
@@ -831,6 +880,15 @@ function spawnGenerated(s: Fase3State, seg: number): void {
     // na primeira nos trechos tardios), atrás da cobertura da laje
     plats.forEach((pl, i) => {
       if (i === 0 && !late) return;
+      // metade da fase: a última laje do trecho 13 é do sniper
+      // inimigo (deitado exposto à esquerda da caixa d'água, p/ a
+      // Jay também resolver de baixo; protegido ele não fica).
+      // Já derrubado, não ressuscita: entra o capanga comum.
+      if (seg === SNIPER_SEG && i === plats.length - 1 && !s.sniperKilled) {
+        list.push(makeSniper(pl.x + 88, pl.y));
+        n++;
+        return;
+      }
       add(pl.x + pl.w * 0.62, 2, true, 'static', pl.x + pl.w * 0.62, pl.y);
     });
     // rua embaixo segue disputada
@@ -997,6 +1055,9 @@ function advanceTrecho(s: Fase3State, seg: number): void {
   else if (seg === 3) say(s, 'Palito', 'Encurralando o Dente… mas olha a retaguarda, Jay!', 3);
   else if (seg === 4) say(s, 'Jay', 'Eles não param de vir! Prata, atrás de mim!', 3);
   else if (seg === 5) say(s, 'Palito', 'Outro telhado, Jay! Diagonal nele!', 3);
+  else if (seg === SNIPER_SEG && !s.sniperKilled) {
+    say(s, 'Palito', 'Sniper no telhado! Se derrubar ele, pego a munição dele!', 3.4);
+  }
   else if (d?.balao) say(s, d.balaoQuem ?? 'Jay', d.balao, 3.2);
 }
 
@@ -1510,6 +1571,23 @@ export function palitoCrawlFrame(crawlDist: number): number {
   const step = Math.floor(crawlDist / PALITO_CRAWL_PX_PER_FRAME);
   return ((step % PALITO_CRAWL_FRAMES) + PALITO_CRAWL_FRAMES) % PALITO_CRAWL_FRAMES;
 }
+// Folhas de recarga do Palito (Cris, 2026-12-22, visual aprovado
+// no chat): em pé 7 quadros de 190×158 (abaixa rifle→tira
+// cartucho→busca no colete→cartucho novo→encaixa→ferrolho→mira),
+// deitado 5 quadros de 260×158 (mira→tira→busca→encaixa→mira),
+// distribuídos nos 1,8s aprovados. Só a POSE entra — mecânica
+// intacta (R/L1/R1/gatilho no vazio, trocar cancela sem gastar
+// cartucho). Automático não recarrega. Na escada/queda a pose da
+// ação manda, como na recarga da Jay.
+export const PALITO_RELOAD_FRAMES = 7;
+export const PALITO_RELOAD_PRONE_FRAMES = 5;
+export function palitoReloadFrame(reloading: number, prone: boolean): number {
+  if (reloading <= 0) return -1;
+  const frames = prone ? PALITO_RELOAD_PRONE_FRAMES : PALITO_RELOAD_FRAMES;
+  const elapsed = HERO_PROFILE.palito.reloadTime - reloading;
+  return Math.max(0, Math.min(frames - 1,
+    Math.floor(elapsed / HERO_PROFILE.palito.reloadTime * frames)));
+}
 export function jayReloadSheet(pose: Pose): 'stand' | 'crouch' | null {
   if (pose === 'crouch' || pose === 'aimCrouch' || pose === 'crouchShoot') return 'crouch';
   if (pose === 'stand' || pose === 'run' || pose === 'aim' || pose === 'runShoot'
@@ -1864,8 +1942,8 @@ function updateKnife(s: Fase3State, dt: number, events: Fase3Event[]): void {
       // mais próximo.
       if (e.pose === 'crouch' && coverProtects(s, kn.ox, e, kn.y)
         && !(kn.arc && kn.vy > 0)) continue;
-      const top = e.feetY - (e.pose === 'crouch' ? 88 : e.pose === 'aim' ? 118 : 112);
-      const t = segRectT(kn.x, kn.y, nx, ny, e.x - 26, top, 52, e.feetY - top);
+      const r = enemyHitRect(e);
+      const t = segRectT(kn.x, kn.y, nx, ny, r.x, r.y, r.w, r.h);
       if (t !== null && t < bestT) { bestT = t; bestEnemy = e; hitKind = null; }
     }
     for (const c of FASE3_COVERS) {
@@ -1997,8 +2075,8 @@ function updateKnife(s: Fase3State, dt: number, events: Fase3Event[]): void {
     let hitTopY = 0;
     for (const e of s.enemies) {
       if (e.phase === 'dead' || e.id === (kn.ignoreEnemy ?? -1)) continue;
-      const top = e.feetY - (e.pose === 'crouch' ? 88 : e.pose === 'aim' ? 118 : 112);
-      const t = segRectT(prevX, prevY, nx, ny, e.x - 26, top, 52, e.feetY - top);
+      const r = enemyHitRect(e);
+      const t = segRectT(prevX, prevY, nx, ny, r.x, r.y, r.w, r.h);
       if (t !== null && t < bestT) { bestT = t; bestEnemy = e; hitKind = null; }
     }
     // laje na queda: só topo de pouso (ela atravessa a laje —
@@ -3215,6 +3293,78 @@ function updateEnemies(
       if ((e.knifeT ?? 0) <= 0) { e.phase = 'hide'; e.timer = Math.max(e.timer, 0.7); e.pose = 'crouch'; }
       continue;
     }
+    // ── Sniper inimigo (metade da fase, trecho 13) ──
+    // Ciclo legível: ajoelhado vigiando (1,5s) → deita e MIRA
+    // por 1,1s com brilho da luneta + linha de mira (aviso p/
+    // buscar cobertura/rolar) → tiro perigoso (22) e recuo →
+    // volta a vigiar. Atrás de cobertura o tiro bate nela;
+    // rolando a chance cai muito; a reação durante o voo salva
+    // como nos outros tiros. Não avança, não recua, não faca.
+    if (e.sniper) {
+      e.face = target.x >= e.x ? 1 : -1;
+      e.recoilT = Math.max(0, (e.recoilT ?? 0) - dt);
+      const dist = Math.abs(e.x - target.x);
+      const inRange = dist < SNIPER_RANGE && dist > 130;
+      if (e.phase === 'hide') {
+        e.pose = (e.recoilT ?? 0) > 0 ? 'prone' : 'crouch';
+        if (inRange) {
+          e.timer -= dt;
+          if (e.timer <= 0) {
+            e.phase = 'aim';
+            e.timer = SNIPER_AIM_TIME;
+            e.pose = 'prone';
+            if (!s.sniperHintShown) {
+              s.sniperHintShown = true;
+              say(s, 'Jay', 'Cuidado! Sniper mirando — cobertura!', 2.6);
+            }
+          }
+        }
+      } else if (e.phase === 'aim') {
+        e.pose = 'prone';
+        if (!inRange) {
+          e.phase = 'hide'; e.timer = 0.6; e.pose = 'crouch';
+        } else {
+          e.timer -= dt;
+          if (e.timer <= 0) {
+            e.phase = 'hide';
+            e.timer = SNIPER_CYCLE;
+            e.recoilT = 0.38;
+            e.muzzle = 120;
+            events.push('shot');
+            const m = muzzleOf(e);
+            const lowPose = target.pose === 'crouch' || target.pose === 'crouchShoot'
+              || target.pose === 'aimCrouch' || target.pose === 'prone';
+            const aimPoint = lowPose
+              ? { x: target.x, y: target.feetY - (target.pose === 'prone' ? 20 : 46) }
+              : chestOf(target);
+            e.aimAngle = Math.atan2(aimPoint.y - m.y, Math.abs(aimPoint.x - m.x));
+            const exposed = !coverProtects(s, e.x, target, e.feetY);
+            const hitChance = !exposed ? 0
+              : target.pose === 'roll' ? 0.22 : 0.78;
+            if (rng(s) < hitChance) {
+              fireBullet(s, 'enemy', m.x, m.y, aimPoint.x, aimPoint.y, -1, true, {
+                hero: target.kind as 'jay' | 'palito',
+                fromX: e.x,
+                moveDir: target.pose === 'run' || target.pose === 'runShoot' ? target.face
+                  : target.pose === 'roll' ? (target.rollDir ?? target.face) : 0,
+                wasRoll: target.pose === 'roll',
+                wasAir: target.feetY < GROUND_Y - 0.5,
+                wasLow: lowPose,
+                damage: SNIPER_DAMAGE, sniperShot: true,
+              });
+              s.bullets[s.bullets.length - 1].speed = 1250;
+            } else {
+              // erro/cobertura: traçante bate na cobertura ou passa rente
+              const tx = exposed ? aimPoint.x + e.face * 90 : aimPoint.x;
+              const ty = exposed ? aimPoint.y - 40 : aimPoint.y + 26;
+              fireBullet(s, 'enemy', m.x, m.y, tx, ty, -1, false, { sniperShot: true });
+              s.bullets[s.bullets.length - 1].speed = 1250;
+            }
+          }
+        }
+      }
+      continue;
+    }
     e.reactCd = Math.max(0, (e.reactCd ?? 0) - dt);
     // recuando p/ a próxima cobertura: corre de costas p/ o herói,
     // para lá e volta ao ciclo esconde/mira
@@ -3690,8 +3840,8 @@ export function jayAimTarget(
     const jayAir = p.pose === 'jumpShoot' || p.pose === 'jumpUp' || p.pose === 'jumpDown' || p.pose === 'jump';
     if (e.pose === 'crouch' && !jayLow && !jayAir && !((aim === 'diag' || aim === 'up') && e.roof)) continue;
     if (e.pose === 'crouch' && coverProtects(s, p.x, e, m.y)) continue;
-    const top = e.feetY - (e.pose === 'crouch' ? 88 : e.pose === 'aim' ? 118 : 112);
-    const t = segRectT(m.x, m.y, ex, ey, e.x - 26, top, 52, e.feetY - top);
+    const r = enemyHitRect(e);
+    const t = segRectT(m.x, m.y, ex, ey, r.x, r.y, r.w, r.h);
     if (t !== null && t < bestT) { bestT = t; bestEnemy = e; blocked = false; }
   }
   for (const c of FASE3_COVERS) {
@@ -3729,7 +3879,7 @@ export function jayAimTarget(
   if (blocked || !bestEnemy) return null;
   const e = bestEnemy;
   // centro do corpo legível (cabeça/tronco), acompanhando o alvo
-  const cy = e.feetY - (e.pose === 'crouch' ? 58 : 72);
+  const cy = e.feetY - (e.pose === 'prone' ? 34 : e.pose === 'crouch' ? 58 : 72);
   return { x: e.x, y: cy, enemyId: e.id };
 }
 
@@ -3743,6 +3893,17 @@ function hitEnemy(s: Fase3State, e: Enemy, events: Fase3Event[], from: Bullet['f
     e.phase = 'dead';
     e.pose = 'dead';
     dust(s, e.x, e.feetY - 4, 8);
+    if (e.sniper && !s.sniperKilled) {
+      // a única reposição do Palito na fase (Cris, 2026-12-22):
+      // munição do sniper inimigo = rifle e cartuchos cheios de
+      // novo, uma vez só — respawn não ressuscita nem duplica
+      s.sniperKilled = true;
+      s.palito.mag = 5;
+      s.palito.reserve = 3;
+      if (s.activeHero === 'palito') syncAmmoHud(s, s.palito);
+      events.push('ammo');
+      say(s, 'Palito', 'Peguei a munição dele! Rifle cheio de novo!', 3);
+    }
     // capanga de PISTOLA deixa a munição dele no chão p/ a Jay
     // (escopeta/submetralhadora não servem p/ ela — Cris, 2026-12-22)
     if (e.weapon === 0) {
@@ -3817,8 +3978,8 @@ function updateBullets(s: Fase3State, dt: number, events: Fase3Event[]): void {
         // automático matando o flanqueador atrás.
         if (b.from === 'jay' && !b.companion && e.pose === 'crouch'
           && !b.lowShot && !b.airShot && !((b.diagShot || b.upShot) && e.roof)) continue;
-        const top = e.feetY - (e.pose === 'crouch' ? 88 : e.pose === 'aim' ? 118 : 112);
-        const t = segRectT(b.x, b.y, nx, ny, e.x - 26, top, 52, e.feetY - top);
+        const r = enemyHitRect(e);
+        const t = segRectT(b.x, b.y, nx, ny, r.x, r.y, r.w, r.h);
         if (t !== null && t < bestT) { bestT = t; bestEnemy = e; hitCover = false; }
       }
       for (const c of FASE3_COVERS) {
@@ -3946,7 +4107,7 @@ function resolveBullet(s: Fase3State, b: Bullet, events: Fase3Event[]): void {
       dust(s, b.tx, b.ty, 4, '#c9b896'); // bate na cobertura / no ponto
       return;
     }
-    damagePlayer(s, 10, events, hero);
+    damagePlayer(s, b.damage ?? 10, events, hero);
     return;
   }
   // impacto em cobertura/parede: faísca de poeira
@@ -3989,6 +4150,9 @@ export interface Fase3DrawAssets {
   palitoAim?: HTMLImageElement | null;
   palitoProne?: HTMLImageElement | null;
   palitoCrawl?: HTMLImageElement | null; // arrasto deitado (6 quadros 260×158, aprovado 2026-12-22)
+  palitoReload?: HTMLImageElement | null; // recarga em pé (7 quadros 190×158, aprovada 2026-12-22)
+  palitoReloadProne?: HTMLImageElement | null; // recarga deitado (5 quadros 260×158, aprovada)
+  sniperInimigo?: HTMLImageElement | null; // sniper inimigo (4 quadros 260×158, aprovado 2026-12-22)
   palitoDown?: HTMLImageElement | null;
   capanga1Idle?: HTMLImageElement | null;
   capanga1Run?: HTMLImageElement | null;
@@ -4106,7 +4270,7 @@ function drawSilhouette(ctx: CanvasRenderingContext2D, a: Actor, camX: number): 
 function drawActor(
   ctx: CanvasRenderingContext2D, a: Actor, camX: number, assets: Fase3DrawAssets, act: Fase3Act,
   hideMuzzle = false, // clarão desenhado depois, por cima da cobertura
-  jayReloading = 0, // segundos restantes da recarga (só Jay ativa; 0 = sem pose)
+  jayReloading = 0, // segundos restantes da recarga do herói ativo (0 = sem pose)
 ): void {
   const showMuzzle = a.muzzle > 0 && !hideMuzzle;
   const tremble = a.kind === 'prata' && (a.pose === 'crouch' || a.pose === 'aim')
@@ -4158,6 +4322,18 @@ function drawActor(
       ctx.imageSmoothingEnabled = true;
       return;
     }
+    if ((a as Enemy).sniper && imgOk(assets.sniperInimigo)) {
+      // morto da folha aprovada (quadro 3): corpo diagonal com o
+      // rifle caído ao lado, base na linha da laje
+      ctx.save();
+      if (a.face < 0) { ctx.translate(x, 0); ctx.scale(-1, 1); ctx.translate(-x, 0); }
+      ctx.imageSmoothingEnabled = false;
+      if (a.flash > 0) ctx.filter = 'brightness(2.1) saturate(0.35)';
+      ctx.drawImage(assets.sniperInimigo, 3 * 260, 0, 260, 158, x - 130, feet - 158, 260, 158);
+      ctx.restore();
+      ctx.imageSmoothingEnabled = true;
+      return;
+    }
     if (a.kind === 'inimigo' || a.kind === 'capanga') {
       const img = capangaSet(assets, a.weapon).down;
       if (!imgOk(img)) { drawSilhouette(ctx, a, camX); return; }
@@ -4188,8 +4364,38 @@ function drawActor(
     return;
   }
 
+  // ── Sniper inimigo deitado mirando/recuo (folha aprovada) ──
+  if ((a as Enemy).sniper && a.pose === 'prone') {
+    if (!imgOk(assets.sniperInimigo)) { drawSilhouette(ctx, a, camX); return; }
+    const frame = ((a as Enemy).recoilT ?? 0) > 0 ? 1 : 0; // recuo / mira
+    ctx.save();
+    if (a.face < 0) { ctx.translate(x, 0); ctx.scale(-1, 1); ctx.translate(-x, 0); }
+    ctx.imageSmoothingEnabled = false;
+    if (a.flash > 0) ctx.filter = 'brightness(2.1) saturate(0.35)';
+    ctx.drawImage(assets.sniperInimigo, frame * 260, 0, 260, 158, x - 130, feet - 158, 260, 158);
+    ctx.restore();
+    ctx.imageSmoothingEnabled = true;
+    if (showMuzzle) drawMuzzleFlash3(ctx, x + a.face * 98, feet - 34, a.face);
+    return;
+  }
+
   // ── Deitado com rifle (Palito, folha própria) ──
   if (a.pose === 'prone') {
+    // Recarregando deitado: folha aprovada de 5 quadros na mesma
+    // âncora do arrasto/mira (x-130, feet-158), quadro pelo tempo
+    // restante dos 1,8s. Sem asset, cai na pose de mira.
+    if (a.kind === 'palito' && jayReloading > 0 && imgOk(assets.palitoReloadProne)) {
+      ctx.save();
+      if (a.face < 0) { ctx.translate(x, 0); ctx.scale(-1, 1); ctx.translate(-x, 0); }
+      ctx.imageSmoothingEnabled = false;
+      if (a.flash > 0) ctx.filter = 'brightness(2.1) saturate(0.35)';
+      ctx.drawImage(assets.palitoReloadProne,
+        palitoReloadFrame(jayReloading, true) * 260, 0, 260, 158,
+        x - 130, feet - 158, 260, 158);
+      ctx.restore();
+      ctx.imageSmoothingEnabled = true;
+      return;
+    }
     // Andando deitado se arrastando: folha do arrasto aprovada
     // (6 quadros de 260×158, mesma âncora x-130/feet-156 da pose
     // de mira — parar já está na pose de atirar, sem salto).
@@ -4255,8 +4461,37 @@ function drawActor(
     return;
   }
 
+  // ── Sniper inimigo ajoelhado vigiando (quadro 2 da folha) ──
+  if ((a as Enemy).sniper) {
+    if (!imgOk(assets.sniperInimigo)) { drawSilhouette(ctx, a, camX); return; }
+    ctx.save();
+    if (a.face < 0) { ctx.translate(x, 0); ctx.scale(-1, 1); ctx.translate(-x, 0); }
+    ctx.imageSmoothingEnabled = false;
+    if (a.flash > 0) ctx.filter = 'brightness(2.1) saturate(0.35)';
+    ctx.drawImage(assets.sniperInimigo, 2 * 260, 0, 260, 158, x - 130, feet - 158, 260, 158);
+    ctx.restore();
+    ctx.imageSmoothingEnabled = true;
+    return;
+  }
+
   // ── Palito (folhas próprias, mesmo tamanho do Prata/Jay) ──
   if (a.kind === 'palito') {
+    // Recarregando em pé/andando/agachado: folha aprovada de 7
+    // quadros a 190×158, pés na base, quadro pelo tempo restante.
+    // Correndo recarregando desliza com as pernas da folha, como
+    // a Jay. Sem asset, cai nas poses de sempre.
+    if (jayReloading > 0 && imgOk(assets.palitoReload)) {
+      ctx.save();
+      if (a.face < 0) { ctx.translate(x, 0); ctx.scale(-1, 1); ctx.translate(-x, 0); }
+      ctx.imageSmoothingEnabled = false;
+      if (a.flash > 0) ctx.filter = 'brightness(2.1) saturate(0.35)';
+      ctx.drawImage(assets.palitoReload,
+        palitoReloadFrame(jayReloading, false) * 190, 0, 190, 158,
+        x - 95, feet - 158, 190, 158);
+      ctx.restore();
+      ctx.imageSmoothingEnabled = true;
+      return;
+    }
     if (a.pose === 'run') {
       if (!imgOk(assets.palitoRun)) { drawSilhouette(ctx, a, camX); return; }
       // folha 4 quadros 212×316, rifle nas costas, exibida a 152px:
@@ -5254,7 +5489,7 @@ export function drawFase3(ctx: CanvasRenderingContext2D, s: Fase3State, assets: 
   const showDente = s.act === 'fuga' || s.act === 'fim' || s.act === 'gameover'
     || (s.act === 'dente' && !!s.denteScene && s.denteScene.phase !== 'retaguarda');
   const draw = (a: Actor) => drawActor(ctx, a, camX, assets, s.act, behindCover.has(a),
-    a.kind === 'jay' && s.activeHero === 'jay' ? s.reloading : 0);
+    a.kind === s.activeHero ? s.reloading : 0);
   if (s.act === 'intro' || s.act === 'tiroteio') draw(s.capanga);
   for (const e of s.enemies) draw(e);
   if (showDente) draw(s.dente);
@@ -5472,10 +5707,11 @@ export function drawFase3(ctx: CanvasRenderingContext2D, s: Fase3State, assets: 
     const ux = dx / dist;
     const uy = dy / dist;
     const sx = b.x - camX;
-    ctx.strokeStyle = 'rgba(255,106,0,0.35)';
-    ctx.lineWidth = 2;
+    // traçante longo do sniper inimigo: lê a linha do tiro
+    ctx.strokeStyle = b.sniperShot ? 'rgba(255,80,60,0.55)' : 'rgba(255,106,0,0.35)';
+    ctx.lineWidth = b.sniperShot ? 2.5 : 2;
     ctx.beginPath();
-    ctx.moveTo(sx - ux * 18, b.y - uy * 18);
+    ctx.moveTo(sx - ux * (b.sniperShot ? 64 : 18), b.y - uy * (b.sniperShot ? 64 : 18));
     ctx.lineTo(sx, b.y);
     ctx.stroke();
     const grd = ctx.createRadialGradient(sx, b.y, 0, sx, b.y, 8);
@@ -5513,6 +5749,35 @@ export function drawFase3(ctx: CanvasRenderingContext2D, s: Fase3State, assets: 
   ctx.globalAlpha = 1;
   ctx.textAlign = 'left';
   ctx.restore();
+
+  // Aviso do sniper inimigo mirando (1,1s): linha de mira fina
+  // vermelha da luneta até o herói ativo + brilho pulsante na
+  // luneta — tempo de buscar cobertura ou rolar antes do tiro.
+  for (const e of s.enemies) {
+    if (!e.sniper || e.phase !== 'aim') continue;
+    const heroA = activeActor(s);
+    const m = muzzleOf(e);
+    const pulse = 0.5 + 0.5 * Math.sin(s.time * 10);
+    ctx.strokeStyle = `rgba(255,70,60,${(0.30 + pulse * 0.30).toFixed(2)})`;
+    ctx.lineWidth = 1;
+    ctx.setLineDash([3, 6]);
+    ctx.beginPath();
+    ctx.moveTo(m.x - camX, m.y);
+    ctx.lineTo(heroA.x - camX, heroA.feetY - 62);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    const gx = e.x - camX + e.face * 62;
+    const gy = e.feetY - 44;
+    const r = 6 + pulse * 6;
+    ctx.strokeStyle = `rgba(255,120,100,${(0.55 + pulse * 0.45).toFixed(2)})`;
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.moveTo(gx, gy - r); ctx.lineTo(gx, gy + r);
+    ctx.moveTo(gx - r, gy); ctx.lineTo(gx + r, gy);
+    ctx.stroke();
+    ctx.fillStyle = 'rgba(255,220,200,0.95)';
+    ctx.beginPath(); ctx.arc(gx, gy, 2.2, 0, Math.PI * 2); ctx.fill();
+  }
 
   // Mira: retícula na direção mirada — Jay manual (frente/cima/
   // diagonal/abaixada/no ar) e Palito deitado; na cena do Dente, a

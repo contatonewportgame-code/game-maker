@@ -75,6 +75,9 @@ import jayReloadSheetUrl from '/jay_reload_sheet.webp';
 import jayReloadCrouchSheetUrl from '/jay_reload_crouch_sheet.webp';
 import jayShotgunSheetUrl from '/jay_shotgun_sheet.webp';
 import jayShotgunCrouchSheetUrl from '/jay_shotgun_crouch_sheet.webp';
+import palitoReloadSheetUrl from '/palito_reload_sheet.webp';
+import palitoReloadProneSheetUrl from '/palito_reload_prone_sheet.webp';
+import sniperInimigoSheetUrl from '/sniper_inimigo_sheet.webp';
 import jayClimbLadderSheetUrl from '/jay_climb_ladder_sheet.webp';
 import palitoClimbLadderSheetUrl from '/palito_climb_ladder_sheet.webp';
 import rollSheetUrl from '/roll_sheet.webp';
@@ -1439,6 +1442,9 @@ export default function Game() {
   const jayReloadCrouchSheetImgRef = useRef<HTMLImageElement | null>(null);
   const jayShotgunSheetImgRef = useRef<HTMLImageElement | null>(null);
   const jayShotgunCrouchSheetImgRef = useRef<HTMLImageElement | null>(null);
+  const palitoReloadSheetImgRef = useRef<HTMLImageElement | null>(null);
+  const palitoReloadProneSheetImgRef = useRef<HTMLImageElement | null>(null);
+  const sniperInimigoSheetImgRef = useRef<HTMLImageElement | null>(null);
   const jayClimbLadderSheetImgRef = useRef<HTMLImageElement | null>(null);
   const palitoClimbLadderSheetImgRef = useRef<HTMLImageElement | null>(null);
   const rollSheetImgRef = useRef<HTMLImageElement | null>(null);
@@ -3434,6 +3440,9 @@ export default function Game() {
     loadImageWithRetry(jayReloadCrouchSheetUrl, (img) => { jayReloadCrouchSheetImgRef.current = img; });
     loadImageWithRetry(jayShotgunSheetUrl, (img) => { jayShotgunSheetImgRef.current = img; });
     loadImageWithRetry(jayShotgunCrouchSheetUrl, (img) => { jayShotgunCrouchSheetImgRef.current = img; });
+    loadImageWithRetry(palitoReloadSheetUrl, (img) => { palitoReloadSheetImgRef.current = img; });
+    loadImageWithRetry(palitoReloadProneSheetUrl, (img) => { palitoReloadProneSheetImgRef.current = img; });
+    loadImageWithRetry(sniperInimigoSheetUrl, (img) => { sniperInimigoSheetImgRef.current = img; });
     loadImageWithRetry(jayClimbLadderSheetUrl, (img) => { jayClimbLadderSheetImgRef.current = img; });
     loadImageWithRetry(palitoClimbLadderSheetUrl, (img) => { palitoClimbLadderSheetImgRef.current = img; });
 
@@ -8298,6 +8307,9 @@ export default function Game() {
           jayReloadCrouch: jayReloadCrouchSheetImgRef.current,
           jayShotgun: jayShotgunSheetImgRef.current,
           jayShotgunCrouch: jayShotgunCrouchSheetImgRef.current,
+          palitoReload: palitoReloadSheetImgRef.current,
+          palitoReloadProne: palitoReloadProneSheetImgRef.current,
+          sniperInimigo: sniperInimigoSheetImgRef.current,
           jayClimbLadder: jayClimbLadderSheetImgRef.current,
           palitoClimbLadder: palitoClimbLadderSheetImgRef.current,
           palitoIdle: palitoIdleImgRef.current,
