@@ -1404,6 +1404,29 @@ const HERO_PROFILE = {
   palito: { speed: 150, crouchSpeed: 55,  range: 1280, magSize: 5, reloadTime: 2.2, cooldown: 0.90 },
 } as const;
 
+// Folhas de recarga da Jay (Cris, 2026-12-22, visual aprovado no
+// chat): 7 quadros de 190×158 (em pé e abaixada) distribuídos nos
+// 0,9s da recarga (~128ms/quadro), terminando na pose de mira.
+// Só a POSE entra — a mecânica é a de sempre: R ou pente vazio,
+// não atira durante, anda/pula/rola/abaixa/joga a faca, trocar p/
+// o Palito cancela. No ar, rolando, na escada e jogando a faca a
+// pose dessas ações manda (a recarga segue por baixo, sem travar
+// movimento nem inventar pose). A Jay automática não recarrega
+// (tiro de retaguarda não gasta o pente), então nada muda p/ ela.
+export const JAY_RELOAD_FRAMES = 7;
+export function jayReloadFrame(reloading: number): number {
+  if (reloading <= 0) return -1;
+  const elapsed = HERO_PROFILE.jay.reloadTime - reloading;
+  return Math.max(0, Math.min(JAY_RELOAD_FRAMES - 1,
+    Math.floor(elapsed / HERO_PROFILE.jay.reloadTime * JAY_RELOAD_FRAMES)));
+}
+export function jayReloadSheet(pose: Pose): 'stand' | 'crouch' | null {
+  if (pose === 'crouch' || pose === 'aimCrouch' || pose === 'crouchShoot') return 'crouch';
+  if (pose === 'stand' || pose === 'run' || pose === 'aim' || pose === 'runShoot'
+    || pose === 'aimUp' || pose === 'aimDiag') return 'stand';
+  return null; // jump*/roll/climb/throwKnife/dead: pose da ação manda
+}
+
 // Física do pulo/rolamento nas MESMAS medidas das fases anteriores
 // (constants.ts/physics.ts a 60 passos/s: GRAVITY 0.55px/quadro²,
 // JUMP_FORCE -13px/quadro; rolamento manual ↓+direção do Prata
@@ -3542,6 +3565,8 @@ export interface Fase3DrawAssets {
   jayRoll?: HTMLImageElement | null;
   jayClimb?: HTMLImageElement | null;
   jayThrow?: HTMLImageElement | null; // folha do arremesso da faca (Fase 2, 4 quadros 190×158)
+  jayReload?: HTMLImageElement | null; // recarga em pé (7 quadros 190×158, aprovada 2026-12-22)
+  jayReloadCrouch?: HTMLImageElement | null; // recarga abaixada (idem)
   palitoIdle?: HTMLImageElement | null;
   palitoRun?: HTMLImageElement | null;
   palitoCrouch?: HTMLImageElement | null;
@@ -3664,6 +3689,7 @@ function drawSilhouette(ctx: CanvasRenderingContext2D, a: Actor, camX: number): 
 function drawActor(
   ctx: CanvasRenderingContext2D, a: Actor, camX: number, assets: Fase3DrawAssets, act: Fase3Act,
   hideMuzzle = false, // clarão desenhado depois, por cima da cobertura
+  jayReloading = 0, // segundos restantes da recarga (só Jay ativa; 0 = sem pose)
 ): void {
   const showMuzzle = a.muzzle > 0 && !hideMuzzle;
   const tremble = a.kind === 'prata' && (a.pose === 'crouch' || a.pose === 'aim')
@@ -3897,6 +3923,28 @@ function drawActor(
       ctx.restore();
       ctx.imageSmoothingEnabled = true;
       return;
+    }
+    // Recarregando (folhas aprovadas 2026-12-22): 7 quadros nos 0,9s,
+    // em pé/correndo/mirando a folha em pé, abaixada a folha abaixada;
+    // levantar/abaixar no meio troca de folha sem reiniciar o tempo
+    // (o quadro vem do tempo restante, não da pose). No ar/rolando/
+    // escada/faca a pose da ação manda. Sem asset, cai nas poses de
+    // sempre (fallback não quebra). HUD 'recarregando…' fica: lê no
+    // celular e nenhum texto aprovado muda.
+    const reloadSheet = jayReloading > 0 ? jayReloadSheet(a.pose) : null;
+    if (reloadSheet) {
+      const img = reloadSheet === 'crouch' ? assets.jayReloadCrouch : assets.jayReload;
+      if (imgOk(img)) {
+        const frame = jayReloadFrame(jayReloading);
+        ctx.save();
+        if (a.face < 0) { ctx.translate(x, 0); ctx.scale(-1, 1); ctx.translate(-x, 0); }
+        ctx.imageSmoothingEnabled = false;
+        if (a.flash > 0) ctx.filter = 'brightness(2.1) saturate(0.35)';
+        ctx.drawImage(img, frame * 190, 0, 190, 158, x - 95, feet - 158, 190, 158);
+        ctx.restore();
+        ctx.imageSmoothingEnabled = true;
+        return;
+      }
     }
     if (a.pose === 'runShoot') { drawJaySheet(assets.jayRunShoot, runFrame * 260, 260); return; }
     if (a.pose === 'aimUp') { drawJaySheet(assets.jayAimUp, 0, 380); return; }
@@ -4727,7 +4775,8 @@ export function drawFase3(ctx: CanvasRenderingContext2D, s: Fase3State, assets: 
   // já assentada de costas (jayArrived, face=-1) e o Palito cobrindo.)
   const showDente = s.act === 'fuga' || s.act === 'fim' || s.act === 'gameover'
     || (s.act === 'dente' && !!s.denteScene && s.denteScene.phase !== 'retaguarda');
-  const draw = (a: Actor) => drawActor(ctx, a, camX, assets, s.act, behindCover.has(a));
+  const draw = (a: Actor) => drawActor(ctx, a, camX, assets, s.act, behindCover.has(a),
+    a.kind === 'jay' && s.activeHero === 'jay' ? s.reloading : 0);
   if (s.act === 'intro' || s.act === 'tiroteio') draw(s.capanga);
   for (const e of s.enemies) draw(e);
   if (showDente) draw(s.dente);

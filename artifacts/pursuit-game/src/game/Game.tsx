@@ -70,6 +70,8 @@ import denteCrouchUrl from '/dente_crouch.webp';
 import denteAimUrl from '/dente_aim.webp';
 import denteDownUrl from '/dente_down.webp';
 import jayThrowSheetUrl from '/jay_throw_sheet.webp';
+import jayReloadSheetUrl from '/jay_reload_sheet.webp';
+import jayReloadCrouchSheetUrl from '/jay_reload_crouch_sheet.webp';
 import rollSheetUrl from '/roll_sheet.webp';
 import jumpSheetUrl from '/jump_sheet.webp';
 import diveJumpSheetUrl from '/dive_jump_sheet.webp';
@@ -1423,6 +1425,8 @@ export default function Game() {
   const denteAimImgRef = useRef<HTMLImageElement | null>(null);
   const denteDownImgRef = useRef<HTMLImageElement | null>(null);
   const jayThrowSheetImgRef = useRef<HTMLImageElement | null>(null);
+  const jayReloadSheetImgRef = useRef<HTMLImageElement | null>(null);
+  const jayReloadCrouchSheetImgRef = useRef<HTMLImageElement | null>(null);
   const rollSheetImgRef = useRef<HTMLImageElement | null>(null);
   const jumpSheetImgRef = useRef<HTMLImageElement | null>(null);
   const diveSheetImgRef = useRef<HTMLImageElement | null>(null);
@@ -3409,6 +3413,8 @@ export default function Game() {
     loadImageWithRetry(denteAimUrl, (img) => { denteAimImgRef.current = img; });
     loadImageWithRetry(denteDownUrl, (img) => { denteDownImgRef.current = img; });
     loadImageWithRetry(jayThrowSheetUrl, (img) => { jayThrowSheetImgRef.current = img; });
+    loadImageWithRetry(jayReloadSheetUrl, (img) => { jayReloadSheetImgRef.current = img; });
+    loadImageWithRetry(jayReloadCrouchSheetUrl, (img) => { jayReloadCrouchSheetImgRef.current = img; });
 
     loadImageWithRetry(rollSheetUrl, (img) => { rollSheetImgRef.current = img; });
 
@@ -8244,6 +8250,8 @@ export default function Game() {
           jayRoll: jayRollSheetImgRef.current,
           jayClimb: jayClimbSheetImgRef.current,
           jayThrow: jayThrowSheetImgRef.current,
+          jayReload: jayReloadSheetImgRef.current,
+          jayReloadCrouch: jayReloadCrouchSheetImgRef.current,
           palitoIdle: palitoIdleImgRef.current,
           palitoRun: palitoRunSheetImgRef.current,
           palitoCrouch: palitoCrouchImgRef.current,
