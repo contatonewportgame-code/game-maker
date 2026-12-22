@@ -525,6 +525,7 @@ export interface Fase3State {
     angle: number; dist: number; // ângulo de giro / distância voada
     ox: number; oy: number;      // origem do arremesso (cobertura dela não bloqueia)
     enemyId: number;             // corpo onde cravou (-1 = superfície)
+    arc?: boolean;               // jogada p/ cima/diagonal: a queda da parábola mata
     relX: number; relY: number;  // posição relativa ao corpo (acompanha a queda)
   };
   knifeAim: { x: number; y: number; show: boolean; alpha: number }; // retícula limitada ao alcance
@@ -1655,15 +1656,22 @@ function launchKnife(s: Fase3State, events: Fase3Event[], p: Actor): void {
   kn.vx = d.x * KNIFE_SPEED; kn.vy = d.y * KNIFE_SPEED;
   kn.angle = Math.atan2(d.y, d.x);
   kn.dist = 0; kn.ox = p.x; kn.oy = hand.y; kn.enemyId = -1;
+  kn.arc = d.y < -0.05; // p/ cima/diagonal: volta em parábola
   s.knifeThrowDir = null;
   events.push('knifeThrow');
 }
 
 function stickKnife(
   s: Fase3State, events: Fase3Event[], x: number, y: number, enemy: Enemy | null,
+  angle = Math.PI / 2,
 ): void {
   const kn = s.knife;
   kn.state = 'stuck';
+  // cravada FINCADA (Cris, 2026-12-22): lâmina p/ baixo dentro da
+  // superfície/corpo e cabo p/ cima — nunca cabo na base com a
+  // lâmina p/ cima. No corpo em voo reto a lâmina aponta p/ dentro
+  // do corpo (direção do arremesso); na queda, p/ baixo.
+  kn.angle = angle;
   // nunca crava fora do alcance do corpo dela (ex.: jogada p/ trás
   // no início do mundo cairia atrás do limite que ela alcança)
   kn.x = Math.max(45, Math.min(WORLD_MAX - 60, x));
@@ -1752,7 +1760,7 @@ function updateKnife(s: Fase3State, dt: number, events: Fase3Event[]): void {
       // mata na hora quem estiver exposto na linha do arremesso;
       // capanga de pistola morto pela faca também deixa a munição
       hitEnemy(s, bestEnemy, events, 'jay', true);
-      stickKnife(s, events, hx, hy, bestEnemy);
+      stickKnife(s, events, hx, hy, bestEnemy, Math.atan2(uy, ux));
       return;
     }
     if (hitSurface) {
@@ -1772,22 +1780,48 @@ function updateKnife(s: Fase3State, dt: number, events: Fase3Event[]): void {
   }
   if (kn.state === 'falling') {
     kn.angle += dt * 14;
+    const prevX = kn.x;
     const prevY = kn.y;
     kn.vy = Math.min(18 * 60, kn.vy + JAY_GRAVITY * dt);
-    kn.x += kn.vx * dt;
-    kn.y += kn.vy * dt;
+    const nx = kn.x + kn.vx * dt;
+    const ny = kn.y + kn.vy * dt;
     // pouso: laje, topo de cobertura ou rua — sempre alcançável
     let landY = GROUND_Y - 2;
     for (const pl of FASE3_PLATFORMS) {
-      if (kn.x >= pl.x - 4 && kn.x <= pl.x + pl.w + 4
+      if (nx >= pl.x - 4 && nx <= pl.x + pl.w + 4
         && pl.y >= prevY - 2 && pl.y - 2 < landY) landY = pl.y - 2;
     }
     for (const c of FASE3_COVERS) {
       const top = (c.y ?? GROUND_Y) - c.h;
-      if (kn.x >= c.x && kn.x <= c.x + c.w && top >= prevY - 2 && top - 2 < landY) {
+      if (nx >= c.x && nx <= c.x + c.w && top >= prevY - 2 && top - 2 < landY) {
         landY = top - 2;
       }
     }
+    // Parábola mata na queda (Cris, 2026-12-22): só jogada p/ cima
+    // ou diagonal (arc) — reta horizontal além do alcance segue
+    // caindo sem matar, como aprovado. Ela volta descendo — se cair em cima de um capanga,
+    // mata na hora e crava no corpo. Colisão real da trajetória:
+    // só vale o cruzamento ANTES do pouso, então laje/topo de
+    // cobertura entre a faca e o corpo bloqueiam (crava na
+    // superfície); abaixado atrás da cobertura com a cabeça/corpo
+    // exposto por cima dela toma a faca que vem do céu.
+    const tLand = ny >= landY && ny > prevY ? (landY - prevY) / (ny - prevY) : Infinity;
+    let bestT = Infinity;
+    let bestEnemy: Enemy | null = null;
+    for (const e of s.enemies) {
+      if (!kn.arc || e.phase === 'dead') continue;
+      const top = e.feetY - (e.pose === 'crouch' ? 88 : e.pose === 'aim' ? 118 : 112);
+      const t = segRectT(prevX, prevY, nx, ny, e.x - 26, top, 52, e.feetY - top);
+      if (t !== null && t < bestT && t < tLand) { bestT = t; bestEnemy = e; }
+    }
+    if (bestEnemy) {
+      const hx = prevX + (nx - prevX) * bestT;
+      const hy = prevY + (ny - prevY) * bestT;
+      hitEnemy(s, bestEnemy, events, 'jay', true);
+      stickKnife(s, events, hx, hy, bestEnemy, Math.PI / 2);
+      return;
+    }
+    kn.x = nx; kn.y = ny;
     if (kn.y >= landY) stickKnife(s, events, kn.x, landY, null);
     return;
   }
@@ -4938,7 +4972,9 @@ export function drawFase3(ctx: CanvasRenderingContext2D, s: Fase3State, assets: 
         ctx.beginPath(); ctx.arc(kx, ky - 14, 1.8, 0, Math.PI * 2); ctx.fill();
       }
       ctx.save();
-      ctx.translate(kx, ky);
+      // cravada em superfície: centro acima do ponto p/ a ponta da
+      // lâmina ficar fincada nele e o cabo p/ cima (Cris)
+      ctx.translate(kx, kn.state === 'stuck' && kn.enemyId < 0 ? ky - 14 : ky);
       ctx.rotate(kn.angle);
       // cabo marrom + lâmina curva clara (Fase 2), ponta p/ a frente
       ctx.fillStyle = '#8a5a34';
