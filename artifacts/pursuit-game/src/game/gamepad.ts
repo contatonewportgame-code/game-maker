@@ -4,7 +4,9 @@
 // controle estilo PlayStation do Cris (PS2/PS3 e genéricos USB):
 //
 //   direcional / analógico esquerdo = setas ←→↑↓
-//   ✕ (cruz, botão de baixo)        = Espaço (pulo / confirmar)
+//   ✕ (cruz, botão de baixo)        = Espaço (pulo / confirmar;
+//                                     Fase 3 com Palito ativo: tiro
+//                                     do rifle — ele não pula)
 //   □ (quadrado, esquerda)          = C (atirar na Fase 3; também Z, rolamento fases 1/2)
 //   △ (triângulo, topo)             = X (trocar Jay ⇄ Palito)
 //   ○ (bolinha, direita)            = ESC (voltar / pausar)

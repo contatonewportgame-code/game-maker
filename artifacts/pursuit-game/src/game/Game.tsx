@@ -10647,6 +10647,13 @@ function MobileControls({
   // (trocar de herói não desloca o direcional de andar).
   const [palitoActive, setPalitoActive] = useState(false);
   const [jayActive, setJayActive] = useState(false);
+  // Palito é o herói ATIVO: ele não pula (rifle pesa, Cris
+  // 2026-12-22: 'não precisa ter o botão pular no touch. só de
+  // atirar mesmo') — o botão PULAR SOME da pilha enquanto ele
+  // estiver ativo (fica só o ATIRAR; os demais botões não se
+  // mexem, o espaço dele fica vazio). Jay de volta: PULAR volta
+  // no lugar de sempre. Teclado Espaço/controle ✕ seguem gatilho.
+  const [palitoHero, setPalitoHero] = useState(false);
   const aimJoystickRef = useRef<HTMLDivElement>(null);
   const [aimKnob, setAimKnob] = useState({ x: 0, y: 0 });
   const aimJoystickPointer = useRef<number | null>(null);
@@ -10663,6 +10670,15 @@ function MobileControls({
       setPalitoActive((prev) => (prev === on ? prev : on));
       const jay = inFase3 && fase3Ref.current?.activeHero === 'jay';
       setJayActive((prev) => (prev === jay ? prev : jay));
+      const pal = inFase3 && fase3Ref.current?.activeHero === 'palito';
+      setPalitoHero((prev) => (prev === pal ? prev : pal));
+      // PULAR some com o Palito: dedo que estava segurando ele na
+      // troca não fica grudado atirando invisível (só o toque —
+      // Espaço do teclado/✕ do controle não passam por aqui).
+      if (pal && jumpPointer.current !== null) {
+        jumpPointer.current = null;
+        keysRef.current.space = false;
+      }
       if (!on && touchAimRef.current.active) {
         touchAimRef.current.active = false;
         aimJoystickPointer.current = null;
@@ -10670,7 +10686,7 @@ function MobileControls({
       }
     }, 120);
     return () => clearInterval(id);
-  }, [isTouch, fase3Ref, touchAimRef]);
+  }, [isTouch, fase3Ref, touchAimRef, keysRef]);
 
   // Nos menus (inicial, pausa, pré-corrida), empurrar o direcional
   // navega como as setas do teclado — com repetição se segurar.
@@ -11070,7 +11086,10 @@ function MobileControls({
       >ATIRAR</div>
       )}
 
-      {/* ── Botão PULAR ── */}
+      {/* ── Botão PULAR — some com o Palito ativo na Fase 3 (ele
+          não pula: rifle pesa; fica só o ATIRAR, sem deslocar
+          nenhum outro botão). Jay/fora da Fase 3: como sempre. ── */}
+      {!(phase === 'fase3' && palitoHero) && (
       <div
         style={{
           position: 'fixed',
@@ -11113,7 +11132,8 @@ function MobileControls({
           jumpPointer.current = null;
           keysRef.current.space = false;
         }}
-      >{phase === 'fase3' ? 'PULAR' : phase === 'playing' || phase === 'training' || phase === 'editor' || phase === 'fase2' ? 'PULAR' : 'SELECIONAR'}</div>
+      >{phase === 'fase3' || phase === 'playing' || phase === 'training' || phase === 'editor' || phase === 'fase2' ? 'PULAR' : 'SELECIONAR'}</div>
+      )}
     </>
   );
 }

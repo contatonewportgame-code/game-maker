@@ -1467,7 +1467,7 @@ function syncAmmoHud(s: Fase3State, p: Actor): void {
   s.reserve = p.reserve ?? 0;
 }
 
-const PALITO_OBJETIVO = 'Palito sniper: mouse/direcional de cima mira · clique ou C atira p/ frente sem mirar (5 tiros, mata na hora, atravessa cobertura) · ↓ deitado · X Jay · capanga vivo bloqueia: facada −50% HP';
+const PALITO_OBJETIVO = 'Palito sniper: mouse/direcional de cima mira · clique/C/Espaço atira sem mirar (não pula: rifle pesa; 5 tiros, mata na hora, atravessa cobertura) · ↓ deitado · X Jay · capanga vivo bloqueia: facada −50% HP';
 
 // Recarga da Jay (R ou pente vazio). O Palito NÃO recarrega na mão:
 // ele recarrega enquanto a Jay joga (ciclo do Cris, 2026-12-21).
@@ -2055,6 +2055,12 @@ function updateJayCombat(
 // 5 tiros, mira MANUAL (mouse no PC, cursor arrastável no celular,
 // analógico direito no controle, ↑/↓ no teclado), cada tiro mata
 // na hora. Atira parado ou deitado (↓) — andando não atira.
+// NÃO PULA (Cris, 2026-12-22: 'ele não precisa pular porque o
+// rifle pesa. ele pode atirar também no lugar do espaço'):
+// Espaço/PULAR/✕ viram gatilho do rifle, igual ao C/ATIRAR/□ —
+// mesma mira, mesma cadência do ferrolho (segurar repete só nela).
+// Cair de borda/laje e escada ↑/↓ sozinho seguem como sempre;
+// vão entre lajes é da Jay (trocar sempre pode, sem trava).
 // Tremida leve da mira que firma após ~0,5s parado mirando.
 // Ao gastar o 5º tiro, troca sozinho p/ a Jay e recarrega
 // enquanto ela joga; ela só volta p/ ele gastando os 12 dela.
@@ -2124,9 +2130,9 @@ function updatePalitoCombat(
   const support = supportY(p.x, p.feetY);
   const grounded = p.feetY >= support - 0.5 && (p.vy ?? 0) >= 0;
   if (!grounded) {
-    // no ar (pulou o vão entre telhados ou caiu da laje): mesma
-    // gravidade da Jay, controle horizontal na velocidade dele.
-    // No ar não atira — sniper atira parado ou deitado.
+    // no ar só por QUEDA (saiu da borda da laje — ele não pula):
+    // mesma gravidade da Jay, controle horizontal na velocidade
+    // dele. No ar não atira — sniper atira parado ou deitado.
     const prevFeet = p.feetY;
     p.vy = Math.min(18 * 60, (p.vy ?? 0) + JAY_GRAVITY * dt);
     p.feetY += (p.vy ?? 0) * dt;
@@ -2154,17 +2160,8 @@ function updatePalitoCombat(
   }
   p.feetY = support;
   p.vy = 0;
-  // pulo (Espaço, borda): vão entre telhados também é dele
-  if (k.space && !p.prevSpace && !crouching) {
-    p.vy = JAY_JUMP_VY;
-    p.feetY += p.vy * dt;
-    p.pose = 'jump';
-    s.aimSettle = 0;
-    p.prevDown = k.down; p.prevUp = k.up; p.prevSpace = k.space;
-    s.triggerHeld = !!k.c;
-    syncAmmoHud(s, p);
-    return;
-  }
+  // Sem pulo: Espaço/PULAR/✕ (k.space) é gatilho, abaixo, junto
+  // do C — nenhum caminho de entrada tira ele do chão.
 
   // ── Mira: manual só quando o jogador mira de verdade ──
   // Cris (2026-12-21): apertar C andando p/ frente sem mirar com
@@ -2259,13 +2256,13 @@ function updatePalitoCombat(
     // parado mirando: a tremida firma; mexer a mira rápido desfirma
     if (aimSpeed < 260) s.aimSettle = Math.min(1.2, s.aimSettle + dt);
     else s.aimSettle = Math.max(0, s.aimSettle - dt * 2.5);
-    const trigger = !!k.c || !!input.aimFire;
+    const trigger = !!k.c || !!k.space || !!input.aimFire; // C = Espaço/PULAR/✕ = clique
     if (trigger && s.shotCooldown <= 0 && (p.mag ?? 0) > 0 && s.autoSwapT <= 0) {
       palitoShoot(s, events, p);
     }
   }
   p.prevDown = k.down; p.prevUp = k.up; p.prevSpace = k.space;
-  s.triggerHeld = !!k.c;
+  s.triggerHeld = !!k.c || !!k.space;
   syncAmmoHud(s, p);
 }
 
@@ -2312,6 +2309,12 @@ function doSwap(s: Fase3State, input: Fase3Input, events: Fase3Event[], auto = f
     s.aimSettle = 0;
     s.aimManual = false; s.aimWalkT = 0; // entra mirando p/ frente
   }
+  // Espaço segurado na troca: p/ o Palito é gatilho (atira após o
+  // respiro de 0,18s, igual ao C segurado); p/ a Jay NÃO é borda
+  // de pulo — ela só pula apertando de novo (senão segurar o tiro
+  // do Palito e trocar, ou a troca automática do 5º tiro com o
+  // Espaço segurado, fazia ela pular sozinha ao entrar).
+  inc.prevSpace = input.keys.space;
   s.reloading = 0;
   s.shotCooldown = Math.max(s.shotCooldown, 0.18);
   s.triggerHeld = true; // o toque da troca não vira tiro
