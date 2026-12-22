@@ -612,13 +612,16 @@ function makeSniper(x: number, feetY: number): Enemy {
   return e;
 }
 // Retângulo de acerto do inimigo: capanga comum 52px de largura;
-// sniper deitado é corpo longo na horizontal (156px, 64 de altura),
-// ajoelhado 90×88 — hitbox casando com o desenho aprovado.
+// sniper reescalado p/ o tamanho do elenco (Cris, 2026-12-22:
+// 'ta um gigante com um rifle girante... deve ficar do tamanho
+// dos outros com o rifle menor') — folha v2 a 78%: deitado
+// 122×50, ajoelhado 70×88 (altura de agachado), hitbox casando
+// com o desenho novo.
 export function enemyHitRect(e: Enemy): { x: number; y: number; w: number; h: number } {
   if (e.sniper) {
     return e.pose === 'prone'
-      ? { x: e.x - 78, y: e.feetY - 64, w: 156, h: 64 }
-      : { x: e.x - 45, y: e.feetY - 88, w: 90, h: 88 };
+      ? { x: e.x - 61, y: e.feetY - 50, w: 122, h: 50 }
+      : { x: e.x - 35, y: e.feetY - 88, w: 70, h: 88 };
   }
   const top = e.feetY - (e.pose === 'crouch' ? 88 : e.pose === 'aim' ? 118 : 112);
   return { x: e.x - 26, y: top, w: 52, h: e.feetY - top };
@@ -721,7 +724,7 @@ function muzzleOf(a: Actor): { x: number; y: number } {
   // Palito (folhas próprias, proporção adulta/caricatura do Prata/Jay):
   // ponta do cano medida nos sprites — deitado +88px/30px acima dos
   // pés; em pé mirando +72px/87px (cabeça ampliada p/ casar com a Jay).
-  if ((a as Enemy).sniper) return { x: a.x + a.face * 98, y: a.feetY - 34 }; // luneta/cano da folha aprovada
+  if ((a as Enemy).sniper) return { x: a.x + a.face * 82, y: a.feetY - 27 }; // ponta do rifle menor da folha v2 (78%)
   if (a.pose === 'prone') return { x: a.x + a.face * 88, y: a.feetY - 30 };
   if (a.kind === 'palito') return { x: a.x + a.face * 72, y: a.feetY - 87 }; // rifle
   // Jay Metal Slug: ponta do cano medida em cada folha nova, já com
@@ -4152,7 +4155,7 @@ export interface Fase3DrawAssets {
   palitoCrawl?: HTMLImageElement | null; // arrasto deitado (6 quadros 260×158, aprovado 2026-12-22)
   palitoReload?: HTMLImageElement | null; // recarga em pé (7 quadros 190×158, aprovada 2026-12-22)
   palitoReloadProne?: HTMLImageElement | null; // recarga deitado (5 quadros 260×158, aprovada)
-  sniperInimigo?: HTMLImageElement | null; // sniper inimigo (4 quadros 260×158, aprovado 2026-12-22)
+  sniperInimigo?: HTMLImageElement | null; // sniper inimigo v2 (4 quadros 260×158, corpo a 78% = tamanho do elenco)
   palitoDown?: HTMLImageElement | null;
   capanga1Idle?: HTMLImageElement | null;
   capanga1Run?: HTMLImageElement | null;
@@ -4375,7 +4378,7 @@ function drawActor(
     ctx.drawImage(assets.sniperInimigo, frame * 260, 0, 260, 158, x - 130, feet - 158, 260, 158);
     ctx.restore();
     ctx.imageSmoothingEnabled = true;
-    if (showMuzzle) drawMuzzleFlash3(ctx, x + a.face * 98, feet - 34, a.face);
+    if (showMuzzle) drawMuzzleFlash3(ctx, x + a.face * 82, feet - 27, a.face);
     return;
   }
 
@@ -5580,6 +5583,26 @@ export function drawFase3(ctx: CanvasRenderingContext2D, s: Fase3State, assets: 
     ctx.stroke();
     ctx.fillStyle = `rgba(255,244,200,${(0.6 + pulse * 0.4).toFixed(2)})`;
     ctx.beginPath(); ctx.arc(gx, gy - 16, 1.8, 0, Math.PI * 2); ctx.fill();
+    // Legenda com seta abaixo da 12 caída (Cris, 2026-12-22):
+    // avisa que p/ pegar tem que pôr pra baixo em cima dela.
+    // Acompanha a arma onde ela cair, abaixo dela p/ não cobrir
+    // a Jay, e some ao pegar (o drop deixa de existir).
+    const label = '↓ PEGAR A 12';
+    ctx.font = 'bold 12px monospace';
+    const tw = ctx.measureText(label).width;
+    const lx = Math.max(tw / 2 + 4, Math.min(CANVAS_W - tw / 2 - 4, gx));
+    const ly = gy + 20 + Math.sin(s.time * 5 + e.id) * 1.5;
+    ctx.fillStyle = 'rgba(12,10,18,0.78)';
+    ctx.beginPath();
+    ctx.roundRect(lx - tw / 2 - 7, ly - 12, tw + 14, 18, 5);
+    ctx.fill();
+    ctx.strokeStyle = `rgba(255,214,120,${(0.55 + pulse * 0.45).toFixed(2)})`;
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+    ctx.fillStyle = '#ffe9a8';
+    ctx.textAlign = 'center';
+    ctx.fillText(label, lx, ly + 1);
+    ctx.textAlign = 'left';
   }
 
   // Faca da Jay (Cris, 2026-12-22): lâmina curva com cabo, a mesma
