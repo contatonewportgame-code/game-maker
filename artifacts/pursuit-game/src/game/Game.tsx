@@ -2414,6 +2414,7 @@ export default function Game() {
         case 'reload': playPlim(0.3); break;
         case 'empty': playPlim(0.45); break;
         case 'swap': playPlim(0.4); break;
+        case 'ammo': playBrilho(0.5); break; // clique seco do brilho: Jay pegou munição
         case 'death': stopBeat(); playDeath(); break;
         case 'finish': stopBeat(); break;
       }

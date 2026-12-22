@@ -99,7 +99,7 @@ export type Fase3Act =
 
 export type Fase3Event =
   | 'shot' | 'enemyShot' | 'jayShot' | 'hit' | 'playerHit' | 'knife' | 'grenade'
-  | 'explosion' | 'estalo' | 'silence' | 'reload' | 'empty' | 'swap'
+  | 'explosion' | 'estalo' | 'silence' | 'reload' | 'empty' | 'swap' | 'ammo'
   | 'death' | 'finish';
 
 export interface Fase3Input {
@@ -183,6 +183,7 @@ interface Enemy extends Actor {
   knifeCd?: number;  // cooldown entre facadas
   knifeDir?: 1 | -1; // lado do golpe (p/ onde a lâmina aponta)
   aimAngle?: number; // ângulo do último tiro (clarão acompanha o tiro baixo)
+  ammoDrop?: boolean; // morto de pistola: munição dele no chão p/ a Jay pegar
 }
 
 interface Bullet {
@@ -488,6 +489,8 @@ export interface Fase3State {
   aimManual: boolean;    // mira manual assumida pelo jogador
   aimWalkT: number;      // andando sem mexer na mira: realinha p/ frente
   advanceDir: 1 | -1;    // sentido do avanço (retaguarda = oposto)
+  ammoFloats: { x: number; y: number; t: number }[]; // '+8 balas' subindo na coleta
+  ammoHintShown: boolean; // balão da primeira munição caída já dado
   companionShotT?: number; // cadência do tiro de retaguarda do companheiro
   companionShelterT?: number; // tempo sem fogo perto do companheiro (abrigo)
   heroTrail: { x: number; y: number; climb: boolean }[]; // trilha do ativo p/ o companheiro
@@ -521,6 +524,15 @@ function makeEnemy(
   };
 }
 
+// Munição FINITA da Jay (Cris, 2026-12-22): começa 12/24 (pente +
+// 2 recargas próprias), sem reposição por trecho nem reserva de
+// emergência — o resto ela pega dos capangas de PISTOLA mortos
+// (+8 por corpo, brilho na pistola caída, coleta ao passar por
+// cima). Reserva com teto: drop só é coletado se os +8 couberem
+// inteiros; senão fica no chão esperando ela gastar/recarregar.
+export const JAY_AMMO_DROP = 8;
+export const JAY_RESERVE_CAP = 36;
+
 export function createFase3State(skipIntro = false): Fase3State {
   const s: Fase3State = {
     act: 'intro', actT: 0, time: 0,
@@ -528,7 +540,7 @@ export function createFase3State(skipIntro = false): Fase3State {
     prata: actor('prata', 565), jay: actor('jay', 445), palito: actor('palito', 280),
     dente: actor('dente', 980), capanga: { ...actor('capanga', 905), weapon: 0 as const },
     enemies: [], bullets: [], particles: [],
-    hp: 100, activeHero: 'jay', mag: 12, reserve: 36, reloading: 0, shotCooldown: 0,
+    hp: 100, activeHero: 'jay', mag: 12, reserve: 24, reloading: 0, shotCooldown: 0,
     shotsFired: 0, tiroteioT: 0,
     grenade: null, grenadeTimer: 10,
     segment: 1, flankWarned: false, flankTimer: 0, flankSpawned: false,
@@ -539,10 +551,11 @@ export function createFase3State(skipIntro = false): Fase3State {
     introPage: 0,
     jayCycleShots: 0, palitoLocked: false, palitoReloadT: 0, autoSwapT: 0,
     aim: { x: 800, y: GROUND_Y - 86 }, aimPrevPoint: null, aimSettle: 0, aimManual: false, aimWalkT: 0, advanceDir: 1,
+    ammoFloats: [], ammoHintShown: false,
     heroTrail: [],
   };
   s.dente.face = -1; s.capanga.face = -1;
-  s.jay.mag = 12; s.jay.reserve = 36; s.jay.hp = 100; s.jay.invulnT = 0;
+  s.jay.mag = 12; s.jay.reserve = 24; s.jay.hp = 100; s.jay.invulnT = 0;
   s.palito.mag = 5; s.palito.reserve = 25; s.palito.hp = 100; s.palito.invulnT = 0;
   // nasce já montado no tiroteio (posições de cobertura); as caixas de
   // contexto rodam por cima e, ao terminar, o tiroteio começa direto
@@ -771,7 +784,13 @@ function setupTrecho(s: Fase3State, seg: Seg): void {
   s.jay.invulnT = 1; s.palito.invulnT = 1;
   s.jay.knockT = 0; s.palito.knockT = 0;
   s.hp = 100; // espelho do HP do ativo p/ compatibilidade
-  s.jay.mag = 12; s.jay.reserve = Math.max(s.jay.reserve ?? 0, 36);
+  // início/respawn: pente cheio e reserva de pelo menos 12 (sem
+  // reduzir quem tinha mais, teto 36) — no início da fase ela
+  // nasce 12/24 e o setup preserva os 24; renascer sem bala não
+  // vira espiral de morte (Cris, 2026-12-22)
+  s.jay.mag = 12;
+  s.jay.reserve = Math.min(JAY_RESERVE_CAP, Math.max(s.jay.reserve ?? 12, 12));
+  s.ammoFloats = [];
   resetJayMotion(s.jay);
   s.palito.mag = 5; s.palito.reserve = Math.max(s.palito.reserve ?? 0, 20);
   s.mag = s.jay.mag; s.reserve = s.jay.reserve;
@@ -857,8 +876,9 @@ function advanceTrecho(s: Fase3State, seg: number): void {
   s.jay.hp = Math.max(s.jay.hp ?? 100, 70);
   s.palito.hp = Math.max(s.palito.hp ?? 100, 70);
   s.hp = (s.activeHero === 'jay' ? s.jay.hp : s.palito.hp) ?? 100;
-  // reserva mínima p/ a fase 4x maior não virar fome de munição
-  s.jay.reserve = Math.max(s.jay.reserve ?? 0, 24);
+  // munição da Jay é FINITA (Cris, 2026-12-22): avançar de trecho
+  // NÃO repõe a reserva dela — ela pega a dos capangas de pistola.
+  // O Palito segue como estava.
   s.palito.reserve = Math.max(s.palito.reserve ?? 0, 15);
   s.grenadeTimer = 4.5;
   if (isFlankSeg(seg)) {
@@ -1006,6 +1026,8 @@ export function updateFase3(
     p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 260 * dt; p.life -= dt;
   }
   s.particles = s.particles.filter((p) => p.life > 0);
+  for (const fl of s.ammoFloats) fl.t += dt;
+  s.ammoFloats = s.ammoFloats.filter((fl) => fl.t < 1.1);
 
   // espelhos do ativo (render/compatibilidade): HP e invencibilidade
   // são individuais, o painel lê os dois direto dos atores
@@ -1344,8 +1366,9 @@ function updateReload(
   }
 }
 
-// Gatilho segurado atira no ritmo da arma (Metal Slug); sem munição,
-// recarrega sozinho — sem softlock (reserva de quem está ao lado).
+// Gatilho segurado atira no ritmo da arma (Metal Slug); pente vazio
+// com reserva recarrega sozinho. Sem reserva, é clique seco: a
+// munição dela é finita e vem dos capangas de pistola mortos.
 function tryFire(
   s: Fase3State, events: Fase3Event[], p: Actor, shoot: () => void,
 ): void {
@@ -1353,13 +1376,16 @@ function tryFire(
   if (s.shotCooldown > 0 || s.reloading > 0) return;
   if ((p.mag ?? 0) <= 0) {
     events.push('empty');
+    s.shotCooldown = 0.3;
     if ((p.reserve ?? 0) <= 0) {
-      p.reserve = 12;
-      say(s, 'Palito', 'Jay! Carregador! Não desperdiça!', 2.4);
+      // sem bala nenhuma: nada de reserva de emergência — e o
+      // Palito libera na hora (ciclo não trava sem tiro p/ gastar)
+      if (s.palitoLocked) s.palitoLocked = false;
+      if (!s.dialogue) say(s, 'Jay', 'Sem bala! A dos de pistola serve pra mim!', 2.2);
+      return;
     }
     s.reloading = prof.reloadTime;
     events.push('reload');
-    s.shotCooldown = 0.3;
     return;
   }
   shoot();
@@ -1378,7 +1404,11 @@ function jayShoot(s: Fase3State, events: Fase3Event[], p: Actor): void {
   p.mag = (p.mag ?? prof.magSize) - 1;
   s.shotsFired += 1;
   s.jayCycleShots += 1;
-  if (s.palitoLocked && s.jayCycleShots >= 12) s.palitoLocked = false; // gastou os 12: liberou
+  // liberou o Palito: gastou os 12 do ciclo OU ficou sem bala
+  // nenhuma (munição finita — sem isso ela travava sem tiro e
+  // sem Palito; Cris, 2026-12-22)
+  if (s.palitoLocked && (s.jayCycleShots >= 12
+    || (p.mag ?? 0) + (p.reserve ?? 0) <= 0)) s.palitoLocked = false;
   s.shotCooldown = prof.cooldown;
   p.muzzle = 90;
   events.push('jayShot');
@@ -2085,6 +2115,28 @@ function updateCompanionFollow(s: Fase3State, dt: number, events: Fase3Event[]):
   c.anim += dt * 8;
 }
 
+// Coleta da munição caída (Cris, 2026-12-22): é o CORPO da Jay que
+// coleta — controlada ou automática na retaguarda — passando por
+// cima do capanga de pistola morto, sem botão. Palito e Prata
+// passando não coletam. Raio generoso no mesmo nível (chão ou
+// laje do telhado); pular por cima alto não coleta, rolar coleta.
+// Teto de reserva 36: se os +8 não couberem inteiros, o drop fica
+// brilhando no chão p/ ela voltar depois de gastar/recarregar.
+function updateAmmoDrops(s: Fase3State, events: Fase3Event[]): void {
+  for (const e of s.enemies) {
+    if (!e.ammoDrop || e.phase !== 'dead') continue;
+    if (Math.abs(s.jay.x - e.x) > 72) continue;
+    if (Math.abs(s.jay.feetY - e.feetY) > 36) continue;
+    const reserve = s.jay.reserve ?? 0;
+    if (reserve + JAY_AMMO_DROP > JAY_RESERVE_CAP) continue; // fica no chão
+    e.ammoDrop = false;
+    s.jay.reserve = reserve + JAY_AMMO_DROP;
+    s.ammoFloats.push({ x: e.x, y: e.feetY - 64, t: 0 });
+    events.push('ammo');
+    if (s.activeHero === 'jay') syncAmmoHud(s, s.jay);
+  }
+}
+
 function updateTiroteio(s: Fase3State, input: Fase3Input, dt: number, events: Fase3Event[]): void {
   s.tiroteioT += dt;
 
@@ -2098,6 +2150,11 @@ function updateTiroteio(s: Fase3State, input: Fase3Input, dt: number, events: Fa
   // Jay→Palito livre enquanto ele tiver tiros (inclusive no
   // início, pente cheio); só depois que ele zera é que ela
   // precisa gastar os 12 do pente p/ liberar (e o rifle recarregar).
+  // munição finita: Jay sem bala nenhuma libera o Palito mesmo sem
+  // ter gastado os 12 do ciclo (senão trava sem tiro e sem ele)
+  if (s.palitoLocked && (s.jay.mag ?? 0) + (s.jay.reserve ?? 0) <= 0) {
+    s.palitoLocked = false;
+  }
   if (input.swap && s.autoSwapT <= 0) {
     if (s.activeHero === 'jay' && s.palitoLocked) {
       say(s, 'Jay', 'Gasta o pente todo primeiro!', 1.8);
@@ -2157,6 +2214,8 @@ function updateTiroteio(s: Fase3State, input: Fase3Input, dt: number, events: Fa
   updateKnockback(s, p, dt);
   // capanga vivo bloqueia o corpo: resolve ANTES da IA dele agir
   resolveEnemyBlock(s, p, heroPrevX, events);
+  // Jay (ativa ou automática) passando pelo corpo coleta a munição
+  updateAmmoDrops(s, events);
   // velocidade do herói ativo p/ a IA reativa perceber o avanço
   s.heroVelX = dt > 0 ? Math.max(-460, Math.min(460, (p.x - s.heroPrevX) / dt)) : 0;
   s.heroPrevX = p.x;
@@ -2866,6 +2925,15 @@ function hitEnemy(s: Fase3State, e: Enemy, events: Fase3Event[], from: Bullet['f
     e.phase = 'dead';
     e.pose = 'dead';
     dust(s, e.x, e.feetY - 4, 8);
+    // capanga de PISTOLA deixa a munição dele no chão p/ a Jay
+    // (escopeta/submetralhadora não servem p/ ela — Cris, 2026-12-22)
+    if (e.weapon === 1) {
+      e.ammoDrop = true;
+      if (!s.ammoHintShown && !s.dialogue) {
+        s.ammoHintShown = true;
+        say(s, 'Jay', 'A munição dele serve pra mim. Pego passando por cima!', 2.6);
+      }
+    }
   } else if (e.phase === 'aim') {
     e.phase = 'hide'; // recua para a cobertura ao ser atingido
     e.timer = 1.6;
@@ -4260,6 +4328,41 @@ export function drawFase3(ctx: CanvasRenderingContext2D, s: Fase3State, assets: 
     drawMuzzleFlash3(ctx, m.x - camX, m.y, a.face, muzzleAngle(a));
   }
 
+  // Munição caída do capanga de pistola (Cris, 2026-12-22): brilho
+  // pulsante pequeno NA PISTOLA ao lado do corpo — não o cadáver
+  // inteiro — p/ ler de longe que ali tem bala p/ a Jay pegar.
+  for (const e of s.enemies) {
+    if (!e.ammoDrop || e.phase !== 'dead') continue;
+    const gx = e.x - camX + e.face * 58;
+    const gy = e.feetY - 5;
+    if (gx < -30 || gx > CANVAS_W + 30) continue;
+    const pulse = 0.5 + 0.5 * Math.sin(s.time * 6 + e.id * 1.7);
+    // halo no chão
+    ctx.fillStyle = `rgba(255,214,120,${(0.10 + pulse * 0.12).toFixed(2)})`;
+    ctx.beginPath(); ctx.ellipse(gx, gy + 3, 20 + pulse * 5, 5, 0, 0, Math.PI * 2); ctx.fill();
+    // pistolinha caída (cano + cabo), escura com contorno claro
+    ctx.save();
+    ctx.translate(gx, gy);
+    ctx.scale(e.face, 1);
+    ctx.rotate(-0.18);
+    ctx.fillStyle = '#23252c';
+    ctx.strokeStyle = 'rgba(255,233,168,0.85)';
+    ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.rect(-3, -4, 17, 4); ctx.fill(); ctx.stroke(); // cano/corpo
+    ctx.beginPath(); ctx.rect(-5, -1, 5, 8); ctx.fill(); ctx.stroke(); // cabo
+    ctx.restore();
+    // estrela de brilho pulsante sobre a pistola
+    const r = 5 + pulse * 4;
+    ctx.strokeStyle = `rgba(255,233,168,${(0.45 + pulse * 0.5).toFixed(2)})`;
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(gx, gy - 12 - r); ctx.lineTo(gx, gy - 12 + r);
+    ctx.moveTo(gx - r, gy - 12); ctx.lineTo(gx + r, gy - 12);
+    ctx.stroke();
+    ctx.fillStyle = `rgba(255,244,200,${(0.6 + pulse * 0.4).toFixed(2)})`;
+    ctx.beginPath(); ctx.arc(gx, gy - 12, 1.8, 0, Math.PI * 2); ctx.fill();
+  }
+
   // Facada do capanga que bloqueia a passagem: arco da lâmina por
   // cima das coberturas p/ o golpe ler mesmo atrás de pneus/mureta
   for (const e of s.enemies) {
@@ -4345,6 +4448,22 @@ export function drawFase3(ctx: CanvasRenderingContext2D, s: Fase3State, assets: 
     ctx.fillRect(p.x - camX, p.y, p.size, p.size);
   }
   ctx.globalAlpha = 1;
+
+  // '+8 balas' subindo de onde a Jay coletou
+  ctx.font = 'bold 13px monospace';
+  ctx.textAlign = 'center';
+  for (const fl of s.ammoFloats) {
+    const a = Math.max(0, 1 - fl.t / 1.1);
+    ctx.globalAlpha = a;
+    ctx.strokeStyle = 'rgba(10,9,14,0.85)';
+    ctx.lineWidth = 3;
+    const fy = fl.y - fl.t * 38;
+    ctx.strokeText(`+${JAY_AMMO_DROP} balas`, fl.x - camX, fy);
+    ctx.fillStyle = '#ffe9a8';
+    ctx.fillText(`+${JAY_AMMO_DROP} balas`, fl.x - camX, fy);
+  }
+  ctx.globalAlpha = 1;
+  ctx.textAlign = 'left';
   ctx.restore();
 
   // Mira: retícula na direção mirada — Jay manual (frente/cima/
@@ -4486,7 +4605,8 @@ function drawHUD3(ctx: CanvasRenderingContext2D, s: Fase3State): void {
   const swapHint = s.act !== 'tiroteio' ? ''
     : s.activeHero === 'palito' ? ' · X ⇄ JAY'
     : !s.palitoLocked ? ' · X ⇄ PALITO ✓'
-    : ` · Palito em ${12 - s.jayCycleShots} tiros`;
+    : ` · Palito em ${Math.max(0, Math.min(12 - s.jayCycleShots,
+        (s.jay.mag ?? 0) + (s.jay.reserve ?? 0)))} tiros`;
   ctx.fillText(`${heroName} · ${ammo}${swapHint}`, PX + 14, PY + 68);
 
   // Objetivo atual (rodapé, discreto — como na Fase 2)
