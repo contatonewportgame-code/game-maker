@@ -176,6 +176,8 @@ interface Actor {
   prevSpace?: boolean;
   prevUp?: boolean;
   climbing?: boolean; // na escada dos telhados (↑ sobe, ↓ desce)
+  crawling?: boolean; // Palito andando deitado se arrastando (folha do arrasto)
+  crawlDist?: number; // px arrastados no sentido do corpo (quadro do ciclo)
   throwT?: number;    // Jay: segundos restantes da animação de jogar a faca
 }
 
@@ -1436,6 +1438,24 @@ export function climbFrame(feetY: number): number {
   const rung = Math.floor((GROUND_Y - feetY) / 24);
   return ((rung % CLIMB_FRAMES) + CLIMB_FRAMES) % CLIMB_FRAMES;
 }
+// Folha do arrasto deitado do Palito (Cris, 2026-12-22, visual
+// aprovado no chat, sem achatar o balanço da cabeça): 6 quadros de
+// 260×158 — o quadro de exibição dele deitado, mesma âncora da pose
+// de mira aprovada (x-130, feet-156), então parar de arrastar já
+// cai na pose de atirar sem salto de tamanho nem de posição. Só a
+// POSE entra, e só no ANDAR deitado (55px/s): parado deitado e
+// atirando deitado mantêm a pose aprovada de sempre. O quadro vem
+// da DISTÂNCIA arrastada no sentido do corpo: um a cada 15px
+// (~273ms/quadro a 55px/s), mão/joelho plantados acompanhando o
+// chão sem patinar; empurrando sem sair do lugar o quadro congela
+// (a distância não anda) e arrastar p/ o outro lado inverte o
+// ciclo. Sem borda branca de recorte (contorno medido = 0).
+export const PALITO_CRAWL_FRAMES = 6;
+export const PALITO_CRAWL_PX_PER_FRAME = 15;
+export function palitoCrawlFrame(crawlDist: number): number {
+  const step = Math.floor(crawlDist / PALITO_CRAWL_PX_PER_FRAME);
+  return ((step % PALITO_CRAWL_FRAMES) + PALITO_CRAWL_FRAMES) % PALITO_CRAWL_FRAMES;
+}
 export function jayReloadSheet(pose: Pose): 'stand' | 'crouch' | null {
   if (pose === 'crouch' || pose === 'aimCrouch' || pose === 'crouchShoot') return 'crouch';
   if (pose === 'stand' || pose === 'run' || pose === 'aim' || pose === 'runShoot'
@@ -2121,6 +2141,7 @@ function updatePalitoCombat(
   // ↑+direção anda; escada é ↑/↓ sozinho, igual à Jay (2026-12-22:
   // sem a guarda ele entrava na escada e caía no topo da laje).
   if (!((k.up || k.down) && dir !== 0 && !p.climbing) && updateClimb(p, input, dt)) {
+    p.crawling = false;
     p.prevDown = k.down; p.prevUp = k.up; p.prevSpace = k.space;
     s.triggerHeld = !!k.c;
     s.aimSettle = 0;
@@ -2142,6 +2163,7 @@ function updatePalitoCombat(
       p.anim += dt * prof.speed * 0.041;
     }
     p.pose = 'jump';
+    p.crawling = false;
     s.aimSettle = 0;
     const landY = (p.vy ?? 0) > 0
       ? Math.min(GROUND_Y, ...FASE3_PLATFORMS
@@ -2225,8 +2247,13 @@ function updatePalitoCombat(
   if (dir !== 0) {
     // andando (ou rastejando deitado) não atira
     p.face = dir as 1 | -1;
+    const prevX = p.x;
     p.x = Math.max(WORLD_MIN, Math.min(maxX, p.x + dir * (crouching ? prof.crouchSpeed : prof.speed) * dt));
     p.pose = crouching ? 'prone' : 'run';
+    // arrasto deitado: ciclo pela distância real no sentido do
+    // corpo (clamp/bloqueio sem sair do lugar congela o quadro)
+    p.crawling = crouching;
+    if (crouching) p.crawlDist = (p.crawlDist ?? 0) + (p.x - prevX) * dir;
     p.anim += dt * (crouching ? prof.crouchSpeed : prof.speed) * 0.041;
     s.aimSettle = 0;
     if (manualInput) {
@@ -2253,6 +2280,7 @@ function updatePalitoCombat(
       ? (s.aim.x >= p.x ? 1 : -1)
       : p.face;
     p.pose = crouching ? 'prone' : 'aim';
+    p.crawling = false; // parado/atirando deitado: pose aprovada
     // parado mirando: a tremida firma; mexer a mira rápido desfirma
     if (aimSpeed < 260) s.aimSettle = Math.min(1.2, s.aimSettle + dt);
     else s.aimSettle = Math.max(0, s.aimSettle - dt * 2.5);
@@ -2288,6 +2316,7 @@ function updateHeroCombat(
 // telhado inclusos), então a troca nunca volta lá atrás.
 function doSwap(s: Fase3State, input: Fase3Input, events: Fase3Event[], auto = false): void {
   const out = activeActor(s);
+  out.crawling = false; // automático não se arrasta; volta na pose aprovada
   out.face = s.advanceDir;
   if (out.kind === 'jay') {
     out.rollT = 0; out.diag = false;
@@ -2297,6 +2326,7 @@ function doSwap(s: Fase3State, input: Fase3Input, events: Fase3Event[], auto = f
   }
   s.activeHero = s.activeHero === 'jay' ? 'palito' : 'jay';
   const inc = activeActor(s);
+  inc.crawling = false;
   inc.face = s.advanceDir; // entra virado p/ o avanço, não p/ a retaguarda
   if (inc.kind === 'jay') {
     resetJayMotion(inc);
@@ -3593,6 +3623,7 @@ export interface Fase3DrawAssets {
   palitoCrouch?: HTMLImageElement | null;
   palitoAim?: HTMLImageElement | null;
   palitoProne?: HTMLImageElement | null;
+  palitoCrawl?: HTMLImageElement | null; // arrasto deitado (6 quadros 260×158, aprovado 2026-12-22)
   palitoDown?: HTMLImageElement | null;
   capanga1Idle?: HTMLImageElement | null;
   capanga1Run?: HTMLImageElement | null;
@@ -3794,6 +3825,23 @@ function drawActor(
 
   // ── Deitado com rifle (Palito, folha própria) ──
   if (a.pose === 'prone') {
+    // Andando deitado se arrastando: folha do arrasto aprovada
+    // (6 quadros de 260×158, mesma âncora x-130/feet-156 da pose
+    // de mira — parar já está na pose de atirar, sem salto).
+    // Quadro pela distância arrastada (palitoCrawlFrame). Sem o
+    // asset novo, cai no sprite único de sempre (fallback).
+    if (a.crawling && imgOk(assets.palitoCrawl)) {
+      ctx.save();
+      if (a.face < 0) { ctx.translate(x, 0); ctx.scale(-1, 1); ctx.translate(-x, 0); }
+      ctx.imageSmoothingEnabled = false;
+      if (a.flash > 0) ctx.filter = 'brightness(2.1) saturate(0.35)';
+      ctx.drawImage(assets.palitoCrawl,
+        palitoCrawlFrame(a.crawlDist ?? 0) * 260, 0, 260, 158,
+        x - 130, feet - 156, 260, 158);
+      ctx.restore();
+      ctx.imageSmoothingEnabled = true;
+      return;
+    }
     if (!imgOk(assets.palitoProne)) { drawSilhouette(ctx, a, camX); return; }
     // palito_prone 520×316 exibido a 260×158, corpo inteiro no chão,
     // cabeça erguida atrás da mira; clarão na ponta medida do cano.

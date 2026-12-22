@@ -48,6 +48,7 @@ import palitoRunSheetUrl from '/palito_run_sheet.webp';
 import palitoCrouchUrl from '/palito_crouch.webp';
 import palitoAimUrl from '/palito_aim.webp';
 import palitoProneUrl from '/palito_prone.webp';
+import palitoCrawlSheetUrl from '/palito_crawl_sheet.webp';
 import palitoDownUrl from '/palito_down.webp';
 import capanga1IdleUrl from '/capanga1_idle.webp';
 import capangamIdleUrl from '/capangam_idle.webp';
@@ -1405,6 +1406,7 @@ export default function Game() {
   const palitoCrouchImgRef = useRef<HTMLImageElement | null>(null);
   const palitoAimImgRef = useRef<HTMLImageElement | null>(null);
   const palitoProneImgRef = useRef<HTMLImageElement | null>(null);
+  const palitoCrawlSheetImgRef = useRef<HTMLImageElement | null>(null);
   const palitoDownImgRef = useRef<HTMLImageElement | null>(null);
   const capanga1IdleImgRef = useRef<HTMLImageElement | null>(null);
   const capangamIdleImgRef = useRef<HTMLImageElement | null>(null);
@@ -3395,6 +3397,7 @@ export default function Game() {
     loadImageWithRetry(palitoCrouchUrl, (img) => { palitoCrouchImgRef.current = img; });
     loadImageWithRetry(palitoAimUrl, (img) => { palitoAimImgRef.current = img; });
     loadImageWithRetry(palitoProneUrl, (img) => { palitoProneImgRef.current = img; });
+    loadImageWithRetry(palitoCrawlSheetUrl, (img) => { palitoCrawlSheetImgRef.current = img; });
     loadImageWithRetry(palitoDownUrl, (img) => { palitoDownImgRef.current = img; });
     loadImageWithRetry(capanga1IdleUrl, (img) => { capanga1IdleImgRef.current = img; });
     loadImageWithRetry(capangamIdleUrl, (img) => { capangamIdleImgRef.current = img; });
@@ -8265,6 +8268,7 @@ export default function Game() {
           palitoCrouch: palitoCrouchImgRef.current,
           palitoAim: palitoAimImgRef.current,
           palitoProne: palitoProneImgRef.current,
+          palitoCrawl: palitoCrawlSheetImgRef.current,
           palitoDown: palitoDownImgRef.current,
           capanga1Idle: capanga1IdleImgRef.current,
           capangamIdle: capangamIdleImgRef.current,
