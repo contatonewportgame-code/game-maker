@@ -975,6 +975,12 @@ export default function Game() {
   // mouse com ela ativa, tecla F, botão FACA do celular, R2 do
   // controle. Uma faca só; a mira reusa mouse/direcional/analógico.
   const knifeJustPressedRef = useRef(false);
+  // Mira da faca só com o mouse mexendo (Cris, 2026-12-22):
+  // mouseMoved = mexeu desde o passo anterior; knifeClick =
+  // clique do mouse com a Jay ativa (separado do F/FACA/R2 p/
+  // clique com a retícula escondida só revelar, sem arremessar).
+  const fase3MouseMovedRef = useRef(false);
+  const knifeClickRef = useRef(false);
   // ── Corrida 1v1 ao vivo (Cloudflare PartyServer) ───────────────────────
   // racePlayerRef vira o oponente remoto quando onlineActiveRef está ligado:
   // a posição vem da rede (OpponentInterpolator), nunca da IA do fantasma.
@@ -4235,6 +4241,7 @@ export default function Game() {
             x: (e.clientX - rect.left) * (CANVAS_W / rect.width),
             y: (e.clientY - rect.top) * (CANVAS_H / rect.height),
           };
+          fase3MouseMovedRef.current = true;
         }
         return;
       }
@@ -7739,6 +7746,8 @@ export default function Game() {
             aimDir: fase3TouchAimRef.current,
             aimDirActive: fase3TouchAimRef.current.active,
             knife: knifeJustPressedRef.current,
+            mouseMoved: fase3MouseMovedRef.current,
+            knifeClick: knifeClickRef.current,
           }, dt / 1000);
           handleFase3Events(events);
           gs.screenShake = f3.shake;
@@ -7772,6 +7781,8 @@ export default function Game() {
         rJustPressed.current = false;
         swapJustPressedRef.current = false;
         knifeJustPressedRef.current = false;
+        fase3MouseMovedRef.current = false;
+        knifeClickRef.current = false;
         fase2ClickRef.current = null;
       } else if (gs.gamePhase === 'training') {
         // ── Sala de Treino ───────────────────────────────────────────────────
@@ -9055,7 +9066,9 @@ export default function Game() {
               // repete. Com o Palito, o clique segue sendo o tiro dele.
               if (fase3Ref.current?.activeHero === 'jay'
                 && fase3Ref.current?.act === 'tiroteio') {
-                knifeJustPressedRef.current = true;
+                // clique separado do F: com a retícula escondida
+                // (mouse parado) ele só revela a mira da faca
+                knifeClickRef.current = true;
               }
             }
           }

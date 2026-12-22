@@ -127,6 +127,15 @@ export interface Fase3Input {
   // analógico direito) — sem mira ativa, sai na direção que ela
   // encara (↑+direção diagonal, ↑ p/ cima).
   knife?: boolean;
+  // Mira da faca só com o mouse mexendo (Cris, 2026-12-22): a
+  // retícula prateada nasce invisível, aparece quando o mouse se
+  // mexe sobre o jogo e some após ~2,5s parado (fade de 0,3s).
+  // mouseMoved = borda (mexeu desde o passo anterior); knifeClick
+  // = clique do mouse com a Jay ativa, separado do F/FACA/R2:
+  // clique com a retícula escondida só revela, não arremessa no
+  // escuro. F/FACA/R2 seguem arremessando sem mouse.
+  mouseMoved?: boolean;
+  knifeClick?: boolean;
 }
 
 export type Fase3Action = 'none' | 'menu' | 'restart';
@@ -516,7 +525,8 @@ export interface Fase3State {
     enemyId: number;             // corpo onde cravou (-1 = superfície)
     relX: number; relY: number;  // posição relativa ao corpo (acompanha a queda)
   };
-  knifeAim: { x: number; y: number; show: boolean }; // retícula limitada ao alcance
+  knifeAim: { x: number; y: number; show: boolean; alpha: number }; // retícula limitada ao alcance
+  knifeMouseIdle: number; // s desde o último movimento do mouse (∞ = nunca mexeu)
   knifeThrowDir: { x: number; y: number } | null;    // direção guardada até soltar a faca
   knifeHintShown: boolean; // balão de ensino da faca já dado
   knifeFloat: { x: number; y: number; t: number } | null; // 'FACA ✓' na coleta
@@ -568,6 +578,18 @@ export const KNIFE_RANGE = 460;
 const KNIFE_SPEED = 820; // px/s — ~0,56s até o limite do alcance
 const KNIFE_THROW_TIME = 0.45; // animação inteira (4 quadros da Fase 2)
 const KNIFE_RELEASE_AT = 0.25; // throwT restante em que a faca sai da mão
+// Retícula da faca só com o mouse mexendo (Cris, 2026-12-22):
+// visível por 2,2s após o último movimento e some num fade de
+// 0,3s (total ~2,5s parado). Só a mira da faca com mouse: a
+// retícula da pistola, a mira do Palito, celular e controle
+// não mudam.
+export const KNIFE_MOUSE_IDLE = 2.5;
+const KNIFE_MOUSE_FADE = 0.3;
+export function knifeMouseAlpha(idle: number): number {
+  if (!Number.isFinite(idle) || idle >= KNIFE_MOUSE_IDLE) return 0;
+  if (idle <= KNIFE_MOUSE_IDLE - KNIFE_MOUSE_FADE) return 1;
+  return (KNIFE_MOUSE_IDLE - idle) / KNIFE_MOUSE_FADE;
+}
 
 export function createFase3State(skipIntro = false): Fase3State {
   const s: Fase3State = {
@@ -592,7 +614,8 @@ export function createFase3State(skipIntro = false): Fase3State {
       state: 'ready', x: 445, y: GROUND_Y - 92, vx: 0, vy: 0,
       angle: 0, dist: 0, ox: 445, oy: GROUND_Y - 92, enemyId: -1, relX: 0, relY: 0,
     },
-    knifeAim: { x: 0, y: 0, show: false },
+    knifeAim: { x: 0, y: 0, show: false, alpha: 0 },
+    knifeMouseIdle: Infinity,
     knifeThrowDir: null, knifeHintShown: false, knifeFloat: null,
     heroTrail: [],
   };
@@ -910,6 +933,7 @@ function resetKnife(s: Fase3State): void {
   s.knifeThrowDir = null;
   s.jay.throwT = 0;
   s.knifeAim.show = false;
+  s.knifeAim.alpha = 0;
 }
 
 function setupTiroteio(s: Fase3State, fromCheckpoint = false): void {
@@ -1038,6 +1062,11 @@ export function updateFase3(
   if (s.act !== 'tiroteio' || s.activeHero !== 'palito') {
     s.aimPrevPoint = input.aimPoint ? { ...input.aimPoint } : s.aimPrevPoint;
   }
+  // Relógio da mira da faca: mexer o mouse zera; parado, acumula.
+  // Roda com qualquer herói ativo p/ a troca não ressuscitar nem
+  // esconder a retícula por engano — quem decide mostrar é a Jay.
+  if (input.mouseMoved) s.knifeMouseIdle = 0;
+  else if (Number.isFinite(s.knifeMouseIdle)) s.knifeMouseIdle += dt;
   s.time += dt;
   s.actT += dt;
   s.shake = Math.max(0, s.shake - dt * 26);
@@ -1517,24 +1546,29 @@ function knifeHand(p: Actor): { x: number; y: number } {
 // baixo, senão a direção que ela encara).
 function knifeAimDir(
   s: Fase3State, input: Fase3Input, p: Actor,
-): { dx: number; dy: number; show: boolean; rx: number; ry: number } {
+): { dx: number; dy: number; show: boolean; alpha: number; rx: number; ry: number } {
   const hand = knifeHand(p);
   const k = input.keys;
   const dir = (k.right ? 1 : 0) - (k.left ? 1 : 0);
-  let dx = 0; let dy = 0; let show = false; let cursorDist = KNIFE_RANGE;
+  let dx = 0; let dy = 0; let show = false; let alpha = 1; let cursorDist = KNIFE_RANGE;
   const dirMag = input.aimDir ? Math.hypot(input.aimDir.x, input.aimDir.y) : 0;
   const stickMag = input.aimStick ? Math.hypot(input.aimStick.x, input.aimStick.y) : 0;
   if (input.aimDirActive && dirMag > 0.18) {
     dx = input.aimDir!.x / dirMag; dy = input.aimDir!.y / dirMag; show = true;
   } else if (stickMag > 0.22) {
     dx = input.aimStick!.x / stickMag; dy = input.aimStick!.y / stickMag; show = true;
-  } else if (input.aimPoint) {
+  } else if (input.aimPoint && knifeMouseAlpha(s.knifeMouseIdle) > 0) {
+    // mouse é a mira da faca SÓ enquanto está mexendo/recente
+    // (Cris, 2026-12-22): parado há ~2,5s, o cursor velho não
+    // manda nem na retícula nem na direção do F — cai p/ a
+    // direção encarada/diagonal do teclado, como sem mouse.
     const tx = s.camera.x + input.aimPoint.x;
     const ty = input.aimPoint.y;
     const ddx = tx - hand.x; const ddy = ty - hand.y;
     cursorDist = Math.hypot(ddx, ddy);
     if (cursorDist > 24) { dx = ddx / cursorDist; dy = ddy / cursorDist; }
     else { dx = p.face; dy = 0; }
+    alpha = knifeMouseAlpha(s.knifeMouseIdle);
     show = true;
   } else if (dirMag > 0.18) {
     dx = input.aimDir!.x / dirMag; dy = input.aimDir!.y / dirMag;
@@ -1550,7 +1584,7 @@ function knifeAimDir(
   const len = Math.max(0.001, Math.hypot(dx, dy));
   dx /= len; dy /= len;
   const retDist = Math.min(cursorDist, KNIFE_RANGE);
-  return { dx, dy, show, rx: hand.x + dx * retDist, ry: hand.y + dy * retDist };
+  return { dx, dy, show, alpha: show ? alpha : 0, rx: hand.x + dx * retDist, ry: hand.y + dy * retDist };
 }
 
 function launchKnife(s: Fase3State, events: Fase3Event[], p: Actor): void {
@@ -1746,6 +1780,7 @@ function updateJayCombat(
   s.knifeAim = {
     x: knifeAim.rx, y: knifeAim.ry,
     show: knifeAim.show && s.knife.state === 'ready' && (p.throwT ?? 0) <= 0,
+    alpha: knifeAim.alpha,
   };
   // Animação do arremesso em curso: pés plantados (como a diagonal),
   // faca sai da mão no quadro do arremesso; sem tiro/pulo/rolamento
@@ -1867,7 +1902,23 @@ function updateJayCombat(
   // ── Faca (clique/F/FACA/R2, borda): uma só, só com ela na mão,
   // no chão e fora da escada/rolamento (esses retornam antes).
   // Abaixada também joga: levanta p/ a pose do arremesso.
-  if (input.knife && s.knife.state === 'ready' && !p.climbing) {
+  // Clique com a retícula escondida (mouse parado/nunca mexido)
+  // só REVELA a mira no ponto do clique — não arremessa no
+  // escuro (Cris, 2026-12-22). O próximo clique, já vendo a
+  // retícula, arremessa. F/FACA/R2 (input.knife) não dependem
+  // do mouse e arremessam direto, como antes.
+  const knifeClickVisible = s.knifeAim.show;
+  if (input.knifeClick && !knifeClickVisible && s.knife.state === 'ready') {
+    s.knifeMouseIdle = 0;
+    const revealed = knifeAimDir(s, input, p);
+    s.knifeAim = {
+      x: revealed.rx, y: revealed.ry,
+      show: revealed.show && (p.throwT ?? 0) <= 0,
+      alpha: revealed.alpha,
+    };
+  }
+  if ((input.knife || (input.knifeClick && knifeClickVisible))
+    && s.knife.state === 'ready' && !p.climbing) {
     if (Math.abs(knifeAim.dx) > 0.05) p.face = knifeAim.dx >= 0 ? 1 : -1;
     s.knifeThrowDir = { x: knifeAim.dx, y: knifeAim.dy };
     p.throwT = KNIFE_THROW_TIME;
@@ -2206,7 +2257,7 @@ function doSwap(s: Fase3State, input: Fase3Input, events: Fase3Event[], auto = f
     out.rollT = 0; out.diag = false;
     // trocar no meio da animação cancela o arremesso pendente; faca
     // já voando/cravada fica onde está (Cris, 2026-12-22)
-    out.throwT = 0; s.knifeThrowDir = null; s.knifeAim.show = false;
+    out.throwT = 0; s.knifeThrowDir = null; s.knifeAim.show = false; s.knifeAim.alpha = 0;
   }
   s.activeHero = s.activeHero === 'jay' ? 'palito' : 'jay';
   const inc = activeActor(s);
@@ -4952,7 +5003,8 @@ export function drawFase3(ctx: CanvasRenderingContext2D, s: Fase3State, assets: 
     const hand = knifeHand(s.jay);
     const tx = s.knifeAim.x - camX;
     const ty = s.knifeAim.y;
-    ctx.strokeStyle = 'rgba(190,215,240,0.28)';
+    const ka = Math.max(0, Math.min(1, s.knifeAim.alpha));
+    ctx.strokeStyle = `rgba(190,215,240,${(0.28 * ka).toFixed(3)})`;
     ctx.lineWidth = 1;
     ctx.setLineDash([3, 6]);
     ctx.beginPath();
@@ -4960,13 +5012,13 @@ export function drawFase3(ctx: CanvasRenderingContext2D, s: Fase3State, assets: 
     ctx.lineTo(tx, ty);
     ctx.stroke();
     ctx.setLineDash([]);
-    ctx.strokeStyle = 'rgba(205,228,250,0.95)';
+    ctx.strokeStyle = `rgba(205,228,250,${(0.95 * ka).toFixed(3)})`;
     ctx.lineWidth = 2;
     ctx.beginPath();
     ctx.moveTo(tx, ty - 11); ctx.lineTo(tx + 11, ty);
     ctx.lineTo(tx, ty + 11); ctx.lineTo(tx - 11, ty);
     ctx.closePath(); ctx.stroke();
-    ctx.fillStyle = 'rgba(205,228,250,0.95)';
+    ctx.fillStyle = `rgba(205,228,250,${(0.95 * ka).toFixed(3)})`;
     ctx.beginPath(); ctx.arc(tx, ty, 1.8, 0, Math.PI * 2); ctx.fill();
     ctx.lineWidth = 1;
   }
