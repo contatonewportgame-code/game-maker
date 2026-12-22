@@ -10595,6 +10595,10 @@ function MobileControls({
   const aimJoystickRef = useRef<HTMLDivElement>(null);
   const [aimKnob, setAimKnob] = useState({ x: 0, y: 0 });
   const aimJoystickPointer = useRef<number | null>(null);
+  // Dono do ponteiro de cada botão segurado: um segundo dedo no
+  // mesmo botão não rouba nem solta o primeiro (2026-12-22).
+  const shootPointer = useRef<number | null>(null);
+  const jumpPointer = useRef<number | null>(null);
   useEffect(() => {
     if (!isTouch) return;
     const id = setInterval(() => {
@@ -10684,6 +10688,54 @@ function MobileControls({
     keysRef.current.down = false;
   };
 
+  // Posição do dedo -> teclas. Chamado no pointerdown E no move:
+  // encostar já na diagonal e segurar parado tem que gerar a
+  // direção na hora, sem precisar arrastar (2026-12-22).
+  const applyJoystick = (e: { clientX: number; clientY: number }) => {
+    const rect = joystickRef.current!.getBoundingClientRect();
+    const dx = e.clientX - (rect.left + rect.width / 2);
+    const dy = e.clientY - (rect.top + rect.height / 2);
+    const dist = Math.sqrt(dx * dx + dy * dy);
+    const clamped = Math.min(dist, maxDist);
+    const angle = Math.atan2(dy, dx);
+    setKnob({ x: clamped * Math.cos(angle), y: clamped * Math.sin(angle) });
+    const nx = dx / maxDist;
+    const ny = dy / maxDist;
+    keysRef.current.left  = nx < -THRESH;
+    keysRef.current.right = nx >  THRESH;
+    keysRef.current.up    = ny < -THRESH;
+    keysRef.current.down  = ny >  THRESH;
+    const dir = {
+      x: nx < -THRESH ? -1 : nx > THRESH ? 1 : 0,
+      y: ny < -THRESH ? -1 : ny > THRESH ? 1 : 0,
+    };
+    const prev = joyDirRef.current;
+    joyDirRef.current = dir;
+    const ph = phaseRef.current;
+    if (ph === 'menu' || ph === 'paused' || ph === 'fase2') {
+      if (dir.y < 0 && prev.y >= 0) navUpRef.current = true;
+      if (dir.y > 0 && prev.y <= 0) navDownRef.current = true;
+      if (dir.x < 0 && prev.x >= 0) navLeftRef.current = true;
+      if (dir.x > 0 && prev.x <= 0) navRightRef.current = true;
+    }
+  };
+
+  // Idem no direcional de mira do Palito: encostar já apontando
+  // mira na hora, sem precisar arrastar.
+  const applyAimJoystick = (e: { clientX: number; clientY: number }) => {
+    const rect = aimJoystickRef.current!.getBoundingClientRect();
+    const dx = e.clientX - (rect.left + rect.width / 2);
+    const dy = e.clientY - (rect.top + rect.height / 2);
+    const dist = Math.hypot(dx, dy);
+    const clamped = Math.min(dist, aimMaxDist);
+    const angle = Math.atan2(dy, dx);
+    setAimKnob({ x: clamped * Math.cos(angle), y: clamped * Math.sin(angle) });
+    const mag = Math.min(1, dist / aimMaxDist);
+    touchAimRef.current.x = Math.cos(angle) * mag;
+    touchAimRef.current.y = Math.sin(angle) * mag;
+    touchAimRef.current.active = true;
+  };
+
   return (
     <>
       {/* Faixas laterais do "mini game" — fora da tela do jogo */}
@@ -10716,38 +10768,15 @@ function MobileControls({
         }}
         onPointerDown={(e) => {
           e.preventDefault();
+          if (joystickPointer.current !== null) return; // 2º dedo não rouba
           e.currentTarget.setPointerCapture(e.pointerId);
           joystickPointer.current = e.pointerId;
+          applyJoystick(e);
         }}
         onPointerMove={(e) => {
           if (joystickPointer.current !== e.pointerId) return;
           e.preventDefault();
-          const rect = joystickRef.current!.getBoundingClientRect();
-          const dx = e.clientX - (rect.left + rect.width / 2);
-          const dy = e.clientY - (rect.top + rect.height / 2);
-          const dist = Math.sqrt(dx * dx + dy * dy);
-          const clamped = Math.min(dist, maxDist);
-          const angle = Math.atan2(dy, dx);
-          setKnob({ x: clamped * Math.cos(angle), y: clamped * Math.sin(angle) });
-          const nx = dx / maxDist;
-          const ny = dy / maxDist;
-          keysRef.current.left  = nx < -THRESH;
-          keysRef.current.right = nx >  THRESH;
-          keysRef.current.up    = ny < -THRESH;
-          keysRef.current.down  = ny >  THRESH;
-          const dir = {
-            x: nx < -THRESH ? -1 : nx > THRESH ? 1 : 0,
-            y: ny < -THRESH ? -1 : ny > THRESH ? 1 : 0,
-          };
-          const prev = joyDirRef.current;
-          joyDirRef.current = dir;
-          const ph = phaseRef.current;
-          if (ph === 'menu' || ph === 'paused' || ph === 'fase2') {
-            if (dir.y < 0 && prev.y >= 0) navUpRef.current = true;
-            if (dir.y > 0 && prev.y <= 0) navDownRef.current = true;
-            if (dir.x < 0 && prev.x >= 0) navLeftRef.current = true;
-            if (dir.x > 0 && prev.x <= 0) navRightRef.current = true;
-          }
+          applyJoystick(e);
         }}
         onPointerUp={(e) => { if (joystickPointer.current === e.pointerId) releaseJoystick(); }}
         onPointerCancel={(e) => { if (joystickPointer.current === e.pointerId) releaseJoystick(); }}
@@ -10794,24 +10823,15 @@ function MobileControls({
         }}
         onPointerDown={(e) => {
           e.preventDefault();
+          if (aimJoystickPointer.current !== null) return; // 2º dedo não rouba
           e.currentTarget.setPointerCapture(e.pointerId);
           aimJoystickPointer.current = e.pointerId;
-          touchAimRef.current.active = true;
+          applyAimJoystick(e);
         }}
         onPointerMove={(e) => {
           if (aimJoystickPointer.current !== e.pointerId) return;
           e.preventDefault();
-          const rect = aimJoystickRef.current!.getBoundingClientRect();
-          const dx = e.clientX - (rect.left + rect.width / 2);
-          const dy = e.clientY - (rect.top + rect.height / 2);
-          const dist = Math.hypot(dx, dy);
-          const clamped = Math.min(dist, aimMaxDist);
-          const angle = Math.atan2(dy, dx);
-          setAimKnob({ x: clamped * Math.cos(angle), y: clamped * Math.sin(angle) });
-          const mag = Math.min(1, dist / aimMaxDist);
-          touchAimRef.current.x = Math.cos(angle) * mag;
-          touchAimRef.current.y = Math.sin(angle) * mag;
-          touchAimRef.current.active = true;
+          applyAimJoystick(e);
         }}
         onPointerUp={(e) => {
           if (aimJoystickPointer.current !== e.pointerId) return;
@@ -10939,11 +10959,23 @@ function MobileControls({
         }}
         onPointerDown={(e) => {
           e.preventDefault();
+          if (shootPointer.current !== null) return; // 2º dedo não rouba
           e.currentTarget.setPointerCapture(e.pointerId);
+          shootPointer.current = e.pointerId;
           keysRef.current.c = true;
         }}
-        onPointerUp={(e) => { e.preventDefault(); keysRef.current.c = false; }}
-        onPointerCancel={(e) => { e.preventDefault(); keysRef.current.c = false; }}
+        onPointerUp={(e) => {
+          e.preventDefault();
+          if (shootPointer.current !== e.pointerId) return;
+          shootPointer.current = null;
+          keysRef.current.c = false;
+        }}
+        onPointerCancel={(e) => {
+          e.preventDefault();
+          if (shootPointer.current !== e.pointerId) return;
+          shootPointer.current = null;
+          keysRef.current.c = false;
+        }}
       >ATIRAR</div>
       )}
 
@@ -10972,12 +11004,24 @@ function MobileControls({
         }}
         onPointerDown={(e) => {
           e.preventDefault();
+          if (jumpPointer.current !== null) return; // 2º dedo não rouba
           e.currentTarget.setPointerCapture(e.pointerId);
+          jumpPointer.current = e.pointerId;
           keysRef.current.space = true;
           spaceJustPressed.current = true;
         }}
-        onPointerUp={(e) => { e.preventDefault(); keysRef.current.space = false; }}
-        onPointerCancel={(e) => { e.preventDefault(); keysRef.current.space = false; }}
+        onPointerUp={(e) => {
+          e.preventDefault();
+          if (jumpPointer.current !== e.pointerId) return;
+          jumpPointer.current = null;
+          keysRef.current.space = false;
+        }}
+        onPointerCancel={(e) => {
+          e.preventDefault();
+          if (jumpPointer.current !== e.pointerId) return;
+          jumpPointer.current = null;
+          keysRef.current.space = false;
+        }}
       >{phase === 'fase3' ? 'PULAR' : phase === 'playing' || phase === 'training' || phase === 'editor' || phase === 'fase2' ? 'PULAR' : 'SELECIONAR'}</div>
     </>
   );

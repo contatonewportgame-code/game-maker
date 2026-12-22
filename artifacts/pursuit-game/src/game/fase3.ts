@@ -1417,9 +1417,11 @@ function updateJayCombat(
   const grounded = p.feetY >= support - 0.5 && (p.vy ?? 0) >= 0;
   const trigger = !!k.c; // C é o único botão de tiro (Cris, 2026-12-21); Espaço é pulo
   updateReload(s, input, dt, events, p);
-  // ↑+direção é a diagonal plantada (Cris, 2026-12-21): perto da
-  // escada ela não rouba o comando p/ subir — escada é ↑ sozinho
-  if (!(k.up && dir !== 0 && !p.climbing) && updateClimb(p, input, dt)) {
+  // ↑+direção é a diagonal plantada e ↓+direção é o rolamento
+  // (Cris, 2026-12-21): perto da escada nenhum dos dois rouba o
+  // comando p/ subir/descer — escada é ↑/↓ sozinho. Sem o ↓ aqui,
+  // rolar no topo da laje entrava na escada e caía (2026-12-22).
+  if (!((k.up || k.down) && dir !== 0 && !p.climbing) && updateClimb(p, input, dt)) {
     p.prevDir = dir; p.prevDown = k.down; p.prevSpace = k.space; p.prevUp = k.up; p.prevUp = k.up;
     s.triggerHeld = trigger;
     syncAmmoHud(s, p);
@@ -1648,8 +1650,11 @@ function updatePalitoCombat(
   const crouching = k.down;
   const dir = (k.right ? 1 : 0) - (k.left ? 1 : 0);
   updateReload(s, input, dt, events, p); // só o cooldown; recarga é no ciclo
-  // escada dos telhados: o Palito também sobe/desce (mais lento)
-  if (updateClimb(p, input, dt)) {
+  // escada dos telhados: o Palito também sobe/desce (mais lento).
+  // ↑/↓+direção não grudam na escada — ↓+direção rasteja deitado e
+  // ↑+direção anda; escada é ↑/↓ sozinho, igual à Jay (2026-12-22:
+  // sem a guarda ele entrava na escada e caía no topo da laje).
+  if (!((k.up || k.down) && dir !== 0 && !p.climbing) && updateClimb(p, input, dt)) {
     p.prevDown = k.down; p.prevUp = k.up; p.prevSpace = k.space;
     s.triggerHeld = !!k.c;
     s.aimSettle = 0;
