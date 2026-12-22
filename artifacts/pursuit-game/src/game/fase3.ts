@@ -204,6 +204,7 @@ interface Enemy extends Actor {
   knifeDir?: 1 | -1; // lado do golpe (p/ onde a lâmina aponta)
   aimAngle?: number; // ângulo do último tiro (clarão acompanha o tiro baixo)
   ammoDrop?: boolean; // morto de pistola: munição dele no chão p/ a Jay pegar
+  roofReactT?: number; // atraso humano da reação da laje sob mira de baixo
 }
 
 interface Bullet {
@@ -220,6 +221,7 @@ interface Bullet {
   airShot?: boolean; // Jay atirou pulando: pode acertar capanga de telhado
   lowShot?: boolean; // Jay atirou ABAIXADA: é o tiro que acerta capanga abaixado
   diagShot?: boolean; // Jay atirou na DIAGONAL p/ cima: acerta capanga desprotegido no telhado
+  upShot?: boolean;   // Jay atirou p/ CIMA: idem, mesmo colada embaixo da laje (Cris, 2026-12-22)
   oy?: number; // y da origem do tiro (nível de quem atirou)
   vx?: number; vy?: number;
   ox?: number; // x da origem (a cobertura de quem atira não bloqueia)
@@ -270,7 +272,7 @@ export const FASE3_SEGMENTS: Fase3Segment[] = (() => {
     beco: 'Beco das ruínas: avance de cobertura em cobertura',
     granada: 'Eles avançam e jogam granada: troque de cobertura!',
     flanco: 'Segure a frente — quem segue atrás vigia a retaguarda',
-    telhado: 'Escada ↑ sobe · capanga no telhado desprotegido: diagonal da Jay (↑+direção) · protegido: Palito sniper (X) · siga pelo chão ou laje a laje',
+    telhado: 'Escada ↑ sobe · capanga no telhado desprotegido: tiro p/ cima/diagonal da Jay · protegido: Palito sniper (X) · siga pelo chão ou laje a laje',
     final: 'Último beco: segure a frente e olhe a retaguarda',
   };
   const out: Fase3Segment[] = [];
@@ -510,7 +512,7 @@ export interface Fase3State {
   aimManual: boolean;    // mira manual assumida pelo jogador
   aimWalkT: number;      // andando sem mexer na mira: realinha p/ frente
   advanceDir: 1 | -1;    // sentido do avanço (retaguarda = oposto)
-  ammoFloats: { x: number; y: number; t: number }[]; // '+8 balas' subindo na coleta
+  ammoFloats: { x: number; y: number; t: number }[]; // '+12 balas' subindo na coleta
   ammoHintShown: boolean; // balão da primeira munição caída já dado
   // Faca arremessável da Jay (Cris, 2026-12-22): UMA só, alcance
   // médio (~460px, não vai ao fim da tela), mata na hora quem
@@ -573,10 +575,13 @@ function makeEnemy(
 // Munição FINITA da Jay (Cris, 2026-12-22): começa 12/24 (pente +
 // 2 recargas próprias), sem reposição por trecho nem reserva de
 // emergência — o resto ela pega dos capangas de PISTOLA mortos
-// (+8 por corpo, brilho na pistola caída, coleta ao passar por
-// cima). Reserva com teto: drop só é coletado se os +8 couberem
-// inteiros; senão fica no chão esperando ela gastar/recarregar.
-export const JAY_AMMO_DROP = 8;
+// (+12 por corpo — Cris, 2026-12-22: 'devem ser de 12, pra
+// encher e não 8' — brilho na pistola caída, coleta ao passar
+// por cima). Coleta sempre, travando no teto de reserva 36 (não
+// exige caber inteiro, senão ela passa por cima e não pega,
+// parecendo bug); só com a reserva já em 36 o drop fica
+// brilhando no chão p/ ela voltar depois de gastar/recarregar.
+export const JAY_AMMO_DROP = 12;
 export const JAY_RESERVE_CAP = 36;
 
 // Faca da Jay (Cris, 2026-12-22): alcance médio, voo girando com
@@ -835,10 +840,10 @@ function spawnGenerated(s: Fase3State, seg: number): void {
 
 const TRECHO_OBJETIVO: Record<number, string> = {
   1: 'Jay: ←→ anda atirando (C) · ↑ cima/diagonal · ↓ abaixa · Espaço pula · X Palito · capanga vivo bloqueia: facada −50% HP',
-  2: 'Ruínas: telhado — mire na diagonal · granada: troque de cobertura!',
+  2: 'Ruínas: telhado — mire p/ cima/diagonal · granada: troque de cobertura!',
   3: 'Segure a frente — a retaguarda é vigiada por quem segue atrás',
   4: 'Ruínas profundas: eles avançam — granada, troque de cobertura!',
-  5: 'Outro telhado: mire na diagonal · granada: troque de cobertura!',
+  5: 'Outro telhado: mire p/ cima/diagonal · granada: troque de cobertura!',
 };
 function trechoObjetivo(seg: number): string {
   return TRECHO_OBJETIVO[seg] ?? segmentDef(seg)?.objetivo ?? '';
@@ -1569,6 +1574,7 @@ function jayShoot(s: Fase3State, events: Fase3Event[], p: Actor): void {
     ox: p.x, oy: m.y, airShot: p.feetY < GROUND_Y - 30,
     lowShot: p.pose === 'crouchShoot',
     diagShot: aim === 'diag',
+    upShot: aim === 'up',
   });
   syncAmmoHud(s, p);
 }
@@ -2820,17 +2826,18 @@ function updateCompanionFollow(s: Fase3State, dt: number, events: Fase3Event[]):
 // cima do capanga de pistola morto, sem botão. Palito e Prata
 // passando não coletam. Raio generoso no mesmo nível (chão ou
 // laje do telhado); pular por cima alto não coleta, rolar coleta.
-// Teto de reserva 36: se os +8 não couberem inteiros, o drop fica
-// brilhando no chão p/ ela voltar depois de gastar/recarregar.
+// Teto de reserva 36: coleta sempre e trava no teto (+12 vira o
+// que couber); só com a reserva já em 36 o drop fica brilhando
+// no chão p/ ela voltar depois de gastar/recarregar.
 function updateAmmoDrops(s: Fase3State, events: Fase3Event[]): void {
   for (const e of s.enemies) {
     if (!e.ammoDrop || e.phase !== 'dead') continue;
     if (Math.abs(s.jay.x - e.x) > 72) continue;
     if (Math.abs(s.jay.feetY - e.feetY) > 36) continue;
     const reserve = s.jay.reserve ?? 0;
-    if (reserve + JAY_AMMO_DROP > JAY_RESERVE_CAP) continue; // fica no chão
+    if (reserve >= JAY_RESERVE_CAP) continue; // cheia: fica no chão
     e.ammoDrop = false;
-    s.jay.reserve = reserve + JAY_AMMO_DROP;
+    s.jay.reserve = Math.min(JAY_RESERVE_CAP, reserve + JAY_AMMO_DROP);
     s.ammoFloats.push({ x: e.x, y: e.feetY - 64, t: 0 });
     events.push('ammo');
     if (s.activeHero === 'jay') syncAmmoHud(s, s.jay);
@@ -3135,6 +3142,58 @@ function updateEnemies(
         e.reactCd = 3.5;
       }
       continue;
+    }
+    // Capanga da LAJE sob fogo de baixo (Cris, 2026-12-22): Jay
+    // embaixo mirando p/ cima/diagonal nele desprotegido — ou
+    // ele já tomou o tiro — ele não fica parado tomando de
+    // graça: corre p/ a cobertura da laje (caixa d'água/mureta)
+    // e abaixa atrás dela, ou atira p/ BAIXO nela (escopeta
+    // responde logo; sem cobertura na laje, todo mundo atira
+    // p/ baixo). Protegido atrás da caixa segue como aprovado,
+    // sem reação nova; capanga do chão intacto.
+    if (e.roof && target.kind === 'jay' && target.feetY > e.feetY + 80
+      && Math.abs(e.x - target.x) < 760
+      && !coverProtects(s, target.x, e, target.feetY - 92)) {
+      const aimedFromBelow = (target.aim === 'up' && Math.abs(e.x - target.x) < 320)
+        || (target.aim === 'diag' && Math.sign(e.x - target.x) === target.face);
+      const wasHit = e.flash > 0;
+      // atraso humano (~0,35s) p/ reagir só à mira: o primeiro
+      // tiro dela de baixo acerta antes de ele sair do lugar;
+      // tomou o tiro, reage na hora
+      if (!wasHit && aimedFromBelow) {
+        e.roofReactT = (e.roofReactT ?? 0.35) - dt;
+        if (e.roofReactT > 0) { /* ainda percebendo */ }
+        else e.roofReactT = undefined;
+      } else if (!aimedFromBelow) e.roofReactT = undefined;
+      const reactNow = wasHit
+        || (aimedFromBelow && e.roofReactT === undefined);
+      if (reactNow) {
+        const cover = activeCovers(s)
+          .filter((c) => Math.abs((c.y ?? GROUND_Y) - e.feetY) < 3
+            && e.x >= c.x - 300 && e.x <= c.x + c.w + 300)
+          .sort((a, b) => Math.abs(a.x + a.w / 2 - e.x) - Math.abs(b.x + b.w / 2 - e.x))[0];
+        if (e.weapon !== 0 && cover) {
+          e.aiMode = 'retreat';
+          e.retreatTo = cover.x + cover.w / 2;
+          e.role = 'static'; e.advanceTo = e.retreatTo;
+          e.reactCd = 3.5;
+          reactBalloon(s, e, 'Pra caixa!');
+          continue;
+        }
+        if ((e.reactCd ?? 0) > 0 && !wasHit) {
+          // acabou de reagir atirando p/ baixo: nao reinicia a
+          // mira a cada quadro sob a mira dela
+        } else {
+        // atira p/ baixo: entra na mira já (o disparo mira no
+        // corpo dela lá embaixo, diagonal descendente, mesmo
+        // dano/velocidade dos outros capangas — sem virar sniper)
+        if (e.phase !== 'aim') e.timer = 0.42;
+        else e.timer = Math.min(e.timer, 0.42); // nao reinicia a mira a cada acerto
+        e.phase = 'aim'; e.pose = 'aim';
+        e.reactCd = 2.8;
+        reactBalloon(s, e, 'Tá embaixo!');
+        }
+      }
     }
     // atraso humano da reação: percebeu, está decidindo
     if (e.aiMode === 'pending') {
@@ -3529,19 +3588,22 @@ export function jayAimTarget(
   let blocked = false;
   for (const e of s.enemies) {
     if (e.phase === 'dead') continue;
-    // capanga de telhado: do chão, a Jay só acerta na DIAGONAL e
-    // se ele estiver DESPROTEGIDO (Cris, 2026-12-21); reto não
-    // acerta lá em cima e protegido atrás da caixa d'água é só
-    // do sniper. Pulando ou na laje, acerta como antes.
-    if (e.roof && p.feetY >= GROUND_Y - 2 && aim !== 'diag') continue;
-    if (e.roof && aim === 'diag' && coverProtects(s, p.x, e, m.y)) continue;
+    // capanga de telhado: do chão, a Jay acerta p/ CIMA ou na
+    // DIAGONAL se ele estiver DESPROTEGIDO (Cris, 2026-12-21/22:
+    // embaixo dele atirando p/ cima ele tem que sofrer dano,
+    // mesmo de perto — a beira da laje não esconde o corpo
+    // exposto); reto horizontal não acerta lá em cima e
+    // protegido atrás da caixa d'água é só do sniper/faca.
+    // Pulando ou na laje, acerta como antes.
+    if (e.roof && p.feetY >= GROUND_Y - 2 && aim !== 'diag' && aim !== 'up') continue;
+    if (e.roof && (aim === 'diag' || aim === 'up') && coverProtects(s, p.x, e, m.y)) continue;
     // capanga ABAIXADO sem proteção só é alvo do tiro ABAIXADO
     // da Jay (Cris, 2026-12-21): em pé/andando/diagonal a bala
     // passa por cima dele, então a retícula não marca; abaixada
     // ela marca, e pulando a geometria decide
     const jayLow = p.pose === 'crouchShoot' || p.pose === 'crouch';
     const jayAir = p.pose === 'jumpShoot' || p.pose === 'jumpUp' || p.pose === 'jumpDown' || p.pose === 'jump';
-    if (e.pose === 'crouch' && !jayLow && !jayAir && !(aim === 'diag' && e.roof)) continue;
+    if (e.pose === 'crouch' && !jayLow && !jayAir && !((aim === 'diag' || aim === 'up') && e.roof)) continue;
     if (e.pose === 'crouch' && coverProtects(s, p.x, e, m.y)) continue;
     const top = e.feetY - (e.pose === 'crouch' ? 88 : e.pose === 'aim' ? 118 : 112);
     const t = segRectT(m.x, m.y, ex, ey, e.x - 26, top, 52, e.feetY - top);
@@ -3568,9 +3630,9 @@ export function jayAimTarget(
   }
   for (const pl of FASE3_PLATFORMS) {
     if (m.y < pl.y) continue; // mesma regra da bala: laje só bloqueia de baixo
-    // diagonal p/ capanga desprotegido NA laje: a borda dela não
-    // esconde o corpo exposto acima dela
-    if (aim === 'diag' && bestEnemy?.roof
+    // cima/diagonal p/ capanga desprotegido NA laje: a borda
+    // dela não esconde o corpo exposto acima dela
+    if ((aim === 'diag' || aim === 'up') && bestEnemy?.roof
       && Math.abs(bestEnemy.feetY - pl.y) < 3) continue;
     const t = segRectT(m.x, m.y, ex, ey, pl.x, pl.y, pl.w, 14);
     if (t !== null && t < bestT) { bestT = t; bestEnemy = null; blocked = true; }
@@ -3629,15 +3691,17 @@ function updateBullets(s: Fase3State, dt: number, events: Fase3Event[]): void {
       let hitCover = false;
       for (const e of s.enemies) {
         if (e.phase === 'dead') continue;
-        // Capanga na parte alta das casas (Cris, 2026-12-21):
-        // tiro RETO da Jay do chão não acerta lá em cima e o
-        // protegido atrás da caixa d'água é só do sniper do
-        // Palito; mas a DIAGONAL dela acerta o DESPROTEGIDO na
-        // laje — se não tá protegido, o tiro pega. Jay pulando
-        // ou na laje acerta como antes. Vale o nível no DISPARO.
+        // Capanga na parte alta das casas (Cris, 2026-12-21/22):
+        // tiro RETO horizontal da Jay do chão não acerta lá em
+        // cima e o protegido atrás da caixa d'água é só do
+        // sniper do Palito/faca em arco; mas o tiro p/ CIMA ou
+        // na DIAGONAL acerta o DESPROTEGIDO na laje — se não tá
+        // protegido, o tiro pega, mesmo com ela colada embaixo
+        // da casa. Jay pulando ou na laje acerta como antes.
+        // Vale o nível no DISPARO.
         if (b.from === 'jay' && e.roof && !b.airShot
           && (b.oy ?? GROUND_Y) > e.feetY + 40
-          && !(b.diagShot && !coverProtects(s, b.ox ?? b.x, e, b.oy ?? b.y))) continue;
+          && !((b.diagShot || b.upShot) && !coverProtects(s, b.ox ?? b.x, e, b.oy ?? b.y))) continue;
         // Agachado atrás da cobertura está protegido da bala da
         // JAY (mesma regra do tiro inimigo, inclusive cobertura
         // baixa). O rifle do PALITO atravessa cobertura (Cris,
@@ -3656,7 +3720,7 @@ function updateBullets(s: Fase3State, dt: number, events: Fase3Event[]): void {
         // geometria decide), o sniper do Palito e o companheiro
         // automático matando o flanqueador atrás.
         if (b.from === 'jay' && !b.companion && e.pose === 'crouch'
-          && !b.lowShot && !b.airShot && !(b.diagShot && e.roof)) continue;
+          && !b.lowShot && !b.airShot && !((b.diagShot || b.upShot) && e.roof)) continue;
         const top = e.feetY - (e.pose === 'crouch' ? 88 : e.pose === 'aim' ? 118 : 112);
         const t = segRectT(b.x, b.y, nx, ny, e.x - 26, top, 52, e.feetY - top);
         if (t !== null && t < bestT) { bestT = t; bestEnemy = e; hitCover = false; }
@@ -3699,10 +3763,12 @@ function updateBullets(s: Fase3State, dt: number, events: Fase3Event[]): void {
       for (const pl of FASE3_PLATFORMS) {
         if (b.from === 'palito') break;
         if (b.y < pl.y) continue;
-        // diagonal da Jay p/ desprotegido na laje: a trajetória
-        // cruza o plano da laje antes do corpo exposto acima
-        // dela — a borda não pode consumir esse tiro
-        if (b.diagShot && s.enemies.some((e) => e.phase !== 'dead' && e.roof
+        // cima/diagonal da Jay p/ desprotegido na laje: a
+        // trajetória cruza o plano da laje antes do corpo
+        // exposto acima dela — a borda não pode consumir esse
+        // tiro (Cris, 2026-12-22: embaixo atirando p/ cima, ele
+        // sofre dano mesmo de perto)
+        if ((b.diagShot || b.upShot) && s.enemies.some((e) => e.phase !== 'dead' && e.roof
           && Math.abs(e.feetY - pl.y) < 3
           && !coverProtects(s, b.ox ?? b.x, e, b.oy ?? b.y)
           && segRectT(b.x, b.y, b.x + (b.vx ?? 0) * 4, b.y + (b.vy ?? 0) * 4,
@@ -5266,7 +5332,7 @@ export function drawFase3(ctx: CanvasRenderingContext2D, s: Fase3State, assets: 
   }
   ctx.globalAlpha = 1;
 
-  // '+8 balas' subindo de onde a Jay coletou
+  // '+12 balas' subindo de onde a Jay coletou
   ctx.font = 'bold 13px monospace';
   ctx.textAlign = 'center';
   for (const fl of s.ammoFloats) {
