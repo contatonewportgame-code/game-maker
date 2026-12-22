@@ -48,7 +48,7 @@ import palitoRunSheetUrl from '/palito_run_sheet.webp';
 import palitoCrouchUrl from '/palito_crouch.webp';
 import palitoAimUrl from '/palito_aim.webp';
 import palitoProneUrl from '/palito_prone.webp';
-import palitoCrawlSheetUrl from '/palito_crawl_sheet_v2.webp';
+import palitoCrawlSheetUrl from '/palito_crawl_sheet_v3.webp';
 import palitoDownUrl from '/palito_down.webp';
 import capanga1IdleUrl from '/capanga1_idle.webp';
 import capangamIdleUrl from '/capangam_idle.webp';
