@@ -73,6 +73,8 @@ import denteDownUrl from '/dente_down.webp';
 import jayThrowSheetUrl from '/jay_throw_sheet.webp';
 import jayReloadSheetUrl from '/jay_reload_sheet.webp';
 import jayReloadCrouchSheetUrl from '/jay_reload_crouch_sheet.webp';
+import jayShotgunSheetUrl from '/jay_shotgun_sheet.webp';
+import jayShotgunCrouchSheetUrl from '/jay_shotgun_crouch_sheet.webp';
 import jayClimbLadderSheetUrl from '/jay_climb_ladder_sheet.webp';
 import palitoClimbLadderSheetUrl from '/palito_climb_ladder_sheet.webp';
 import rollSheetUrl from '/roll_sheet.webp';
@@ -1435,6 +1437,8 @@ export default function Game() {
   const jayThrowSheetImgRef = useRef<HTMLImageElement | null>(null);
   const jayReloadSheetImgRef = useRef<HTMLImageElement | null>(null);
   const jayReloadCrouchSheetImgRef = useRef<HTMLImageElement | null>(null);
+  const jayShotgunSheetImgRef = useRef<HTMLImageElement | null>(null);
+  const jayShotgunCrouchSheetImgRef = useRef<HTMLImageElement | null>(null);
   const jayClimbLadderSheetImgRef = useRef<HTMLImageElement | null>(null);
   const palitoClimbLadderSheetImgRef = useRef<HTMLImageElement | null>(null);
   const rollSheetImgRef = useRef<HTMLImageElement | null>(null);
@@ -2442,6 +2446,8 @@ export default function Game() {
         case 'knifeThrow': playPlim(0.22); break; // faca saindo da mão
         case 'knifeHit': playMetalHit(0.5); break; // cravou (corpo/superfície)
         case 'knifePickup': playBrilho(0.5); break; // recolheu a faca
+        case 'shotgunShot': playShot(0.95); break; // tiro pesado da 12
+        case 'shotgunPickup': playMetalHit(0.45); break; // pegou a 12 do chão
         case 'death': stopBeat(); playDeath(); break;
         case 'finish': stopBeat(); break;
       }
@@ -3426,6 +3432,8 @@ export default function Game() {
     loadImageWithRetry(jayThrowSheetUrl, (img) => { jayThrowSheetImgRef.current = img; });
     loadImageWithRetry(jayReloadSheetUrl, (img) => { jayReloadSheetImgRef.current = img; });
     loadImageWithRetry(jayReloadCrouchSheetUrl, (img) => { jayReloadCrouchSheetImgRef.current = img; });
+    loadImageWithRetry(jayShotgunSheetUrl, (img) => { jayShotgunSheetImgRef.current = img; });
+    loadImageWithRetry(jayShotgunCrouchSheetUrl, (img) => { jayShotgunCrouchSheetImgRef.current = img; });
     loadImageWithRetry(jayClimbLadderSheetUrl, (img) => { jayClimbLadderSheetImgRef.current = img; });
     loadImageWithRetry(palitoClimbLadderSheetUrl, (img) => { palitoClimbLadderSheetImgRef.current = img; });
 
@@ -8288,6 +8296,8 @@ export default function Game() {
           jayThrow: jayThrowSheetImgRef.current,
           jayReload: jayReloadSheetImgRef.current,
           jayReloadCrouch: jayReloadCrouchSheetImgRef.current,
+          jayShotgun: jayShotgunSheetImgRef.current,
+          jayShotgunCrouch: jayShotgunCrouchSheetImgRef.current,
           jayClimbLadder: jayClimbLadderSheetImgRef.current,
           palitoClimbLadder: palitoClimbLadderSheetImgRef.current,
           palitoIdle: palitoIdleImgRef.current,
