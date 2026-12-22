@@ -1420,6 +1420,22 @@ export function jayReloadFrame(reloading: number): number {
   return Math.max(0, Math.min(JAY_RELOAD_FRAMES - 1,
     Math.floor(elapsed / HERO_PROFILE.jay.reloadTime * JAY_RELOAD_FRAMES)));
 }
+// Folhas de escada da Jay e do Palito (Cris, 2026-12-22, visual
+// aprovado no chat): 4 quadros de 190×158, três-quartos de costas,
+// mãos nos degraus, pistola no coldre / rifle nas costas, sem
+// borda branca de recorte. Só a POSE entra — a mecânica é a de
+// sempre: ↑ sobe / ↓ desce a 155px/s, face=1, direção no meio
+// solta e cai, ↑/↓+direção perto da escada não gruda (diagonal e
+// rolamento intactos). O quadro vem da ALTURA dos pés: troca a
+// cada degrau de 24px (o espaçamento desenhado da escada), então
+// a cadência casa com os 155px/s (~0,155s/quadro) sem deslizar,
+// parado na escada congela o quadro e descer inverte o ciclo
+// sozinho. Companheiro automático descendo usa a mesma folha.
+export const CLIMB_FRAMES = 4;
+export function climbFrame(feetY: number): number {
+  const rung = Math.floor((GROUND_Y - feetY) / 24);
+  return ((rung % CLIMB_FRAMES) + CLIMB_FRAMES) % CLIMB_FRAMES;
+}
 export function jayReloadSheet(pose: Pose): 'stand' | 'crouch' | null {
   if (pose === 'crouch' || pose === 'aimCrouch' || pose === 'crouchShoot') return 'crouch';
   if (pose === 'stand' || pose === 'run' || pose === 'aim' || pose === 'runShoot'
@@ -3567,6 +3583,8 @@ export interface Fase3DrawAssets {
   jayThrow?: HTMLImageElement | null; // folha do arremesso da faca (Fase 2, 4 quadros 190×158)
   jayReload?: HTMLImageElement | null; // recarga em pé (7 quadros 190×158, aprovada 2026-12-22)
   jayReloadCrouch?: HTMLImageElement | null; // recarga abaixada (idem)
+  jayClimbLadder?: HTMLImageElement | null; // escada da Jay (4 quadros 190×158, aprovada 2026-12-22)
+  palitoClimbLadder?: HTMLImageElement | null; // escada do Palito (idem)
   palitoIdle?: HTMLImageElement | null;
   palitoRun?: HTMLImageElement | null;
   palitoCrouch?: HTMLImageElement | null;
@@ -3787,11 +3805,28 @@ function drawActor(
     return;
   }
 
-  // ── Subindo a escada dos telhados ──
+  // ── Subindo/descendo a escada dos telhados ──
   if (a.pose === 'climb') {
+    // folhas novas aprovadas (4 quadros de 190×158) exibidas a
+    // 190×158 com os pés na base, centro do quadro no centro da
+    // escada — a mesma âncora da prova aprovada e das folhas de
+    // tiro/recarga (sem encolher nem crescer ao entrar/sair).
+    // Quadro pela altura (climbFrame): um por degrau de 24px,
+    // parado congela, descer inverte o ciclo.
+    const ladderImg = a.kind === 'jay' ? assets.jayClimbLadder
+      : a.kind === 'palito' ? assets.palitoClimbLadder : null;
+    if (imgOk(ladderImg)) {
+      ctx.save();
+      if (a.face < 0) { ctx.translate(x, 0); ctx.scale(-1, 1); ctx.translate(-x, 0); }
+      ctx.imageSmoothingEnabled = false;
+      if (a.flash > 0) ctx.filter = 'brightness(2.1) saturate(0.35)';
+      ctx.drawImage(ladderImg, climbFrame(feet) * 190, 0, 190, 158, x - 95, feet - 158, 190, 158);
+      ctx.restore();
+      ctx.imageSmoothingEnabled = true;
+      return;
+    }
+    // fallback sem o asset novo: poses de sempre, não quebra
     if (a.kind === 'jay' && imgOk(assets.jayClimb)) {
-      // folha de escalada das fases 1/2 (quadros 106×150), mesmo
-      // tamanho de exibição da corrida dela
       const frame = Math.floor(a.anim * 0.55) % 2;
       drawFrame(ctx, assets.jayClimb, frame * 106, 106, 150, x, feet, 152, a.face, 0, a.flash);
       return;

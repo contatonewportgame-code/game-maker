@@ -72,6 +72,8 @@ import denteDownUrl from '/dente_down.webp';
 import jayThrowSheetUrl from '/jay_throw_sheet.webp';
 import jayReloadSheetUrl from '/jay_reload_sheet.webp';
 import jayReloadCrouchSheetUrl from '/jay_reload_crouch_sheet.webp';
+import jayClimbLadderSheetUrl from '/jay_climb_ladder_sheet.webp';
+import palitoClimbLadderSheetUrl from '/palito_climb_ladder_sheet.webp';
 import rollSheetUrl from '/roll_sheet.webp';
 import jumpSheetUrl from '/jump_sheet.webp';
 import diveJumpSheetUrl from '/dive_jump_sheet.webp';
@@ -1427,6 +1429,8 @@ export default function Game() {
   const jayThrowSheetImgRef = useRef<HTMLImageElement | null>(null);
   const jayReloadSheetImgRef = useRef<HTMLImageElement | null>(null);
   const jayReloadCrouchSheetImgRef = useRef<HTMLImageElement | null>(null);
+  const jayClimbLadderSheetImgRef = useRef<HTMLImageElement | null>(null);
+  const palitoClimbLadderSheetImgRef = useRef<HTMLImageElement | null>(null);
   const rollSheetImgRef = useRef<HTMLImageElement | null>(null);
   const jumpSheetImgRef = useRef<HTMLImageElement | null>(null);
   const diveSheetImgRef = useRef<HTMLImageElement | null>(null);
@@ -3415,6 +3419,8 @@ export default function Game() {
     loadImageWithRetry(jayThrowSheetUrl, (img) => { jayThrowSheetImgRef.current = img; });
     loadImageWithRetry(jayReloadSheetUrl, (img) => { jayReloadSheetImgRef.current = img; });
     loadImageWithRetry(jayReloadCrouchSheetUrl, (img) => { jayReloadCrouchSheetImgRef.current = img; });
+    loadImageWithRetry(jayClimbLadderSheetUrl, (img) => { jayClimbLadderSheetImgRef.current = img; });
+    loadImageWithRetry(palitoClimbLadderSheetUrl, (img) => { palitoClimbLadderSheetImgRef.current = img; });
 
     loadImageWithRetry(rollSheetUrl, (img) => { rollSheetImgRef.current = img; });
 
@@ -8252,6 +8258,8 @@ export default function Game() {
           jayThrow: jayThrowSheetImgRef.current,
           jayReload: jayReloadSheetImgRef.current,
           jayReloadCrouch: jayReloadCrouchSheetImgRef.current,
+          jayClimbLadder: jayClimbLadderSheetImgRef.current,
+          palitoClimbLadder: palitoClimbLadderSheetImgRef.current,
           palitoIdle: palitoIdleImgRef.current,
           palitoRun: palitoRunSheetImgRef.current,
           palitoCrouch: palitoCrouchImgRef.current,
