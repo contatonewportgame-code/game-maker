@@ -868,6 +868,10 @@ export default function Game() {
   const enterJustPressed = useRef(false);
   const escJustPressed = useRef(false);
   const pauseSelection = useRef(0); // 0 = continuar, 1 = menu inicial
+  // Pausa da Fase 3 é a MESMA da Fase 1 (Cris, 2026-12-22): ESC
+  // congela a fase com o menu de pausa por cima, sem perder o
+  // progresso — sair p/ o menu só pela opção do menu de pausa.
+  const pausedFromRef = useRef<'playing' | 'fase3'>('playing');
   const pauseDownJustPressed = useRef(false);
   const pauseUpJustPressed = useRef(false);
   const raceLeftJustPressed = useRef(false);
@@ -6050,10 +6054,9 @@ export default function Game() {
       if (edges.knife) knifeJustPressedRef.current = true; // R2 = faca da Jay
       if (edges.esc) escJustPressed.current = true; // ○ = ESC
       if (edges.start) {
-        // Start: pausa onde ESC pausa (corrida e Fase 2 têm tela de
-        // pausa); nos menus e na Fase 3 (onde ESC sai da fase) confirma,
-        // como Enter.
-        if (phase === 'playing' || phase === 'paused' || phase === 'fase2') {
+        // Start: pausa onde ESC pausa (corrida, Fase 2 e Fase 3 têm
+        // tela de pausa); nos menus confirma, como Enter.
+        if (phase === 'playing' || phase === 'paused' || phase === 'fase2' || phase === 'fase3') {
           escJustPressed.current = true;
         } else {
           enterJustPressed.current = true;
@@ -6603,11 +6606,11 @@ export default function Game() {
           pauseUpJustPressed.current = false;
         }
         if (escJustPressed.current) {
-          // ESC despausa diretamente
+          // ESC despausa diretamente, de volta p/ onde pausou
           escJustPressed.current = false;
           enterJustPressed.current = false;
           spaceJustPressed.current = false;
-          gs.gamePhase = 'playing';
+          gs.gamePhase = pausedFromRef.current;
           wasPausedRef.current = false;
           duckMusic(false);
         } else if (enterJustPressed.current || spaceJustPressed.current) {
@@ -6616,7 +6619,17 @@ export default function Game() {
           wasPausedRef.current = false;
           duckMusic(false);
           if (pauseSelection.current === 0) {
-            gs.gamePhase = 'playing';
+            gs.gamePhase = pausedFromRef.current;
+          } else if (pausedFromRef.current === 'fase3') {
+            // sair da Fase 3 só por aqui, como na Fase 1
+            fase3Ref.current = null;
+            menuFocusRef.current = 0;
+            resetToMenu();
+            stopBeat();
+            if (!menuMutedRef.current) {
+              setMusicType(menuMusicType());
+              startBeat();
+            }
           } else {
             editorTestModeRef.current = false;
             editorRealStoryModeRef.current = false;
@@ -6759,6 +6772,7 @@ export default function Game() {
             pauseUpJustPressed.current = false;
             spaceJustPressed.current = false;
             enterJustPressed.current = false;
+            pausedFromRef.current = 'playing';
             gs.gamePhase = 'paused';
           }
         }
@@ -7744,7 +7758,20 @@ export default function Game() {
       } else if (gs.gamePhase === 'fase3') {
         // ── Fase 3 (cap. 5) — estado/update próprios em fase3.ts ──
         const f3 = fase3Ref.current;
-        if (f3) {
+        if (f3 && escJustPressed.current && f3.act !== 'intro' && f3.act !== 'fim') {
+          // ESC = pausa igual à Fase 1 (Cris, 2026-12-22): congela
+          // a Fase 3 onde está, menu de pausa por cima; ESC de novo
+          // ou CONTINUAR retoma exatamente daqui. Nas caixas de
+          // contexto o ESC segue pulando p/ o tiroteio.
+          escJustPressed.current = false;
+          pauseSelection.current = 0;
+          pauseDownJustPressed.current = false;
+          pauseUpJustPressed.current = false;
+          spaceJustPressed.current = false;
+          enterJustPressed.current = false;
+          pausedFromRef.current = 'fase3';
+          gs.gamePhase = 'paused';
+        } else if (f3) {
           // dt do passo fixo vem em MILISSEGUNDOS (STEP_MS); a Fase 3
           // integra em SEGUNDOS — converter aqui. Sem isto ela rodava
           // ~3x acelerada (teto de 0,05s por passo de 16,7ms).
@@ -8240,7 +8267,7 @@ export default function Game() {
           drawBullets: (c) => drawBullets(c, synth, true),
           drawParticles: (c) => drawParticles(c, synth),
         });
-      } else if (gs.gamePhase === 'fase3' && fase3Ref.current) {
+      } else if ((gs.gamePhase === 'fase3' || (gs.gamePhase === 'paused' && pausedFromRef.current === 'fase3')) && fase3Ref.current) {
         drawFase3(ctx, fase3Ref.current, {
           prataIdle: idleImgRef.current,
           prataRun: runSheetImgRef.current,
@@ -8775,7 +8802,7 @@ export default function Game() {
         ctx.restore();
       }
 
-      if (gs.gamePhase !== 'training' && gs.gamePhase !== 'fase2' && gs.gamePhase !== 'fase3') {
+      if (gs.gamePhase !== 'training' && gs.gamePhase !== 'fase2' && gs.gamePhase !== 'fase3' && !(gs.gamePhase === 'paused' && pausedFromRef.current === 'fase3')) {
         const _me = (() => { try { return localStorage.getItem('pursuit_player_name') || 'Você'; } catch { return 'Você'; } })();
         const _opp = onlineOpponentNicknameRef.current ?? 'Rival';
         const _creator = (onlineSlotRef.current ?? 1) === 1 ? _me : _opp;

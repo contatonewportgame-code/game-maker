@@ -150,8 +150,8 @@ const EN: Record<string, string> = {
   'Jay e Palito atiram. O Prata, atrás da cobertura,': 'Jay and Palito shoot. Prata, behind cover,',
   'nunca matou ninguém — e a mão dele treme.': 'has never killed anyone — and his hand shakes.',
   'Sobreviva ao beco. Jay anda atirando (C); X chama': 'Survive the alley. Jay runs and guns (C); X calls',
-  'o Palito já no início: 5 tiros de rifle que atravessam': 'Palito right from the start: 5 rifle shots that pierce',
-  'cobertura, mira no mouse, cada um derruba um.': 'cover, mouse aim, each one drops a man.',
+  'o Palito já no início: rifle que atravessa cobertura,': 'Palito right from the start: a rifle that pierces cover,',
+  '5 tiros + 3 cartuchos na fase toda — sem reposição.': '5 shots + 3 cartridges for the whole level — no resupply.',
   'Capanga vivo bloqueia a passagem: tentar atravessar': 'A live henchman blocks the way: trying to cross',
   'rende facada de metade do HP. Jay e Palito têm HP próprio.': 'earns a knife hit for half your HP. Jay and Palito have separate HP.',
   'Sai daqui!': 'Get out of here!',
@@ -185,8 +185,8 @@ const EN: Record<string, string> = {
   'Nenhum alvo à vista — avance entre as coberturas (→).':
     'No target in sight — advance between cover (→).',
 
-  'Palito sniper: mouse/direcional de cima mira · clique/C/Espaço atira sem mirar (não pula: rifle pesa; 5 tiros, mata na hora, atravessa cobertura) · ↓ deitado · X Jay · capanga vivo bloqueia: facada −50% HP':
-    'Palito sniper: mouse/top stick aims · click/C/Space shoots unaimed (no jump: rifle is heavy; 5 shots, one-hit kill, pierces cover) · ↓ prone · X Jay · live henchman blocks: knife −50% HP',
+  'Palito sniper: mouse/direcional de cima mira · clique/C/Espaço atira (não pula: rifle pesa; 5 tiros + 3 cartuchos, R recarrega, mata na hora, atravessa cobertura) · ↓ deitado · X Jay · capanga vivo bloqueia: facada −50% HP':
+    'Palito sniper: mouse/top stick aims · click/C/Space shoots (no jump: rifle is heavy; 5 shots + 3 cartridges, R reloads, one-hit kill, pierces cover) · ↓ prone · X Jay · live henchman blocks: knife −50% HP',
 
   // Fase 3 — tiroteio em 6 trechos (sem galpão: isso fica no livro)
   'Ruínas: telhado — mire na diagonal · granada: troque de cobertura!':
