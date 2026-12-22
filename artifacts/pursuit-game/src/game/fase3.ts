@@ -197,6 +197,7 @@ interface Bullet {
   kill?: boolean; // tiro do rifle do Palito: mata na hora (Cris, 2026-12-21)
   companion?: boolean; // tiro automático de retaguarda: não gasta munição nem conta como acerto do jogador
   airShot?: boolean; // Jay atirou pulando: pode acertar capanga de telhado
+  lowShot?: boolean; // Jay atirou ABAIXADA: é o tiro que acerta capanga abaixado
   oy?: number; // y da origem do tiro (nível de quem atirou)
   vx?: number; vy?: number;
   ox?: number; // x da origem (a cobertura de quem atira não bloqueia)
@@ -318,44 +319,44 @@ export const FASE3_LADDERS: Fase3Ladder[] = (() => {
 // não muro que o tiro não atravessa — bloco/mureta tinham topo a
 // 92px e a bala da Jay em pé sai a 77–84px, então o bloco na frente
 // do capanga consumia o tiro e sobrava pular por cima ou tomar
-// facada. Agora TODAS têm topo desenhado a ≤72px (pneus 68, resto
-// 72): a bala de quem está em pé passa por cima e acerta quem está
+// facada. Agora TODAS têm topo desenhado a 72px: a bala de quem
+// está em pé passa por cima e acerta quem está
 // em pé atrás; abaixado atrás segue protegido (regra da fase, como
 // já era nos pneus/mureta larga). `h` = topo desenhado acima do
 // chão, hitbox casando com o desenho. O sprite entra no tamanho
 // natural, só mais enterrado (ver drawCover), sem achatar a arte.
 export const FASE3_COVERS: Cover[] = [
-  { x: 280, w: 150, h: 60, kind: 'pneus' },
+  { x: 280, w: 190, h: 72, kind: 'pneus' },
   { x: 480, w: 190, h: 72, kind: 'muretaLarga' },
   { x: 720, w: 120, h: 72, kind: 'mureta' },
-  { x: 940, w: 150, h: 60, kind: 'pneus' },
-  { x: 1160, w: 150, h: 60, kind: 'pneus' },
+  { x: 940, w: 190, h: 72, kind: 'pneus' },
+  { x: 1160, w: 190, h: 72, kind: 'pneus' },
   { x: 1360, w: 190, h: 72, kind: 'muretaLarga' },
   { x: 1600, w: 120, h: 72, kind: 'bloco' },
-  { x: 1820, w: 150, h: 60, kind: 'pneus' },
+  { x: 1820, w: 190, h: 72, kind: 'pneus' },
   { x: 2040, w: 190, h: 72, kind: 'muretaLarga' },
   // trecho 2 (ruínas) e trecho 3 (flanco): mesma linguagem de cobertura
-  { x: 2260, w: 150, h: 60, kind: 'pneus' },
+  { x: 2260, w: 190, h: 72, kind: 'pneus' },
   { x: 2460, w: 190, h: 72, kind: 'muretaLarga' },
   { x: 2700, w: 120, h: 72, kind: 'mureta' },
-  { x: 2920, w: 150, h: 60, kind: 'pneus' },
-  { x: 3140, w: 150, h: 60, kind: 'pneus' },
+  { x: 2920, w: 190, h: 72, kind: 'pneus' },
+  { x: 3140, w: 190, h: 72, kind: 'pneus' },
   { x: 3360, w: 120, h: 72, kind: 'bloco' },
   { x: 3560, w: 190, h: 72, kind: 'muretaLarga' },
   // trechos 4–6 (fase dobrada, 2026-12-21): mesma linguagem e
   // espaçamento (~220px) das coberturas dos trechos 1–3, variando
   // a ordem dos tipos p/ não ser cópia colada
-  { x: 3780, w: 150, h: 60, kind: 'pneus' },
+  { x: 3780, w: 190, h: 72, kind: 'pneus' },
   { x: 3980, w: 190, h: 72, kind: 'muretaLarga' },
   { x: 4220, w: 120, h: 72, kind: 'mureta' },
-  { x: 4440, w: 150, h: 60, kind: 'pneus' },
-  { x: 4660, w: 150, h: 60, kind: 'pneus' },
+  { x: 4440, w: 190, h: 72, kind: 'pneus' },
+  { x: 4660, w: 190, h: 72, kind: 'pneus' },
   { x: 4880, w: 120, h: 72, kind: 'bloco' },
   { x: 5100, w: 190, h: 72, kind: 'muretaLarga' },
   { x: 5300, w: 190, h: 72, kind: 'muretaLarga' },
   { x: 5540, w: 120, h: 72, kind: 'mureta' },
-  { x: 5760, w: 150, h: 60, kind: 'pneus' },
-  { x: 5980, w: 150, h: 60, kind: 'pneus' },
+  { x: 5760, w: 190, h: 72, kind: 'pneus' },
+  { x: 5980, w: 190, h: 72, kind: 'pneus' },
   { x: 6200, w: 120, h: 72, kind: 'bloco' },
   // trechos 6–23 + último beco entram gerados logo abaixo
   ...generatedCovers(),
@@ -367,7 +368,7 @@ export const FASE3_COVERS: Cover[] = [
 function generatedCovers(): Cover[] {
   const kinds: Array<Cover['kind']> = ['mureta', 'pneus', 'bloco', 'muretaLarga', 'pneus', 'bloco'];
   const dims: Record<string, { w: number; h: number }> = {
-    pneus: { w: 150, h: 60 }, mureta: { w: 120, h: 72 },
+    pneus: { w: 190, h: 72 }, mureta: { w: 120, h: 72 },
     bloco: { w: 120, h: 72 }, muretaLarga: { w: 190, h: 72 },
   };
   const out: Cover[] = [];
@@ -401,8 +402,8 @@ function generatedCovers(): Cover[] {
   out.push(
     { x: 6420 + FINAL_OFF, w: 120, h: 72, kind: 'mureta' },
     { x: 6620 + FINAL_OFF, w: 190, h: 72, kind: 'muretaLarga' },
-    { x: 6860 + FINAL_OFF, w: 150, h: 60, kind: 'pneus' },
-    { x: 7080 + FINAL_OFF, w: 150, h: 60, kind: 'pneus' },
+    { x: 6860 + FINAL_OFF, w: 190, h: 72, kind: 'pneus' },
+    { x: 7080 + FINAL_OFF, w: 190, h: 72, kind: 'pneus' },
     { x: 7340 + FINAL_OFF, w: 120, h: 72, kind: 'mureta' },
     { x: 7920 + FINAL_OFF, w: 190, h: 72, kind: 'muretaLarga' },
   );
@@ -487,6 +488,7 @@ export interface Fase3State {
   aimWalkT: number;      // andando sem mexer na mira: realinha p/ frente
   advanceDir: 1 | -1;    // sentido do avanço (retaguarda = oposto)
   companionShotT?: number; // cadência do tiro de retaguarda do companheiro
+  companionShelterT?: number; // tempo sem fogo perto do companheiro (abrigo)
   heroTrail: { x: number; y: number; climb: boolean }[]; // trilha do ativo p/ o companheiro
 }
 
@@ -1387,6 +1389,7 @@ function jayShoot(s: Fase3State, events: Fase3Event[], p: Actor): void {
     speed: 950, from: 'jay', enemyId: -1, hitPlayer: false,
     manual: true, vx: vx * 950, vy: vy * 950,
     ox: p.x, oy: m.y, airShot: p.feetY < GROUND_Y - 30,
+    lowShot: p.pose === 'crouchShoot',
   });
   syncAmmoHud(s, p);
 }
@@ -2039,6 +2042,53 @@ function updateCompanionFollow(s: Fase3State, dt: number, events: Fase3Event[]):
   // Ameaça atrás: para, vira e mata o flanqueador (depois alcança
   // o ativo correndo, sem teleporte)
   if (companionRearShot(s, c, dt, events)) { clampCompanionRear(s, c); return; }
+
+  // ABRIGO SOB FOGO (Cris, 2026-12-21: 'quando palito estiver
+  // automatico e na linha de fogo, ele nao deve ficar viajando.
+  // ele deve procurar abrigo tambem tipo abaixado atras de um
+  // escombro' — igual p/ a Jay automática): capanga mirando no
+  // mesmo nível à frente, bala inimiga passando perto ou granada
+  // caindo perto = linha de fogo. Ele corre p/ a cobertura
+  // próxima atrás do ativo e abaixa atrás dela vigiando a
+  // retaguarda; sem cobertura perto, abaixa onde está em vez de
+  // correr exposto. Volta a seguir quando o fogo passa (0,8s
+  // sem fogo) ou o ativo avança o bastante (vão > 560px) — sem
+  // teleporte, sem tomar a frente, sem ficar preso no abrigo.
+  const underFire = s.enemies.some((e) => e.phase === 'aim'
+      && Math.abs(e.feetY - c.feetY) < 60
+      && e.x > c.x - 60 && e.x - c.x < 820)
+    || s.bullets.some((b) => b.from === 'enemy' && !b.manual
+      && Math.abs(b.x - c.x) < 220 && Math.abs(b.y - (c.feetY - 70)) < 110)
+    || (!!s.grenade && Math.abs(s.grenade.tx - c.x) < 300);
+  s.companionShelterT = underFire ? 0 : (s.companionShelterT ?? 99) + dt;
+  const gapToActive = active.x - c.x;
+  if ((underFire || (s.companionShelterT ?? 99) < 0.8)
+    && gapToActive < 560 && !aheadOfActive) {
+    const shelter = activeCovers(s)
+      .filter((cv) => Math.abs((cv.y ?? GROUND_Y) - c.feetY) < 3
+        && cv.x + cv.w / 2 <= active.x - 76
+        && cv.x + cv.w / 2 <= target.x + 90
+        && Math.abs(cv.x + cv.w / 2 - c.x) <= 360)
+      .sort((a, b) => Math.abs(a.x + a.w / 2 - c.x) - Math.abs(b.x + b.w / 2 - c.x))[0];
+    const shelterX = shelter ? shelter.x + shelter.w / 2 : c.x;
+    if (Math.abs(shelterX - c.x) > 14) {
+      const dirX = Math.sign(shelterX - c.x) as 1 | -1;
+      c.face = dirX;
+      c.pose = 'run';
+      let nx = c.x + dirX * Math.min(Math.abs(shelterX - c.x), (baseSpeed + 40) * dt);
+      if (c.x <= active.x - 58) nx = Math.min(nx, active.x - 58);
+      c.x = Math.max(WORLD_MIN, Math.min(WORLD_MAX - 40, nx));
+      c.anim += dt * (baseSpeed + 40) * 0.041;
+    } else {
+      // abrigado (ou sem cobertura perto): abaixado vigiando a
+      // retaguarda, igual ao assentado de sempre
+      c.face = -1;
+      c.pose = 'aimCrouch';
+      c.anim += dt * 8;
+    }
+    clampCompanionRear(s, c);
+    return;
+  }
 
   const dx = target.x - c.x;
   const dy = target.y - c.feetY;
@@ -2815,6 +2865,13 @@ export function jayAimTarget(
     // capanga de telhado não é alvo da Jay do chão (Cris,
     // 2026-12-21): só sniper do Palito, Jay pulando ou na laje
     if (e.roof && p.feetY >= GROUND_Y - 2) continue;
+    // capanga ABAIXADO sem proteção só é alvo do tiro ABAIXADO
+    // da Jay (Cris, 2026-12-21): em pé/andando/diagonal a bala
+    // passa por cima dele, então a retícula não marca; abaixada
+    // ela marca, e pulando a geometria decide
+    const jayLow = p.pose === 'crouchShoot' || p.pose === 'crouch';
+    const jayAir = p.pose === 'jumpShoot' || p.pose === 'jumpUp' || p.pose === 'jumpDown' || p.pose === 'jump';
+    if (e.pose === 'crouch' && !jayLow && !jayAir) continue;
     if (e.pose === 'crouch' && coverProtects(s, p.x, e, m.y)) continue;
     const top = e.feetY - (e.pose === 'crouch' ? 88 : e.pose === 'aim' ? 118 : 112);
     const t = segRectT(m.x, m.y, ex, ey, e.x - 26, top, 52, e.feetY - top);
@@ -2910,6 +2967,14 @@ function updateBullets(s: Fase3State, dt: number, events: Fase3Event[]): void {
         if (b.from !== 'palito' && e.pose === 'crouch' && coverProtects(s, b.ox ?? b.x, e, b.y)) {
           continue;
         }
+        // Capanga ABAIXADO sem proteção só cai p/ o tiro ABAIXADO
+        // da Jay (Cris, 2026-12-21): em pé, andando ou diagonal a
+        // bala dela passa por cima dele. Exceções: ela abaixada
+        // (lowShot), ela pulando atirando p/ baixo (airShot, a
+        // geometria decide), o sniper do Palito e o companheiro
+        // automático matando o flanqueador atrás.
+        if (b.from === 'jay' && !b.companion && e.pose === 'crouch'
+          && !b.lowShot && !b.airShot) continue;
         const top = e.feetY - (e.pose === 'crouch' ? 88 : e.pose === 'aim' ? 118 : 112);
         const t = segRectT(b.x, b.y, nx, ny, e.x - 26, top, 52, e.feetY - top);
         if (t !== null && t < bestT) { bestT = t; bestEnemy = e; hitCover = false; }
@@ -3188,15 +3253,17 @@ function drawActor(
   const feet = a.feetY;
   const runFrame = Math.floor(a.anim * 0.75) % 4;
 
-  // ── Caído: corpo inteiro onde morreu, ENCOSTADO na base ──
-  // (Cris, 2026-12-21: mortos flutuando; depois 'ainda flutuando
-  // um pouco, afunda mais') — corpo afundado +9px em relação à
-  // rodada anterior: base do sprite a feet+14, na mesma linha em
-  // que os pés dos vivos plantam, sombra de contato colada
+  // ── Caído: corpo inteiro onde morreu, COLADO na base ──
+  // (Cris, 2026-12-21: mortos flutuando; 'ainda flutuam um pouco
+  // quando morrem. devem ficar mais colados no chão/laje') —
+  // corpo afundado +7px sobre a rodada anterior: massa do
+  // sprite (alfa até 314/316, exibido a 158px) assentada a
+  // feet+21 com a sombra de contato colada embaixo dela, vão
+  // zero entre corpo e chão/laje, sem enterrar metade do corpo
   if (a.pose === 'dead') {
-    ctx.fillStyle = 'rgba(20,12,8,0.45)';
+    ctx.fillStyle = 'rgba(20,12,8,0.5)';
     ctx.beginPath();
-    ctx.ellipse(x, feet + 12, 74, 7, 0, 0, Math.PI * 2);
+    ctx.ellipse(x, feet + 17, 78, 7, 0, 0, Math.PI * 2);
     ctx.fill();
     if (a.kind === 'prata' || a.kind === 'jay') {
       const img = a.kind === 'prata' ? assets.prataIdle : assets.jayCrouch;
@@ -3207,7 +3274,7 @@ function drawActor(
       // Deslocar a origem põe o centro do corpo sobre `x` e a base
       // na linha do chão, nos dois lados.
       const deadShiftX = a.kind === 'jay' ? 57 : 69;
-      const deadShiftY = a.kind === 'jay' ? 26 : 37; // +9px de afundamento
+      const deadShiftY = a.kind === 'jay' ? 19 : 30; // +7px: colado na base
       ctx.save();
       ctx.translate(x + a.face * deadShiftX, feet - deadShiftY);
       ctx.rotate(a.face > 0 ? -Math.PI / 2 : Math.PI / 2);
@@ -3224,7 +3291,7 @@ function drawActor(
       if (a.face < 0) { ctx.translate(x, 0); ctx.scale(-1, 1); ctx.translate(-x, 0); }
       ctx.imageSmoothingEnabled = false;
       if (a.flash > 0) ctx.filter = 'brightness(2.1) saturate(0.35)';
-      ctx.drawImage(assets.palitoDown, 0, 0, 520, 316, x - 130, feet - 143, 260, 158);
+      ctx.drawImage(assets.palitoDown, 0, 0, 520, 316, x - 130, feet - 136, 260, 158);
       ctx.restore();
       ctx.imageSmoothingEnabled = true;
       return;
@@ -3237,7 +3304,7 @@ function drawActor(
       if (a.face < 0) { ctx.translate(x, 0); ctx.scale(-1, 1); ctx.translate(-x, 0); }
       ctx.imageSmoothingEnabled = false;
       if (a.flash > 0) ctx.filter = 'brightness(2.1) saturate(0.35)';
-      ctx.drawImage(img, 0, 0, 520, 316, x - 130, feet - 143, 260, 158);
+      ctx.drawImage(img, 0, 0, 520, 316, x - 130, feet - 136, 260, 158);
       ctx.restore();
       ctx.imageSmoothingEnabled = true;
       return;
@@ -3250,7 +3317,7 @@ function drawActor(
       if (a.face < 0) { ctx.translate(x, 0); ctx.scale(-1, 1); ctx.translate(-x, 0); }
       ctx.imageSmoothingEnabled = false;
       if (a.flash > 0) ctx.filter = 'brightness(2.1) saturate(0.35)';
-      ctx.drawImage(assets.denteDown, 0, 0, 520, 316, x - 130, feet - 143, 260, 158);
+      ctx.drawImage(assets.denteDown, 0, 0, 520, 316, x - 130, feet - 136, 260, 158);
       ctx.restore();
       ctx.imageSmoothingEnabled = true;
       return;
@@ -3854,11 +3921,14 @@ function drawCover(ctx: CanvasRenderingContext2D, c: Cover, camX: number, assets
   // esconde atrás). Sem achatar a arte: a parte enterrada é
   // recortada na linha do chão (+2, base de sempre). Topo medido
   // no alfa de cada sprite: mureta afunda 34, bloco 31,5.
-  // pneus AFUNDADOS no chão (Cris, 2026-12-21: pareciam
-  // flutuando): base enterrada 8px, topo desenhado a 60px e
-  // hitbox acompanhando (h=60); caixa d'água rachada do telhado
-  // no mesmo topo achatado de 72px (alfa medido: topo a 26/240)
-  const sprite = c.kind === 'pneus' ? { h: 70, sink: 8 }
+  // pneus MAIS LARGOS e no topo das outras coberturas (Cris,
+  // 2026-12-21: baixos demais, o tiro da Jay acertava o capanga
+  // abaixado atrás deles): pilha 190px de vão x topo a 72px,
+  // base afundada no chão como aprovado (sprite 300x139 na
+  // proporção natural 190x88, enterrado 14px, sem esticar);
+  // abaixado atrás protegido, em pé atrás exposto. Caixa
+  // d'água rachada do telhado no mesmo topo de 72px.
+  const sprite = c.kind === 'pneus' ? { h: 88, sink: 14 }
     : c.kind === 'mureta' ? { h: 120, sink: 34 }
     : c.kind === 'bloco' ? { h: 120, sink: 31.5 }
     : c.kind === 'caixa' ? { h: 120, sink: 33 }
