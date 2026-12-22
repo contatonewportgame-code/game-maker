@@ -1656,7 +1656,8 @@ function launchKnife(s: Fase3State, events: Fase3Event[], p: Actor): void {
   kn.vx = d.x * KNIFE_SPEED; kn.vy = d.y * KNIFE_SPEED;
   kn.angle = Math.atan2(d.y, d.x);
   kn.dist = 0; kn.ox = p.x; kn.oy = hand.y; kn.enemyId = -1;
-  kn.arc = d.y < -0.05; // p/ cima/diagonal: volta em parábola
+  kn.arc = d.y < -0.6; // p/ cima/diagonal íngreme: volta em parábola
+  // (diagonal rasa segue reta como aprovada, ex.: telhado)
   s.knifeThrowDir = null;
   events.push('knifeThrow');
 }
@@ -1697,18 +1698,45 @@ function updateKnife(s: Fase3State, dt: number, events: Fase3Event[]): void {
   }
   if (kn.state === 'flying') {
     kn.angle += dt * 22; // lâmina girando no voo, como na Fase 2
-    const remain = KNIFE_RANGE - kn.dist;
-    const step = Math.min(KNIFE_SPEED * dt, remain);
-    const ux = kn.vx / KNIFE_SPEED; const uy = kn.vy / KNIFE_SPEED;
-    const nx = kn.x + ux * step; const ny = kn.y + uy * step;
+    // Parábola fiel e suave (Cris, 2026-12-22): jogada p/ cima ou
+    // diagonal, a faca é projétil de verdade — gravidade igual à
+    // de 1600px/s² na vertical desde a saída e arrasto leve
+    // contínuo na horizontal (vx decai ~11%/s), sem corte brusco
+    // de velocidade no limite do alcance: ela sobe, vira o arco e
+    // desce em diagonal suave, dando p/ mirar a queda de
+    // propósito nos escondidos abaixados atrás dos obstáculos.
+    // Números: saída 820px/s; a 45° pousa a ~470px da mão (mão a
+    // 92px do chão), reto p/ cima sobe ~210px e volta ao lado
+    // dela. A retícula segue limitada aos 460px aprovados como
+    // referência de mira; o arco pousa onde a física mandar.
+    // Reta horizontal/baixo segue como aprovada: voo reto até o
+    // limite de 460px e queda sem matar.
+    let nx: number; let ny: number; let step: number;
+    if (kn.arc) {
+      kn.vy += 1600 * dt;
+      kn.vx *= Math.exp(-0.12 * dt);
+      nx = kn.x + kn.vx * dt; ny = kn.y + kn.vy * dt;
+      step = Math.hypot(nx - kn.x, ny - kn.y);
+    } else {
+      const remain = KNIFE_RANGE - kn.dist;
+      step = Math.min(KNIFE_SPEED * dt, remain);
+      nx = kn.x + (kn.vx / KNIFE_SPEED) * step;
+      ny = kn.y + (kn.vy / KNIFE_SPEED) * step;
+    }
+    const spd = Math.max(1, Math.hypot(kn.vx, kn.vy));
+    const ux = kn.vx / spd; const uy = kn.vy / spd;
     // vale o cruzamento mais próximo, igual à bala manual dela
     let bestT = Infinity;
     let bestEnemy: Enemy | null = null;
     let hitSurface = false;
     for (const e of s.enemies) {
       if (e.phase === 'dead') continue;
-      // abaixado atrás da cobertura protegido, igual ao tiro dela
-      if (e.pose === 'crouch' && coverProtects(s, kn.ox, e, kn.y)) continue;
+      // abaixado atrás da cobertura protegido do tiro reto dela;
+      // mas a faca em arco DESCENDO vem de cima e mata o escondido
+      // abaixado atrás do obstáculo (Cris, 2026-12-22) — só não
+      // atravessa laje/cobertura: vale o cruzamento mais próximo.
+      if (e.pose === 'crouch' && coverProtects(s, kn.ox, e, kn.y)
+        && !(kn.arc && kn.vy > 0)) continue;
       const top = e.feetY - (e.pose === 'crouch' ? 88 : e.pose === 'aim' ? 118 : 112);
       const t = segRectT(kn.x, kn.y, nx, ny, e.x - 26, top, 52, e.feetY - top);
       if (t !== null && t < bestT) { bestT = t; bestEnemy = e; hitSurface = false; }
@@ -1760,7 +1788,8 @@ function updateKnife(s: Fase3State, dt: number, events: Fase3Event[]): void {
       // mata na hora quem estiver exposto na linha do arremesso;
       // capanga de pistola morto pela faca também deixa a munição
       hitEnemy(s, bestEnemy, events, 'jay', true);
-      stickKnife(s, events, hx, hy, bestEnemy, Math.atan2(uy, ux));
+      stickKnife(s, events, hx, hy, bestEnemy,
+        kn.arc && kn.vy > 0 ? Math.PI / 2 : Math.atan2(uy, ux));
       return;
     }
     if (hitSurface) {
@@ -1769,7 +1798,7 @@ function updateKnife(s: Fase3State, dt: number, events: Fase3Event[]): void {
       return;
     }
     kn.x = nx; kn.y = ny; kn.dist += step;
-    if (kn.dist >= KNIFE_RANGE - 0.5 || kn.x < 30 || kn.x > WORLD_MAX - 30) {
+    if ((!kn.arc && kn.dist >= KNIFE_RANGE - 0.5) || kn.x < 30 || kn.x > WORLD_MAX - 30) {
       // limite do alcance: a faca perde força e CAI — crava na
       // superfície alcançável embaixo (vão entre lajes = rua)
       kn.state = 'falling';
