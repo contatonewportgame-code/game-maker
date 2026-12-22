@@ -525,12 +525,14 @@ export interface Fase3State {
     angle: number; dist: number; // ângulo de giro / distância voada
     ox: number; oy: number;      // origem do arremesso (cobertura dela não bloqueia)
     enemyId: number;             // corpo onde cravou (-1 = superfície)
-    arc?: boolean;               // jogada p/ cima/diagonal: a queda da parábola mata
+    arc?: boolean;               // jogada p/ cima/diagonal: volta em parábola
+    aimDist?: number;            // distância mão→retícula no arremesso (ponto de força máxima)
+    elev?: number;               // elevação inicial do arremesso (graus acima da horizontal)
     relX: number; relY: number;  // posição relativa ao corpo (acompanha a queda)
   };
   knifeAim: { x: number; y: number; show: boolean; alpha: number }; // retícula limitada ao alcance
   knifeMouseIdle: number; // s desde o último movimento do mouse (∞ = nunca mexeu)
-  knifeThrowDir: { x: number; y: number } | null;    // direção guardada até soltar a faca
+  knifeThrowDir: { x: number; y: number; dist?: number } | null;    // direção guardada até soltar a faca
   knifeHintShown: boolean; // balão de ensino da faca já dado
   knifeFloat: { x: number; y: number; t: number } | null; // 'FACA ✓' na coleta
   companionShotT?: number; // cadência do tiro de retaguarda do companheiro
@@ -547,10 +549,10 @@ function rng(s: Fase3State): number {
   return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
 }
 
-// Tabela de HP dos capangas (Cris, 2026-12-21): a Jay mata com NO
-// MÁXIMO 3 tiros — chão 3, telhado 2, flanco 2, trechos finais 3
-// (antes 4, '4 é demais'; a dificuldade tardia vem de mais
-// capangas/telhados, não de HP). Palito segue matando com 1.
+// Tabela de HP dos capangas (Cris, 2026-12-22): a Jay mata com 2
+// tiros em todos — chão/finais eram 3 e viraram 2 p/ a fase longa
+// ficar mais dinâmica; telhado/flanco já eram 2 e ficam 2 (não 1).
+// Palito segue matando com 1.
 function makeEnemy(
   id: number, x: number, hp: number, roof = false,
   role: Enemy['role'] = 'static', advanceTo = x, feetY?: number,
@@ -559,7 +561,7 @@ function makeEnemy(
     ...actor('inimigo', x, feetY ?? (roof ? ROOF_Y : GROUND_Y)),
     weapon: (id % 3) as 0 | 1 | 2, // alterna escopeta/pistola/submetralhadora
     face: roof ? -1 : (role === 'flank' ? 1 : -1), pose: 'crouch', id,
-    hp: Math.min(hp, 3), roof,
+    hp: Math.min(hp, 2), roof,
     phase: 'hide', timer: 1 + (id % 9) * 0.37, entered: true, role, advanceTo,
     aiMode: 'normal', reactT: 0, reactCd: 0, retreatTo: x,
     knifeT: 0, knifeCd: 0, knifeDir: -1,
@@ -1606,7 +1608,7 @@ function knifeHand(p: Actor): { x: number; y: number } {
 // baixo, senão a direção que ela encara).
 function knifeAimDir(
   s: Fase3State, input: Fase3Input, p: Actor,
-): { dx: number; dy: number; show: boolean; alpha: number; rx: number; ry: number } {
+): { dx: number; dy: number; show: boolean; alpha: number; rx: number; ry: number; retDist: number } {
   const hand = knifeHand(p);
   const k = input.keys;
   const dir = (k.right ? 1 : 0) - (k.left ? 1 : 0);
@@ -1644,7 +1646,7 @@ function knifeAimDir(
   const len = Math.max(0.001, Math.hypot(dx, dy));
   dx /= len; dy /= len;
   const retDist = Math.min(cursorDist, KNIFE_RANGE);
-  return { dx, dy, show, alpha: show ? alpha : 0, rx: hand.x + dx * retDist, ry: hand.y + dy * retDist };
+  return { dx, dy, show, alpha: show ? alpha : 0, rx: hand.x + dx * retDist, ry: hand.y + dy * retDist, retDist };
 }
 
 function launchKnife(s: Fase3State, events: Fase3Event[], p: Actor): void {
@@ -1658,6 +1660,14 @@ function launchKnife(s: Fase3State, events: Fase3Event[], p: Actor): void {
   kn.dist = 0; kn.ox = p.x; kn.oy = hand.y; kn.enemyId = -1;
   kn.arc = d.y < -0.6; // p/ cima/diagonal íngreme: volta em parábola
   // (diagonal rasa segue reta como aprovada, ex.: telhado)
+  // Força da faca (Cris, 2026-12-22): o ponto da mira (retícula) é
+  // o ponto de força máxima. Até ele, acerto mata na hora; passando
+  // dele ela perde força e o acerto só tira 1 dano (um tiro da Jay).
+  // Exceção: arremesso a partir de 45° p/ cima sobe mais e pega
+  // velocidade na queda — acerto descendo mata na hora, inclusive
+  // no escondido abaixado atrás do obstáculo.
+  kn.aimDist = d.dist ?? KNIFE_RANGE;
+  kn.elev = Math.atan2(-d.y, Math.abs(d.x)) * 180 / Math.PI;
   s.knifeThrowDir = null;
   events.push('knifeThrow');
 }
@@ -1698,23 +1708,23 @@ function updateKnife(s: Fase3State, dt: number, events: Fase3Event[]): void {
   }
   if (kn.state === 'flying') {
     kn.angle += dt * 22; // lâmina girando no voo, como na Fase 2
-    // Parábola fiel e suave (Cris, 2026-12-22): jogada p/ cima ou
-    // diagonal, a faca é projétil de verdade — gravidade igual à
-    // de 1600px/s² na vertical desde a saída e arrasto leve
-    // contínuo na horizontal (vx decai ~11%/s), sem corte brusco
-    // de velocidade no limite do alcance: ela sobe, vira o arco e
-    // desce em diagonal suave, dando p/ mirar a queda de
-    // propósito nos escondidos abaixados atrás dos obstáculos.
-    // Números: saída 820px/s; a 45° pousa a ~470px da mão (mão a
-    // 92px do chão), reto p/ cima sobe ~210px e volta ao lado
-    // dela. A retícula segue limitada aos 460px aprovados como
-    // referência de mira; o arco pousa onde a física mandar.
-    // Reta horizontal/baixo segue como aprovada: voo reto até o
-    // limite de 460px e queda sem matar.
+    // Parábola fiel e simétrica (Cris, 2026-12-22): 'tem que usar
+    // a física. do jeito que sobe, desce'. Projétil puro desde a
+    // saída — gravidade de 1600px/s² só na vertical, vx constante
+    // (sem arrasto, que quebrava a simetria): a descida espelha a
+    // subida em curva suave, sem corte de velocidade no ponto da
+    // mira nem no limite. Atingido o ponto de força máxima onde
+    // ele mirou, ela segue descendo mais ou menos na mesma
+    // diagonal, curvando suave. Números: saída 820px/s; a 45°
+    // pousa a ~490px da mão (mão a 92px do chão) descendo a ~47°,
+    // espelho dos 45° da subida; reto p/ cima sobe ~210px e volta
+    // ao lado dela com a mesma velocidade da saída. Reta
+    // horizontal/baixo segue como aprovada até o ponto da mira;
+    // passando dele, cai em arco contínuo (sem despencar) e o
+    // acerto só fere — ver força no acerto abaixo.
     let nx: number; let ny: number; let step: number;
     if (kn.arc) {
-      kn.vy += 1600 * dt;
-      kn.vx *= Math.exp(-0.12 * dt);
+      kn.vy += 1600 * dt; // vx constante: subida e descida espelhadas
       nx = kn.x + kn.vx * dt; ny = kn.y + kn.vy * dt;
       step = Math.hypot(nx - kn.x, ny - kn.y);
     } else {
@@ -1785,9 +1795,16 @@ function updateKnife(s: Fase3State, dt: number, events: Fase3Event[]): void {
     if (bestEnemy) {
       const hx = kn.x + (nx - kn.x) * bestT;
       const hy = kn.y + (ny - kn.y) * bestT;
-      // mata na hora quem estiver exposto na linha do arremesso;
-      // capanga de pistola morto pela faca também deixa a munição
-      hitEnemy(s, bestEnemy, events, 'jay', true);
+      // Força (Cris, 2026-12-22): até o ponto da mira mata na
+      // hora; passando dele, perdendo força, só tira 1 dano —
+      // exceto queda de arremesso a partir de 45°, que pega
+      // velocidade descendo e mata na hora. Ferido reage como
+      // ferido por tiro (hitEnemy sem kill) e a faca crava no
+      // corpo p/ recolher; pistola morta deixa a munição.
+      const distHit = kn.dist + step * bestT;
+      const kill = distHit <= (kn.aimDist ?? KNIFE_RANGE) + 0.5
+        || ((kn.elev ?? 0) >= 45 && kn.vy > 0);
+      hitEnemy(s, bestEnemy, events, 'jay', kill);
       stickKnife(s, events, hx, hy, bestEnemy,
         kn.arc && kn.vy > 0 ? Math.PI / 2 : Math.atan2(uy, ux));
       return;
@@ -1798,12 +1815,14 @@ function updateKnife(s: Fase3State, dt: number, events: Fase3Event[]): void {
       return;
     }
     kn.x = nx; kn.y = ny; kn.dist += step;
-    if ((!kn.arc && kn.dist >= KNIFE_RANGE - 0.5) || kn.x < 30 || kn.x > WORLD_MAX - 30) {
-      // limite do alcance: a faca perde força e CAI — crava na
-      // superfície alcançável embaixo (vão entre lajes = rua)
+    if ((!kn.arc && kn.dist >= (kn.aimDist ?? KNIFE_RANGE) - 0.5)
+      || kn.x < 30 || kn.x > WORLD_MAX - 30) {
+      // passou do ponto da mira: perde força e entra em queda em
+      // arco contínuo, com a velocidade que tinha (sem despencar
+      // nem frear de repente) — crava na superfície alcançável
+      // embaixo (vão entre lajes = rua); acerto daqui p/ frente
+      // só fere, salvo queda de arremesso ≥45° (arc, acima).
       kn.state = 'falling';
-      kn.vx *= 0.22;
-      kn.vy = Math.max(kn.vy, 0);
     }
     return;
   }
@@ -1811,7 +1830,7 @@ function updateKnife(s: Fase3State, dt: number, events: Fase3Event[]): void {
     kn.angle += dt * 14;
     const prevX = kn.x;
     const prevY = kn.y;
-    kn.vy = Math.min(18 * 60, kn.vy + JAY_GRAVITY * dt);
+    kn.vy = Math.min(18 * 60, kn.vy + 1600 * dt); // mesma gravidade do arco: curva sem quebra
     const nx = kn.x + kn.vx * dt;
     const ny = kn.y + kn.vy * dt;
     // pouso: laje, topo de cobertura ou rua — sempre alcançável
@@ -1826,19 +1845,18 @@ function updateKnife(s: Fase3State, dt: number, events: Fase3Event[]): void {
         landY = top - 2;
       }
     }
-    // Parábola mata na queda (Cris, 2026-12-22): só jogada p/ cima
-    // ou diagonal (arc) — reta horizontal além do alcance segue
-    // caindo sem matar, como aprovado. Ela volta descendo — se cair em cima de um capanga,
-    // mata na hora e crava no corpo. Colisão real da trajetória:
-    // só vale o cruzamento ANTES do pouso, então laje/topo de
-    // cobertura entre a faca e o corpo bloqueiam (crava na
-    // superfície); abaixado atrás da cobertura com a cabeça/corpo
-    // exposto por cima dela toma a faca que vem do céu.
+    // Queda depois do ponto da mira (Cris, 2026-12-22): se cair
+    // em cima de um capanga, acerta — mas sem força, só tira 1
+    // dano (a exceção ≥45° mata na hora e roda no arco acima).
+    // Colisão real da trajetória: só vale o cruzamento ANTES do
+    // pouso, então laje/topo de cobertura entre a faca e o corpo
+    // bloqueiam (crava na superfície); abaixado atrás da
+    // cobertura exposto por cima dela toma a faca que vem do céu.
     const tLand = ny >= landY && ny > prevY ? (landY - prevY) / (ny - prevY) : Infinity;
     let bestT = Infinity;
     let bestEnemy: Enemy | null = null;
     for (const e of s.enemies) {
-      if (!kn.arc || e.phase === 'dead') continue;
+      if (e.phase === 'dead') continue;
       const top = e.feetY - (e.pose === 'crouch' ? 88 : e.pose === 'aim' ? 118 : 112);
       const t = segRectT(prevX, prevY, nx, ny, e.x - 26, top, 52, e.feetY - top);
       if (t !== null && t < bestT && t < tLand) { bestT = t; bestEnemy = e; }
@@ -1846,7 +1864,8 @@ function updateKnife(s: Fase3State, dt: number, events: Fase3Event[]): void {
     if (bestEnemy) {
       const hx = prevX + (nx - prevX) * bestT;
       const hy = prevY + (ny - prevY) * bestT;
-      hitEnemy(s, bestEnemy, events, 'jay', true);
+      const kill = (kn.elev ?? 0) >= 45 && kn.vy > 0;
+      hitEnemy(s, bestEnemy, events, 'jay', kill);
       stickKnife(s, events, hx, hy, bestEnemy, Math.PI / 2);
       return;
     }
@@ -2042,7 +2061,7 @@ function updateJayCombat(
   if ((input.knife || (input.knifeClick && knifeClickVisible))
     && s.knife.state === 'ready' && !p.climbing) {
     if (Math.abs(knifeAim.dx) > 0.05) p.face = knifeAim.dx >= 0 ? 1 : -1;
-    s.knifeThrowDir = { x: knifeAim.dx, y: knifeAim.dy };
+    s.knifeThrowDir = { x: knifeAim.dx, y: knifeAim.dy, dist: knifeAim.retDist };
     p.throwT = KNIFE_THROW_TIME;
     p.pose = 'throwKnife';
     p.aim = 'front';
