@@ -100,6 +100,7 @@ export type Fase3Act =
 export type Fase3Event =
   | 'shot' | 'enemyShot' | 'jayShot' | 'hit' | 'playerHit' | 'knife' | 'grenade'
   | 'explosion' | 'estalo' | 'silence' | 'reload' | 'empty' | 'swap' | 'ammo'
+  | 'knifeThrow' | 'knifeHit' | 'knifePickup'
   | 'death' | 'finish';
 
 export interface Fase3Input {
@@ -120,6 +121,12 @@ export interface Fase3Input {
   // Vetor -1..1; aimDirActive = dedo encostado nele agora.
   aimDir?: { x: number; y: number } | null;
   aimDirActive?: boolean;
+  // Faca arremessável da Jay (Cris, 2026-12-22): borda do clique do
+  // mouse / tecla F / botão FACA do celular / R2 do controle. A mira
+  // reusa as fontes do Palito (mouse, direcional de mira do celular,
+  // analógico direito) — sem mira ativa, sai na direção que ela
+  // encara (↑+direção diagonal, ↑ p/ cima).
+  knife?: boolean;
 }
 
 export type Fase3Action = 'none' | 'menu' | 'restart';
@@ -127,7 +134,8 @@ export type Fase3Action = 'none' | 'menu' | 'restart';
 type Pose = 'stand' | 'crouch' | 'prone' | 'run' | 'aim' | 'aimCrouch' | 'dead' | 'fall' | 'knife'
   // Jay estilo Metal Slug (2026-12-19): mira manual, pulo e rolamento
   | 'runShoot' | 'aimUp' | 'aimDiag' | 'crouchShoot'
-  | 'jump' | 'jumpShoot' | 'jumpUp' | 'jumpDown' | 'roll' | 'climb';
+  | 'jump' | 'jumpShoot' | 'jumpUp' | 'jumpDown' | 'roll' | 'climb'
+  | 'throwKnife'; // Jay jogando a faca (folha da Fase 2, 4 quadros)
 type Kind = 'prata' | 'jay' | 'palito' | 'dente' | 'capanga' | 'inimigo';
 
 interface Actor {
@@ -159,6 +167,7 @@ interface Actor {
   prevSpace?: boolean;
   prevUp?: boolean;
   climbing?: boolean; // na escada dos telhados (↑ sobe, ↓ desce)
+  throwT?: number;    // Jay: segundos restantes da animação de jogar a faca
 }
 
 interface Enemy extends Actor {
@@ -491,6 +500,26 @@ export interface Fase3State {
   advanceDir: 1 | -1;    // sentido do avanço (retaguarda = oposto)
   ammoFloats: { x: number; y: number; t: number }[]; // '+8 balas' subindo na coleta
   ammoHintShown: boolean; // balão da primeira munição caída já dado
+  // Faca arremessável da Jay (Cris, 2026-12-22): UMA só, alcance
+  // médio (~460px, não vai ao fim da tela), mata na hora quem
+  // estiver exposto na linha, cobertura bloqueia como o tiro dela.
+  // Acertou: cravada no corpo brilhando igual ao drop de munição;
+  // errou: cravada em chão/parede/laje brilhando igual. Só joga de
+  // novo depois de recolher passando a Jay por cima (controlada ou
+  // automática; Palito/Prata não recolhem). Avançar de trecho ou
+  // renascer no checkpoint devolve a faca à mão — sem trava.
+  knife: {
+    state: 'ready' | 'flying' | 'falling' | 'stuck';
+    x: number; y: number; vx: number; vy: number;
+    angle: number; dist: number; // ângulo de giro / distância voada
+    ox: number; oy: number;      // origem do arremesso (cobertura dela não bloqueia)
+    enemyId: number;             // corpo onde cravou (-1 = superfície)
+    relX: number; relY: number;  // posição relativa ao corpo (acompanha a queda)
+  };
+  knifeAim: { x: number; y: number; show: boolean }; // retícula limitada ao alcance
+  knifeThrowDir: { x: number; y: number } | null;    // direção guardada até soltar a faca
+  knifeHintShown: boolean; // balão de ensino da faca já dado
+  knifeFloat: { x: number; y: number; t: number } | null; // 'FACA ✓' na coleta
   companionShotT?: number; // cadência do tiro de retaguarda do companheiro
   companionShelterT?: number; // tempo sem fogo perto do companheiro (abrigo)
   heroTrail: { x: number; y: number; climb: boolean }[]; // trilha do ativo p/ o companheiro
@@ -533,6 +562,13 @@ function makeEnemy(
 export const JAY_AMMO_DROP = 8;
 export const JAY_RESERVE_CAP = 36;
 
+// Faca da Jay (Cris, 2026-12-22): alcance médio, voo girando com
+// tempo de viagem (não hitscan), nasce na mão dela.
+export const KNIFE_RANGE = 460;
+const KNIFE_SPEED = 820; // px/s — ~0,56s até o limite do alcance
+const KNIFE_THROW_TIME = 0.45; // animação inteira (4 quadros da Fase 2)
+const KNIFE_RELEASE_AT = 0.25; // throwT restante em que a faca sai da mão
+
 export function createFase3State(skipIntro = false): Fase3State {
   const s: Fase3State = {
     act: 'intro', actT: 0, time: 0,
@@ -552,6 +588,12 @@ export function createFase3State(skipIntro = false): Fase3State {
     jayCycleShots: 0, palitoLocked: false, palitoReloadT: 0, autoSwapT: 0,
     aim: { x: 800, y: GROUND_Y - 86 }, aimPrevPoint: null, aimSettle: 0, aimManual: false, aimWalkT: 0, advanceDir: 1,
     ammoFloats: [], ammoHintShown: false,
+    knife: {
+      state: 'ready', x: 445, y: GROUND_Y - 92, vx: 0, vy: 0,
+      angle: 0, dist: 0, ox: 445, oy: GROUND_Y - 92, enemyId: -1, relX: 0, relY: 0,
+    },
+    knifeAim: { x: 0, y: 0, show: false },
+    knifeThrowDir: null, knifeHintShown: false, knifeFloat: null,
     heroTrail: [],
   };
   s.dente.face = -1; s.capanga.face = -1;
@@ -852,10 +894,22 @@ function setupTrecho(s: Fase3State, seg: Seg): void {
   s.aimSettle = 0; s.advanceDir = 1;
   s.aimManual = false; s.aimWalkT = 0;
   s.aim = { x: s.palito.x + 520, y: s.palito.feetY - 86 };
+  resetKnife(s); // início/respawn: faca na mão
   s.heroTrail = [{ x: s.jay.x, y: s.jay.feetY, climb: false }];
   s.heroPrevX = s.jay.x; s.heroVelX = 0;
   spawnTrecho(s, seg);
   s.objective = trechoObjetivo(seg);
+}
+
+// Faca de volta à mão da Jay: início/respawn de trecho, avanço de
+// trecho e cena do Dente devolvem — dentro do trecho, tem que buscar.
+function resetKnife(s: Fase3State): void {
+  s.knife.state = 'ready';
+  s.knife.x = s.jay.x; s.knife.y = s.jay.feetY - 92;
+  s.knife.vx = 0; s.knife.vy = 0; s.knife.dist = 0; s.knife.enemyId = -1;
+  s.knifeThrowDir = null;
+  s.jay.throwT = 0;
+  s.knifeAim.show = false;
 }
 
 function setupTiroteio(s: Fase3State, fromCheckpoint = false): void {
@@ -880,6 +934,7 @@ function advanceTrecho(s: Fase3State, seg: number): void {
   // NÃO repõe a reserva dela — ela pega a dos capangas de pistola.
   // O Palito segue como estava.
   s.palito.reserve = Math.max(s.palito.reserve ?? 0, 15);
+  resetKnife(s); // avançar de trecho devolve a faca à mão (sem trava)
   s.grenadeTimer = 4.5;
   if (isFlankSeg(seg)) {
     s.flankWarned = false; s.flankTimer = 0; s.flankSpawned = false;
@@ -908,6 +963,7 @@ function setupDente(s: Fase3State): void {
   setAct(s, 'dente');
   s.checkpoint = 'dente';
   s.denteShotFired = false;
+  resetKnife(s); // cena automática: faca na mão, sem brilho perdido no beco
   s.grenade = null; s.bullets = [];
   // quem restou do trecho vira a ameaça invisível da retaguarda:
   // tiros entrando pela esquerda, sem sprite nenhum em cena
@@ -1333,6 +1389,7 @@ const JAY_ROLL_TIME = 0.45;           // 450ms por giro, igual ao Prata da Fase 
 
 function resetJayMotion(p: Actor): void {
   p.vy = 0; p.aim = 'front'; p.rollT = 0; p.rollDir = 1; p.rollSpeed = JAY_ROLL_SPEED;
+  p.throwT = 0;
   p.crouchT = 0; p.diag = false;
   p.prevDir = 0; p.prevDown = false; p.prevSpace = false;
 }
@@ -1381,7 +1438,7 @@ function tryFire(
       // sem bala nenhuma: nada de reserva de emergência — e o
       // Palito libera na hora (ciclo não trava sem tiro p/ gastar)
       if (s.palitoLocked) s.palitoLocked = false;
-      if (!s.dialogue) say(s, 'Jay', 'Sem bala! A dos de pistola serve pra mim!', 2.2);
+      if (!s.dialogue) say(s, 'Jay', 'Sem bala! Ainda tenho a faca — e a dos de pistola serve!', 2.2);
       return;
     }
     s.reloading = prof.reloadTime;
@@ -1426,6 +1483,241 @@ function jayShoot(s: Fase3State, events: Fase3Event[], p: Actor): void {
   syncAmmoHud(s, p);
 }
 
+
+// ── Faca arremessável da Jay (Cris, 2026-12-22) ────────────────────
+// Ela também sabe jogar faca, como fez com o drone na Fase 2 —
+// mesmos sprites (4 quadros: saca da cintura, arma o braço,
+// arremessa, acompanha; lâmina curva com cabo girando no voo).
+// Alcance médio (~460px): a retícula para no limite quando o cursor
+// passa dele. Mata na hora quem estiver exposto na linha; cobertura
+// bloqueia igual ao tiro dela (abaixado atrás de pneus/mureta não
+// toma, em pé exposto atrás toma na parte exposta, laje bloqueia).
+// UMA faca só: cravada no corpo ou na superfície, brilhando igual
+// ao drop de munição, até a Jay recolher passando por cima —
+// controlada ou automática na retaguarda; Palito/Prata não
+// recolhem e a Jay automática NÃO joga sozinha. A pistola funciona
+// normal com a faca fora. Sem trava: avançar de trecho ou renascer
+// devolve a faca à mão; no limite do alcance ela cai e crava na
+// superfície alcançável embaixo (chão/laje/cobertura), nunca some
+// num vão inalcançável.
+// Controles: PC mouse mira + clique arremessa (F também, na mira do
+// mouse ou na direção encarada/diagonal com ↑); celular direcional
+// de mira (o mesmo do Palito) + botão FACA; controle analógico
+// direito mira + R2 arremessa. Não joga rolando, no ar nem na
+// escada — planta os pés durante a animação (0,45s), como a
+// diagonal plantada.
+function knifeHand(p: Actor): { x: number; y: number } {
+  return { x: p.x + p.face * 52, y: p.feetY - 92 };
+}
+
+// Direção do arremesso + retícula limitada ao alcance. Prioridade
+// de mira: direcional do celular encostado > analógico direito >
+// mouse > última direção do direcional do celular (soltar mantém,
+// como no Palito) > teclado (↑+direção diagonal, ↑ cima, ↓+direção
+// baixo, senão a direção que ela encara).
+function knifeAimDir(
+  s: Fase3State, input: Fase3Input, p: Actor,
+): { dx: number; dy: number; show: boolean; rx: number; ry: number } {
+  const hand = knifeHand(p);
+  const k = input.keys;
+  const dir = (k.right ? 1 : 0) - (k.left ? 1 : 0);
+  let dx = 0; let dy = 0; let show = false; let cursorDist = KNIFE_RANGE;
+  const dirMag = input.aimDir ? Math.hypot(input.aimDir.x, input.aimDir.y) : 0;
+  const stickMag = input.aimStick ? Math.hypot(input.aimStick.x, input.aimStick.y) : 0;
+  if (input.aimDirActive && dirMag > 0.18) {
+    dx = input.aimDir!.x / dirMag; dy = input.aimDir!.y / dirMag; show = true;
+  } else if (stickMag > 0.22) {
+    dx = input.aimStick!.x / stickMag; dy = input.aimStick!.y / stickMag; show = true;
+  } else if (input.aimPoint) {
+    const tx = s.camera.x + input.aimPoint.x;
+    const ty = input.aimPoint.y;
+    const ddx = tx - hand.x; const ddy = ty - hand.y;
+    cursorDist = Math.hypot(ddx, ddy);
+    if (cursorDist > 24) { dx = ddx / cursorDist; dy = ddy / cursorDist; }
+    else { dx = p.face; dy = 0; }
+    show = true;
+  } else if (dirMag > 0.18) {
+    dx = input.aimDir!.x / dirMag; dy = input.aimDir!.y / dirMag;
+  } else if (k.up && dir !== 0) {
+    dx = dir * Math.SQRT1_2; dy = -Math.SQRT1_2;
+  } else if (k.up) {
+    dx = 0; dy = -1;
+  } else if (k.down && dir !== 0) {
+    dx = dir * 0.89; dy = 0.45;
+  } else {
+    dx = dir !== 0 ? dir : p.face; dy = 0;
+  }
+  const len = Math.max(0.001, Math.hypot(dx, dy));
+  dx /= len; dy /= len;
+  const retDist = Math.min(cursorDist, KNIFE_RANGE);
+  return { dx, dy, show, rx: hand.x + dx * retDist, ry: hand.y + dy * retDist };
+}
+
+function launchKnife(s: Fase3State, events: Fase3Event[], p: Actor): void {
+  const d = s.knifeThrowDir ?? { x: p.face, y: 0 };
+  const hand = knifeHand(p);
+  const kn = s.knife;
+  kn.state = 'flying';
+  kn.x = hand.x; kn.y = hand.y;
+  kn.vx = d.x * KNIFE_SPEED; kn.vy = d.y * KNIFE_SPEED;
+  kn.angle = Math.atan2(d.y, d.x);
+  kn.dist = 0; kn.ox = p.x; kn.oy = hand.y; kn.enemyId = -1;
+  s.knifeThrowDir = null;
+  events.push('knifeThrow');
+}
+
+function stickKnife(
+  s: Fase3State, events: Fase3Event[], x: number, y: number, enemy: Enemy | null,
+): void {
+  const kn = s.knife;
+  kn.state = 'stuck';
+  // nunca crava fora do alcance do corpo dela (ex.: jogada p/ trás
+  // no início do mundo cairia atrás do limite que ela alcança)
+  kn.x = Math.max(45, Math.min(WORLD_MAX - 60, x));
+  kn.y = y; kn.vx = 0; kn.vy = 0;
+  kn.enemyId = enemy ? enemy.id : -1;
+  if (enemy) { kn.relX = x - enemy.x; kn.relY = y - enemy.feetY; }
+  events.push('knifeHit');
+  dust(s, x, y, 3, '#c9b896');
+  if (!s.knifeHintShown && !s.dialogue) {
+    s.knifeHintShown = true;
+    say(s, 'Jay', 'Minha faca! Pego de volta passando por cima!', 2.6);
+  }
+}
+
+// Voo, queda no limite do alcance, cravada e coleta. Roda no
+// tiroteio inteiro (trocar p/ o Palito com a faca fora mantém a
+// faca onde está; ela segue voando/cravada).
+function updateKnife(s: Fase3State, dt: number, events: Fase3Event[]): void {
+  const kn = s.knife;
+  if (s.knifeFloat) {
+    s.knifeFloat.t += dt;
+    if (s.knifeFloat.t > 1.1) s.knifeFloat = null;
+  }
+  if (kn.state === 'flying') {
+    kn.angle += dt * 22; // lâmina girando no voo, como na Fase 2
+    const remain = KNIFE_RANGE - kn.dist;
+    const step = Math.min(KNIFE_SPEED * dt, remain);
+    const ux = kn.vx / KNIFE_SPEED; const uy = kn.vy / KNIFE_SPEED;
+    const nx = kn.x + ux * step; const ny = kn.y + uy * step;
+    // vale o cruzamento mais próximo, igual à bala manual dela
+    let bestT = Infinity;
+    let bestEnemy: Enemy | null = null;
+    let hitSurface = false;
+    for (const e of s.enemies) {
+      if (e.phase === 'dead') continue;
+      // abaixado atrás da cobertura protegido, igual ao tiro dela
+      if (e.pose === 'crouch' && coverProtects(s, kn.ox, e, kn.y)) continue;
+      const top = e.feetY - (e.pose === 'crouch' ? 88 : e.pose === 'aim' ? 118 : 112);
+      const t = segRectT(kn.x, kn.y, nx, ny, e.x - 26, top, 52, e.feetY - top);
+      if (t !== null && t < bestT) { bestT = t; bestEnemy = e; hitSurface = false; }
+    }
+    for (const c of FASE3_COVERS) {
+      // a cobertura de onde ela jogou não bloqueia o arremesso
+      if (kn.ox >= c.x - 10 && kn.ox <= c.x + c.w + 10
+        && Math.abs((c.y ?? GROUND_Y) - s.jay.feetY) < 3) continue;
+      const baseY = c.y ?? GROUND_Y;
+      const t = segRectT(kn.x, kn.y, nx, ny, c.x, baseY - c.h, c.w, c.h);
+      if (t === null || t >= bestT) continue;
+      // em pé atrás da cobertura toma na parte exposta (mesma
+      // exceção do tiro dela): a trajetória acerta o corpo exposto,
+      // a cobertura não consome a faca
+      const standingBehind = s.enemies.some((e) => {
+        if (e.phase === 'dead' || e.pose === 'crouch') return false;
+        if (Math.abs(e.feetY - baseY) > 3) return false;
+        if (e.x < c.x - 10 || e.x > c.x + c.w + 10) return false;
+        if (Math.abs(nx - kn.x) < 0.001) return Math.abs(kn.x - e.x) <= 26;
+        const kk = (e.x - kn.x) / (nx - kn.x);
+        if (kk < 0) return false;
+        const yAt = kn.y + (ny - kn.y) * kk;
+        return yAt >= e.feetY - 122 && yAt <= e.feetY - 38;
+      });
+      if (standingBehind) continue;
+      bestT = t; bestEnemy = null; hitSurface = true;
+    }
+    for (const pl of FASE3_PLATFORMS) {
+      // laje bloqueia de baixo p/ cima e de lado; caindo sobre ela,
+      // crava no topo. Diagonal p/ desprotegido na laje: a borda
+      // não consome a faca se a linha alcança o corpo exposto.
+      if (kn.y < pl.y && kn.vy <= 0) continue; // acima da laje, voando reto/subindo
+      if (uy < 0 && s.enemies.some((e) => e.phase !== 'dead' && e.roof
+        && Math.abs(e.feetY - pl.y) < 3
+        && !coverProtects(s, kn.ox, e, kn.oy)
+        && segRectT(kn.x, kn.y, kn.x + ux * KNIFE_RANGE, kn.y + uy * KNIFE_RANGE,
+          e.x - 26, e.feetY - (e.pose === 'crouch' ? 88 : 118), 52,
+          e.pose === 'crouch' ? 88 : 118) !== null)) continue;
+      const t = segRectT(kn.x, kn.y, nx, ny, pl.x, pl.y, pl.w, 14);
+      if (t !== null && t < bestT) { bestT = t; bestEnemy = null; hitSurface = true; }
+    }
+    if (ny >= GROUND_Y - 2 && uy > 0) {
+      const t = (GROUND_Y - 2 - kn.y) / Math.max(0.001, ny - kn.y);
+      if (t >= 0 && t < bestT) { bestT = t; bestEnemy = null; hitSurface = true; }
+    }
+    if (bestEnemy) {
+      const hx = kn.x + (nx - kn.x) * bestT;
+      const hy = kn.y + (ny - kn.y) * bestT;
+      // mata na hora quem estiver exposto na linha do arremesso;
+      // capanga de pistola morto pela faca também deixa a munição
+      hitEnemy(s, bestEnemy, events, 'jay', true);
+      stickKnife(s, events, hx, hy, bestEnemy);
+      return;
+    }
+    if (hitSurface) {
+      stickKnife(s, events,
+        kn.x + (nx - kn.x) * bestT, kn.y + (ny - kn.y) * bestT, null);
+      return;
+    }
+    kn.x = nx; kn.y = ny; kn.dist += step;
+    if (kn.dist >= KNIFE_RANGE - 0.5 || kn.x < 30 || kn.x > WORLD_MAX - 30) {
+      // limite do alcance: a faca perde força e CAI — crava na
+      // superfície alcançável embaixo (vão entre lajes = rua)
+      kn.state = 'falling';
+      kn.vx *= 0.22;
+      kn.vy = Math.max(kn.vy, 0);
+    }
+    return;
+  }
+  if (kn.state === 'falling') {
+    kn.angle += dt * 14;
+    const prevY = kn.y;
+    kn.vy = Math.min(18 * 60, kn.vy + JAY_GRAVITY * dt);
+    kn.x += kn.vx * dt;
+    kn.y += kn.vy * dt;
+    // pouso: laje, topo de cobertura ou rua — sempre alcançável
+    let landY = GROUND_Y - 2;
+    for (const pl of FASE3_PLATFORMS) {
+      if (kn.x >= pl.x - 4 && kn.x <= pl.x + pl.w + 4
+        && pl.y >= prevY - 2 && pl.y - 2 < landY) landY = pl.y - 2;
+    }
+    for (const c of FASE3_COVERS) {
+      const top = (c.y ?? GROUND_Y) - c.h;
+      if (kn.x >= c.x && kn.x <= c.x + c.w && top >= prevY - 2 && top - 2 < landY) {
+        landY = top - 2;
+      }
+    }
+    if (kn.y >= landY) stickKnife(s, events, kn.x, landY, null);
+    return;
+  }
+  if (kn.state === 'stuck') {
+    // cravada no corpo: acompanha o corpo caído (telhado → rua)
+    if (kn.enemyId >= 0) {
+      const e = s.enemies.find((en) => en.id === kn.enemyId);
+      if (e) { kn.x = e.x + kn.relX; kn.y = e.feetY + kn.relY; }
+    }
+    // recolhe passando a Jay por cima — controlada ou automática;
+    // Palito e Prata passando não recolhem. Mesmo raio generoso da
+    // coleta de munição, no nível dela (rua sob a laje não pega a
+    // faca cravada lá em cima; pular alto não coleta, rolar coleta).
+    if (Math.abs(s.jay.x - kn.x) <= 72
+      && kn.y >= s.jay.feetY - 140 && kn.y <= s.jay.feetY + 16) {
+      kn.state = 'ready';
+      kn.enemyId = -1;
+      s.knifeFloat = { x: kn.x, y: s.jay.feetY - 120, t: 0 };
+      events.push('knifePickup');
+    }
+  }
+}
+
 // ── Jay estilo Metal Slug (só ela; o Palito segue no esquema antigo) ──
 // Regra da diagonal (Cris, 2026-12-21): ↑+direção PRESSIONADOS
 // plantam os pés e miram na diagonal — inclusive correndo: basta
@@ -1447,6 +1739,37 @@ function updateJayCombat(
   const grounded = p.feetY >= support - 0.5 && (p.vy ?? 0) >= 0;
   const trigger = !!k.c; // C é o único botão de tiro (Cris, 2026-12-21); Espaço é pulo
   updateReload(s, input, dt, events, p);
+  // retícula da faca: só com ela na mão e mira manual ativa
+  // (mouse/direcional de mira/analógico direito), parada no limite
+  // do alcance quando o cursor passa dele
+  const knifeAim = knifeAimDir(s, input, p);
+  s.knifeAim = {
+    x: knifeAim.rx, y: knifeAim.ry,
+    show: knifeAim.show && s.knife.state === 'ready' && (p.throwT ?? 0) <= 0,
+  };
+  // Animação do arremesso em curso: pés plantados (como a diagonal),
+  // faca sai da mão no quadro do arremesso; sem tiro/pulo/rolamento
+  // no meio — a pistola volta assim que a animação acaba.
+  if ((p.throwT ?? 0) > 0) {
+    const prevT = p.throwT ?? 0;
+    p.throwT = Math.max(0, prevT - dt);
+    const sup = supportY(p.x, p.feetY);
+    if (p.feetY < sup - 0.5) {
+      p.vy = Math.min(18 * 60, (p.vy ?? 0) + JAY_GRAVITY * dt);
+      p.feetY = Math.min(sup, p.feetY + (p.vy ?? 0) * dt);
+      if (p.feetY >= sup) p.vy = 0;
+    } else { p.feetY = sup; p.vy = 0; }
+    if (prevT > KNIFE_RELEASE_AT && (p.throwT ?? 0) <= KNIFE_RELEASE_AT
+      && s.knife.state === 'ready') {
+      launchKnife(s, events, p);
+    }
+    p.pose = (p.throwT ?? 0) > 0 ? 'throwKnife' : k.down ? 'crouch' : 'stand';
+    p.aim = 'front';
+    p.prevDir = dir; p.prevDown = k.down; p.prevSpace = k.space; p.prevUp = k.up;
+    s.triggerHeld = trigger;
+    syncAmmoHud(s, p);
+    return;
+  }
   // ↑+direção é a diagonal plantada e ↓+direção é o rolamento
   // (Cris, 2026-12-21): perto da escada nenhum dos dois rouba o
   // comando p/ subir/descer — escada é ↑/↓ sozinho. Sem o ↓ aqui,
@@ -1540,6 +1863,23 @@ function updateJayCombat(
   }
   p.feetY = support;
   p.vy = 0;
+
+  // ── Faca (clique/F/FACA/R2, borda): uma só, só com ela na mão,
+  // no chão e fora da escada/rolamento (esses retornam antes).
+  // Abaixada também joga: levanta p/ a pose do arremesso.
+  if (input.knife && s.knife.state === 'ready' && !p.climbing) {
+    if (Math.abs(knifeAim.dx) > 0.05) p.face = knifeAim.dx >= 0 ? 1 : -1;
+    s.knifeThrowDir = { x: knifeAim.dx, y: knifeAim.dy };
+    p.throwT = KNIFE_THROW_TIME;
+    p.pose = 'throwKnife';
+    p.aim = 'front';
+    p.diag = false;
+    p.crouchT = 0;
+    p.prevDir = dir; p.prevDown = k.down; p.prevSpace = k.space; p.prevUp = k.up;
+    s.triggerHeld = trigger;
+    syncAmmoHud(s, p);
+    return;
+  }
 
   // ── Pulo (Espaço, borda — segurar não repete ao pousar) ──
   if (k.space && !p.prevSpace && !k.down) {
@@ -1862,7 +2202,12 @@ function updateHeroCombat(
 function doSwap(s: Fase3State, input: Fase3Input, events: Fase3Event[], auto = false): void {
   const out = activeActor(s);
   out.face = s.advanceDir;
-  if (out.kind === 'jay') { out.rollT = 0; out.diag = false; }
+  if (out.kind === 'jay') {
+    out.rollT = 0; out.diag = false;
+    // trocar no meio da animação cancela o arremesso pendente; faca
+    // já voando/cravada fica onde está (Cris, 2026-12-22)
+    out.throwT = 0; s.knifeThrowDir = null; s.knifeAim.show = false;
+  }
   s.activeHero = s.activeHero === 'jay' ? 'palito' : 'jay';
   const inc = activeActor(s);
   inc.face = s.advanceDir; // entra virado p/ o avanço, não p/ a retaguarda
@@ -2216,6 +2561,8 @@ function updateTiroteio(s: Fase3State, input: Fase3Input, dt: number, events: Fa
   resolveEnemyBlock(s, p, heroPrevX, events);
   // Jay (ativa ou automática) passando pelo corpo coleta a munição
   updateAmmoDrops(s, events);
+  // faca da Jay: voo, cravada e coleta (trocar de herói não a move)
+  updateKnife(s, dt, events);
   // velocidade do herói ativo p/ a IA reativa perceber o avanço
   s.heroVelX = dt > 0 ? Math.max(-460, Math.min(460, (p.x - s.heroPrevX) / dt)) : 0;
   s.heroPrevX = p.x;
@@ -3143,6 +3490,7 @@ export interface Fase3DrawAssets {
   jayJump?: HTMLImageElement | null;
   jayRoll?: HTMLImageElement | null;
   jayClimb?: HTMLImageElement | null;
+  jayThrow?: HTMLImageElement | null; // folha do arremesso da faca (Fase 2, 4 quadros 190×158)
   palitoIdle?: HTMLImageElement | null;
   palitoRun?: HTMLImageElement | null;
   palitoCrouch?: HTMLImageElement | null;
@@ -3481,6 +3829,24 @@ function drawActor(
         drawMuzzleFlash3(ctx, m.x - camX, m.y, a.face, flashAngle);
       }
     };
+    if (a.pose === 'throwKnife') {
+      // folha da Fase 2 (760×158, 4 quadros de 190×158: saca da
+      // cintura, arma o braço, arremessa, acompanha) exibida a
+      // 190×158 com os pés na base — MESMO tamanho da folha de tiro
+      // da Fase 3 (topo/pés casados; na Fase 2 ela entra menor
+      // porque lá o Cris pediu 'um pouquinho menor' naquele contexto)
+      if (!imgOk(assets.jayThrow)) { drawSilhouette(ctx, a, camX); return; }
+      const tt = a.throwT ?? 0;
+      const frame = tt > 0.34 ? 0 : tt > KNIFE_RELEASE_AT ? 1 : tt > 0.13 ? 2 : 3;
+      ctx.save();
+      if (a.face < 0) { ctx.translate(x, 0); ctx.scale(-1, 1); ctx.translate(-x, 0); }
+      ctx.imageSmoothingEnabled = false;
+      if (a.flash > 0) ctx.filter = 'brightness(2.1) saturate(0.35)';
+      ctx.drawImage(assets.jayThrow, frame * 190, 0, 190, 158, x - 95, feet - 158, 190, 158);
+      ctx.restore();
+      ctx.imageSmoothingEnabled = true;
+      return;
+    }
     if (a.pose === 'runShoot') { drawJaySheet(assets.jayRunShoot, runFrame * 260, 260); return; }
     if (a.pose === 'aimUp') { drawJaySheet(assets.jayAimUp, 0, 380); return; }
     if (a.pose === 'aimDiag') { drawJaySheet(assets.jayAimDiag, 0, 380); return; }
@@ -4363,6 +4729,62 @@ export function drawFase3(ctx: CanvasRenderingContext2D, s: Fase3State, assets: 
     ctx.beginPath(); ctx.arc(gx, gy - 12, 1.8, 0, Math.PI * 2); ctx.fill();
   }
 
+  // Faca da Jay (Cris, 2026-12-22): lâmina curva com cabo, a mesma
+  // linguagem da Fase 2 — girando no voo, cravada brilhando igual
+  // ao drop de munição (halo + estrela pulsante dourados).
+  if (s.knife.state !== 'ready') {
+    const kn = s.knife;
+    const kx = kn.x - camX;
+    const ky = kn.y;
+    if (kx > -60 && kx < CANVAS_W + 60) {
+      if (kn.state === 'stuck') {
+        const pulse = 0.5 + 0.5 * Math.sin(s.time * 6 + 1.3);
+        ctx.fillStyle = `rgba(255,214,120,${(0.10 + pulse * 0.12).toFixed(2)})`;
+        ctx.beginPath(); ctx.ellipse(kx, ky + 3, 20 + pulse * 5, 6, 0, 0, Math.PI * 2); ctx.fill();
+        const r = 5 + pulse * 4;
+        ctx.strokeStyle = `rgba(255,233,168,${(0.45 + pulse * 0.5).toFixed(2)})`;
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(kx, ky - 14 - r); ctx.lineTo(kx, ky - 14 + r);
+        ctx.moveTo(kx - r, ky - 14); ctx.lineTo(kx + r, ky - 14);
+        ctx.stroke();
+        ctx.fillStyle = `rgba(255,244,200,${(0.6 + pulse * 0.4).toFixed(2)})`;
+        ctx.beginPath(); ctx.arc(kx, ky - 14, 1.8, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.save();
+      ctx.translate(kx, ky);
+      ctx.rotate(kn.angle);
+      // cabo marrom + lâmina curva clara (Fase 2), ponta p/ a frente
+      ctx.fillStyle = '#8a5a34';
+      ctx.fillRect(-14, -2.5, 11, 5);
+      ctx.fillStyle = '#5d3d22';
+      ctx.fillRect(-14, -2.5, 3, 5);
+      ctx.fillStyle = '#dfe7f2';
+      ctx.strokeStyle = 'rgba(40,46,58,0.8)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(-3, -3.5);
+      ctx.quadraticCurveTo(10, -5, 19, 0);
+      ctx.quadraticCurveTo(10, 3.5, -3, 3.5);
+      ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.restore();
+    }
+  }
+  if (s.knifeFloat) {
+    const fl = s.knifeFloat;
+    ctx.font = 'bold 13px monospace';
+    ctx.textAlign = 'center';
+    ctx.globalAlpha = Math.max(0, 1 - fl.t / 1.1);
+    ctx.strokeStyle = 'rgba(10,9,14,0.85)';
+    ctx.lineWidth = 3;
+    const fy = fl.y - fl.t * 38;
+    ctx.strokeText('FACA ✓', fl.x - camX, fy);
+    ctx.fillStyle = '#ffe9a8';
+    ctx.fillText('FACA ✓', fl.x - camX, fy);
+    ctx.globalAlpha = 1;
+    ctx.textAlign = 'left';
+  }
+
   // Facada do capanga que bloqueia a passagem: arco da lâmina por
   // cima das coberturas p/ o golpe ler mesmo atrás de pneus/mureta
   for (const e of s.enemies) {
@@ -4522,6 +4944,33 @@ export function drawFase3(ctx: CanvasRenderingContext2D, s: Fase3State, assets: 
     }
   }
 
+  // Retícula da FACA da Jay: losango prateado na mira manual,
+  // parado no limite do alcance (~460px) quando o cursor passa
+  // dele — distinta da retícula da pistola (que assenta no capanga)
+  if (s.act === 'tiroteio' && s.activeHero === 'jay'
+    && s.knife.state === 'ready' && s.knifeAim.show) {
+    const hand = knifeHand(s.jay);
+    const tx = s.knifeAim.x - camX;
+    const ty = s.knifeAim.y;
+    ctx.strokeStyle = 'rgba(190,215,240,0.28)';
+    ctx.lineWidth = 1;
+    ctx.setLineDash([3, 6]);
+    ctx.beginPath();
+    ctx.moveTo(hand.x - camX, hand.y);
+    ctx.lineTo(tx, ty);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.strokeStyle = 'rgba(205,228,250,0.95)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(tx, ty - 11); ctx.lineTo(tx + 11, ty);
+    ctx.lineTo(tx, ty + 11); ctx.lineTo(tx - 11, ty);
+    ctx.closePath(); ctx.stroke();
+    ctx.fillStyle = 'rgba(205,228,250,0.95)';
+    ctx.beginPath(); ctx.arc(tx, ty, 1.8, 0, Math.PI * 2); ctx.fill();
+    ctx.lineWidth = 1;
+  }
+
   if (s.act !== 'intro') { drawHUD3(ctx, s); drawDialogue3(ctx, s); }
 
 
@@ -4546,7 +4995,7 @@ function drawHUD3(ctx: CanvasRenderingContext2D, s: Fase3State): void {
   // Como antes (Cris, 2026-12-21): uma barra só, a do personagem
   // ATIVO — os pontos do HP mudam ao alternar. O HP segue
   // individual por baixo (dano só no ativo, troca não cura).
-  const PX = 10, PY = 10, PW = 252, PH = 80;
+  const PX = 10, PY = 10, PW = 312, PH = 80; // 252→312 p/ caber o estado da faca
   const grad = ctx.createLinearGradient(0, PY, 0, PY + PH);
   grad.addColorStop(0, 'rgba(24,20,28,0.90)');
   grad.addColorStop(1, 'rgba(10,9,14,0.90)');
@@ -4607,7 +5056,10 @@ function drawHUD3(ctx: CanvasRenderingContext2D, s: Fase3State): void {
     : !s.palitoLocked ? ' · X ⇄ PALITO ✓'
     : ` · Palito em ${Math.max(0, Math.min(12 - s.jayCycleShots,
         (s.jay.mag ?? 0) + (s.jay.reserve ?? 0)))} tiros`;
-  ctx.fillText(`${heroName} · ${ammo}${swapHint}`, PX + 14, PY + 68);
+  // faca pronta ou fora (voando/cravada): simples, no padrão da linha
+  const knifeHint = s.act !== 'tiroteio' ? ''
+    : s.knife.state === 'ready' ? ' · faca ✓' : ' · faca ✕';
+  ctx.fillText(`${heroName} · ${ammo}${swapHint}${knifeHint}`, PX + 14, PY + 68);
 
   // Objetivo atual (rodapé, discreto — como na Fase 2)
   if (s.objective) {

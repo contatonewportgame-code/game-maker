@@ -970,7 +970,11 @@ export default function Game() {
   const fase3AimStickRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
   // Direcional próprio da mira do Palito no celular (Cris,
   // 2026-12-21): acima do direcional de andar, só com ele ativo.
-  const fase3TouchAimRef = useRef<{ x: number; y: number; active: boolean }>({ x: 1, y: 0, active: false });
+  const fase3TouchAimRef = useRef<{ x: number; y: number; active: boolean }>({ x: 0, y: 0, active: false });
+  // Faca da Jay (Cris, 2026-12-22): borda do arremesso — clique do
+  // mouse com ela ativa, tecla F, botão FACA do celular, R2 do
+  // controle. Uma faca só; a mira reusa mouse/direcional/analógico.
+  const knifeJustPressedRef = useRef(false);
   // ── Corrida 1v1 ao vivo (Cloudflare PartyServer) ───────────────────────
   // racePlayerRef vira o oponente remoto quando onlineActiveRef está ligado:
   // a posição vem da rede (OpponentInterpolator), nunca da IA do fantasma.
@@ -2415,6 +2419,9 @@ export default function Game() {
         case 'empty': playPlim(0.45); break;
         case 'swap': playPlim(0.4); break;
         case 'ammo': playBrilho(0.5); break; // clique seco do brilho: Jay pegou munição
+        case 'knifeThrow': playPlim(0.22); break; // faca saindo da mão
+        case 'knifeHit': playMetalHit(0.5); break; // cravou (corpo/superfície)
+        case 'knifePickup': playBrilho(0.5); break; // recolheu a faca
         case 'death': stopBeat(); playDeath(); break;
         case 'finish': stopBeat(); break;
       }
@@ -3744,6 +3751,7 @@ export default function Game() {
         case 'KeyR': if (down) rJustPressed.current = true; break;
         case 'KeyC': k.c = down; kbKeysRef.current.c = down; break; // Fase 3: C atira
         case 'KeyX': if (down && !e.repeat) swapJustPressedRef.current = true; break; // Fase 3: X troca
+        case 'KeyF': if (down && !e.repeat) knifeJustPressedRef.current = true; break; // Fase 3: F joga a faca da Jay
         case 'ControlLeft': case 'ControlRight': case 'Tab':
           if (down) editorSpawnJustPressed.current = true;
           break;
@@ -5991,7 +5999,7 @@ export default function Game() {
       if (justDisconnected) showPadNotice(t('🎮 Controle desconectado'));
       const anyEdge = edges.left || edges.right || edges.up || edges.down ||
         edges.space || edges.z || edges.swap || edges.esc ||
-        edges.reload || edges.start || edges.mute;
+        edges.reload || edges.knife || edges.start || edges.mute;
       if (!anyEdge) return;
       initAudio();
       const phase = gsRef.current?.gamePhase;
@@ -6017,6 +6025,7 @@ export default function Game() {
       if (edges.z) zJustPressed.current = true; // □ = C (tiro Fase 3) + Z (rolamento 1/2)
       if (edges.swap) swapJustPressedRef.current = true; // △ = X
       if (edges.reload) rJustPressed.current = true; // L1/R1 = R
+      if (edges.knife) knifeJustPressedRef.current = true; // R2 = faca da Jay
       if (edges.esc) escJustPressed.current = true; // ○ = ESC
       if (edges.start) {
         // Start: pausa onde ESC pausa (corrida e Fase 2 têm tela de
@@ -7729,6 +7738,7 @@ export default function Game() {
             aimStick: fase3AimStickRef.current,
             aimDir: fase3TouchAimRef.current,
             aimDirActive: fase3TouchAimRef.current.active,
+            knife: knifeJustPressedRef.current,
           }, dt / 1000);
           handleFase3Events(events);
           gs.screenShake = f3.shake;
@@ -7761,6 +7771,7 @@ export default function Game() {
         gJustPressed.current = false;
         rJustPressed.current = false;
         swapJustPressedRef.current = false;
+        knifeJustPressedRef.current = false;
         fase2ClickRef.current = null;
       } else if (gs.gamePhase === 'training') {
         // ── Sala de Treino ───────────────────────────────────────────────────
@@ -8221,6 +8232,7 @@ export default function Game() {
           jayJump: jayJumpSheetImgRef.current,
           jayRoll: jayRollSheetImgRef.current,
           jayClimb: jayClimbSheetImgRef.current,
+          jayThrow: jayThrowSheetImgRef.current,
           palitoIdle: palitoIdleImgRef.current,
           palitoRun: palitoRunSheetImgRef.current,
           palitoCrouch: palitoCrouchImgRef.current,
@@ -9038,6 +9050,13 @@ export default function Game() {
               fase3WindowBlurredRef.current = false;
             } else {
               fase3MouseHeldRef.current = true;
+              // Com a JAY ativa, o clique joga a faca na mira do
+              // cursor (Cris, 2026-12-22) — borda única, segurar não
+              // repete. Com o Palito, o clique segue sendo o tiro dele.
+              if (fase3Ref.current?.activeHero === 'jay'
+                && fase3Ref.current?.act === 'tiroteio') {
+                knifeJustPressedRef.current = true;
+              }
             }
           }
         }}
@@ -10539,6 +10558,7 @@ export default function Game() {
         navLeftRef={raceLeftJustPressed}
         navRightRef={raceRightJustPressed}
         swapJustPressed={swapJustPressedRef}
+        knifeJustPressed={knifeJustPressedRef}
         fase3Ref={fase3Ref}
         touchAimRef={fase3TouchAimRef}
         onPausePress={() => {
@@ -10565,6 +10585,7 @@ function MobileControls({
   navLeftRef,
   navRightRef,
   swapJustPressed,
+  knifeJustPressed,
   fase3Ref,
   touchAimRef,
   onPausePress,
@@ -10579,6 +10600,7 @@ function MobileControls({
   navLeftRef: React.MutableRefObject<boolean>;
   navRightRef: React.MutableRefObject<boolean>;
   swapJustPressed: React.MutableRefObject<boolean>;
+  knifeJustPressed: React.MutableRefObject<boolean>;
   fase3Ref: React.MutableRefObject<Fase3State | null>;
   touchAimRef: React.MutableRefObject<{ x: number; y: number; active: boolean }>;
   onPausePress: () => void;
@@ -10591,8 +10613,11 @@ function MobileControls({
   const joyDirRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
   const phaseRef = useRef(phase);
   phaseRef.current = phase;
-  // Direcional de mira só existe com o Palito ativo na Fase 3
+  // Direcional de mira na Fase 3: Palito sniper E faca da Jay
+  // (Cris, 2026-12-22) — mesmo direcional, layout igual pros dois
+  // (trocar de herói não desloca o direcional de andar).
   const [palitoActive, setPalitoActive] = useState(false);
+  const [jayActive, setJayActive] = useState(false);
   const aimJoystickRef = useRef<HTMLDivElement>(null);
   const [aimKnob, setAimKnob] = useState({ x: 0, y: 0 });
   const aimJoystickPointer = useRef<number | null>(null);
@@ -10603,10 +10628,12 @@ function MobileControls({
   useEffect(() => {
     if (!isTouch) return;
     const id = setInterval(() => {
-      const on = phaseRef.current === 'fase3'
-        && fase3Ref.current?.activeHero === 'palito'
+      const inFase3 = phaseRef.current === 'fase3'
         && fase3Ref.current?.act === 'tiroteio';
+      const on = inFase3; // mira p/ Palito (tiro) e Jay (faca)
       setPalitoActive((prev) => (prev === on ? prev : on));
+      const jay = inFase3 && fase3Ref.current?.activeHero === 'jay';
+      setJayActive((prev) => (prev === jay ? prev : jay));
       if (!on && touchAimRef.current.active) {
         touchAimRef.current.active = false;
         aimJoystickPointer.current = null;
@@ -10800,9 +10827,10 @@ function MobileControls({
         }} />
       </div>
 
-      {/* ── Direcional da MIRA do Palito — ACIMA do de andar ──
-          Só com o Palito ativo (Cris, 2026-12-21). Ângulo livre;
-          soltar mantém a última direção mirando; ATIRAR atira.
+      {/* ── Direcional da MIRA — ACIMA do de andar ──
+          Fase 3 inteira (Cris, 2026-12-21/22): Palito mira o rifle,
+          Jay mira a faca. Ângulo livre; soltar mantém a última
+          direção mirando; ATIRAR atira, FACA arremessa.
           Multitouch: ponteiro próprio, não briga com andar/atirar. */}
       {palitoActive && (
       <div
@@ -10894,6 +10922,39 @@ function MobileControls({
           swapJustPressed.current = true;
         }}
       >TROCAR</div>
+      )}
+
+      {/* ── Botão FACA (Fase 3, Jay ativa) — ao lado do TROCAR,
+          invadindo um pouco a borda do jogo p/ não empurrar a pilha
+          PULAR/ATIRAR/TROCAR/PAUSA p/ fora da tela. Mira no
+          direcional de cima (esquerda), FACA com o dedão direito. ── */}
+      {phase === 'fase3' && jayActive && (
+      <div
+        style={{
+          position: 'fixed',
+          bottom: 'calc(16vh + 178px)',
+          right: TOUCH_RIGHT_W - 20,
+          width: 68, height: 68,
+          borderRadius: '50%',
+          background: 'rgba(30,48,72,0.88)',
+          border: '2px solid rgba(170,205,240,0.8)',
+          color: '#dcecf8',
+          fontSize: 12,
+          fontFamily: 'monospace',
+          fontWeight: 'bold',
+          touchAction: 'none',
+          userSelect: 'none',
+          WebkitUserSelect: 'none',
+          display: 'flex', alignItems: 'center', justifyContent: 'center',
+          zIndex: 200,
+          cursor: 'pointer',
+          WebkitTapHighlightColor: 'transparent',
+        }}
+        onPointerDown={(e) => {
+          e.preventDefault();
+          knifeJustPressed.current = true;
+        }}
+      >FACA</div>
       )}
 
       {/* ── Botão PAUSA/VOLTAR — acima do PULAR, um pouco menor ── */}

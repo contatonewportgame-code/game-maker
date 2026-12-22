@@ -9,13 +9,16 @@
 //   △ (triângulo, topo)             = X (trocar Jay ⇄ Palito)
 //   ○ (bolinha, direita)            = ESC (voltar / pausar)
 //   L1 / R1                         = R (recarregar)
-//   analógico direito               = mira do Palito sniper (Fase 3)
+//   R2 (gatilho inferior direito)   = faca da Jay (Fase 3) — livre no
+//                                     mapeamento aprovado; L2 fica livre
+//   analógico direito               = mira do Palito sniper e da faca da Jay (Fase 3)
 //   Start                           = confirmar nos menus, pausa na corrida/Fase 2
 //   Select                          = M (mudo no menu)
 //
 // Índices no mapeamento 'standard' da Gamepad API (DualShock 3/4/5, Xbox e
 // a maioria dos genéricos modernos caem nele nos navegadores):
-//   0=✕/A  1=○/B  2=□/X  3=△/Y  4=L1/LB  5=R1/RB  8=Select  9=Start
+//   0=✕/A  1=○/B  2=□/X  3=△/Y  4=L1/LB  5=R1/RB  6=L2/LT  7=R2/RT
+//   8=Select  9=Start
 //   12=↑ 13=↓ 14=← 15=→ (direcional)
 //
 // Controles genéricos estilo PS2 USB frequentemente NÃO usam 'standard':
@@ -62,13 +65,14 @@ export interface PadEdges {
   swap: boolean;  // △ = X
   esc: boolean;   // ○ = ESC
   reload: boolean; // L1/R1 = R
+  knife: boolean;  // R2 = faca da Jay (Fase 3)
   start: boolean; // Start
   mute: boolean;  // Select = M
 }
 
 const emptyEdges = (): PadEdges => ({
   left: false, right: false, up: false, down: false, space: false, z: false,
-  swap: false, esc: false, reload: false, start: false, mute: false,
+  swap: false, esc: false, reload: false, knife: false, start: false, mute: false,
 });
 
 export interface PadPoll {
@@ -114,6 +118,7 @@ function readOnePad(
   if (b(3)) btn.swap = true;  // △
   if (b(1)) btn.esc = true;   // ○
   if (b(4) || b(5)) btn.reload = true; // L1/R1
+  if (b(7)) btn.knife = true; // R2: faca da Jay (gatilho inferior direito)
   if (b(9)) btn.start = true;
   if (b(8)) btn.mute = true;
 
@@ -217,10 +222,10 @@ export class GamepadInput {
     }
     if (effKeys.space && !this.prevKeys.space) edges.space = true;
     if (effKeys.z && !this.prevKeys.z) edges.z = true;
-    const btnEdge = (name: 'swap' | 'esc' | 'reload' | 'start' | 'mute') => {
+    const btnEdge = (name: 'swap' | 'esc' | 'reload' | 'knife' | 'start' | 'mute') => {
       if (effBtn(name) && !this.prevBtn[name]) edges[name] = true;
     };
-    btnEdge('swap'); btnEdge('esc'); btnEdge('reload');
+    btnEdge('swap'); btnEdge('esc'); btnEdge('reload'); btnEdge('knife');
     btnEdge('start'); btnEdge('mute');
 
     const justConnected = count > this.prevCount;
@@ -228,7 +233,7 @@ export class GamepadInput {
     this.prevKeys = effKeys;
     this.prevBtn = {
       swap: effBtn('swap'), esc: effBtn('esc'), reload: effBtn('reload'),
-      start: effBtn('start'), mute: effBtn('mute'),
+      knife: effBtn('knife'), start: effBtn('start'), mute: effBtn('mute'),
     };
     this.prevCount = count;
     return { keys: effKeys, edges, aimStick, connectedCount: count, justConnected, justDisconnected };
