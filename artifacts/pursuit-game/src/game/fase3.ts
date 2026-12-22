@@ -1852,67 +1852,6 @@ function doSwap(s: Fase3State, input: Fase3Input, events: Fase3Event[], auto = f
   }
 }
 
-function sampleTrail(s: Fase3State): void {
-  const a = activeActor(s);
-  const last = s.heroTrail[s.heroTrail.length - 1];
-  if (!last) {
-    s.heroTrail.push({ x: a.x, y: a.feetY, climb: !!a.climbing });
-    return;
-  }
-  if (Math.hypot(a.x - last.x, a.feetY - last.y) > 34 || !!a.climbing !== last.climb) {
-    s.heroTrail.push({ x: a.x, y: a.feetY, climb: !!a.climbing });
-    if (s.heroTrail.length > 500) s.heroTrail.splice(0, s.heroTrail.length - 500);
-  }
-}
-
-// Ponto da trilha a `offset` px atrás do ativo (comprimento de arco);
-// trilha curta extrapola p/ trás no sentido contrário ao avanço.
-function trailTarget(s: Fase3State, offset: number): { x: number; y: number; climb: boolean } {
-  const trail = s.heroTrail;
-  if (trail.length === 0) {
-    const a = activeActor(s);
-    return { x: a.x - s.advanceDir * offset, y: a.feetY, climb: false };
-  }
-  let acc = 0;
-  for (let i = trail.length - 1; i > 0; i--) {
-    const a = trail[i];
-    const b = trail[i - 1];
-    const segLen = Math.hypot(a.x - b.x, a.y - b.y);
-    if (acc + segLen >= offset) {
-      const k = segLen > 0 ? (offset - acc) / segLen : 0;
-      return {
-        x: a.x + (b.x - a.x) * k,
-        y: a.y + (b.y - a.y) * k,
-        climb: a.climb || b.climb,
-      };
-    }
-    acc += segLen;
-  }
-  const first = trail[0];
-  return { x: first.x - s.advanceDir * (offset - acc), y: first.y, climb: first.climb };
-}
-
-// RETAGUARDA É LEI (Cris, 2026-12-21: 'as vezes o palito
-// automatico fica na frente da jay viajando. ele sempre deve
-// ficar na retaguarda quando nao ta sendo controlado'): a fase
-// avança p/ a direita, então quem não é controlado fica SEMPRE
-// à esquerda do ativo, com respiro de 58px — em chão, escada e
-// telhado, ao trocar, respawnar, avançar rápido ou recuar. Se o
-// ativo recua p/ cima do companheiro, o companheiro recua junto
-// (a trava empurra ele p/ trás); nunca ultrapassa nem toma a
-// frente. O defeito era o sentido do avanço virar quando o ativo
-// andava p/ a esquerda e a trava antiga só valer correndo no
-// mesmo nível.
-function clampCompanionRear(s: Fase3State, c: Actor): void {
-  const active = activeActor(s);
-  const maxX = active.x - 58;
-  // ativo recuou p/ cima do companheiro: empurra ele junto, sem
-  // ultrapassar. Se o companheiro ficou bem à frente (troca de
-  // personagem), nada de teleporte: ele volta correndo rápido
-  // p/ a retaguarda (velocidade de retorno no follow).
-  if (c.x > maxX && c.x - maxX < 42) c.x = Math.max(WORLD_MIN, maxX);
-}
-
 // Companheiro MATA quem vem de surpresa atrás (Cris, 2026-12-21):
 // capanga vivo atrás do ativo (flanco pela retaguarda), a até
 // 880px do companheiro, vira alvo dele — vira, mira e atira até
@@ -1968,44 +1907,53 @@ function companionRearShot(s: Fase3State, c: Actor, dt: number, events: Fase3Eve
   return true;
 }
 
-// Companheiro inativo: segue a trilha do ativo com física de
-// verdade — corre (pernas casadas), sobe escada, pula vão de
-// telhado, pousa com gravidade. Assentado, fica na retaguarda
-// mirando p/ trás vigiando o lado oposto — Jay e Palito iguais
-// no automático (Cris, 2026-12-21; o Palito recarrega enquanto
-// segue, sem quebrar o ciclo 5/12). Só atira sozinho na ameaça
-// da retaguarda (acima), sem gastar o pente do jogador, e nunca
-// toma a frente do ativo.
+// Companheiro inativo (Cris, 2026-12-21, três regras novas):
+// 1) VELOCIDADE REAL: corre na velocidade do perfil jogável dele
+//    (Jay 245px/s, Palito 150px/s) — sem multiplicador de alcance
+//    ao trocar nem p/ acompanhar o ativo. Palito automático atrás
+//    da Jay fica p/ trás mesmo, ele é mais lento.
+// 2) SÓ PELO CHÃO, COMO O PRATA: não imita o pulo do controlado,
+//    não pula vão de telhado nem sobe escada atrás. Ativo no
+//    telhado = automático acompanha pela rua embaixo. Se ele
+//    mesmo ficou numa laje ao trocar, desce pela escada da laje
+//    ou sai pela borda e cai com gravidade — nunca pulando.
+// 3) Rolamento também não imita o do ativo.
+// Assentado, fica na retaguarda mirando p/ trás vigiando o lado
+// oposto — Jay e Palito iguais no automático (o Palito recarrega
+// enquanto segue, sem quebrar o ciclo 5/12). Só atira sozinho na
+// ameaça da retaguarda, sem gastar o pente do jogador, e procura
+// abrigo sob fogo — tudo na velocidade real dele.
 function updateCompanionFollow(s: Fase3State, dt: number, events: Fase3Event[]): void {
   const active = activeActor(s);
   const c = s.activeHero === 'jay' ? s.palito : s.jay;
   const offset = 245; // mesma distância de retaguarda p/ os dois
-  const rawTarget = trailTarget(s, offset);
-  const target = { ...rawTarget, x: Math.min(rawTarget.x, active.x - 70) };
-  const baseSpeed = c.kind === 'jay' ? 288 : 258;
-  const distT = Math.hypot(target.x - c.x, target.y - c.feetY);
-  // longe demais: alcança correndo mais (sem teleporte visível)
-  const aheadOfActive = c.x > active.x - 58;
-  const speed = aheadOfActive ? 640 // ficou à frente (troca): volta já p/ a retaguarda
-    : distT > 520 ? Math.min(1150, baseSpeed + (distT - 520) * 1.35) : baseSpeed;
+  const targetX = active.x - offset; // retaguarda no CHÃO, sempre
+  const speed = HERO_PROFILE[c.kind as keyof typeof HERO_PROFILE].speed;
+  c.rollT = 0; // automático não rola imitando o ativo
 
+  const runToward = (tx: number): void => {
+    const dx = tx - c.x;
+    if (Math.abs(dx) <= 2) return;
+    const dirX = (Math.sign(dx) || 1) as 1 | -1;
+    c.face = dirX;
+    c.pose = 'run';
+    c.x = Math.max(WORLD_MIN, Math.min(WORLD_MAX - 40,
+      c.x + dirX * Math.min(Math.abs(dx), speed * dt)));
+    c.anim += dt * speed * 0.041; // pernas casadas com o chão
+  };
+
+  // Na escada ao virar automático: só DESCE p/ a rua (155px/s, a
+  // velocidade de escada jogável), nunca sobe atrás do ativo.
   if (c.climbing) {
     const lad = ladderAt(c.x);
-    if (!lad) { c.climbing = false; }
+    if (!lad) { c.climbing = false; c.vy = 0; }
     else {
-      c.x += Math.max(-160 * dt, Math.min(160 * dt, lad.x - c.x));
-      const dy = target.y - c.feetY;
-      c.feetY += Math.max(-175 * dt, Math.min(175 * dt, dy));
+      c.x += Math.max(-speed * dt, Math.min(speed * dt, lad.x - c.x));
+      c.feetY = Math.min(GROUND_Y, c.feetY + 155 * dt);
       c.pose = 'climb';
       c.face = 1;
-      if (Math.abs(dy) > 2) c.anim += dt * 16;
-      if (c.feetY <= lad.topY + 1 && target.y <= lad.topY + 4) {
-        c.feetY = lad.topY; c.climbing = false; c.pose = 'stand';
-      } else if (c.feetY >= GROUND_Y - 1 && target.y >= GROUND_Y - 4) {
-        c.feetY = GROUND_Y; c.climbing = false; c.pose = 'stand';
-      }
-      if (c.climbing && c.x > active.x - 16) { c.climbing = false; c.vy = 0; }
-      clampCompanionRear(s, c);
+      c.anim += dt * 16;
+      if (c.feetY >= GROUND_Y) { c.feetY = GROUND_Y; c.climbing = false; c.pose = 'stand'; }
       return;
     }
   }
@@ -2013,15 +1961,17 @@ function updateCompanionFollow(s: Fase3State, dt: number, events: Fase3Event[]):
   const support = supportY(c.x, c.feetY);
   const grounded = c.feetY >= support - 0.5 && (c.vy ?? 0) >= 0;
   if (!grounded) {
+    // No ar só por queda (saiu da borda da laje ou trocou no meio
+    // do pulo dele): gravidade de verdade, horizontal na
+    // velocidade real, pousa na laje ou na rua. Nunca um pulo novo.
     const prevFeet = c.feetY;
     c.vy = Math.min(18 * 60, (c.vy ?? 0) + JAY_GRAVITY * dt);
     c.feetY += (c.vy ?? 0) * dt;
-    const dx = target.x - c.x;
+    const dx = targetX - c.x;
     if (Math.abs(dx) > 6) {
       c.face = dx > 0 ? 1 : -1;
-      const airSpeed = Math.max(speed, Math.min(430, Math.abs(dx) * 1.6));
-      c.x += Math.sign(dx) * Math.min(Math.abs(dx), airSpeed * dt);
-      c.anim += dt * airSpeed * 0.041;
+      c.x += Math.sign(dx) * Math.min(Math.abs(dx), speed * dt);
+      c.anim += dt * speed * 0.041;
     }
     c.pose = 'jump';
     const landY = (c.vy ?? 0) > 0
@@ -2033,15 +1983,41 @@ function updateCompanionFollow(s: Fase3State, dt: number, events: Fase3Event[]):
     if ((c.vy ?? 0) > 0 && c.feetY >= landY) {
       c.feetY = landY; c.vy = 0; c.pose = 'stand';
     }
-    clampCompanionRear(s, c);
     return;
   }
   c.feetY = support;
   c.vy = 0;
 
-  // Ameaça atrás: para, vira e mata o flanqueador (depois alcança
-  // o ativo correndo, sem teleporte)
-  if (companionRearShot(s, c, dt, events)) { clampCompanionRear(s, c); return; }
+  // Ficou numa laje ao trocar: desce p/ a rua sem pular — escada
+  // da própria laje se for a saída mais perto, senão sai pela
+  // borda mais perto e cai com gravidade, como o Prata no chão.
+  if (c.feetY < GROUND_Y - 2) {
+    const pl = FASE3_PLATFORMS.find((q) =>
+      c.x >= q.x - 4 && c.x <= q.x + q.w + 4 && Math.abs(q.y - c.feetY) < 3);
+    if (pl) {
+      const lad = FASE3_LADDERS.find((l) =>
+        Math.abs(l.topY - pl.y) < 3 && l.x >= pl.x && l.x <= pl.x + pl.w);
+      const edgeX = Math.abs(pl.x - 34 - c.x) < Math.abs(pl.x + pl.w + 34 - c.x)
+        ? pl.x - 34 : pl.x + pl.w + 34;
+      const exitX = lad && Math.abs(lad.x - c.x) <= Math.abs(edgeX - c.x)
+        ? lad.x : edgeX;
+      if (lad && exitX === lad.x && Math.abs(c.x - lad.x) <= 10) {
+        c.climbing = true; // alinha na escada na velocidade real, sem snap
+        c.pose = 'climb';
+        c.face = 1;
+        return;
+      }
+      runToward(exitX);
+      return;
+    }
+    // sem laje identificada sob os pés: segue p/ o alvo no chão
+    runToward(targetX);
+    return;
+  }
+
+  // Ameaça atrás: para, vira e mata o flanqueador (depois retoma
+  // a retaguarda na velocidade real, sem teleporte)
+  if (companionRearShot(s, c, dt, events)) return;
 
   // ABRIGO SOB FOGO (Cris, 2026-12-21: 'quando palito estiver
   // automatico e na linha de fogo, ele nao deve ficar viajando.
@@ -2052,8 +2028,8 @@ function updateCompanionFollow(s: Fase3State, dt: number, events: Fase3Event[]):
   // próxima atrás do ativo e abaixa atrás dela vigiando a
   // retaguarda; sem cobertura perto, abaixa onde está em vez de
   // correr exposto. Volta a seguir quando o fogo passa (0,8s
-  // sem fogo) ou o ativo avança o bastante (vão > 560px) — sem
-  // teleporte, sem tomar a frente, sem ficar preso no abrigo.
+  // sem fogo) — sem teleporte e na velocidade real dele.
+  const aheadOfActive = c.x > active.x - 58;
   const underFire = s.enemies.some((e) => e.phase === 'aim'
       && Math.abs(e.feetY - c.feetY) < 60
       && e.x > c.x - 60 && e.x - c.x < 820)
@@ -2061,24 +2037,17 @@ function updateCompanionFollow(s: Fase3State, dt: number, events: Fase3Event[]):
       && Math.abs(b.x - c.x) < 220 && Math.abs(b.y - (c.feetY - 70)) < 110)
     || (!!s.grenade && Math.abs(s.grenade.tx - c.x) < 300);
   s.companionShelterT = underFire ? 0 : (s.companionShelterT ?? 99) + dt;
-  const gapToActive = active.x - c.x;
-  if ((underFire || (s.companionShelterT ?? 99) < 0.8)
-    && gapToActive < 560 && !aheadOfActive) {
+  if ((underFire || (s.companionShelterT ?? 99) < 0.8) && !aheadOfActive) {
     const shelter = activeCovers(s)
       .filter((cv) => Math.abs((cv.y ?? GROUND_Y) - c.feetY) < 3
         && cv.x + cv.w / 2 <= active.x - 76
-        && cv.x + cv.w / 2 <= target.x + 90
+        && cv.x + cv.w / 2 <= targetX + 90
         && Math.abs(cv.x + cv.w / 2 - c.x) <= 360)
       .sort((a, b) => Math.abs(a.x + a.w / 2 - c.x) - Math.abs(b.x + b.w / 2 - c.x))[0];
     const shelterX = shelter ? shelter.x + shelter.w / 2 : c.x;
     if (Math.abs(shelterX - c.x) > 14) {
-      const dirX = Math.sign(shelterX - c.x) as 1 | -1;
-      c.face = dirX;
-      c.pose = 'run';
-      let nx = c.x + dirX * Math.min(Math.abs(shelterX - c.x), (baseSpeed + 40) * dt);
-      if (c.x <= active.x - 58) nx = Math.min(nx, active.x - 58);
-      c.x = Math.max(WORLD_MIN, Math.min(WORLD_MAX - 40, nx));
-      c.anim += dt * (baseSpeed + 40) * 0.041;
+      runToward(shelterX);
+      if (c.x > active.x - 58) c.x = active.x - 58;
     } else {
       // abrigado (ou sem cobertura perto): abaixado vigiando a
       // retaguarda, igual ao assentado de sempre
@@ -2086,53 +2055,14 @@ function updateCompanionFollow(s: Fase3State, dt: number, events: Fase3Event[]):
       c.pose = 'aimCrouch';
       c.anim += dt * 8;
     }
-    clampCompanionRear(s, c);
     return;
   }
 
-  const dx = target.x - c.x;
-  const dy = target.y - c.feetY;
-  const lad = ladderAt(c.x);
-  // subir/descer atrás do ativo quando a trilha muda de nível na escada
-  if (lad && Math.abs(c.x - lad.x) <= 34
-    && ((dy < -42 && c.feetY > lad.topY + 4)
-      || (dy > 42 && c.feetY <= lad.topY + 6 && c.feetY < GROUND_Y - 4))) {
-    c.climbing = true;
-    c.x = lad.x;
-    c.pose = 'climb';
-    c.face = 1;
-    return;
-  }
-
-  if (Math.abs(dx) > 20 || Math.abs(dy) > 56) {
-    // correndo atrás pela trilha; se o nível muda sem escada aqui,
-    // mira a escada mais próxima do caminho
-    let tx = target.x;
-    if (Math.abs(dy) > 56) {
-      const near = FASE3_LADDERS
-        .filter((l) => Math.abs(l.x - c.x) < 420
-          && (dy < 0 ? c.feetY > l.topY + 4 : c.feetY <= l.topY + 6))
-        .sort((a, b) => Math.abs(a.x - c.x) - Math.abs(b.x - c.x))[0];
-      if (near && Math.abs(near.x - c.x) > 20) tx = near.x;
-    }
-    const dirX = Math.sign(tx - c.x) || s.advanceDir;
-    c.face = dirX as 1 | -1;
-    let nx = c.x + dirX * Math.min(Math.abs(tx - c.x), speed * dt);
-    // nunca cruza p/ a frente do ativo, em nenhum nível (se já
-    // estava à frente pela troca, o passo acima já o traz de volta)
-    if (c.x <= active.x - 58) nx = Math.min(nx, active.x - 58);
-    // vão de telhado / salto p/ nível acima sem escada: pula
-    const aheadSupport = supportY(c.x + dirX * 48, c.feetY);
-    const gapAhead = aheadSupport > c.feetY + 34 && Math.abs(dx) > 70;
-    if (gapAhead || (dy < -58 && Math.abs(dx) < 150 && !lad)) {
-      c.vy = JAY_JUMP_VY;
-      c.feetY += c.vy * dt;
-      c.pose = 'jump';
-    } else {
-      c.pose = 'run';
-    }
-    c.x = Math.max(WORLD_MIN, Math.min(WORLD_MAX - 40, nx));
-    c.anim += dt * speed * 0.041; // pernas casadas com o chão
+  // Segue pelo chão p/ a retaguarda na velocidade real dele: se
+  // o ativo é mais rápido (Jay correndo, Palito atrás), o vão
+  // cresce — sem aceleração escondida p/ alcançar.
+  if (Math.abs(targetX - c.x) > 16) {
+    runToward(targetX);
     return;
   }
 
@@ -2144,7 +2074,6 @@ function updateCompanionFollow(s: Fase3State, dt: number, events: Fase3Event[]):
     Math.abs((cv.y ?? GROUND_Y) - c.feetY) < 3 && c.x >= cv.x && c.x <= cv.x + cv.w);
   c.pose = inCover ? 'aimCrouch' : 'aim';
   c.anim += dt * 8;
-  clampCompanionRear(s, c);
 }
 
 function updateTiroteio(s: Fase3State, input: Fase3Input, dt: number, events: Fase3Event[]): void {
@@ -2185,7 +2114,6 @@ function updateTiroteio(s: Fase3State, input: Fase3Input, dt: number, events: Fa
   // sentido do avanço (retaguarda é o lado oposto)
   if (s.heroVelX > 40) s.advanceDir = 1;
   else if (s.heroVelX < -40) s.advanceDir = -1;
-  sampleTrail(s);
   updateCompanionFollow(s, dt, events);
 
   // Limite de avanço é só o fim de cada trecho (checkpoint seguinte /
