@@ -225,8 +225,8 @@ const EN: Record<string, string> = {
     'Ruins alley: advance cover to cover',
   'Eles avançam e jogam granada: troque de cobertura!':
     'They advance and throw grenades: change cover!',
-  'Escada ↑ sobe · capanga no telhado: Palito sniper (X) ou pule atirando · siga pelo chão ou laje a laje':
-    'Ladder ↑ climbs · rooftop henchman: Palito sniper (X) or jump and shoot · street or roof to roof',
+  'Escada ↑ sobe · capanga no telhado desprotegido: diagonal da Jay (↑+direção) · protegido: Palito sniper (X) · siga pelo chão ou laje a laje':
+    'Ladder ↑ climbs · exposed rooftop henchman: Jay diagonal (↑+direction) · covered: Palito sniper (X) · street or roof to roof',
   'Trecho limpo. Avance →, com o Prata atrás':
     'Stretch clear. Advance →, Prata behind you',
   'Escada! Sobe, Jay — telhado a telhado!':

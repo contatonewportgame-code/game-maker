@@ -198,6 +198,7 @@ interface Bullet {
   companion?: boolean; // tiro automático de retaguarda: não gasta munição nem conta como acerto do jogador
   airShot?: boolean; // Jay atirou pulando: pode acertar capanga de telhado
   lowShot?: boolean; // Jay atirou ABAIXADA: é o tiro que acerta capanga abaixado
+  diagShot?: boolean; // Jay atirou na DIAGONAL p/ cima: acerta capanga desprotegido no telhado
   oy?: number; // y da origem do tiro (nível de quem atirou)
   vx?: number; vy?: number;
   ox?: number; // x da origem (a cobertura de quem atira não bloqueia)
@@ -248,7 +249,7 @@ export const FASE3_SEGMENTS: Fase3Segment[] = (() => {
     beco: 'Beco das ruínas: avance de cobertura em cobertura',
     granada: 'Eles avançam e jogam granada: troque de cobertura!',
     flanco: 'Segure a frente — quem segue atrás vigia a retaguarda',
-    telhado: 'Escada ↑ sobe · capanga no telhado: Palito sniper (X) ou pule atirando · siga pelo chão ou laje a laje',
+    telhado: 'Escada ↑ sobe · capanga no telhado desprotegido: diagonal da Jay (↑+direção) · protegido: Palito sniper (X) · siga pelo chão ou laje a laje',
     final: 'Último beco: segure a frente e olhe a retaguarda',
   };
   const out: Fase3Segment[] = [];
@@ -1390,15 +1391,17 @@ function jayShoot(s: Fase3State, events: Fase3Event[], p: Actor): void {
     manual: true, vx: vx * 950, vy: vy * 950,
     ox: p.x, oy: m.y, airShot: p.feetY < GROUND_Y - 30,
     lowShot: p.pose === 'crouchShoot',
+    diagShot: aim === 'diag',
   });
   syncAmmoHud(s, p);
 }
 
 // ── Jay estilo Metal Slug (só ela; o Palito segue no esquema antigo) ──
-// Regra da diagonal (previsível): ↑+direção a partir do PARADO planta
-// os pés e mira na diagonal; andando e apertando ↑, atira p/ cima
-// continuando a andar (Metal Slug). Soltar a direção na diagonal volta
-// a mirar p/ cima; soltar ↑ volta a andar. No ar não há diagonal:
+// Regra da diagonal (Cris, 2026-12-21): ↑+direção PRESSIONADOS
+// plantam os pés e miram na diagonal — inclusive correndo: basta
+// deixar os dois pressionados, como o rolamento (↓+direção), sem
+// janela de timing. Soltar ↑ volta a correr na direção; soltar a
+// direção e manter ↑ mira p/ cima parado. No ar não há diagonal:
 // ↑ atira p/ cima, ↓ p/ baixo, sem direção na horizontal.
 // Rolamento x atirar abaixado (Cris, 2026-12-19): andar agachada
 // NÃO existe — ↓+direção SEMPRE rola, em qualquer ordem de aperto,
@@ -1414,7 +1417,9 @@ function updateJayCombat(
   const grounded = p.feetY >= support - 0.5 && (p.vy ?? 0) >= 0;
   const trigger = !!k.c; // C é o único botão de tiro (Cris, 2026-12-21); Espaço é pulo
   updateReload(s, input, dt, events, p);
-  if (updateClimb(p, input, dt)) {
+  // ↑+direção é a diagonal plantada (Cris, 2026-12-21): perto da
+  // escada ela não rouba o comando p/ subir — escada é ↑ sozinho
+  if (!(k.up && dir !== 0 && !p.climbing) && updateClimb(p, input, dt)) {
     p.prevDir = dir; p.prevDown = k.down; p.prevSpace = k.space; p.prevUp = k.up; p.prevUp = k.up;
     s.triggerHeld = trigger;
     syncAmmoHud(s, p);
@@ -1547,16 +1552,15 @@ function updateJayCombat(
   p.crouchT = 0;
 
   // ── Em pé: andar atirando, mirar p/ cima, diagonal plantada ──
-  const wasMoving = (p.prevDir ?? 0) !== 0 && !p.diag;
-  if (k.up && dir !== 0 && !wasMoving) {
-    // diagonal a partir do parado: planta os pés, sem andar
+  if (k.up && dir !== 0) {
+    // diagonal com os dois pressionados: planta os pés, sem andar,
+    // mesmo vindo correndo (sem timing de aperto simultâneo)
     p.diag = true;
     p.face = dir as 1 | -1;
     p.aim = 'diag';
     p.pose = 'aimDiag';
   } else if (k.up) {
-    // ↑ andando: atira p/ cima continuando a andar (Metal Slug);
-    // ↑ parado: mira p/ cima plantada
+    // ↑ sozinho parado: mira p/ cima plantada
     p.diag = false;
     p.aim = 'up';
     if (dir !== 0) {
@@ -2790,16 +2794,19 @@ export function jayAimTarget(
   let blocked = false;
   for (const e of s.enemies) {
     if (e.phase === 'dead') continue;
-    // capanga de telhado não é alvo da Jay do chão (Cris,
-    // 2026-12-21): só sniper do Palito, Jay pulando ou na laje
-    if (e.roof && p.feetY >= GROUND_Y - 2) continue;
+    // capanga de telhado: do chão, a Jay só acerta na DIAGONAL e
+    // se ele estiver DESPROTEGIDO (Cris, 2026-12-21); reto não
+    // acerta lá em cima e protegido atrás da caixa d'água é só
+    // do sniper. Pulando ou na laje, acerta como antes.
+    if (e.roof && p.feetY >= GROUND_Y - 2 && aim !== 'diag') continue;
+    if (e.roof && aim === 'diag' && coverProtects(s, p.x, e, m.y)) continue;
     // capanga ABAIXADO sem proteção só é alvo do tiro ABAIXADO
     // da Jay (Cris, 2026-12-21): em pé/andando/diagonal a bala
     // passa por cima dele, então a retícula não marca; abaixada
     // ela marca, e pulando a geometria decide
     const jayLow = p.pose === 'crouchShoot' || p.pose === 'crouch';
     const jayAir = p.pose === 'jumpShoot' || p.pose === 'jumpUp' || p.pose === 'jumpDown' || p.pose === 'jump';
-    if (e.pose === 'crouch' && !jayLow && !jayAir) continue;
+    if (e.pose === 'crouch' && !jayLow && !jayAir && !(aim === 'diag' && e.roof)) continue;
     if (e.pose === 'crouch' && coverProtects(s, p.x, e, m.y)) continue;
     const top = e.feetY - (e.pose === 'crouch' ? 88 : e.pose === 'aim' ? 118 : 112);
     const t = segRectT(m.x, m.y, ex, ey, e.x - 26, top, 52, e.feetY - top);
@@ -2826,6 +2833,10 @@ export function jayAimTarget(
   }
   for (const pl of FASE3_PLATFORMS) {
     if (m.y < pl.y) continue; // mesma regra da bala: laje só bloqueia de baixo
+    // diagonal p/ capanga desprotegido NA laje: a borda dela não
+    // esconde o corpo exposto acima dela
+    if (aim === 'diag' && bestEnemy?.roof
+      && Math.abs(bestEnemy.feetY - pl.y) < 3) continue;
     const t = segRectT(m.x, m.y, ex, ey, pl.x, pl.y, pl.w, 14);
     if (t !== null && t < bestT) { bestT = t; bestEnemy = null; blocked = true; }
   }
@@ -2874,16 +2885,15 @@ function updateBullets(s: Fase3State, dt: number, events: Fase3Event[]): void {
       let hitCover = false;
       for (const e of s.enemies) {
         if (e.phase === 'dead') continue;
-        // Capanga na parte alta das casas SÓ é atingido pelo
-        // sniper do Palito (Cris, 2026-12-21): a Jay do chão não
-        // acerta a cabeça dele lá em cima, mesmo fora da
-        // proteção, reto ou diagonal. Exceção dele: Jay pulando
-        // e atirando pode acertar (difícil, mas possível); Jay na
-        // laje, no mesmo nível, acerta normal.
-        // vale o nível no DISPARO (ela pode pousar antes da bala
-        // chegar): do chão não acerta, pulando acerta, da laje idem
+        // Capanga na parte alta das casas (Cris, 2026-12-21):
+        // tiro RETO da Jay do chão não acerta lá em cima e o
+        // protegido atrás da caixa d'água é só do sniper do
+        // Palito; mas a DIAGONAL dela acerta o DESPROTEGIDO na
+        // laje — se não tá protegido, o tiro pega. Jay pulando
+        // ou na laje acerta como antes. Vale o nível no DISPARO.
         if (b.from === 'jay' && e.roof && !b.airShot
-          && (b.oy ?? GROUND_Y) > e.feetY + 40) continue;
+          && (b.oy ?? GROUND_Y) > e.feetY + 40
+          && !(b.diagShot && !coverProtects(s, b.ox ?? b.x, e, b.oy ?? b.y))) continue;
         // Agachado atrás da cobertura está protegido da bala da
         // JAY (mesma regra do tiro inimigo, inclusive cobertura
         // baixa). O rifle do PALITO atravessa cobertura (Cris,
@@ -2902,7 +2912,7 @@ function updateBullets(s: Fase3State, dt: number, events: Fase3Event[]): void {
         // geometria decide), o sniper do Palito e o companheiro
         // automático matando o flanqueador atrás.
         if (b.from === 'jay' && !b.companion && e.pose === 'crouch'
-          && !b.lowShot && !b.airShot) continue;
+          && !b.lowShot && !b.airShot && !(b.diagShot && e.roof)) continue;
         const top = e.feetY - (e.pose === 'crouch' ? 88 : e.pose === 'aim' ? 118 : 112);
         const t = segRectT(b.x, b.y, nx, ny, e.x - 26, top, 52, e.feetY - top);
         if (t !== null && t < bestT) { bestT = t; bestEnemy = e; hitCover = false; }
@@ -2945,6 +2955,15 @@ function updateBullets(s: Fase3State, dt: number, events: Fase3Event[]): void {
       for (const pl of FASE3_PLATFORMS) {
         if (b.from === 'palito') break;
         if (b.y < pl.y) continue;
+        // diagonal da Jay p/ desprotegido na laje: a trajetória
+        // cruza o plano da laje antes do corpo exposto acima
+        // dela — a borda não pode consumir esse tiro
+        if (b.diagShot && s.enemies.some((e) => e.phase !== 'dead' && e.roof
+          && Math.abs(e.feetY - pl.y) < 3
+          && !coverProtects(s, b.ox ?? b.x, e, b.oy ?? b.y)
+          && segRectT(b.x, b.y, b.x + (b.vx ?? 0) * 4, b.y + (b.vy ?? 0) * 4,
+            e.x - 26, e.feetY - (e.pose === 'crouch' ? 88 : 118), 52,
+            e.pose === 'crouch' ? 88 : 118) !== null)) continue;
         const t = segRectT(b.x, b.y, nx, ny, pl.x, pl.y, pl.w, 14);
         if (t !== null && t < bestT) { bestT = t; bestEnemy = null; hitCover = true; }
       }
