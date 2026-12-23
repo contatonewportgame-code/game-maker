@@ -2535,6 +2535,7 @@ export default function Game() {
         case 'crateHit': playBoxHit(0.45); break; // caixote do ferro-velho rachou/pousou
         case 'crateBreak': playBoxHit(0.85); break; // caixote quebrou (madeira)
         case 'carHit': playCarHit(0.5); break; // faísca na carcaça (indestrutível)
+        case 'tireBreak': playTireHit(0.7 * (sfxCategoryVolumesRef.current['tire'] ?? 1)); break; // pilha de pneus desmontou (Fase 1)
         case 'death': stopBeat(); playDeath(); break;
         case 'finish': stopBeat(); break;
       }
@@ -7901,7 +7902,8 @@ export default function Game() {
       } else if (gs.gamePhase === 'fase3') {
         // ── Fase 3 (cap. 5) — estado/update próprios em fase3.ts ──
         const f3 = fase3Ref.current;
-        if (f3 && escJustPressed.current && f3.act !== 'intro' && f3.act !== 'fim') {
+        if (f3 && escJustPressed.current && f3.act !== 'intro' && f3.act !== 'fim'
+          && f3.act !== 'gameover' && f3.act !== 'respawn') {
           // ESC = pausa igual à Fase 1 (Cris, 2026-12-22): congela
           // a Fase 3 onde está, menu de pausa por cima; ESC de novo
           // ou CONTINUAR retoma exatamente daqui. Nas caixas de
@@ -8506,6 +8508,8 @@ export default function Game() {
           coverBloco: coverBlocoImgRef.current,
           coverCaixa: coverCaixaImgRef.current,
           carroFase1: carroAbandonadoFase1ImgRef.current,
+          pneuFase1: standingTireImgRef.current,
+          pneuRolando: rollingTireImgRef.current,
         });
       } else if (gs.gamePhase === 'training') {
         // ── Render da Sala de Treino ────────────────────────────────────────

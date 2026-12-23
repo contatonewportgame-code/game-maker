@@ -97,13 +97,14 @@ export type Fase3Act =
   | 'dente'         // cena automática: o Prata mata o Dente (único tiro dele)
   | 'fuga'          // silêncio + corrida para o beco
   | 'fim'           // cartão de fim de fase
-  | 'gameover';
+  | 'respawn'       // caiu mas restam vidas: volta ao checkpoint, SEM tela
+  | 'gameover';     // só quando as 4 vidas acabam (Cris, 2026-12-23)
 
 export type Fase3Event =
   | 'shot' | 'enemyShot' | 'jayShot' | 'hit' | 'playerHit' | 'knife' | 'grenade'
   | 'explosion' | 'estalo' | 'silence' | 'reload' | 'empty' | 'swap' | 'ammo'
   | 'knifeThrow' | 'knifeHit' | 'knifePickup' | 'shotgunShot' | 'shotgunPickup'
-  | 'smgShot' | 'smgPickup' | 'crateHit' | 'crateBreak' | 'carHit'
+  | 'smgShot' | 'smgPickup' | 'crateHit' | 'crateBreak' | 'carHit' | 'tireBreak'
   | 'death' | 'finish';
 
 export interface Fase3Input {
@@ -286,15 +287,17 @@ interface Bullet {
   smgIndex?: number;      // bala 0..5 da rajada dela (3+ atravessa o 1º corpo)
   smgPierceFx?: boolean;  // poeira do atravessar já mostrada
   crateId?: number;       // tiro inimigo que erra e bate neste caixa do ferro-velho
+  tireId?: number;        // idem, na pilha de pneus da Fase 1 (desmonta)
 }
 
 interface Particle { x: number; y: number; vx: number; vy: number; life: number; color: string; size: number }
 
 interface Cover {
   x: number; w: number; h: number;
-  kind: 'pneus' | 'mureta' | 'muretaLarga' | 'bloco' | 'caixa' | 'caixaMadeira' | 'carro';
+  kind: 'pneus' | 'mureta' | 'muretaLarga' | 'bloco' | 'caixa' | 'caixaMadeira' | 'carro' | 'pneuFerro';
   y?: number; // nível dos pés da cobertura (telhado); padrão = chão
   crateId?: number;  // caixa de madeira destrutível do ferro-velho (trecho 9)
+  tireId?: number;   // pilha de pneus da Fase 1 (trecho 9, desmonta no tiro)
   cracked?: boolean; // caixa já rachada (1 tiro de pistola p/ quebrar)
 }
 // Caixa de madeira destrutível do ferro-velho (trecho 9): é A MESMA
@@ -308,6 +311,17 @@ interface Cover {
 export interface Fase3Crate {
   id: number; x: number; y: number; // y = base (pés) do caixa
   hp: number; vy: number; falling: boolean;
+}
+// Pilha de pneus DA FASE 1 (tireHideout 90×113 do editor, Cris
+// 2026-12-23): esconderijo sólido no ferro-velho; tiro de qualquer
+// lado DESMONTA a pilha igual ao drone na Fase 1 — 4 pneus soltos
+// voam/rolam/quicam e assentam (spawnRollingTiresFromHideout de lá,
+// unidades de quadro convertidas p/ segundos aqui).
+export interface Fase3TireStack { id: number; x: number; alive: boolean }
+export interface Fase3FlyingTire {
+  x: number; y: number; vx: number; vy: number; // px/quadro, como na Fase 1
+  radius: number; angle: number; angularVel: number;
+  bounces: number; life: number; // vida em quadros, como na Fase 1
 }
 export interface Fase3Platform { x: number; w: number; y: number; seg: number }
 export interface Fase3Ladder { x: number; topY: number; seg: number }
@@ -324,7 +338,7 @@ export interface Fase3Segment {
 // deslocado p/ o fim do mundo maior; a arena do Dente é no chão.
 const SEG6_BASE = 6500;
 const SEG_LEN = 1400;
-const FINAL_OFF = 26000; // deslocamento do último beco (8400 → 34400, +800 da ponte dobrada)
+const FINAL_OFF = 26000; // deslocamento do último beco (+800 da ponte dobrada)
 // Pilar de escombro do Dente ainda mais p/ a direita (Cris,
 // 2026-12-22: 'a pilastra pode ser ainda mais pra direita'): 8085 →
 // 8165. Ele sai de trás dela, dá uns 3 passos e já fala as frases
@@ -371,7 +385,14 @@ export const SNIPER_AIM_Y = GROUND_Y - 346;  // pés deitado mirando (cabeça a 
 export const SNIPER_HIDE_Y = GROUND_Y - 264; // pés ajoelhado escondido (cabeça abaixo da tampa)
 export const FASE3_SEGMENTS: Fase3Segment[] = (() => {
   const types: Record<number, Fase3SegType> = {
-    6: 'beco', 7: 'telhado', 8: 'granada', 9: 'ferrovelho', 10: 'flanco',
+    // trecho 10 SUBSTITUÍDO pela segunda metade do ferro-velho
+    // estendido (Cris, 2026-12-23: 'eu pedi pra aumentar a parte
+    // das caixas e tal mas nao falei pra aumentar a fase. ela
+    // deve continuar do mesmo tamanho. voce so vai substituir o
+    // que tinha pela frente por essa parte estendida') — o
+    // flanco que vinha ali sai, o mundo NÃO cresce e nada depois
+    // desloca: ponte/checkpoint/duelo nas posições aprovadas.
+    6: 'beco', 7: 'telhado', 8: 'granada', 9: 'ferrovelho', 10: 'ferrovelho',
     11: 'telhado', 12: 'granada', 13: 'ponte', 14: 'beco', 15: 'telhado',
     16: 'flanco', 17: 'telhado', 18: 'beco', 19: 'telhado', 20: 'granada',
     21: 'telhado', 22: 'beco', 23: 'beco', 24: 'final',
@@ -390,8 +411,11 @@ export const FASE3_SEGMENTS: Fase3Segment[] = (() => {
     const type = types[seg];
     out.push({
       seg,
-      // trecho 13 mais longo (ponte dobrada): 14–24 deslocados +800
-      base: seg === 24 ? 32500 : SEG6_BASE + (seg - 6) * SEG_LEN + (seg >= 14 ? 800 : 0),
+      // bases aprovadas: só o trecho 13 mais longo (ponte
+      // dobrada) desloca 14–24 em +800. O ferro-velho estendido
+      // ocupa 9+10 sem empurrar nada.
+      base: seg === 24 ? 32500 : SEG6_BASE + (seg - 6) * SEG_LEN
+        + (seg >= 14 ? 800 : 0),
       type,
       variant: (seg * 7) % 4,
       objetivo: seg === 13
@@ -489,7 +513,14 @@ export const FASE3_LADDERS: Fase3Ladder[] = (() => {
 // aprovado intacto.
 export const SCRAP_SEG = 9;
 export const SCRAP_X0 = SEG6_BASE + (SCRAP_SEG - 6) * SEG_LEN; // 10700
-export const SCRAP_X1 = SCRAP_X0 + SEG_LEN;                     // 12100
+// Arena 2x (Cris, 2026-12-23: 'pode aumentar essa arena 2x para
+// ter mais caixote e acrescente os pneus tambem' + correção:
+// 'nao falei pra aumentar a fase. ela deve continuar do mesmo
+// tamanho. voce so vai substituir o que tinha pela frente por
+// essa parte estendida'): 2800px ocupando os trechos 9+10, o
+// flanco do 10 substituído, mundo do mesmo tamanho.
+export const SCRAP_LEN = SEG_LEN * 2;
+export const SCRAP_X1 = SCRAP_X0 + SCRAP_LEN;                 // 13500
 export const CRATE_W = 65; // box da Fase 1 (editor: w:65 h:55)
 export const CRATE_H = 55;
 // carro da Fase 1: sprite 474×474 com a base em GY-283 e rotação
@@ -505,7 +536,21 @@ export const SCRAP_STACKS: Array<[number, number]> = [
   [985, 3],             // ilha 3: coluna de 3 (escopeta atrás) — só no tiro
   [1115, 1], [1180, 2], // ilha 4: escada de caixas (pistola no vão)
   [1300, 1], [1365, 1], // ilha 5: caixas baixas (submetralhadora em cima)
+  // segunda metade da arena 2x: variação, não cópia da primeira
+  [1700, 1], [1765, 2], // escada de caixas (submetralhadora no vão)
+  [2320, 3],            // segunda coluna de 3 (pistola atrás) — só no tiro
+  [2520, 1], [2585, 2], // escada final antes da última pilha de pneus
 ];
+// Pilhas de pneus DA FASE 1 (tireHideout 90×113, topo a 104px):
+// esconderijo sólido — abaixado atrás protegido, em pé exposto;
+// tiro de qualquer lado desmonta (4 pneus soltos, como o drone).
+export const TIRE_W = 90;
+export const TIRE_H = 113; // desenho; topo sólido a 104 (y = GY-104 no editor)
+export const TIRE_TOP = 104;
+export const SCRAP_TIRES: number[] = [1450, 1980, 2070, 2690];
+function makeTires(): Fase3TireStack[] {
+  return SCRAP_TIRES.map((lx, i) => ({ id: i, x: SCRAP_X0 + lx, alive: true }));
+}
 function makeCrates(): Fase3Crate[] {
   const out: Fase3Crate[] = [];
   let id = 0;
@@ -569,6 +614,7 @@ function generatedCovers(): Cover[] {
   const out: Cover[] = [];
   for (const d of FASE3_SEGMENTS) {
     if (d.seg === 24) continue;
+    if (d.seg === SCRAP_SEG + 1) continue; // 2ª metade da arena: sem escombro genérico
     if (d.seg === SCRAP_SEG) {
       // ferro-velho: o carro da Fase 1 como cobertura indestrutível
       // (faísca) em dois retângulos — corpo (capô/portas/porta-malas,
@@ -625,7 +671,7 @@ function generatedCovers(): Cover[] {
 }
 
 const WORLD_MIN = 90;
-const WORLD_MAX = 34400; // mundo 4x + ponte dobrada: 8400 → 34400px
+const WORLD_MAX = 34400; // mundo 4x + ponte dobrada (ferro-velho ocupa 9+10)
 const ROOF_Y = GROUND_Y - 148;
 // Prédios desmoronados dos atiradores de telhado dos trechos 2, 3 e 5:
 // laje desenhada de bx-6 a bx+236, capanga nasce em bx+100 SEM
@@ -649,6 +695,10 @@ export interface Fase3State {
   capanga: Actor;
   enemies: Enemy[];
   crates: Fase3Crate[]; // caixas destrutíveis do ferro-velho (trecho 9)
+  tires: Fase3TireStack[]; // pilhas de pneus da Fase 1 no ferro-velho
+  flyingTires: Fase3FlyingTire[]; // pneus soltos da pilha desmontada
+  gameOverSel: number; // 0 reiniciar a fase · 1 menu principal
+  goPrevUp: boolean; goPrevDown: boolean; // bordas da navegação do painel
   bullets: Bullet[];
   particles: Particle[];
   hp: number;
@@ -971,7 +1021,7 @@ export function createFase3State(skipIntro = false): Fase3State {
     camera: { x: 150 }, shake: 0,
     prata: actor('prata', 565), jay: actor('jay', 445), palito: actor('palito', 280),
     dente: actor('dente', 980), capanga: { ...actor('capanga', 905), weapon: 0 as const },
-    enemies: [], crates: makeCrates(), bullets: [], particles: [],
+    enemies: [], crates: makeCrates(), tires: makeTires(), flyingTires: [], gameOverSel: 0, goPrevUp: false, goPrevDown: false, bullets: [], particles: [],
     hp: HERO_MAX_HP, activeHero: 'jay', mag: 12, reserve: 24, reloading: 0, shotCooldown: 0,
     shotsFired: 0, tiroteioT: 0,
     grenades: [], grenadeTimer: 10,
@@ -1240,7 +1290,7 @@ function spawnGenerated(s: Fase3State, seg: number): void {
     return;
   }
   if (seg === SCRAP_SEG) {
-    // ferro-velho: 5 capangas, um por ilha, nos vãos entre elas
+    // ferro-velho: 10 capangas (arena 2x), um por ilha, nos vãos
     // usando carro/caixas de cobertura sólida (agacha atrás
     // protegido, em pé exposto; pistola recua, escopeta atira logo,
     // submetralhadora se esconde). Sem laje: nenhum deixa arma
@@ -1250,7 +1300,13 @@ function spawnGenerated(s: Fase3State, seg: number): void {
       [838, 2, GROUND_Y],        // vão entre a escada e a coluna
       [1082, 0, GROUND_Y],       // atrás da coluna de 3
       [1272, 1, GROUND_Y],       // vão atrás da segunda escada
-      [1397, 2, GROUND_Y - 55],  // em cima da caixa baixa do fim
+      [1397, 2, GROUND_Y - 55],  // em cima da caixa baixa
+      // segunda metade (arena 2x): pneus e ilhas novas
+      [1585, 1, GROUND_Y],       // atrás da pilha de pneus
+      [1905, 2, GROUND_Y],       // vão depois da escada de caixas
+      [2225, 0, GROUND_Y],       // depois das duas pilhas de pneus
+      [2445, 1, GROUND_Y],       // atrás da segunda coluna de 3
+      [2765, 2, GROUND_Y],       // fechando a arena, depois dos pneus
     ];
     s.enemies = spots.map(([lx, weapon, feetY], i) => {
       const e = makeEnemy(seg * 10 + i, B + lx, 2, false, 'static', B + lx, feetY);
@@ -1334,6 +1390,7 @@ function setupTrecho(s: Fase3State, seg: Seg): void {
   s.mag = s.jay.mag; s.reserve = s.jay.reserve;
   s.reloading = 0; s.shotCooldown = 0; s.grenades = [];
   s.crates = makeCrates(); // respawn/início: pilhas do ferro-velho restauradas
+  s.tires = makeTires(); s.flyingTires = []; // pneus restaurados idem
   s.bullets = []; // respawn/início limpo: nenhuma bala do trecho anterior sobrevive
   s.grenadeTimer = seg === 1 ? 10 : 4.5;
   s.invuln = 1;
@@ -1630,37 +1687,38 @@ export function updateFase3(
       if (input.confirm) return { action: 'menu', events };
       if (input.reload) return { action: 'restart', events };
       break;
-    case 'gameover':
-      if (input.confirm || input.reload) {
-        if (s.lives <= 0) {
-          // vidas do grupo zeraram (Cris, 2026-12-23): game over
-          // da fase — recomeça do início, tudo restaurado, 4 vidas
-          Object.assign(s, createFase3State(true));
-        } else if (s.checkpoint === 'dente-falha') {
-          // errou a barra: o Dente matou o Prata, 1 vida consumida
-          // e volta ao checkpoint do DUELO (Cris, 2026-12-23) —
-          // cena rearmada do início, trio nas marcas naturais
-          s.denteScene = null;
-          s.prata.hitFrame = undefined; s.dente.shootFrame = undefined;
-          s.jay.hp = HERO_MAX_HP; s.palito.hp = HERO_MAX_HP; s.hp = HERO_MAX_HP;
-          s.jay.x = 7760 + FINAL_OFF; s.jay.pose = 'aimCrouch'; s.jay.face = 1;
-          s.prata.x = 7580 + FINAL_OFF; s.prata.pose = 'crouch'; s.prata.face = 1;
-          s.palito.x = 7360 + FINAL_OFF; s.palito.pose = 'prone'; s.palito.face = 1;
-          s.camera.x = 7250 + FINAL_OFF;
-          setupDente(s);
-        } else if (s.checkpoint === 'dente') {
-          s.jay.hp = HERO_MAX_HP; s.palito.hp = HERO_MAX_HP; s.hp = HERO_MAX_HP;
-          setupDente(s); // cena automática de novo, do início
-        } else {
-          // respawn no último checkpoint alcançado (início ou
-          // meio/trecho 13), trio junto, estado de respawn normal
-          setupTrecho(s, s.respawnPoint === 'meio' ? SNIPER_SEG : 1);
+    case 'respawn':
+      // restam vidas: SEM tela de game over — a queda fica visível
+      // um instante e o trio volta ao checkpoint mais próximo
+      if (s.actT >= 0.95) respawnAtCheckpoint(s);
+      break;
+    case 'gameover': {
+      // só com as 4 vidas acabadas: painel como o da Fase 1, com
+      // REINICIAR A FASE / MENU PRINCIPAL (↑↓ + Enter/Espaço,
+      // controle pelos mesmos sinais, clique/toque nos botões)
+      const up = !!input.keys.up, down = !!input.keys.down;
+      if (up && !s.goPrevUp) s.gameOverSel = (s.gameOverSel + 1) % 2;
+      if (down && !s.goPrevDown) s.gameOverSel = (s.gameOverSel + 1) % 2;
+      s.goPrevUp = up; s.goPrevDown = down;
+      if (input.click) {
+        const btns = gameOverButtons();
+        const hit = btns.findIndex((b) => input.click!.x >= b.x
+          && input.click!.x <= b.x + b.w
+          && input.click!.y >= b.y && input.click!.y <= b.y + b.h);
+        if (hit >= 0) {
+          return { action: hit === 0 ? 'restart' : 'menu', events };
         }
       }
+      if (input.reload) return { action: 'restart', events };
+      if (input.confirm) {
+        return { action: s.gameOverSel === 0 ? 'restart' : 'menu', events };
+      }
       break;
+    }
   }
 
   updateCrates(s, dt, events);
+  updateFlyingTires3(s, dt);
   updateBullets(s, dt, events);
   // partículas
   for (const p of s.particles) {
@@ -1749,16 +1807,79 @@ function updateIntro(s: Fase3State, input: Fase3Input): void {
 
 export function activeCovers(s: Fase3State): Cover[] {
   // coberturas fixas + caixas vivos do ferro-velho (cada caixa é
-  // um retângulo 65×66 na sua altura da pilha; quebrou, some daqui e
-  // a cobertura dele deixa de existir p/ bala, mira e proteção)
-  if (!s.crates.length) return FASE3_COVERS;
+  // um retângulo 65×55 na sua altura da pilha; quebrou, some daqui e
+  // a cobertura dele deixa de existir p/ bala, mira e proteção) +
+  // pilhas de pneus da Fase 1 vivas (90×104 de topo sólido)
   return [
     ...FASE3_COVERS,
     ...s.crates.filter((c) => c.hp > 0).map((c) => ({
       x: c.x, w: CRATE_W, h: CRATE_H, kind: 'caixaMadeira' as const,
       y: c.y, crateId: c.id, cracked: c.hp <= 1,
     })),
+    ...s.tires.filter((t) => t.alive).map((t) => ({
+      x: t.x, w: TIRE_W, h: TIRE_TOP, kind: 'pneuFerro' as const,
+      y: GROUND_Y, tireId: t.id,
+    })),
   ];
+}
+
+// Desmonta a pilha de pneus EXATAMENTE como o drone na Fase 1
+// (spawnRollingTiresFromHideout, physics.ts): 4 pneus soltos com
+// raio/velocidades/rotação/vida de lá, direção enviesada p/ o lado
+// do tiro. Um tiro de qualquer arma/lado desmonta, como lá.
+function breakTireStack(
+  s: Fase3State, stack: Fase3TireStack, bulletDir: number,
+  events: Fase3Event[],
+): void {
+  if (!stack.alive) return;
+  stack.alive = false;
+  const radius = Math.max(32, Math.min(50, TIRE_W * 0.52));
+  const cx = stack.x + TIRE_W / 2;
+  const cy = Math.min(GROUND_Y - radius - 6, (GROUND_Y - TIRE_TOP) + TIRE_H * 0.68);
+  for (let i = 0; i < 4; i++) {
+    const side = i % 2 === 0 ? 1 : -1;
+    const dir = rng(s) < 0.55 ? (bulletDir >= 0 ? 1 : -1) : side;
+    const speed = 4.2 + rng(s) * 5.6;
+    const vx = dir * speed + (rng(s) - 0.5) * 2.4;
+    s.flyingTires.push({
+      x: cx + (i - 1.5) * radius * 0.42,
+      y: cy - i * 5,
+      vx,
+      vy: -(3.2 + rng(s) * 6.2),
+      radius,
+      angle: rng(s) * Math.PI * 2,
+      angularVel: (vx / radius) * (0.9 + rng(s) * 0.45),
+      bounces: 0,
+      life: 360 + rng(s) * 140,
+    });
+  }
+  dust(s, cx, GROUND_Y - 30, 6, '#3a3a3a');
+  events.push('tireBreak');
+}
+// updateFlyingTires da Fase 1, mesmas constantes (unidades de
+// quadro a 60fps; dt em segundos vira quadros aqui).
+function updateFlyingTires3(s: Fase3State, dt: number): void {
+  const frames = dt * 60;
+  for (let i = s.flyingTires.length - 1; i >= 0; i--) {
+    const t = s.flyingTires[i];
+    t.life -= frames;
+    t.vy = Math.min(t.vy + 0.55 * frames, 22);
+    t.x += t.vx * frames;
+    t.y += t.vy * frames;
+    t.angle += t.angularVel * frames;
+    if (t.y + t.radius >= GROUND_Y) {
+      t.y = GROUND_Y - t.radius;
+      t.vy = -Math.abs(t.vy) * 0.50;
+      t.vx *= Math.pow(0.84, frames);
+      t.angularVel = t.vx * 0.05;
+      t.bounces++;
+      if (Math.abs(t.vy) < 0.8) t.vy = 0;
+    } else {
+      t.angularVel *= Math.pow(0.97, frames);
+    }
+    const settled = t.bounces >= 7 && Math.abs(t.vy) < 1.0 && Math.abs(t.vx) < 0.5;
+    if (settled || t.life <= 0) s.flyingTires.splice(i, 1);
+  }
 }
 
 // Altura total da pilha de caixas na coluna de x (0 fora dela)
@@ -1851,6 +1972,13 @@ export function coverProtects(
     }
     for (const sol of scrapSolids(s)) {
       const topH = GROUND_Y - sol.top;
+      // UM caixote só (55px) NÃO esconde o rosto de quem abaixa
+      // atrás dele (Cris, 2026-12-23: 'se restar um caixote só,
+      // mesmo o inimigo abaixado meu tiro deve pegar nele porque
+      // o rosto dele fica exposto') — vale dos dois lados.
+      // Pilha de 2 (110), pneus (104) e carro (78/116) protegem
+      // abaixado como aprovado.
+      if (sol.kind === 'caixa' && topH <= CRATE_H + 1) continue;
       if (topH < (low ? 50 : 100)) continue;
       const behindLeft = who.x < sol.x0 && sol.x0 - who.x <= 78 && fromX > sol.x1;
       const behindRight = who.x > sol.x1 && who.x - sol.x1 <= 78 && fromX < sol.x0;
@@ -1865,6 +1993,10 @@ export function coverProtects(
   // baixo p/ cima bate na mureta/bloco da laje)
   return activeCovers(s).some((c) => {
     const baseY = c.y ?? GROUND_Y;
+    // um caixote só: rosto exposto, não protege (ver acima)
+    if (c.kind === 'caixaMadeira' && crateStackTop(s, c.x + CRATE_W / 2) <= CRATE_H) {
+      return false;
+    }
     return Math.abs(baseY - who.feetY) < 3
       && who.x >= c.x && who.x <= c.x + c.w
       && (fromX < c.x || fromX > c.x + c.w || fromY > baseY - c.h);
@@ -1875,15 +2007,29 @@ export function coverProtects(
 // por dentro (Cris, 2026-12-23, reprovando a v1 atravessável).
 // Retângulos das caixas vivas + corpo/cabine do carro (hitboxes da
 // plataforma sprite da Fase 1: corpo topo ~78px, cabine ~116px).
-interface ScrapSolid { x0: number; x1: number; top: number; bottom: number }
+interface ScrapSolid {
+  x0: number; x1: number; top: number; bottom: number;
+  kind: 'caixa' | 'carro' | 'pneu';
+  crateId?: number; tireId?: number;
+}
 function scrapSolids(s: Fase3State): ScrapSolid[] {
   const out: ScrapSolid[] = [];
   for (const c of s.crates) {
     if (c.hp <= 0) continue;
-    out.push({ x0: c.x, x1: c.x + CRATE_W, top: c.y - CRATE_H, bottom: c.y });
+    out.push({
+      x0: c.x, x1: c.x + CRATE_W, top: c.y - CRATE_H, bottom: c.y,
+      kind: 'caixa', crateId: c.id,
+    });
   }
-  out.push({ x0: SCRAP_CAR_X + 45, x1: SCRAP_CAR_X + 454, top: GROUND_Y - 78, bottom: GROUND_Y });
-  out.push({ x0: SCRAP_CAR_X + 151, x1: SCRAP_CAR_X + 401, top: GROUND_Y - 116, bottom: GROUND_Y - 78 });
+  for (const t of s.tires) {
+    if (!t.alive) continue;
+    out.push({
+      x0: t.x, x1: t.x + TIRE_W, top: GROUND_Y - TIRE_TOP, bottom: GROUND_Y,
+      kind: 'pneu', tireId: t.id,
+    });
+  }
+  out.push({ x0: SCRAP_CAR_X + 45, x1: SCRAP_CAR_X + 454, top: GROUND_Y - 78, bottom: GROUND_Y, kind: 'carro' });
+  out.push({ x0: SCRAP_CAR_X + 151, x1: SCRAP_CAR_X + 401, top: GROUND_Y - 116, bottom: GROUND_Y - 78, kind: 'carro' });
   return out;
 }
 // Superfície do carro p/ pisar (perfil das hitboxes da Fase 1):
@@ -1906,6 +2052,13 @@ function scrapSurfaceY(s: Fase3State, x: number): number | null {
     if (c.hp <= 0) continue;
     if (x >= c.x - 4 && x <= c.x + CRATE_W + 4) {
       const top = c.y - CRATE_H;
+      if (best === null || top < best) best = top;
+    }
+  }
+  for (const t of s.tires) {
+    if (!t.alive) continue;
+    if (x >= t.x - 4 && x <= t.x + TIRE_W + 4) {
+      const top = GROUND_Y - TIRE_TOP;
       if (best === null || top < best) best = top;
     }
   }
@@ -1959,8 +2112,12 @@ function resolveScrapSolid(
       // degrau só vindo do apoio (andando), nunca caindo ao lado da
       // parede no ápice do pulo — senão a coluna de 3 vira escada
       const prevSurf = scrapSurfaceY(s, prevX);
+      // apoio anterior é a superfície NO NÍVEL dos pés — a caixa
+      // vizinha ao lado (topo 55px acima do chão) não é apoio de
+      // quem está no chão encostado nela, senão o degrau some
       const prevSupport = Math.min(supportY(s, prevX, prevFeetY),
-        prevSurf ?? Infinity);
+        prevSurf !== null && Math.abs(prevSurf - prevFeetY) <= 12
+          ? prevSurf : Infinity);
       const groundedStep = (a.vy ?? 0) >= 0 && (a.vy ?? 0) <= 60
         && a.pose !== 'jump' && a.pose !== 'jumpShoot'
         && a.pose !== 'jumpUp' && a.pose !== 'jumpDown'
@@ -1973,6 +2130,11 @@ function resolveScrapSolid(
       const canStep = groundedStep && surf !== null && surfStep > 0 && (
         // degrau de caixa: a superfície real é o topo deste sólido
         (surfStep <= 58 && Math.abs(surf - sol.top) <= 3)
+        // pilha de pneus: sobe andando p/ cima dela (104px, como
+        // pousar nela na Fase 1) — ninguém fica preso atrás dela,
+        // Palito/Prata/automático inclusive; por dentro, nunca
+        || (sol.kind === 'pneu' && surfStep <= TIRE_TOP + 4
+          && Math.abs(surf - sol.top) <= 3)
         // capô/porta-malas do carro: degrau de 78px, como na Fase 1
         || (surfStep <= 82 && Math.abs(surf - (GROUND_Y - 78)) <= 3
           && Math.abs(sol.top - (GROUND_Y - 78)) <= 3)
@@ -2015,6 +2177,14 @@ function supportY(s: Fase3State, x: number, feetY: number): number {
     if (c.hp <= 0) continue;
     const top = c.y - CRATE_H;
     if (x + 20 >= c.x - 4 && x - 20 <= c.x + CRATE_W + 4
+      && top >= feetY - 2 && top < best) {
+      best = top;
+    }
+  }
+  for (const t of s.tires) {
+    if (!t.alive) continue;
+    const top = GROUND_Y - TIRE_TOP;
+    if (x + 20 >= t.x - 4 && x - 20 <= t.x + TIRE_W + 4
       && top >= feetY - 2 && top < best) {
       best = top;
     }
@@ -2075,11 +2245,54 @@ function updateClimb(p: Actor, input: Fase3Input, dt: number): boolean {
 // companheiro inativo não é alvo (tiro inimigo e granada miram o
 // ativo) e não morre seguindo atrás fora de tela.
 function heroHp(a: Actor): number { return a.hp ?? HERO_MAX_HP; }
+// Morte no grupo (Cris, 2026-12-23): 'a tela de game over deve
+// ser como no da primeira fase mas mudando para algo que foram
+// mortos e com opção de reiniciar a fase ou voltar pro menu
+// principal. mas atenção que isso é so se acabar todas as vidas
+// pois se morrerem e ainda tiverem vidas, devem voltar pro cp
+// mais proximo'. Quem chama já consumiu exatamente 1 vida.
+function onGroupDeath(s: Fase3State): void {
+  if (s.lives > 0) {
+    setAct(s, 'respawn'); // breve queda visível e volta ao checkpoint
+  } else {
+    s.gameOverSel = 0;
+    s.goPrevUp = false; s.goPrevDown = false;
+    setAct(s, 'gameover');
+  }
+}
+function respawnAtCheckpoint(s: Fase3State): void {
+  if (s.checkpoint === 'dente-falha') {
+    s.denteScene = null;
+    s.prata.hitFrame = undefined; s.dente.shootFrame = undefined;
+    s.jay.hp = HERO_MAX_HP; s.palito.hp = HERO_MAX_HP; s.hp = HERO_MAX_HP;
+    s.jay.x = 7760 + FINAL_OFF; s.jay.pose = 'aimCrouch'; s.jay.face = 1;
+    s.prata.x = 7580 + FINAL_OFF; s.prata.pose = 'crouch'; s.prata.face = 1;
+    s.palito.x = 7360 + FINAL_OFF; s.palito.pose = 'prone'; s.palito.face = 1;
+    for (const a of [s.jay, s.prata, s.palito]) a.feetY = GROUND_Y;
+    s.camera.x = 7250 + FINAL_OFF;
+    setupDente(s);
+  } else if (s.checkpoint === 'dente') {
+    s.jay.hp = HERO_MAX_HP; s.palito.hp = HERO_MAX_HP; s.hp = HERO_MAX_HP;
+    setupDente(s);
+  } else {
+    setupTrecho(s, s.respawnPoint === 'meio' ? SNIPER_SEG : 1);
+  }
+}
+// Geometria dos botões do game over (desenho e clique/toque leem
+// daqui — teclado, controle e celular navegam o mesmo painel)
+export function gameOverButtons(): Array<{ x: number; y: number; w: number; h: number }> {
+  const cx = CANVAS_W / 2;
+  const y = CANVAS_H / 2 - 180;
+  return [
+    { x: cx - 170, y: y + 232 - 20, w: 340, h: 40 },
+    { x: cx - 170, y: y + 284 - 20, w: 340, h: 40 },
+  ];
+}
 function damagePlayer(
   s: Fase3State, dmg: number, events: Fase3Event[], who: Actor = s.prata,
   invulnAfter = 0.55,
 ): boolean {
-  if (s.act === 'gameover') return false;
+  if (s.act === 'gameover' || s.act === 'respawn') return false;
   if (who.kind !== 'jay' && who.kind !== 'palito') return false;
   if ((who.invulnT ?? 0) > 0) return false;
   who.hp = Math.max(0, heroHp(who) - dmg);
@@ -2092,7 +2305,7 @@ function damagePlayer(
     who.pose = 'dead';
     who.rollT = 0; who.knockT = 0; who.climbing = false;
     s.lives = Math.max(0, s.lives - 1); // 1 vida do grupo (Cris, 2026-12-23)
-    setAct(s, 'gameover');
+    onGroupDeath(s);
     events.push('death');
   }
   return true;
@@ -2844,7 +3057,7 @@ function updateKnife(s: Fase3State, dt: number, events: Fase3Event[]): void {
     }
     for (const c of activeCovers(s)) {
       // a cobertura de onde ela jogou não bloqueia o arremesso
-      if (c.kind !== 'caixaMadeira' && c.kind !== 'carro'
+      if (c.kind !== 'caixaMadeira' && c.kind !== 'carro' && c.kind !== 'pneuFerro'
         && kn.ox >= c.x - 10 && kn.ox <= c.x + c.w + 10) continue;
       const baseY = c.y ?? GROUND_Y;
       const t = segRectT(kn.x, kn.y, nx, ny, c.x, baseY - c.h, c.w, c.h);
@@ -2861,7 +3074,7 @@ function updateKnife(s: Fase3State, dt: number, events: Fase3Event[]): void {
         if (kk < 0) return false;
         const yAt = kn.y + (ny - kn.y) * kk;
         return yAt >= e.feetY - 122 && yAt <= e.feetY - 38
-          && ((c.h <= 90 && c.kind !== 'caixaMadeira' && c.kind !== 'carro')
+          && ((c.h <= 90 && c.kind !== 'caixaMadeira' && c.kind !== 'carro' && c.kind !== 'pneuFerro')
           || yAt < baseY - c.h);
       });
       if (standingBehind) continue;
@@ -3757,7 +3970,7 @@ function companionRearShot(s: Fase3State, c: Actor, dt: number, events: Fase3Eve
   }
   c.face = target.x >= c.x ? 1 : -1;
   const inCover = activeCovers(s).some((cv) =>
-    cv.kind !== 'caixaMadeira' && cv.kind !== 'carro'
+    cv.kind !== 'caixaMadeira' && cv.kind !== 'carro' && cv.kind !== 'pneuFerro'
     && Math.abs((cv.y ?? GROUND_Y) - c.feetY) < 3 && c.x >= cv.x && c.x <= cv.x + cv.w)
     || coverProtects(s, active.x + 400, c);
   c.pose = inCover ? 'aimCrouch' : 'aim';
@@ -3860,11 +4073,17 @@ function updateCompanionFollow(s: Fase3State, dt: number, events: Fase3Event[]):
       c.anim += dt * speed * 0.041;
     }
     c.pose = 'jump';
+    const scrapLand = scrapSurfaceY(s, c.x);
     const landY = (c.vy ?? 0) > 0
       ? Math.min(GROUND_Y, ...FASE3_PLATFORMS
         .filter((pl) => c.x >= pl.x - 4 && c.x <= pl.x + pl.w + 4
           && prevFeet <= pl.y + 2 && c.feetY >= pl.y)
-        .map((pl) => pl.y), GROUND_Y)
+        .map((pl) => pl.y),
+        // ferro-velho: pousa em cima da caixa/pneu/carro, nunca
+        // atravessa o topo p/ ser empurrado de lado pelo sólido
+        ...(scrapLand !== null && prevFeet <= scrapLand + 2
+          && c.feetY >= scrapLand ? [scrapLand] : []),
+        GROUND_Y)
       : GROUND_Y;
     if ((c.vy ?? 0) > 0 && c.feetY >= landY) {
       c.feetY = landY; c.vy = 0; c.pose = 'stand';
@@ -3934,7 +4153,7 @@ function updateCompanionFollow(s: Fase3State, dt: number, events: Fase3Event[]):
   s.companionShelterT = underFire ? 0 : (s.companionShelterT ?? 99) + dt;
   if ((underFire || (s.companionShelterT ?? 99) < 0.8) && !aheadOfActive) {
     const shelter = activeCovers(s)
-      .filter((cv) => cv.kind !== 'caixaMadeira' && cv.kind !== 'carro'
+      .filter((cv) => cv.kind !== 'caixaMadeira' && cv.kind !== 'carro' && cv.kind !== 'pneuFerro'
         && Math.abs((cv.y ?? GROUND_Y) - c.feetY) < 3
         && cv.x + cv.w / 2 <= active.x - 76
         && cv.x + cv.w / 2 <= targetX + 90
@@ -3969,7 +4188,7 @@ function updateCompanionFollow(s: Fase3State, dt: number, events: Fase3Event[]):
   // quando há cobertura no ponto, em pé mirando quando não há)
   c.face = -1;
   const inCover = activeCovers(s).some((cv) =>
-    cv.kind !== 'caixaMadeira' && cv.kind !== 'carro'
+    cv.kind !== 'caixaMadeira' && cv.kind !== 'carro' && cv.kind !== 'pneuFerro'
     && Math.abs((cv.y ?? GROUND_Y) - c.feetY) < 3 && c.x >= cv.x && c.x <= cv.x + cv.w)
     || coverProtects(s, active.x + 400, c);
   c.pose = inCover ? 'aimCrouch' : 'aim';
@@ -4062,7 +4281,7 @@ function updateTiroteio(s: Fase3State, input: Fase3Input, dt: number, events: Fa
     fallen.pose = 'dead';
     fallen.rollT = 0; fallen.knockT = 0; fallen.climbing = false;
     s.lives = Math.max(0, s.lives - 1);
-    setAct(s, 'gameover');
+    onGroupDeath(s);
     events.push('death');
     return;
   }
@@ -4092,6 +4311,7 @@ function updateTiroteio(s: Fase3State, input: Fase3Input, dt: number, events: Fa
     // trecho 13 é mais longo (ponte de 1600px + torre): o limite
     // passa da base da torre até a entrada do trecho 14
     : s.segment === SNIPER_SEG ? TOWER_CX + 380
+    : s.segment === SCRAP_SEG ? SCRAP_X1 + 180 // arena 2x
     : segmentDef(s.segment)!.base + SEG_LEN + 180;
   const heroPrevX = p.x;
   const heroPrevFeet = p.feetY;
@@ -4264,9 +4484,12 @@ function updateTiroteio(s: Fase3State, input: Fase3Input, dt: number, events: Fa
   } else if (s.segment === 5) {
     if (p.x >= SEG6_BASE) advanceTrecho(s, 6);
   } else if (s.segment >= 6 && s.segment <= 23) {
-    const nextBase = s.segment === 23 ? 32500 : segmentDef(s.segment + 1)!.base;
+    // ferro-velho estendido ocupa 9+10: limpar a arena avança
+    // direto p/ o trecho 11, sem remontar nada no meio dela
+    const nextSeg = s.segment === SCRAP_SEG ? SCRAP_SEG + 2 : s.segment + 1;
+    const nextBase = s.segment === 23 ? 32500 : segmentDef(nextSeg)!.base;
     const flankOk = !isFlankSeg(s.segment) || s.flankSpawned;
-    if (flankOk && p.x >= nextBase) advanceTrecho(s, s.segment + 1);
+    if (flankOk && p.x >= nextBase) advanceTrecho(s, nextSeg);
   } else if (s.segment === 24 && s.flankSpawned) {
     if (!alive) s.objective = 'Beco limpo. Avance → até o fim, com o Prata atrás';
     // cena só abre com o Prata já na arena limpa e 100% visível
@@ -4289,6 +4512,9 @@ function updatePrataFollow(s: Fase3State, dt: number): void {
   let target = Math.min(limit, 355);
   for (const c of activeCovers(s)) {
     if ((c.y ?? GROUND_Y) !== GROUND_Y) continue; // Prata segue pela rua
+    // sólido do ferro-velho não é ponto de agachar (centro dentro
+    // do carro/caixa/pneu); lá mandam os vãos do bloco abaixo
+    if (c.kind === 'caixaMadeira' || c.kind === 'carro' || c.kind === 'pneuFerro') continue;
     const cx = c.x + c.w / 2;
     if (cx <= limit) target = cx;
   }
@@ -4300,6 +4526,7 @@ function updatePrataFollow(s: Fase3State, dt: number): void {
     let alt = target;
     for (const c of activeCovers(s)) {
       if ((c.y ?? GROUND_Y) !== GROUND_Y) continue;
+      if (c.kind === 'caixaMadeira' || c.kind === 'carro' || c.kind === 'pneuFerro') continue;
       const cx = c.x + c.w / 2;
       if (cx < target - 60 && Math.abs(cx - companion.x) >= 84) alt = cx;
     }
@@ -4332,9 +4559,12 @@ function updatePrataFollow(s: Fase3State, dt: number): void {
     || (prata.x >= SCRAP_X0 - 400 && prata.x < SCRAP_X1 && limit < SCRAP_X1 + 200)) {
     const B = SCRAP_X0;
     const columnTop = crateStackTop(s, B + 985 + CRATE_W / 2);
-    const points = [85, 632, 850, 945, 1090, 1275, 1340]
+    const column2Top = crateStackTop(s, B + 2320 + CRATE_W / 2);
+    const points = [85, 632, 850, 945, 1090, 1275, 1340,
+      1420, 1620, 1905, 2195, 2280, 2475, 2660, 2740]
       .map((lx) => B + lx)
-      .filter((x) => columnTop < 165 || x <= B + 945);
+      .filter((x) => (columnTop < 165 || x <= B + 945)
+        && (column2Top < 165 || x <= B + 2280));
     let scrapTarget = B + 85;
     for (const x of points) if (x <= limit) scrapTarget = x;
     target = Math.max(180, Math.min(limit, scrapTarget));
@@ -4359,6 +4589,23 @@ function updatePrataFollow(s: Fase3State, dt: number): void {
   } else {
     prata.pose = 'crouch';
     prata.anim += dt * 26; // tremor de quem está se escondendo
+  }
+  // GRAVIDADE do Prata (Cris, 2026-12-23: 'as vezes da esse bug
+  // que prata seguindo fica no ar. isso não pode acontecer'): a
+  // causa era o degrau do ferro-velho subir os pés dele p/ cima
+  // do carro/caixa (resolveScrapSolid) e o seguir nunca aplicar
+  // gravidade — saindo da ilha ele ficava suspenso na altura dela
+  // p/ sempre. Agora: sem apoio embaixo, cai com a gravidade do
+  // elenco até o apoio real (chão, caixa, pneu, carro, laje).
+  const support = supportY(s, prata.x, prata.feetY);
+  if (prata.feetY < support - 0.5) {
+    prata.vy = Math.min(18 * 60, (prata.vy ?? 0) + JAY_GRAVITY * dt);
+    prata.feetY = Math.min(support, prata.feetY + (prata.vy ?? 0) * dt);
+    if (prata.feetY >= support) prata.vy = 0;
+    if (dist <= 14) prata.pose = 'crouch';
+  } else {
+    prata.feetY = support;
+    prata.vy = 0;
   }
 }
 
@@ -4398,7 +4645,7 @@ function executeReaction(s: Fase3State, e: Enemy, target: Actor): void {
     // destino real: centro da próxima cobertura do mesmo nível
     // atrás dele, sem sair do mundo nem entrar na arena do Dente
     const dest = activeCovers(s)
-      .filter((c) => c.kind !== 'caixaMadeira' && c.kind !== 'carro'
+      .filter((c) => c.kind !== 'caixaMadeira' && c.kind !== 'carro' && c.kind !== 'pneuFerro'
         && Math.abs((c.y ?? GROUND_Y) - e.feetY) < 3)
       .map((c) => c.x + c.w / 2)
       .filter((cx) => (cx - e.x) * dirAway > 150 && cx > 140 && cx < WORLD_MAX - 1060)
@@ -4427,6 +4674,54 @@ function executeReaction(s: Fase3State, e: Enemy, target: Actor): void {
   }
 }
 
+// Rosto exposto atrás de UM caixote só (Cris, 2026-12-23): quem
+// abaixa atrás de 55px de caixa mostra o rosto acima dela — o
+// tiro pega no rosto, dos dois lados. Atrás de pilha de 2, pneus
+// ou carro, abaixado segue protegido.
+function faceExposedBehindSingleCrate(
+  s: Fase3State, who: Actor, fromX: number,
+): boolean {
+  const low = who.pose === 'crouch' || who.pose === 'aimCrouch'
+    || who.pose === 'crouchShoot';
+  if (!low || Math.abs(who.feetY - GROUND_Y) > 3) return false;
+  return scrapSolids(s).some((sol) => sol.kind === 'caixa'
+    && GROUND_Y - sol.top <= CRATE_H + 1
+    && crateStackTop(s, (sol.x0 + sol.x1) / 2) <= CRATE_H
+    && ((who.x < sol.x0 && sol.x0 - who.x <= 90 && fromX > sol.x1)
+      || (who.x > sol.x1 && who.x - sol.x1 <= 90 && fromX < sol.x0)));
+}
+// Sólido do ferro-velho NO CAMINHO da bala (Cris, 2026-12-23:
+// 'as caixas devem proteger... a bala dos inimigos atravessam e
+// os atingem. deve ser como é com a gente. se eu atiro na caixa
+// e ela quebra primeiro pra depois atingir eles, o mesmo deve
+// ser do lado de la'): a linha boca→alvo cruzando caixa/pneu/
+// carro bate NELE primeiro — racha/quebra/desmonta/faísca — e só
+// depois de aberto o caminho atinge quem está atrás. Simetria
+// total com o tiro do jogador (que já colidia na cobertura).
+function scrapShield(
+  s: Fase3State, from: { x: number; y: number },
+  aim: { x: number; y: number }, target: Actor,
+): { sol: ScrapSolid; x: number; y: number } | null {
+  let best: { sol: ScrapSolid; x: number; y: number; t: number } | null = null;
+  for (const sol of scrapSolids(s)) {
+    const cx = (sol.x0 + sol.x1) / 2;
+    if ((cx - from.x) * (target.x - from.x) <= 0) continue; // atrás do atirador
+    if (Math.abs(cx - from.x) >= Math.abs(target.x - from.x)) continue;
+    const t = segRectT(from.x, from.y, aim.x, aim.y,
+      sol.x0, sol.top, sol.x1 - sol.x0, sol.bottom - sol.top);
+    if (t === null || t <= 0.02) continue;
+    if (!best || t < best.t) {
+      best = {
+        sol, t,
+        x: from.x + (aim.x - from.x) * t,
+        y: Math.max(sol.top + 6, Math.min(sol.bottom - 6,
+          from.y + (aim.y - from.y) * t)),
+      };
+    }
+  }
+  return best;
+}
+
 // Um disparo de capanga comum. burst=true é uma bala da RAJADA
 // da submetralhadora (Cris, 2026-12-22): chance por bala menor,
 // dano 4 e leve espalhamento no ponto de mira — a sequência de
@@ -4448,8 +4743,13 @@ function enemyShootOnce(
   const lowPose = target.pose === 'crouch' || target.pose === 'crouchShoot'
     || target.pose === 'aimCrouch' || target.pose === 'prone';
   const chest = chestOf(target);
+  // um caixote só não esconde o rosto: mira no rosto exposto
+  const faceExposed = faceExposedBehindSingleCrate(s, target, e.x);
   const baseAim = lowPose
-    ? { x: target.x, y: target.feetY - (target.pose === 'prone' ? 20 : 46) }
+    ? {
+      x: target.x,
+      y: target.feetY - (target.pose === 'prone' ? 20 : faceExposed ? 72 : 46),
+    }
     : chest;
   // espalhamento da rajada: cada bala sai um pouco fora do centro
   const aimPoint = burst
@@ -4460,7 +4760,8 @@ function enemyShootOnce(
   // exposto tem a MESMA chance de em pé exposto (o tiro vem
   // baixo mirando ele) — a chegada só respeita a reação do
   // alvo durante o voo
-  const exposed = !coverProtects(s, e.x, target, e.feetY);
+  const shield = scrapShield(s, m, aimPoint, target);
+  const exposed = !shield && !coverProtects(s, e.x, target, e.feetY);
   const hitChance = !exposed ? 0
     : burst
       ? target.pose === 'roll' ? 0.08
@@ -4478,6 +4779,15 @@ function enemyShootOnce(
       wasAir: target.feetY < GROUND_Y - 0.5,
       wasLow: lowPose,
       ...(burst ? { damage: SMG_BULLET_DAMAGE, burst: true } : {}),
+    });
+  } else if (shield) {
+    // a bala bate no sólido primeiro, igual ao tiro do jogador:
+    // caixa racha/quebra, pneu desmonta, carro faísca — quem está
+    // atrás só toma depois que o caminho abrir
+    fireBullet(s, 'enemy', m.x, m.y, shield.x, shield.y, -1, false, {
+      ...(burst ? { burst: true, damage: SMG_BULLET_DAMAGE } : {}),
+      ...(shield.sol.crateId !== undefined ? { crateId: shield.sol.crateId } : {}),
+      ...(shield.sol.tireId !== undefined ? { tireId: shield.sol.tireId } : {}),
     });
   } else if (lowPose && exposed) {
     // erro no alvo abaixado exposto: passa baixo, rente a ele
@@ -5261,6 +5571,11 @@ function updateGrenade(s: Fase3State, dt: number, events: Fase3Event[], hurt: bo
         damageCrate(s, c, 2, events, c.x + CRATE_W / 2, c.y - CRATE_H / 2);
       }
     }
+    for (const t of s.tires) {
+      if (t.alive && Math.abs(t.x + TIRE_W / 2 - g.tx) < 130) {
+        breakTireStack(s, t, g.tx - g.sx, events);
+      }
+    }
     dust(s, g.tx, g.ty - 8, 26);
     dust(s, g.tx, g.ty - 30, 14, '#6e6252');
     const hero = activeActor(s);
@@ -5574,7 +5889,7 @@ function updateDente(s: Fase3State, input: Fase3Input, dtRaw: number, events: Fa
         s.lives = Math.max(0, s.lives - 1);
         s.checkpoint = 'dente-falha';
         s.objective = '';
-        setAct(s, 'gameover');
+        onGroupDeath(s);
         events.push('death');
       }
     }
@@ -5711,7 +6026,7 @@ export function jayAimTarget(
       if (k < 0) return false;
       const yAt = m.y + vy * LEN * k;
       return yAt >= e.feetY - 122 && yAt <= e.feetY - 38
-        && ((c.h <= 90 && c.kind !== 'caixaMadeira' && c.kind !== 'carro')
+        && ((c.h <= 90 && c.kind !== 'caixaMadeira' && c.kind !== 'carro' && c.kind !== 'pneuFerro')
           || yAt < baseY - c.h);
     });
     if (standingBehind) continue;
@@ -5859,6 +6174,7 @@ function updateBullets(s: Fase3State, dt: number, events: Fase3Event[]): void {
       let hitCover = false;
       let hitCoverObj: Cover | null = null;
       let piercedCrate: Fase3Crate | null = null; // rifle do Palito atravessa quebrando o caixa
+      let piercedTire: Fase3TireStack | null = null; // idem desmontando os pneus
       let piercedCar = false;
       for (const e of s.enemies) {
         if (e.phase === 'dead') continue;
@@ -5908,7 +6224,10 @@ function updateBullets(s: Fase3State, dt: number, events: Fase3Event[]): void {
         // geometria decide), o sniper do Palito e o companheiro
         // automático matando o flanqueador atrás.
         if (b.from === 'jay' && !b.companion && e.pose === 'crouch'
-          && !b.lowShot && !b.airShot && !((b.diagShot || b.upShot) && e.roof)) continue;
+          && !b.lowShot && !b.airShot && !((b.diagShot || b.upShot) && e.roof)
+          // um caixote só: o rosto abaixado fica na linha da arma
+          // em pé dela — esse tiro pega (Cris, 2026-12-23)
+          && !faceExposedBehindSingleCrate(s, e, b.ox ?? b.x)) continue;
         const r = enemyHitRect(e);
         const t = segRectT(b.x, b.y, nx, ny, r.x, r.y, r.w, r.h);
         if (t !== null && t < bestT) { bestT = t; bestEnemy = e; hitCover = false; }
@@ -5922,13 +6241,15 @@ function updateBullets(s: Fase3State, dt: number, events: Fase3Event[]): void {
         // do vão dela e na altura dela (atrás da pilha, o tiro
         // abaixado sai por cima do caixa de baixo sem bater nele;
         // atrás da carro idem)
-        if (c.kind !== 'caixaMadeira' && c.kind !== 'carro'
+        if (c.kind !== 'caixaMadeira' && c.kind !== 'carro' && c.kind !== 'pneuFerro'
           && (b.ox ?? 0) >= c.x - 10 && (b.ox ?? 0) <= c.x + c.w + 10) continue;
         if (b.from === 'palito') {
           const baseYp = c.y ?? GROUND_Y;
           if (segRectT(b.x, b.y, nx, ny, c.x, baseYp - c.h, c.w, c.h) !== null) {
             if (c.crateId !== undefined && !piercedCrate) {
               piercedCrate = s.crates.find((o) => o.id === c.crateId) ?? null;
+            } else if (c.tireId !== undefined && !piercedTire) {
+              piercedTire = s.tires.find((o) => o.id === c.tireId) ?? null;
             } else if (c.kind === 'carro') piercedCar = true;
           }
           continue;
@@ -5954,10 +6275,16 @@ function updateBullets(s: Fase3State, dt: number, events: Fase3Event[]): void {
           if (k < 0) return false;
           const yAt = b.y + (ny - b.y) * k;
           return yAt >= e.feetY - 122 && yAt <= e.feetY - 38
-            && ((c.h <= 90 && c.kind !== 'caixaMadeira' && c.kind !== 'carro')
+            && ((c.h <= 90 && c.kind !== 'caixaMadeira' && c.kind !== 'carro' && c.kind !== 'pneuFerro')
           || yAt < baseY - c.h);
         });
         if (standingBehind) continue;
+        // rosto exposto atrás de UM caixote: a caixa não consome
+        // o tiro que vai no rosto dele (Cris, 2026-12-23)
+        if (c.kind === 'caixaMadeira'
+          && s.enemies.some((e) => e.phase !== 'dead'
+            && faceExposedBehindSingleCrate(s, e, b.ox ?? b.x)
+            && Math.abs(e.x - (c.x + c.w / 2)) < 130)) continue;
         bestT = t; bestEnemy = null; hitCover = true; hitCoverObj = c;
       }
       // laje do telhado bloqueia tiro de baixo p/ cima (quem atira
@@ -6022,6 +6349,9 @@ function updateBullets(s: Fase3State, dt: number, events: Fase3Event[]): void {
               b.shotgun ? 2 : b.smgIndex !== undefined ? 0.5 : 1,
               events, b.x + (nx - b.x) * bestT, b.y + (ny - b.y) * bestT);
           }
+        } else if (hitCoverObj?.tireId !== undefined) {
+          const stack = s.tires.find((o) => o.id === hitCoverObj!.tireId);
+          if (stack) breakTireStack(s, stack, b.vx ?? 1, events);
         } else if (hitCoverObj?.kind === 'carro') {
           dust(s, nx, ny, 5, '#ffd9a0');
           events.push('carHit');
@@ -6031,6 +6361,7 @@ function updateBullets(s: Fase3State, dt: number, events: Fase3Event[]): void {
         consumed = true;
       }
       if (piercedCrate) damageCrate(s, piercedCrate, 2, events, nx, ny);
+      if (piercedTire) breakTireStack(s, piercedTire, b.vx ?? 1, events);
       else if (piercedCar && !bestEnemy) events.push('carHit');
       b.x = nx; b.y = ny;
       if (consumed || b.y >= GROUND_Y || b.y < -80
@@ -6107,15 +6438,16 @@ function resolveBullet(s: Fase3State, b: Bullet, events: Fase3Event[]): void {
       dust(s, b.tx, b.ty, 4, '#c9b896'); // bate na cobertura / no ponto
       // ferro-velho: a bala que a cobertura segurou erode o caixa
       // (ou faísca na carro) — cobertura não é eterna ali
-      const shield = activeCovers(s).find((c) =>
-        Math.abs((c.y ?? GROUND_Y) - hero.feetY) < 60
-        && hero.x >= c.x - 80 && hero.x <= c.x + c.w + 80
-        && (b.fromX === undefined || b.fromX < c.x || b.fromX > c.x + c.w)
-        && (c.crateId !== undefined || c.kind === 'carro'));
-      if (shield?.crateId !== undefined) {
-        const crate = s.crates.find((o) => o.id === shield.crateId);
+      const shield = b.fromX !== undefined
+        ? scrapShield(s, { x: b.fromX, y: b.ty }, { x: hero.x, y: b.ty }, hero)
+        : null;
+      if (shield?.sol.crateId !== undefined) {
+        const crate = s.crates.find((o) => o.id === shield.sol.crateId);
         if (crate) damageCrate(s, crate, b.burst ? 0.5 : 1, events, b.tx, b.ty);
-      } else if (shield?.kind === 'carro') {
+      } else if (shield?.sol.tireId !== undefined) {
+        const stack = s.tires.find((o) => o.id === shield.sol.tireId);
+        if (stack) breakTireStack(s, stack, hero.x - (b.fromX ?? hero.x), events);
+      } else if (shield?.sol.kind === 'carro') {
         events.push('carHit');
       }
       return;
@@ -6134,6 +6466,13 @@ function resolveBullet(s: Fase3State, b: Bullet, events: Fase3Event[]): void {
     const crate = s.crates.find((o) => o.id === b.crateId);
     if (crate) {
       damageCrate(s, crate, b.burst ? 0.5 : 1, events, b.tx, b.ty);
+      return;
+    }
+  }
+  if (b.tireId !== undefined) {
+    const stack = s.tires.find((o) => o.id === b.tireId);
+    if (stack) {
+      breakTireStack(s, stack, b.tx - b.x, events);
       return;
     }
   }
@@ -6241,6 +6580,8 @@ export interface Fase3DrawAssets {
   coverBloco?: HTMLImageElement | null;
   coverCaixa?: HTMLImageElement | null;
   carroFase1?: HTMLImageElement | null; // carro abandonado DA FASE 1 (carro_abandonado_pixelart_1776652992846.webp, 474×474)
+  pneuFase1?: HTMLImageElement | null; // pilha de pneus DA FASE 1 (pneu_1776643651883.webp, tireHideout 90×113)
+  pneuRolando?: HTMLImageElement | null; // pneu solto rolando DA FASE 1 (pneu2_1776643651884.webp)
 }
 
 // Conjunto de folhas do capanga pela arma (mesmo corpo largo)
@@ -7197,11 +7538,26 @@ function drawBackdrop3(ctx: CanvasRenderingContext2D, s: Fase3State): void {
   ctx.beginPath();
   ctx.arc(sunX, sunY, 20, 0, Math.PI * 2);
   ctx.fill();
-  // Faixas de fumaça/poeira cortando o sol (céu pesado, não limpo)
-  ctx.fillStyle = 'rgba(52,44,42,0.55)';
-  for (const b of [{ y: -34, h: 13 }, { y: -6, h: 9 }, { y: 16, h: 15 }]) {
+  // Nuvem na frente do sol no MESMO estilo das de cima (Cris,
+  // 2026-12-23: 'ainda tem a nuvem antiga que parece umas elipses
+  // neutras, que estao na frente do sol. o certo é ser igual as
+  // de cima que são mais bem feitas'): aglomerado de massas
+  // translúcidas sobrepostas com barriga pegando o sol — fora as
+  // 3 elipses neutras chapadas. Degradê, sol e nuvens de cima
+  // aprovados intactos.
+  for (const c of [
+    { x: sunX - 70, y: sunY - 16, w: 430, h: 66 },
+    { x: sunX + 150, y: sunY + 34, w: 300, h: 44 },
+  ]) {
+    for (const m of [{ dx: -0.3, dy: 0.08, rw: 0.3, rh: 0.42 }, { dx: -0.05, dy: -0.12, rw: 0.36, rh: 0.55 }, { dx: 0.24, dy: 0.05, rw: 0.28, rh: 0.4 }, { dx: 0.05, dy: 0.18, rw: 0.42, rh: 0.34 }]) {
+      ctx.fillStyle = 'rgba(56,50,54,0.42)';
+      ctx.beginPath();
+      ctx.ellipse(c.x + c.w * m.dx, c.y + c.h * m.dy, c.w * m.rw, c.h * m.rh, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.fillStyle = 'rgba(200,120,70,0.13)'; // barriga pegando o sol
     ctx.beginPath();
-    ctx.ellipse(sunX - 30, sunY + b.y, 190, b.h, 0, 0, Math.PI * 2);
+    ctx.ellipse(c.x, c.y + c.h * 0.34, c.w / 2.6, c.h / 5, 0, 0, Math.PI * 2);
     ctx.fill();
   }
   // Nuvens pesadas de fim de tarde (desenho aprovado, 8e1b965)
@@ -7412,6 +7768,24 @@ function drawCover(ctx: CanvasRenderingContext2D, c: Cover, camX: number, assets
       ctx.lineTo(x + 34, y + 42); ctx.lineTo(x + 30, y + h - 6);
       ctx.moveTo(x + 26, y + 20); ctx.lineTo(x + 42, y + 26);
       ctx.stroke();
+    }
+    return;
+  }
+  if (c.kind === 'pneuFerro') {
+    // Pilha de pneus DA FASE 1 (tireHideout do editor, 90×113,
+    // topo a 104px e base afundada 9px — igual ao print dele).
+    const img = assets.pneuFase1;
+    if (imgOk(img)) {
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(img, cx, GROUND_Y - TIRE_TOP, TIRE_W, TIRE_H);
+      ctx.imageSmoothingEnabled = true;
+    } else {
+      ctx.fillStyle = '#1c1c1e';
+      for (let i = 0; i < 4; i++) {
+        ctx.beginPath();
+        ctx.ellipse(cx + TIRE_W / 2, GROUND_Y - 16 - i * 26, 42, 15, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
     return;
   }
@@ -8148,6 +8522,32 @@ export function drawFase3(ctx: CanvasRenderingContext2D, s: Fase3State, assets: 
   });
   layers.sort((a, b) => a.y - b.y || a.order - b.order);
   for (const l of layers) l.fn();
+  // Pneus soltos da pilha desmontada (drawFlyingTires da Fase 1):
+  // giram com o sprite rolando, quicam e assentam no chão
+  for (const t of s.flyingTires) {
+    const tx = t.x - camX;
+    if (tx < -70 || tx > CANVAS_W + 70) continue;
+    ctx.fillStyle = 'rgba(0,0,0,0.35)';
+    ctx.beginPath();
+    ctx.ellipse(tx, GROUND_Y + 4, t.radius * 0.8, 5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.save();
+    ctx.translate(tx, t.y);
+    ctx.rotate(t.angle);
+    const img = assets.pneuRolando;
+    if (imgOk(img)) {
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(img, -t.radius, -t.radius, t.radius * 2, t.radius * 2);
+      ctx.imageSmoothingEnabled = true;
+    } else {
+      ctx.strokeStyle = '#1c1c1e';
+      ctx.lineWidth = 12;
+      ctx.beginPath();
+      ctx.arc(0, 0, t.radius - 6, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
   // clarão ÚNICO de quem atira atrás da cobertura, por cima dela,
   // no ângulo da mira (cima/diagonal/baixo inclusos)
   for (const a of behindCover) {
@@ -9070,34 +9470,30 @@ function drawEndPanel(ctx: CanvasRenderingContext2D, s: Fase3State): void {
     ctx.textAlign = 'left';
     drawGlassButton(ctx, 'MENU INICIAL  (Enter)', cx, y + 252, true);
     drawGlassButton(ctx, 'JOGAR DE NOVO  (R)', cx, y + 304, false);
-  } else if (s.lives <= 0) {
-    // game over do grupo: as 4 vidas acabaram (Cris, 2026-12-23)
-    drawCardTitle3(ctx, 'FIM DE JOGO', y + 74);
-    ctx.textAlign = 'center';
-    ctx.font = '13px monospace';
-    ctx.fillStyle = 'rgba(230,235,245,0.92)';
-    ctx.fillText('As 4 vidas do grupo acabaram.', cx, y + 122);
-    ctx.fillText('A fase recomeça do início, com 4 vidas.', cx, y + 146);
-    ctx.textAlign = 'left';
-    drawGlassButton(ctx, 'RECOMEÇAR A FASE  (Espaço)', cx, y + 216, true);
-    drawGlassButton(ctx, 'MENU INICIAL  (Esc)', cx, y + 268, false);
   } else {
-    drawCardTitle3(ctx, s.checkpoint === 'dente-falha' ? 'O PRATA CAIU'
-      : s.activeHero === 'jay' ? 'A JAY CAIU' : 'O PALITO CAIU', y + 74);
+    // Game over como o da Fase 1 (cartão navy/dourado, olho
+    // vermelho pulsante do drawCard3), mas MORTOS — não
+    // capturado — com distância/tempo e as duas opções (Cris,
+    // 2026-12-23). Só aparece com as 4 vidas acabadas.
     ctx.textAlign = 'center';
+    ctx.font = 'bold 11px monospace';
+    ctx.fillStyle = 'rgba(230,200,160,0.85)';
+    ctx.fillText(t('O GRUPO CAIU EM TAMARÉ'), cx, y + 58);
+    ctx.font = 'bold 52px monospace';
+    ctx.fillStyle = '#e8321e';
+    ctx.fillText(t('MORTOS'), cx, y + 112);
+    const distM = Math.max(0, Math.round(
+      Math.max(s.jay.x, s.palito.x, s.prata.x) / 50));
+    const mm = Math.floor(s.tiroteioT / 60);
+    const ss = Math.floor(s.tiroteioT % 60).toString().padStart(2, '0');
+    ctx.font = 'bold 15px monospace';
+    ctx.fillStyle = '#f0e6d2';
+    ctx.fillText(`${t('DISTÂNCIA')}  ${distM}m    ·    ${t('TEMPO')}  ${mm}:${ss}`, cx, y + 152);
     ctx.font = '13px monospace';
     ctx.fillStyle = 'rgba(230,235,245,0.92)';
-    ctx.fillText(s.checkpoint === 'dente-falha'
-      ? 'O Dente foi mais rápido. Volta pro duelo, de novo.'
-      : s.checkpoint === 'dente'
-      ? 'A cena roda de novo, do início.'
-      : 'Capanga vivo bloqueia a passagem: atravessar rende facada de metade do HP.', cx, y + 122);
-    if (s.checkpoint !== 'dente' && s.checkpoint !== 'dente-falha') ctx.fillText('Derrube ele ou passe por outro nível. HP de Jay e Palito é separado.', cx, y + 146);
-    ctx.font = 'bold 14px monospace';
-    ctx.fillStyle = '#ffd968';
-    ctx.fillText(`${t('VIDAS DO GRUPO')}: ${'♥'.repeat(s.lives)}${'♡'.repeat(4 - s.lives)}`, cx, y + 182);
+    ctx.fillText(t('As 4 vidas do grupo acabaram.'), cx, y + 182);
     ctx.textAlign = 'left';
-    drawGlassButton(ctx, 'TENTAR DE NOVO  (Espaço)', cx, y + 216, true);
-    drawGlassButton(ctx, 'MENU INICIAL  (Esc)', cx, y + 268, false);
+    drawGlassButton(ctx, t('REINICIAR A FASE'), cx, y + 232, s.gameOverSel === 0);
+    drawGlassButton(ctx, t('MENU PRINCIPAL'), cx, y + 284, s.gameOverSel === 1);
   }
 }
