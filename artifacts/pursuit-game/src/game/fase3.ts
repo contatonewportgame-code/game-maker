@@ -283,6 +283,12 @@ export interface Fase3Segment {
 const SEG6_BASE = 6500;
 const SEG_LEN = 1400;
 const FINAL_OFF = 25200; // deslocamento do último beco (8400 → 33600)
+// Pilar de escombro do Dente mais p/ a direita (Cris, 2026-12-22:
+// 'a pilastra pode ficar mais pra direita da tela pra dar mais
+// tempo de dente vir andando'): 7953 → 8085, caminhada de saída
+// de ~265px até a marca (antes ~133px), enquadramento da cena
+// centrado no vão Palito↔pilar p/ ele seguir visível à direita
+const DENTE_PILAR_X = 8085 + FINAL_OFF;
 const ROOF_SEGS = [7, 9, 11, 13, 15, 17, 19, 21];
 export const FASE3_SEGMENTS: Fase3Segment[] = (() => {
   const types: Record<number, Fase3SegType> = {
@@ -509,7 +515,7 @@ export interface Fase3State {
   // coreografia da cena final (2026-12-21): fases nomeadas e marcas
   // ancoradas onde o Prata já está — ele nunca toma a frente da Jay
   denteScene: {
-    phase: 'retaguarda' | 'dente-surge' | 'provoca1' | 'provoca2' | 'mira' | 'tiro';
+    phase: 'retaguarda' | 'dente-surge' | 'provoca1' | 'provoca2' | 'avanca' | 'mira' | 'tiro';
     t: number;            // segundos na fase atual da cena
     prataMark: number; jayMark: number; palitoMark: number; denteMark: number;
     rearT: number;        // cadência dos tiros vindos da retaguarda
@@ -1167,13 +1173,13 @@ function setupDente(s: Fase3State): void {
     rearT: 0, jayShotT: 0, palitoShotT: 0, aimT: 0,
   };
   // Dente escondido atrás do PILAR de escombro do fim do beco
-  // (centro em 7953, 66×128 — cobre o corpo inteiro dele; Cris,
+  // (centro em DENTE_PILAR_X, 66×128 — cobre o corpo inteiro dele; Cris,
   // 2026-12-22: 'ele sair dentro de um escombro mais alto em pixel
   // arte que cubra ele pra pegar prata de surpresa', pilar sutil
   // como as coberturas, só mais comprido verticalmente). NÃO
   // desenhado ainda na retaguarda: só sai andando de trás do pilar
   // depois que a Jay já virou de costas (Cris, 2026-12-21/22)
-  s.dente.x = 7953 + FINAL_OFF;
+  s.dente.x = DENTE_PILAR_X;
   s.dente.anim = 0;
   s.prata.aimFrame = undefined;
   s.dente.feetY = GROUND_Y;
@@ -1296,7 +1302,7 @@ export function updateFase3(
     // atirando p/ trás, Prata no meio, Dente à direita) deslizando
     // no movimento normal da câmera, sem corte
     : s.act === 'dente' && s.denteScene
-      ? (s.denteScene.palitoMark + s.denteScene.denteMark) / 2 - CANVAS_W * 0.10
+      ? (s.denteScene.palitoMark + DENTE_PILAR_X) / 2 - CANVAS_W * 0.10
     : s.prata.x;
   const target = Math.max(0, Math.min(WORLD_MAX - CANVAS_W, focus - CANVAS_W * 0.40));
   const camStep = (target - s.camera.x) * Math.min(1, dt * 3.2);
@@ -4103,7 +4109,7 @@ function updateDente(s: Fase3State, input: Fase3Input, dtRaw: number, events: Fa
     // andada (1 quadro a cada 16px — a saída inteira mostra o
     // ciclo completo, pernas alternando embaixo do sobretudo)
     const arrived = moveToward(dente, sc.denteMark, 68, dt);
-    dente.anim = Math.max(0, (7953 + FINAL_OFF - dente.x) / 16);
+    dente.anim = Math.max(0, (DENTE_PILAR_X - dente.x) / 16);
     if (arrived) {
       dente.pose = 'aim'; dente.face = -1;
       sc.phase = 'provoca1'; sc.t = 0;
@@ -4118,6 +4124,17 @@ function updateDente(s: Fase3State, input: Fase3Input, dtRaw: number, events: Fa
   } else if (sc.phase === 'provoca2') {
     dente.pose = 'aim'; dente.face = -1;
     if (sc.t >= 3.6) {
+      sc.phase = 'avanca'; sc.t = 0;
+    }
+  } else if (sc.phase === 'avanca') {
+    // Depois do diálogo ele vem andando LENTAMENTE na direção do
+    // Prata, ameaçador, antes do tiro (Cris, 2026-12-22): ciclo
+    // de pernas pela distância, de frente p/ o Prata, para a
+    // ~165px dele — aí o Prata levanta a arma e atira
+    const arrived = moveToward(dente, sc.prataMark + 165, 36, dt);
+    dente.anim = Math.max(0, (DENTE_PILAR_X - dente.x) / 16);
+    if (arrived || sc.t >= 3.2) {
+      dente.pose = 'aim'; dente.face = -1;
       sc.phase = 'mira'; sc.t = 0; sc.aimT = 0;
       say(s, 'Prata', '(respira… mira no peito…)', 2.4);
     }
@@ -5301,7 +5318,10 @@ function drawActor(
       if (imgOk(assets.denteWalkV2)) {
         const frame = Math.floor(Math.abs(a.anim)) % 6;
         ctx.save();
-        if (a.face < 0) { ctx.translate(x, 0); ctx.scale(-1, 1); ctx.translate(-x, 0); }
+        // a folha já nasce virada p/ a ESQUERDA (ele vem em direção
+        // ao Prata): espelhar com face<0 fazia ele andar de costas
+        // 'tipo moon walker' (Cris, 2026-12-22) — espelha só p/ a direita
+        if (a.face > 0) { ctx.translate(x, 0); ctx.scale(-1, 1); ctx.translate(-x, 0); }
         ctx.imageSmoothingEnabled = false;
         if (a.flash > 0) ctx.filter = 'brightness(2.1) saturate(0.35)';
         ctx.drawImage(assets.denteWalkV2, frame * 190, 0, 190, 158, x - 95, feet - 158, 190, 158);
@@ -6066,7 +6086,7 @@ export function drawFase3(ctx: CanvasRenderingContext2D, s: Fase3State, assets: 
     y: GROUND_Y + 0.6, order: layerOrder++,
     fn: () => {
       if (!imgOk(assets.pilarDente)) return;
-      const px = 7953 + FINAL_OFF - camX;
+      const px = DENTE_PILAR_X - camX;
       if (px < -80 || px > CANVAS_W + 80) return;
       ctx.fillStyle = 'rgba(24,12,8,0.5)'; // sombra longa do entardecer
       ctx.beginPath();
