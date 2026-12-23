@@ -11,7 +11,8 @@
 // cartão final. Sem negociação animada, sem ato jogável do Kadu e sem
 // a chegada ao galpão/libertação (decisão do Cris em 2026-12-19: isso
 // fica só no livro). Em troca, o tiroteio é MAIOR: mundo de
-// 33600px (4x os 8400px, pedido do Cris em 2026-12-21) em 24
+// 34400px (4x os 8400px, pedido do Cris em 2026-12-21, +800 da
+// ponte dobrada em 2026-12-23) em 24
 // trechos, sem esticar as posições (checkpoints do grupo: início,
 // entrada da ponte do trecho 13 e duelo final — Cris, 2026-12-23):
 // 1) coberturas iniciais; 2) ruínas — atirador no telhado,
@@ -146,7 +147,8 @@ type Pose = 'stand' | 'crouch' | 'prone' | 'run' | 'aim' | 'aimCrouch' | 'dead' 
   // Jay estilo Metal Slug (2026-12-19): mira manual, pulo e rolamento
   | 'runShoot' | 'aimUp' | 'aimDiag' | 'crouchShoot'
   | 'jump' | 'jumpShoot' | 'jumpUp' | 'jumpDown' | 'roll' | 'climb'
-  | 'throwKnife'; // Jay jogando a faca (folha da Fase 2, 4 quadros)
+  | 'throwKnife' // Jay jogando a faca (folha da Fase 2, 4 quadros)
+  | 'throwBomb'; // capanga jogando granada (folha nova, 3 quadros)
 type Kind = 'prata' | 'jay' | 'palito' | 'dente' | 'capanga' | 'inimigo';
 
 interface Actor {
@@ -223,7 +225,14 @@ interface Enemy extends Actor {
   dropAmmo?: number;     // munição guardada na arma caída (sorteada na morte; não ressorteia)
   roofReactT?: number; // atraso humano da reação da laje sob mira de baixo
   sniper?: boolean;    // sniper inimigo da metade da fase (trecho 13)
-  bridge?: boolean;    // capanga da ponte de madeira: segura a ponte, não recua p/ cobertura
+  bridge?: boolean;    // capanga da ponte: IA agressiva própria (corre/abaixa/pula/bomba), sem sair do deck
+  bridgeState?: 'wait' | 'run' | 'aim' | 'burst' | 'crouch' | 'land';
+  bridgeT?: number;    // tempo restante do estado atual da IA da ponte
+  bridgeTo?: number;   // destino da corrida no deck
+  bridgeVx?: number;   // velocidade horizontal durante o pulo
+  jumpCd?: number;     // respiro entre pulos de desvio
+  airShotDone?: boolean; // já atirou neste pulo
+  landT?: number;      // quadro de pouso agachado após o pulo
   recoilT?: number;    // sniper: segundos restantes do quadro de recuo
   burstLeft?: number;  // submetralhadora: tiros restantes da rajada em curso
   burstT?: number;     // submetralhadora: tempo até o próximo tiro da rajada
@@ -286,7 +295,7 @@ export interface Fase3Segment {
 // deslocado p/ o fim do mundo maior; a arena do Dente é no chão.
 const SEG6_BASE = 6500;
 const SEG_LEN = 1400;
-const FINAL_OFF = 25200; // deslocamento do último beco (8400 → 33600)
+const FINAL_OFF = 26000; // deslocamento do último beco (8400 → 34400, +800 da ponte dobrada)
 // Pilar de escombro do Dente ainda mais p/ a direita (Cris,
 // 2026-12-22: 'a pilastra pode ser ainda mais pra direita'): 8085 →
 // 8165. Ele sai de trás dela, dá uns 3 passos e já fala as frases
@@ -296,22 +305,36 @@ const FINAL_OFF = 25200; // deslocamento do último beco (8400 → 33600)
 const DENTE_PILAR_X = 8165 + FINAL_OFF;
 const ROOF_SEGS = [7, 9, 11, 13, 15, 17, 19, 21]; // ordem dos atalhos telhado1..8 (o 4 cai no trecho 13)
 // Ponte de madeira + torre da caixa d'água (rascunho do Cris em
-// folha de caderno, 2026-12-23): antes do sniper do meio da fase
-// uma ponte de madeira sobre um vão, com 3 capangas nela e NENHUMA
+// folha de caderno, 2026-12-23; v1 aprovada no mesmo dia e logo
+// alterada a pedido dele: ponte 2x mais comprida com mais NPCs
+// agressivos, torre maior, caixa menor em pixel art e o sniper
+// ATRÁS da caixa): antes do sniper do meio da fase uma ponte de
+// madeira sobre um vão, com 6 capangas agressivos nela e NENHUMA
 // cobertura (parte crítica: atravessou, está exposto); depois da
-// ponte, a torre da caixa d'água com escada na frente e o MESMO
-// sniper do meio da fase em cima da caixa. Chegar na ponte é o
-// primeiro checkpoint. O deck fica no nível do chão (vão visual
-// embaixo, deck contínuo: ninguém cai sem volta) e o caminho
-// passa pela base da torre, entre as pernas, sem subir a escada
-// (a escada é parte do desenho da torre, como ele aprovou).
+// ponte, a torre alta da caixa d'água com escada na frente e o
+// MESMO sniper do meio da fase escondido atrás da caixa,
+// aparecendo p/ mirar/atirar. Chegar na ponte é o checkpoint do
+// meio. O deck fica no nível do chão (vão visual embaixo, deck
+// contínuo: ninguém cai sem volta) e o caminho passa pela base
+// da torre, entre as pernas, sem subir a escada (a escada é
+// parte do desenho da torre, como ele aprovou). A ponte dobrada
+// empurra os trechos 14–24 e o beco final +800px, sem mudar o
+// conteúdo aprovado deles.
 export const BRIDGE_X0 = 16500; // entrada da ponte (checkpoint)
-export const BRIDGE_X1 = 17300; // fim do deck (800px de ponte)
-export const TOWER_CX = 17520;  // centro da torre/caixa
-export const TOWER_TANK_X = 17390;
-export const TOWER_TANK_W = 260;
-export const TOWER_TOP_Y = GROUND_Y - 252; // topo da caixa: pés do sniper
-export const SNIPER_X = 17470;  // sniper deitado na parte esquerda do topo
+export const BRIDGE_X1 = 18100; // fim do deck (1600px de ponte, 2x a v1)
+export const TOWER_CX = 18320;  // centro da torre/caixa
+export const TOWER_TANK_X = 18215;
+export const TOWER_TANK_W = 210; // caixa menor que a da v1 (260 de plataforma, sprite 232)
+export const TOWER_TANK_H = 96;  // altura desenhada da caixa (v1: 134)
+export const TOWER_TOP_Y = GROUND_Y - 360; // topo da caixa: torre de 360px (v1: 252)
+// Sniper ATRÁS da caixa (Cris, 2026-12-23): escondido ajoelhado
+// atrás dela (corpo inteiro coberto pelo sprite da caixa, que
+// desenha na frente dele) e aparecendo deitado p/ mirar/atirar,
+// com cabeça/rifle p/ fora da borda esquerda e acima do topo.
+export const SNIPER_X = 18265;        // posição de mira (exposto)
+export const SNIPER_HIDE_X = TOWER_CX; // posição escondido, atrás da caixa
+export const SNIPER_AIM_Y = GROUND_Y - 346;  // pés deitado mirando (cabeça a 16px do topo da tela)
+export const SNIPER_HIDE_Y = GROUND_Y - 264; // pés ajoelhado escondido (cabeça abaixo da tampa)
 export const FASE3_SEGMENTS: Fase3Segment[] = (() => {
   const types: Record<number, Fase3SegType> = {
     6: 'beco', 7: 'telhado', 8: 'granada', 9: 'telhado', 10: 'flanco',
@@ -332,7 +355,8 @@ export const FASE3_SEGMENTS: Fase3Segment[] = (() => {
     const type = types[seg];
     out.push({
       seg,
-      base: seg === 24 ? 31700 : SEG6_BASE + (seg - 6) * SEG_LEN,
+      // trecho 13 mais longo (ponte dobrada): 14–24 deslocados +800
+      base: seg === 24 ? 32500 : SEG6_BASE + (seg - 6) * SEG_LEN + (seg >= 14 ? 800 : 0),
       type,
       variant: (seg * 7) % 4,
       objetivo: seg === 13
@@ -502,7 +526,7 @@ function generatedCovers(): Cover[] {
 }
 
 const WORLD_MIN = 90;
-const WORLD_MAX = 33600; // mundo 4x (Cris, 2026-12-21): 8400 → 33600px
+const WORLD_MAX = 34400; // mundo 4x + ponte dobrada: 8400 → 34400px
 const ROOF_Y = GROUND_Y - 148;
 
 function actor(kind: Kind, x: number, feetY = GROUND_Y): Actor {
@@ -681,9 +705,9 @@ function makeEnemy(
   };
 }
 
-// Sniper inimigo da metade da fase (Cris, 2026-12-22): UM só, deitado
-// em cima da caixa d'água da torre do trecho 13 (depois da ponte de
-// madeira, Cris 2026-12-23), sprite próprio
+// Sniper inimigo da metade da fase (Cris, 2026-12-22): UM só, atrás
+// da caixa d'água da torre do trecho 13 (depois da ponte de
+// madeira; atrás da caixa a pedido do Cris em 2026-12-23), sprite próprio
 // aprovado (balaclava vermelha, rifle longo com luneta — lê diferente
 // do Palito de longe). Matando ele, cai a CAIXA DE MUNIÇÃO dele
 // piscando onde ele caiu (Cris, 2026-12-22): o Palito passando
@@ -691,7 +715,11 @@ function makeEnemy(
 // rifle + 3 cartuchos) — é a única reposição dele na fase. Justo e legível: ajoelhado vigiando, deita e MIRA por
 // 1,1s com brilho da luneta + linha de mira antes de atirar; tiro
 // perigoso (22 de dano) mas desviável — abaixar atrás de cobertura
-// protege, rolar durante o aviso/voo desvia. HP como os outros
+// protege, rolar durante o aviso/voo desvia. Escondido atrás da
+// caixa, tiro da Jay não acerta (a caixa é a cobertura dele):
+// ele só fica exposto na janela de mira/recuo p/ a diagonal/cima
+// da Jay, e o rifle do Palito atravessa a caixa como atravessa
+// cobertura (regra aprovada). HP como os outros
 // capangas: 2 tiros da Jay, 1 do Palito, faca como nos outros.
 export const SNIPER_SEG = 13;
 export const SNIPER_AIM_TIME = 1.1;   // aviso de mira antes do tiro
@@ -730,10 +758,20 @@ function makeSniper(x: number, feetY: number): Enemy {
 // dos outros com o rifle menor') — folha v2 a 78%: deitado
 // 122×50, ajoelhado 70×88 (altura de agachado), hitbox casando
 // com o desenho novo.
+// Sniper exposto = mirando ou no recuo, aparecendo atrás da caixa
+// (cabeça/rifle p/ fora). Escondido ajoelhado, a caixa cobre o
+// corpo inteiro: Jay não acerta nem a retícula assenta nele.
+export function sniperExposed(e: Enemy): boolean {
+  return !!e.sniper && e.phase !== 'dead'
+    && (e.phase === 'aim' || (e.recoilT ?? 0) > 0);
+}
 export function enemyHitRect(e: Enemy): { x: number; y: number; w: number; h: number } {
   if (e.sniper) {
+    // exposto deitado: só a parte que aparece atrás da caixa
+    // (cabeça/tronco/rifle); escondido: corpo ajoelhado inteiro
+    // (alvo do Palito, que atravessa a caixa)
     return e.pose === 'prone'
-      ? { x: e.x - 61, y: e.feetY - 50, w: 122, h: 50 }
+      ? { x: e.x - 72, y: e.feetY - 50, w: 118, h: 50 }
       : { x: e.x - 35, y: e.feetY - 88, w: 70, h: 88 };
   }
   const top = e.feetY - (e.pose === 'crouch' ? 88 : e.pose === 'aim' ? 118 : 112);
@@ -880,7 +918,13 @@ function muzzleOf(a: Actor): { x: number; y: number } {
   // capangas (folhas próprias): ponta medida de cada cano na pose de
   // mira — escopeta +65/92, pistola +44/92, submetralhadora +62/90
   if (a.kind === 'inimigo' || a.kind === 'capanga') {
-    const m = a.weapon === 1 ? { dx: 44, dy: 92 }
+    // no pulo (folha nova da ponte) o cano fica um pouco mais
+    // baixo/perto: ponta medida no quadro de subida/ápice
+    const m = a.pose === 'jump'
+      ? (a.weapon === 1 ? { dx: 40, dy: 83 }
+        : a.weapon === 2 ? { dx: 56, dy: 83 }
+        : { dx: 59, dy: 83 })
+      : a.weapon === 1 ? { dx: 44, dy: 92 }
       : a.weapon === 2 ? { dx: 62, dy: 90 }
       : { dx: 65, dy: 92 };
     return { x: a.x + a.face * m.dx, y: a.feetY - m.dy };
@@ -1001,19 +1045,25 @@ function spawnGenerated(s: Fase3State, seg: number): void {
   const d = segmentDef(seg)!;
   const B = d.base;
   if (seg === SNIPER_SEG) {
-    // Ponte + torre (Cris, 2026-12-23): 3 capangas do Dente NA
-    // ponte (pistola, submetralhadora e escopeta pelo id, HP 2
-    // como os outros), sem cobertura p/ nenhum lado e segurando
-    // a posição (não recuam p/ fora da ponte); o sniper do meio
-    // da fase em cima da caixa d'água da torre, depois da ponte.
-    // Já derrubado, não ressuscita (a caixa dele persiste).
+    // Ponte + torre (Cris, 2026-12-23): ponte dobrada (1600px)
+    // com 6 capangas do Dente AGRESSIVOS nela (2 de cada arma
+    // pelo id — pistola/submetralhadora/escopeta, HP 2 como os
+    // outros, drops de sempre), sem cobertura p/ nenhum lado;
+    // a IA deles é própria (correm, abaixam, pulam desviando,
+    // atiram no ar e jogam mais bombas — ver updateBridgeEnemy)
+    // e nunca saem do deck. O sniper do meio da fase atrás da
+    // caixa d'água da torre maior, depois da ponte. Já derrubado,
+    // não ressuscita (a caixa dele persiste).
     const list: Enemy[] = [];
-    [16840, 17070, 17290].forEach((x, i) => {
+    [16780, 17060, 17340, 17620, 17900, 18060].forEach((x, i) => {
       const e = makeEnemy(seg * 10 + i, x, 2, false, 'static', x);
       e.bridge = true;
+      e.bridgeState = 'wait';
+      e.bridgeT = 0.3 + i * 0.22; // não acordam todos no mesmo quadro
+      e.jumpCd = 0;
       list.push(e);
     });
-    if (!s.sniperKilled) list.push(makeSniper(SNIPER_X, TOWER_TOP_Y));
+    if (!s.sniperKilled) list.push(makeSniper(SNIPER_HIDE_X, SNIPER_HIDE_Y));
     s.enemies = list;
     return;
   }
@@ -2319,6 +2369,9 @@ function updateKnife(s: Fase3State, dt: number, events: Fase3Event[]): void {
       // mais próximo.
       if (e.pose === 'crouch' && coverProtects(s, kn.ox, e, kn.y)
         && !(kn.arc && kn.vy > 0)) continue;
+      // sniper atrás da caixa: faca reta bate na caixa; em arco
+      // descendendo por cima dela, acerta (mesma lógica da cobertura)
+      if (e.sniper && !sniperExposed(e) && !(kn.arc && kn.vy > 0)) continue;
       const r = enemyHitRect(e);
       const t = segRectT(kn.x, kn.y, nx, ny, r.x, r.y, r.w, r.h);
       if (t !== null && t < bestT) { bestT = t; bestEnemy = e; hitKind = null; }
@@ -3518,6 +3571,9 @@ function updateTiroteio(s: Fase3State, input: Fase3Input, dt: number, events: Fa
   const maxX = s.segment <= 5
     ? [1680, 2770, 3980, 5300, 6620][s.segment - 1]
     : s.segment === 24 ? 7880 + FINAL_OFF
+    // trecho 13 é mais longo (ponte de 1600px + torre): o limite
+    // passa da base da torre até a entrada do trecho 14
+    : s.segment === SNIPER_SEG ? TOWER_CX + 380
     : segmentDef(s.segment)!.base + SEG_LEN + 180;
   const heroPrevX = p.x;
   if ((p.knockT ?? 0) > 0) {
@@ -3568,19 +3624,35 @@ function updateTiroteio(s: Fase3State, input: Fase3Input, dt: number, events: Fa
   // de voo — tempo de reação de sobra, dano só de quem ficar no raio
   s.grenadeTimer -= dt;
   if (s.segment >= 2 && s.grenadeTimer <= 0 && !s.grenade) {
-    const thrower = s.enemies.find((e) => e.phase !== 'dead' && !e.roof && Math.abs(e.x - p.x) < 1350);
+    // Na ponte eles jogam MAIS bombas (Cris, 2026-12-23): cadência
+    // de 4,6s (fora dela, 13s), uma de cada vez, só com o herói já
+    // no deck e alvo preso ao deck — nunca bomba sem aviso em cima
+    // da entrada/checkpoint, e o voo telegrafado de sempre (balão +
+    // marcador + ≥1,55s) dá janela justa rolando/correndo/pulando.
+    const onBridge = s.segment === SNIPER_SEG && p.x >= BRIDGE_X0 + 40 && p.x <= BRIDGE_X1 + 120;
+    const thrower = s.segment === SNIPER_SEG
+      ? (onBridge
+        ? s.enemies.filter((e) => e.bridge && e.phase !== 'dead'
+            && e.feetY >= GROUND_Y - 0.5 && Math.abs(e.x - p.x) < 1150)
+            .sort((a, b) => Math.abs(a.x - p.x) - Math.abs(b.x - p.x))[0]
+        : undefined)
+      : s.enemies.find((e) => e.phase !== 'dead' && !e.roof && Math.abs(e.x - p.x) < 1350);
     if (thrower) {
+      thrower.throwT = 0.45; // folha de arremesso (3 quadros)
       s.grenade = {
-        x: thrower.x, y: thrower.feetY - 100, tx: p.x, ty: p.feetY, t: 0,
+        x: thrower.x, y: thrower.feetY - 100,
+        tx: s.segment === SNIPER_SEG
+          ? Math.max(BRIDGE_X0 + 70, Math.min(BRIDGE_X1 - 40, p.x)) : p.x,
+        ty: p.feetY, t: 0,
         // voo mais longo p/ arremesso de longe: reação sempre justa
         dur: Math.max(1.55, Math.min(2.2, Math.abs(thrower.x - p.x) / 650)),
         sx: thrower.x, sy: thrower.feetY - 100,
       };
-      s.grenadeTimer = 13;
+      s.grenadeTimer = s.segment === SNIPER_SEG ? BRIDGE_GRENADE_CADENCE : 13;
       events.push('grenade');
       say(s, p.kind === 'palito' ? 'Jay' : 'Palito',
         p.kind === 'jay' ? 'GRANADA! Sai daí, Jay!' : 'GRANADA! Eco, se mexe!', 1.8);
-    } else s.grenadeTimer = 3;
+    } else s.grenadeTimer = s.segment === SNIPER_SEG ? 1.2 : 3;
   }
   updateGrenade(s, dt, events, true);
 
@@ -3605,7 +3677,7 @@ function updateTiroteio(s: Fase3State, input: Fase3Input, dt: number, events: Fa
       // a quilômetros atrás não puxa o nascimento p/ o início da fase
       const inactiveNear = inactive.x > p.x - 1500 ? inactive.x - 300 : Infinity;
       const segFloor = s.segment === 3 ? 2100
-        : s.segment === 24 ? 31700 - 700
+        : s.segment === 24 ? 32500 - 700
         : segmentDef(s.segment)!.base - 700;
       const spawnX = Math.max(segFloor, Math.min(p.x - 820, inactiveNear, s.prata.x - 300));
       const baseId = s.segment * 10 + 7; // arma varia pelo id
@@ -3637,7 +3709,7 @@ function updateTiroteio(s: Fase3State, input: Fase3Input, dt: number, events: Fa
   } else if (s.segment === 5) {
     if (p.x >= SEG6_BASE) advanceTrecho(s, 6);
   } else if (s.segment >= 6 && s.segment <= 23) {
-    const nextBase = s.segment === 23 ? 31700 : segmentDef(s.segment + 1)!.base;
+    const nextBase = s.segment === 23 ? 32500 : segmentDef(s.segment + 1)!.base;
     const flankOk = !isFlankSeg(s.segment) || s.flankSpawned;
     if (flankOk && p.x >= nextBase) advanceTrecho(s, s.segment + 1);
   } else if (s.segment === 24 && s.flankSpawned) {
@@ -3689,7 +3761,7 @@ function updatePrataFollow(s: Fase3State, dt: number): void {
   // atrás do grupo e agacha na base da torre — sem cair no vão,
   // sem ficar preso na entrada e sem tomar a frente de ninguém.
   if (s.segment === SNIPER_SEG
-    || (s.segment === SNIPER_SEG + 1 && prata.x < TOWER_CX + 170 && limit < 17815)) {
+    || (s.segment === SNIPER_SEG + 1 && prata.x < TOWER_CX + 170 && limit < TOWER_CX + 295)) {
     const bridgeAlive = s.enemies.some((e) => e.bridge && e.phase !== 'dead');
     if (!bridgeAlive && limit > BRIDGE_X0) {
       target = Math.min(limit, TOWER_CX + 170);
@@ -3751,7 +3823,7 @@ function executeReaction(s: Fase3State, e: Enemy, target: Actor): void {
     const dest = activeCovers(s)
       .filter((c) => Math.abs((c.y ?? GROUND_Y) - e.feetY) < 3)
       .map((c) => c.x + c.w / 2)
-      .filter((cx) => (cx - e.x) * dirAway > 150 && cx > 140 && cx < 32540)
+      .filter((cx) => (cx - e.x) * dirAway > 150 && cx > 140 && cx < WORLD_MAX - 1060)
       .sort((a, b) => Math.abs(a - e.x) - Math.abs(b - e.x))[0];
     if (dest === undefined) mode = 'hide';
     else {
@@ -3844,6 +3916,203 @@ function enemyShootOnce(
   }
 }
 
+// ── Capangas AGRESSIVOS da ponte (Cris, 2026-12-23) ─────────────
+// 'os npcs dessa ponte foram muito fáceis de derrotar então esses
+// dessa ponte podem ser mais agressivos correndo, abaixando, e até
+// pulando para escapar das nossas balas e jogar as deles. e faça
+// eles jogarem mais bombas também pra dificultar.' SÓ os da ponte:
+// avançam correndo p/ cima do herói ativo, mudam de posição no
+// deck, abaixam p/ desviar/atirar baixo, PULAM p/ sair da linha
+// do tiro (folhas novas de pulo) atirando no ar e ao pousar, e a
+// cadência de bombas da ponte é bem maior (ver granada no
+// updateTiroteio). Não saem do deck (clamp nas duas pontas, p/
+// não quebrar checkpoint/respawn), continuam bloqueando o corpo
+// no mesmo nível e a dificuldade é justa: um decide de cada vez
+// por respiros próprios, pulo tem cooldown e ninguém atira sem
+// janela de mira legível. Capanga do resto da fase intacto.
+export const BRIDGE_GRENADE_CADENCE = 4.6; // s entre bombas na ponte (fora dela: 13)
+const BRIDGE_MIN_X = BRIDGE_X0 + 60;
+const BRIDGE_MAX_X = BRIDGE_X1 - 30;
+function bridgeClamp(x: number): number {
+  return Math.max(BRIDGE_MIN_X, Math.min(BRIDGE_MAX_X, x));
+}
+function bridgeJump(s: Fase3State, e: Enemy, target: Actor, away: boolean): void {
+  const dir = (target.x >= e.x ? 1 : -1) * (away ? -1 : 1);
+  e.vy = -(590 + rng(s) * 130); // ápice ~88–130px: sai da linha do tiro reto/baixo
+  e.bridgeVx = dir * (80 + rng(s) * 120);
+  e.jumpCd = 1.7 + rng(s) * 1.5;
+  e.airShotDone = false;
+  e.pose = 'jump';
+  e.face = target.x >= e.x ? 1 : -1;
+  e.phase = 'hide';
+}
+function bridgeDecide(s: Fase3State, e: Enemy, target: Actor): void {
+  const dist = Math.abs(e.x - target.x);
+  const toward = target.x >= e.x ? 1 : -1;
+  e.face = toward as 1 | -1;
+  if (dist > 560) {
+    // longe: corre p/ cima dele até a distância de tiro
+    e.bridgeState = 'run';
+    e.bridgeTo = bridgeClamp(target.x - toward * (360 + rng(s) * 120));
+    e.bridgeT = 2.2;
+    return;
+  }
+  if (dist < 230) {
+    // colado demais: pula p/ trás atirando ou recua correndo
+    if ((e.jumpCd ?? 0) <= 0 && rng(s) < 0.6) { bridgeJump(s, e, target, true); return; }
+    e.bridgeState = 'run';
+    e.bridgeTo = bridgeClamp(e.x - toward * (200 + rng(s) * 140));
+    e.bridgeT = 1.6;
+    return;
+  }
+  const r = rng(s);
+  if (r < 0.30) {
+    // muda de posição correndo (p/ cima ou p/ o lado), sem segurar ponto
+    const dir = rng(s) < 0.62 ? toward : -toward;
+    e.bridgeState = 'run';
+    e.bridgeTo = bridgeClamp(e.x + dir * (170 + rng(s) * 220));
+    e.bridgeT = 1.8;
+  } else if (r < 0.52) {
+    // abaixa p/ desviar e atirar baixo em seguida
+    e.bridgeState = 'crouch';
+    e.bridgeT = 0.5 + rng(s) * 0.45;
+    e.pose = 'crouch';
+    e.phase = 'hide';
+  } else if (r < 0.74 && (e.jumpCd ?? 0) <= 0) {
+    // pula p/ escapar da linha de tiro, atirando no ar
+    bridgeJump(s, e, target, rng(s) < 0.35);
+  } else {
+    e.bridgeState = 'aim';
+    e.bridgeT = 0.42 + rng(s) * 0.3;
+    e.pose = 'aim';
+    e.phase = 'aim';
+  }
+}
+function updateBridgeEnemy(
+  s: Fase3State, e: Enemy, dt: number, events: Fase3Event[], target: Actor,
+): void {
+  e.jumpCd = Math.max(0, (e.jumpCd ?? 0) - dt);
+  const dist = Math.abs(e.x - target.x);
+  // no ar: física de verdade (gravidade do elenco), atira uma vez
+  // no pulo e pousa agachado atirando em seguida
+  if (e.feetY < GROUND_Y - 0.5 || (e.vy ?? 0) < 0) {
+    e.vy = Math.min(18 * 60, (e.vy ?? 0) + JAY_GRAVITY * dt);
+    e.feetY += (e.vy ?? 0) * dt;
+    e.x = bridgeClamp(e.x + (e.bridgeVx ?? 0) * dt);
+    e.pose = 'jump';
+    e.face = target.x >= e.x ? 1 : -1;
+    if (!e.airShotDone && (e.vy ?? 0) > -160 && dist < 720) {
+      e.airShotDone = true;
+      if (e.weapon === 2) {
+        // rajada também no ar: o resto sai ao pousar (burst)
+        enemyShootOnce(s, e, target, events, true);
+        e.burstLeft = SMG_BURST_SHOTS - 1;
+        e.burstT = SMG_BURST_INTERVAL;
+      } else enemyShootOnce(s, e, target, events);
+    }
+    if (e.feetY >= GROUND_Y) {
+      e.feetY = GROUND_Y;
+      e.vy = 0;
+      e.bridgeVx = 0;
+      e.landT = 0.24;
+      e.bridgeState = 'land';
+      e.bridgeT = 0.24;
+      e.pose = 'jump'; // quadro de pouso da folha nova
+      dust(s, e.x, GROUND_Y, 3);
+    }
+    return;
+  }
+  e.feetY = GROUND_Y;
+  e.vy = 0;
+  // fora de alcance: espera agachado no deck (não persegue até a
+  // entrada nem quebra o checkpoint)
+  if (dist > 860 && e.bridgeState !== 'run') {
+    e.pose = 'crouch';
+    e.phase = 'hide';
+    e.face = target.x >= e.x ? 1 : -1;
+    return;
+  }
+  // desvio reativo: herói atirou na direção dele de perto — pula
+  // p/ sair da linha da bala (com cooldown, não desvia de tudo)
+  if ((e.jumpCd ?? 0) <= 0 && dist < 640 && target.muzzle > 0
+    && Math.sign(e.x - target.x) === target.face && rng(s) < 0.5) {
+    bridgeJump(s, e, target, rng(s) < 0.45);
+    return;
+  }
+  e.bridgeT = (e.bridgeT ?? 0) - dt;
+  switch (e.bridgeState) {
+    case 'run': {
+      const arrived = moveToward(e, e.bridgeTo ?? e.x, 212, dt);
+      e.phase = 'hide';
+      if (arrived || (e.bridgeT ?? 0) <= 0) {
+        e.face = target.x >= e.x ? 1 : -1;
+        e.bridgeState = 'aim';
+        e.bridgeT = 0.4 + rng(s) * 0.28;
+        e.pose = 'aim';
+        e.phase = 'aim';
+      }
+      break;
+    }
+    case 'crouch':
+      e.pose = 'crouch';
+      e.phase = 'hide';
+      e.face = target.x >= e.x ? 1 : -1;
+      if ((e.bridgeT ?? 0) <= 0) {
+        // levanta atirando (tiro baixo já saiu da pose agachada)
+        e.bridgeState = 'aim';
+        e.bridgeT = 0.3;
+        e.pose = 'aim';
+        e.phase = 'aim';
+      }
+      break;
+    case 'land':
+      e.landT = Math.max(0, (e.landT ?? 0) - dt);
+      e.pose = 'jump';
+      if ((e.bridgeT ?? 0) <= 0) {
+        if ((e.burstLeft ?? 0) > 0) {
+          e.bridgeState = 'burst';
+          e.pose = 'aim';
+          e.phase = 'aim';
+        } else bridgeDecide(s, e, target);
+      }
+      break;
+    case 'burst':
+      e.pose = 'aim';
+      e.phase = 'aim';
+      e.face = target.x >= e.x ? 1 : -1;
+      e.burstT = (e.burstT ?? 0) - dt;
+      if ((e.burstT ?? 0) <= 0) {
+        e.burstLeft = (e.burstLeft ?? 0) - 1;
+        enemyShootOnce(s, e, target, events, true);
+        if ((e.burstLeft ?? 0) > 0) e.burstT = SMG_BURST_INTERVAL;
+        else bridgeDecide(s, e, target);
+      }
+      break;
+    case 'aim':
+      e.pose = 'aim';
+      e.phase = 'aim';
+      e.face = target.x >= e.x ? 1 : -1;
+      if ((e.bridgeT ?? 0) <= 0) {
+        if (e.weapon === 2) {
+          enemyShootOnce(s, e, target, events, true);
+          e.burstLeft = SMG_BURST_SHOTS - 1;
+          e.burstT = SMG_BURST_INTERVAL;
+          e.bridgeState = 'burst';
+        } else {
+          enemyShootOnce(s, e, target, events);
+          bridgeDecide(s, e, target);
+        }
+      }
+      break;
+    default: // 'wait'
+      e.pose = 'crouch';
+      e.phase = 'hide';
+      e.face = target.x >= e.x ? 1 : -1;
+      if ((e.bridgeT ?? 0) <= 0) bridgeDecide(s, e, target);
+      break;
+  }
+}
+
 function updateEnemies(
   s: Fase3State, dt: number, events: Fase3Event[], target: Actor = s.prata,
 ): void {
@@ -3869,8 +4138,17 @@ function updateEnemies(
       if ((e.knifeT ?? 0) <= 0) { e.phase = 'hide'; e.timer = Math.max(e.timer, 0.7); e.pose = 'crouch'; }
       continue;
     }
-    // ── Sniper inimigo (metade da fase, topo da torre do trecho 13) ──
-    // Ciclo legível: ajoelhado vigiando (1,5s) → deita e MIRA
+    if ((e.throwT ?? 0) > 0) {
+      // arremesso de granada em curso (folha nova): segura a pose
+      e.throwT = Math.max(0, (e.throwT ?? 0) - dt);
+      e.pose = 'throwBomb';
+      e.face = target.x >= e.x ? 1 : -1;
+      continue;
+    }
+    if (e.bridge) { updateBridgeEnemy(s, e, dt, events, target); continue; }
+    // ── Sniper inimigo (metade da fase, atrás da caixa da torre) ──
+    // Ciclo legível: ajoelhado escondido atrás da caixa (1,5s) →
+    // aparece deitado e MIRA
     // por 1,1s com brilho da luneta + linha de mira (aviso p/
     // buscar cobertura/rolar) → tiro perigoso (22) e recuo →
     // volta a vigiar. Atrás de cobertura o tiro bate nela;
@@ -3879,6 +4157,15 @@ function updateEnemies(
     if (e.sniper) {
       e.face = target.x >= e.x ? 1 : -1;
       e.recoilT = Math.max(0, (e.recoilT ?? 0) - dt);
+      // atrás da caixa (Cris, 2026-12-23): escondido ajoelhado
+      // atrás dela, sobe/desliza p/ a posição de mira deitado com
+      // cabeça/rifle p/ fora — movimento fluido, sem teleporte
+      const exposedPos = e.phase === 'aim' || (e.recoilT ?? 0) > 0;
+      const tx = exposedPos ? SNIPER_X : SNIPER_HIDE_X;
+      const ty = exposedPos ? SNIPER_AIM_Y : SNIPER_HIDE_Y;
+      const step = 320 * dt;
+      e.x += Math.max(-step, Math.min(step, tx - e.x));
+      e.feetY += Math.max(-step, Math.min(step, ty - e.feetY));
       const dist = Math.abs(e.x - target.x);
       const inRange = dist < SNIPER_RANGE && dist > 130;
       if (e.phase === 'hide') {
@@ -4507,6 +4794,9 @@ export function jayAimTarget(
     // exposto); reto horizontal não acerta lá em cima e
     // protegido atrás da caixa d'água é só do sniper/faca.
     // Pulando ou na laje, acerta como antes.
+    // sniper atrás da caixa: retícula só assenta quando ele
+    // aparece p/ mirar (escondido, a caixa é a cobertura dele)
+    if (e.sniper && !sniperExposed(e)) continue;
     if (e.roof && p.feetY >= GROUND_Y - 2 && aim !== 'diag' && aim !== 'up') continue;
     if (e.roof && (aim === 'diag' || aim === 'up') && coverProtects(s, p.x, e, m.y)) continue;
     // capanga ABAIXADO sem proteção só é alvo do tiro ABAIXADO
@@ -4541,6 +4831,7 @@ export function jayAimTarget(
     bestT = t; bestEnemy = null; blocked = true;
   }
   for (const pl of FASE3_PLATFORMS) {
+    if (pl.seg === SNIPER_SEG && bestEnemy?.sniper) continue; // topo da caixa não esconde o sniper exposto
     if (m.y < pl.y) continue; // mesma regra da bala: laje só bloqueia de baixo
     // cima/diagonal p/ capanga desprotegido NA laje: a borda
     // dela não esconde o corpo exposto acima dela
@@ -4630,6 +4921,18 @@ function hitEnemy(s: Fase3State, e: Enemy, events: Fase3Event[], from: Bullet['f
         say(s, 'Jay', 'A munição dele serve pra mim. Pego passando por cima!', 2.6);
       }
     }
+  } else if (e.bridge && e.feetY >= GROUND_Y - 0.5) {
+    // ponte: tomou tiro, sai da linha — pula p/ longe do herói
+    // ativo ou abaixa e volta atirando (IA agressiva, sem travar)
+    e.burstLeft = 0;
+    const hero = activeActor(s);
+    if ((e.jumpCd ?? 0) <= 0 && rng(s) < 0.55) bridgeJump(s, e, hero, true);
+    else {
+      e.bridgeState = 'crouch';
+      e.bridgeT = 0.5 + rng(s) * 0.3;
+      e.phase = 'hide';
+      e.pose = 'crouch';
+    }
   } else if (e.phase === 'aim') {
     e.phase = 'hide'; // recua para a cobertura ao ser atingido
     e.timer = 1.6;
@@ -4663,6 +4966,7 @@ function updateBullets(s: Fase3State, dt: number, events: Fase3Event[]): void {
         // protegido, o tiro pega, mesmo com ela colada embaixo
         // da casa. Jay pulando ou na laje acerta como antes.
         // Vale o nível no DISPARO.
+        if (b.from === 'jay' && e.sniper && !sniperExposed(e)) continue;
         if (b.from === 'jay' && e.roof && !b.airShot
           && (b.oy ?? GROUND_Y) > e.feetY + 40
           && !((b.diagShot || b.upShot) && !coverProtects(s, b.ox ?? b.x, e, b.oy ?? b.y))) continue;
@@ -4726,6 +5030,9 @@ function updateBullets(s: Fase3State, dt: number, events: Fase3Event[]): void {
       // como outra qualquer p/ o rifle dele
       for (const pl of FASE3_PLATFORMS) {
         if (b.from === 'palito') break;
+        // topo da caixa da torre não consome o tiro no sniper exposto
+        if (pl.seg === SNIPER_SEG && (b.diagShot || b.upShot)
+          && s.enemies.some((e) => e.sniper && sniperExposed(e))) continue;
         if (b.y < pl.y) continue;
         // cima/diagonal da Jay p/ desprotegido na laje: a
         // trajetória cruza o plano da laje antes do corpo
@@ -4894,16 +5201,24 @@ export interface Fase3DrawAssets {
   capanga1Crouch?: HTMLImageElement | null;
   capanga1Aim?: HTMLImageElement | null;
   capanga1Down?: HTMLImageElement | null;
+  capanga1Jump?: HTMLImageElement | null; // pulo do capanga da ponte (4 quadros 300×316, folha nova)
+  capanga1Throw?: HTMLImageElement | null; // arremesso de granada (3 quadros 300×316, folha nova)
   capangapIdle?: HTMLImageElement | null;
   capangapRun?: HTMLImageElement | null;
   capangapCrouch?: HTMLImageElement | null;
   capangapAim?: HTMLImageElement | null;
   capangapDown?: HTMLImageElement | null;
+  capangapJump?: HTMLImageElement | null;
+  capangapThrow?: HTMLImageElement | null;
   capangamIdle?: HTMLImageElement | null;
   capangamRun?: HTMLImageElement | null;
   capangamCrouch?: HTMLImageElement | null;
   capangamAim?: HTMLImageElement | null;
   capangamDown?: HTMLImageElement | null;
+  capangamJump?: HTMLImageElement | null;
+  capangamThrow?: HTMLImageElement | null;
+  torreEstrutura?: HTMLImageElement | null; // torre maior pixel art (520×560, exibida 260×280)
+  torreCaixa?: HTMLImageElement | null; // caixa menor pixel art (420×192, exibida 210×96), na frente do sniper
   denteIdle?: HTMLImageElement | null;
   denteWalk?: HTMLImageElement | null;
   denteWalkV2?: HTMLImageElement | null; // caminhada do Dente, pernas animadas (6 quadros 190×158, aprovada 2026-12-22)
@@ -4924,14 +5239,17 @@ function capangaSet(assets: Fase3DrawAssets, weapon: 0 | 1 | 2 | undefined) {
   if (weapon === 1) return {
     idle: assets.capangapIdle, run: assets.capangapRun,
     crouch: assets.capangapCrouch, aim: assets.capangapAim, down: assets.capangapDown,
+    jump: assets.capangapJump, throwBomb: assets.capangapThrow,
   };
   if (weapon === 2) return {
     idle: assets.capangamIdle, run: assets.capangamRun,
     crouch: assets.capangamCrouch, aim: assets.capangamAim, down: assets.capangamDown,
+    jump: assets.capangamJump, throwBomb: assets.capangamThrow,
   };
   return {
     idle: assets.capanga1Idle, run: assets.capanga1Run,
     crouch: assets.capanga1Crouch, aim: assets.capanga1Aim, down: assets.capanga1Down,
+    jump: assets.capanga1Jump, throwBomb: assets.capanga1Throw,
   };
 }
 
@@ -5558,6 +5876,29 @@ function drawActor(
       drawFrame(ctx, sheet, runFrame * 260, 260, 316, x, feet, 152, a.face, -5, a.flash);
       return;
     }
+    if (a.pose === 'jump' && imgOk(set.jump)) {
+      // folha nova do pulo da ponte (4 quadros 300x316, mesmo corpo
+      // largo/balaclava/arma, exibida a 152px como a corrida):
+      // subida → ápice encolhido → descida → pouso agachado
+      const e = a as Enemy;
+      const frame = (e.landT ?? 0) > 0 ? 3
+        : (a.vy ?? 0) < -220 ? 0
+        : (a.vy ?? 0) < 200 ? 1 : 2;
+      drawFrame(ctx, set.jump, frame * 300, 300, 316, x, feet, 152, a.face, -5, a.flash);
+      if (showMuzzle) {
+        const m = muzzleOf(a);
+        drawMuzzleFlash3(ctx, m.x - camX, m.y, a.face);
+      }
+      return;
+    }
+    if (a.pose === 'throwBomb' && imgOk(set.throwBomb)) {
+      // folha nova do arremesso de granada (3 quadros 300x316):
+      // arma o braço p/ trás → solta p/ cima/frente → acompanha
+      const t = a.throwT ?? 0;
+      const frame = t > 0.30 ? 0 : t > 0.15 ? 1 : 2;
+      drawFrame(ctx, set.throwBomb, frame * 300, 300, 316, x, feet, 152, a.face, -5, a.flash);
+      return;
+    }
     if (a.pose === 'aim' || a.pose === 'knife') {
       const img = set.aim;
       if (!imgOk(img)) { drawSilhouette(ctx, a, camX); return; }
@@ -6059,12 +6400,15 @@ function drawRuinWall3(ctx: CanvasRenderingContext2D, x: number, w: number, h: n
 
 
 // Ponte de madeira + torre da caixa d'água (rascunho do Cris,
-// 2026-12-23), no mesmo nível de detalhe do cenário das ruínas:
-// deck de tábuas com veio, pregos e viga embaixo sobre um vão
-// escuro com água no fundo; torre de pernas de aço enferrujado
-// com travessas, escada na frente e a caixa d'água rachada
-// reaproveitada no topo (sprite aprovado das coberturas). Sem
-// corrimão e sem cobertura no deck: atravessou, está exposto.
+// 2026-12-23; ponte dobrada e torre maior/caixa menor em pixel
+// art a pedido dele no mesmo dia), no mesmo nível de detalhe do
+// cenário das ruínas: deck de tábuas com veio, pregos e viga
+// embaixo sobre um vão escuro com água no fundo; torre alta em
+// sprite pixel art (pernas de aço enferrujado, travessas,
+// escada na frente, cano com registro) e a caixa menor também
+// em sprite, desenhada em drawFase3 NA FRENTE do sniper que
+// fica atrás dela. Sem corrimão e sem cobertura no deck:
+// atravessou, está exposto.
 function drawBridgeTower3(ctx: CanvasRenderingContext2D, camX: number, assets: Fase3DrawAssets): void {
   const bx0 = BRIDGE_X0 - camX;
   const bx1 = BRIDGE_X1 - camX;
@@ -6094,7 +6438,7 @@ function drawBridgeTower3(ctx: CanvasRenderingContext2D, camX: number, assets: F
       ctx.fillRect(gx, CANVAS_H - 10 + rand3(i, 713) * 5, 18 + rand3(i, 717) * 30, 2);
     }
     // apoios de madeira descendo p/ o vão + travessas em X
-    const posts = [16620, 16900, 17180];
+    const posts = [16780, 17060, 17340, 17620, 17900];
     ctx.strokeStyle = '#4a3018';
     ctx.lineWidth = 15;
     ctx.beginPath();
@@ -6106,14 +6450,14 @@ function drawBridgeTower3(ctx: CanvasRenderingContext2D, camX: number, assets: F
     ctx.strokeStyle = 'rgba(92,60,34,0.9)';
     ctx.lineWidth = 7;
     ctx.beginPath();
-    const braces: Array<[number, number, number, number]> = [
-      [BRIDGE_X0 + 8, CANVAS_H - 6, posts[0], GROUND_Y + 34],
-      [posts[0], CANVAS_H - 6, posts[1], GROUND_Y + 34],
-      [posts[1], CANVAS_H - 6, posts[0], GROUND_Y + 34],
-      [posts[1], CANVAS_H - 6, posts[2], GROUND_Y + 34],
-      [posts[2], CANVAS_H - 6, posts[1], GROUND_Y + 34],
-      [posts[2], CANVAS_H - 6, BRIDGE_X1 - 8, GROUND_Y + 34],
-    ];
+    const braces: Array<[number, number, number, number]> = [];
+    const anchors = [BRIDGE_X0 + 8, ...posts, BRIDGE_X1 - 8];
+    for (let i = 0; i < anchors.length - 1; i++) {
+      braces.push([anchors[i], CANVAS_H - 6, anchors[i + 1], GROUND_Y + 34]);
+      if (i > 0 && i < anchors.length - 2) {
+        braces.push([anchors[i + 1], CANVAS_H - 6, anchors[i], GROUND_Y + 34]);
+      }
+    }
     for (const [ax, ay, bxx, by] of braces) {
       ctx.moveTo(ax - camX, ay);
       ctx.lineTo(bxx - camX, by);
@@ -6176,106 +6520,101 @@ function drawBridgeTower3(ctx: CanvasRenderingContext2D, camX: number, assets: F
     ctx.beginPath();
     ctx.ellipse(tcx + 26, GROUND_Y + 5, 168, 8, 0, 0, Math.PI * 2);
     ctx.fill();
-    const tankBottom = TOWER_TOP_Y + 134;
-    // pernas de aço enferrujado (dois pares, leve abertura) +
-    // travessas em X: o caminho passa entre elas, pela base
-    ctx.lineCap = 'round';
-    const leg = (topX: number, botX: number, color: string, w: number) => {
-      ctx.strokeStyle = color;
-      ctx.lineWidth = w;
-      ctx.beginPath();
-      ctx.moveTo(topX - camX, tankBottom - 4);
-      ctx.lineTo(botX - camX, GROUND_Y + 2);
-      ctx.stroke();
-    };
-    leg(17436, 17416, '#4c3423', 11);
-    leg(17604, 17624, '#4c3423', 11);
-    leg(17462, 17444, '#5f4128', 9);
-    leg(17578, 17596, '#5f4128', 9);
-    ctx.strokeStyle = 'rgba(96,62,38,0.92)';
-    ctx.lineWidth = 6;
-    ctx.beginPath();
-    ctx.moveTo(17424 - camX, GROUND_Y - 4);
-    ctx.lineTo(17616 - camX, tankBottom + 8);
-    ctx.moveTo(17616 - camX, GROUND_Y - 4);
-    ctx.lineTo(17424 - camX, tankBottom + 8);
-    ctx.moveTo(17420 - camX, GROUND_Y - 58);
-    ctx.lineTo(17620 - camX, GROUND_Y - 58);
-    ctx.stroke();
-    // sapatas de concreto das pernas
-    ctx.fillStyle = '#55463a';
-    ctx.fillRect(17402 - camX, GROUND_Y - 8, 34, 10);
-    ctx.fillRect(17604 - camX, GROUND_Y - 8, 34, 10);
-    // viga de apoio sob a caixa
-    ctx.fillStyle = '#4f3419';
-    ctx.fillRect(TOWER_TANK_X - 12 - camX, tankBottom - 6, TOWER_TANK_W + 24, 13);
-    ctx.fillStyle = 'rgba(255,170,100,0.16)';
-    ctx.fillRect(TOWER_TANK_X - 12 - camX, tankBottom - 6, TOWER_TANK_W + 24, 3);
-    // caixa d'água rachada reaproveitada (sprite aprovado), topo
-    // na linha dos pés do sniper; sem sprite, tanque detalhado
-    if (imgOk(assets.coverCaixa)) {
+    const tankBottom = TOWER_TOP_Y + TOWER_TANK_H;
+    if (imgOk(assets.torreEstrutura)) {
+      // estrutura pixel art da torre maior (260×280 exibida):
+      // pernas/travessas/escada/cano com registro, base no chão,
+      // topo encostando embaixo da caixa menor
       ctx.imageSmoothingEnabled = false;
-      ctx.drawImage(assets.coverCaixa, 16, 26, 214, 124,
-        TOWER_TANK_X + 14 - camX, TOWER_TOP_Y, 232, 134);
+      ctx.drawImage(assets.torreEstrutura, tcx - 130, GROUND_Y - 280, 260, 280);
       ctx.imageSmoothingEnabled = true;
     } else {
-      ctx.fillStyle = '#6b5a48';
-      ctx.fillRect(TOWER_TANK_X + 8 - camX, TOWER_TOP_Y + 8, TOWER_TANK_W - 16, 126);
-      ctx.fillStyle = '#7d6a54';
-      ctx.beginPath();
-      ctx.moveTo(TOWER_TANK_X + 2 - camX, TOWER_TOP_Y + 12);
-      ctx.lineTo(TOWER_CX - camX, TOWER_TOP_Y - 4);
-      ctx.lineTo(TOWER_TANK_X + TOWER_TANK_W - 2 - camX, TOWER_TOP_Y + 12);
-      ctx.closePath();
-      ctx.fill();
-      ctx.strokeStyle = 'rgba(40,30,22,0.7)';
-      ctx.lineWidth = 3;
-      for (const by of [44, 82, 118]) {
+      // fallback sem o sprite: estrutura detalhada por código,
+      // nas mesmas medidas da torre maior
+      ctx.lineCap = 'round';
+      const leg = (topX: number, botX: number, color: string, w: number) => {
+        ctx.strokeStyle = color;
+        ctx.lineWidth = w;
         ctx.beginPath();
-        ctx.moveTo(TOWER_TANK_X + 8 - camX, TOWER_TOP_Y + by);
-        ctx.lineTo(TOWER_TANK_X + TOWER_TANK_W - 8 - camX, TOWER_TOP_Y + by);
+        ctx.moveTo(tcx + topX, tankBottom - 4);
+        ctx.lineTo(tcx + botX, GROUND_Y + 2);
+        ctx.stroke();
+      };
+      leg(-84, -104, '#4c3423', 11);
+      leg(84, 104, '#4c3423', 11);
+      leg(-58, -76, '#5f4128', 9);
+      leg(58, 76, '#5f4128', 9);
+      ctx.strokeStyle = 'rgba(96,62,38,0.92)';
+      ctx.lineWidth = 6;
+      for (const [y1, y2] of [[tankBottom + 8, GROUND_Y - 150], [GROUND_Y - 150, GROUND_Y - 4]] as const) {
+        ctx.beginPath();
+        ctx.moveTo(tcx - 96, y2);
+        ctx.lineTo(tcx + 96, y1);
+        ctx.moveTo(tcx + 96, y2);
+        ctx.lineTo(tcx - 96, y1);
+        ctx.moveTo(tcx - 100, y2);
+        ctx.lineTo(tcx + 100, y2);
         ctx.stroke();
       }
-      crack3(ctx, TOWER_CX + 40 - camX, TOWER_TOP_Y + 16, 104, 17520, 0.6);
-      rust3(ctx, TOWER_CX - 70 - camX, TOWER_TOP_Y + 30, 84, 9);
+      ctx.fillStyle = '#55463a';
+      ctx.fillRect(tcx - 118, GROUND_Y - 8, 34, 10);
+      ctx.fillRect(tcx + 84, GROUND_Y - 8, 34, 10);
+      ctx.fillStyle = '#4f3419';
+      ctx.fillRect(TOWER_TANK_X - 12 - camX, tankBottom - 6, TOWER_TANK_W + 24, 13);
+      // escada de ferro na frente (desenho dele), base até a caixa
+      ctx.strokeStyle = '#5a3a28';
+      ctx.lineWidth = 4.4;
+      ctx.beginPath();
+      ctx.moveTo(tcx - 17, GROUND_Y);
+      ctx.lineTo(tcx - 17, tankBottom);
+      ctx.moveTo(tcx + 17, GROUND_Y);
+      ctx.lineTo(tcx + 17, tankBottom);
+      ctx.stroke();
+      ctx.strokeStyle = '#7a4e30';
+      ctx.lineWidth = 3.2;
+      ctx.beginPath();
+      for (let ry = GROUND_Y - 18; ry > tankBottom + 8; ry -= 24) {
+        ctx.moveTo(tcx - 17, ry);
+        ctx.lineTo(tcx + 17, ry);
+      }
+      ctx.stroke();
+      vine3(ctx, tcx - 90, GROUND_Y, 150, 17521);
     }
-    // cano descendo da caixa + registro enferrujado
-    ctx.strokeStyle = '#5a3a28';
-    ctx.lineWidth = 7;
-    ctx.beginPath();
-    ctx.moveTo(17634 - camX, tankBottom - 18);
-    ctx.lineTo(17634 - camX, GROUND_Y);
-    ctx.stroke();
-    ctx.strokeStyle = 'rgba(150,84,44,0.9)';
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.arc(17634 - camX, GROUND_Y - 52, 11, 0, Math.PI * 2);
-    ctx.moveTo(17623 - camX, GROUND_Y - 52);
-    ctx.lineTo(17645 - camX, GROUND_Y - 52);
-    ctx.moveTo(17634 - camX, GROUND_Y - 63);
-    ctx.lineTo(17634 - camX, GROUND_Y - 41);
-    ctx.stroke();
-    // escada de ferro na frente da torre (desenho dele): sobe da
-    // base até o topo da caixa, atrás de quem passa pela base
-    ctx.strokeStyle = '#5a3a28';
-    ctx.lineWidth = 4.4;
-    ctx.beginPath();
-    ctx.moveTo(tcx - 17, GROUND_Y);
-    ctx.lineTo(tcx - 17, TOWER_TOP_Y - 16);
-    ctx.moveTo(tcx + 17, GROUND_Y);
-    ctx.lineTo(tcx + 17, TOWER_TOP_Y - 16);
-    ctx.stroke();
-    ctx.strokeStyle = '#7a4e30';
-    ctx.lineWidth = 3.2;
-    ctx.beginPath();
-    for (let ry = GROUND_Y - 18; ry > TOWER_TOP_Y - 8; ry -= 24) {
-      ctx.moveTo(tcx - 17, ry);
-      ctx.lineTo(tcx + 17, ry);
-    }
-    ctx.stroke();
-    rust3(ctx, tcx - 17, TOWER_TOP_Y + 40, 90, 6);
-    vine3(ctx, 17430 - camX, GROUND_Y, 118, 17521);
   }
+}
+
+// Caixa d'água menor da torre (sprite pixel art novo), desenhada
+// em drawFase3 numa camada NA FRENTE do sniper escondido atrás
+// dela e atrás de quem está no chão na base.
+function drawTowerTank3(ctx: CanvasRenderingContext2D, camX: number, assets: Fase3DrawAssets): void {
+  const sx = TOWER_TANK_X - camX;
+  if (sx + TOWER_TANK_W < -30 || sx > CANVAS_W + 30) return;
+  if (imgOk(assets.torreCaixa)) {
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(assets.torreCaixa, sx, TOWER_TOP_Y, TOWER_TANK_W, TOWER_TANK_H);
+    ctx.imageSmoothingEnabled = true;
+    return;
+  }
+  // fallback sem o sprite: caixa detalhada por código, menor
+  ctx.fillStyle = '#6b5a48';
+  ctx.fillRect(sx + 6, TOWER_TOP_Y + 10, TOWER_TANK_W - 12, TOWER_TANK_H - 18);
+  ctx.fillStyle = '#7d6a54';
+  ctx.beginPath();
+  ctx.moveTo(sx + 2, TOWER_TOP_Y + 14);
+  ctx.lineTo(sx + TOWER_TANK_W / 2, TOWER_TOP_Y);
+  ctx.lineTo(sx + TOWER_TANK_W - 2, TOWER_TOP_Y + 14);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(40,30,22,0.7)';
+  ctx.lineWidth = 3;
+  for (const by of [36, 62, 86]) {
+    ctx.beginPath();
+    ctx.moveTo(sx + 6, TOWER_TOP_Y + by);
+    ctx.lineTo(sx + TOWER_TANK_W - 6, TOWER_TOP_Y + by);
+    ctx.stroke();
+  }
+  crack3(ctx, sx + TOWER_TANK_W * 0.68, TOWER_TOP_Y + 14, 72, 18320, 0.6);
+  rust3(ctx, sx + 34, TOWER_TOP_Y + 24, 60, 9);
 }
 
 function drawWorld3(ctx: CanvasRenderingContext2D, s: Fase3State, assets: Fase3DrawAssets): void {
@@ -6298,6 +6637,7 @@ function drawWorld3(ctx: CanvasRenderingContext2D, s: Fase3State, assets: Fase3D
   // algumas, varal esquecido, mato subindo) + escada de ferro
   // enferrujado na fachada. A rua embaixo segue jogável na frente.
   for (const pl of FASE3_PLATFORMS) {
+    if (pl.seg === SNIPER_SEG) continue; // topo da torre: sem fachada de casa atrás dela
     const sx = pl.x - camX;
     if (sx + pl.w < -30 || sx > CANVAS_W + 30) continue;
     const seed = pl.x;
@@ -6595,7 +6935,14 @@ export function drawFase3(ctx: CanvasRenderingContext2D, s: Fase3State, assets: 
   // depois do ator (empate +0.5) e segue na frente dele.
   const layers: { y: number; order: number; fn: () => void }[] = [];
   let layerOrder = 0;
-  const actorLayer = (a: Actor) => layers.push({ y: a.feetY, order: layerOrder++, fn: () => draw(a) });
+  const actorLayer = (a: Actor) => layers.push({
+    // sniper vivo atrás da caixa desenha ANTES dela (camada da
+    // caixa logo abaixo): escondido, o corpo some atrás do
+    // sprite; mirando, cabeça/rifle aparecem p/ fora. Morto, ele
+    // cai p/ a base e volta à camada normal dos pés.
+    y: (a as Enemy).sniper && (a as Enemy).phase !== 'dead' ? TOWER_TOP_Y : a.feetY,
+    order: layerOrder++, fn: () => draw(a),
+  });
   if (s.act === 'intro' || s.act === 'tiroteio') actorLayer(s.capanga);
   for (const e of s.enemies) actorLayer(e);
   if (showDente) actorLayer(s.dente);
@@ -6625,6 +6972,12 @@ export function drawFase3(ctx: CanvasRenderingContext2D, s: Fase3State, assets: 
       ctx.drawImage(assets.pilarDente, px - 33, GROUND_Y - 128, 66, 128);
       ctx.imageSmoothingEnabled = true;
     },
+  });
+  // Caixa d'água menor da torre: na frente do sniper escondido
+  // atrás dela, atrás de quem passa pela base no chão
+  layers.push({
+    y: TOWER_TOP_Y + 0.4, order: layerOrder++,
+    fn: () => drawTowerTank3(ctx, camX, assets),
   });
   layers.sort((a, b) => a.y - b.y || a.order - b.order);
   for (const l of layers) l.fn();

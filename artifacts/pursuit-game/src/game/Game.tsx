@@ -63,6 +63,14 @@ import capanga1AimUrl from '/capanga1_aim.webp';
 import capangamAimUrl from '/capangam_aim.webp';
 import capangapAimUrl from '/capangap_aim.webp';
 import capanga1DownUrl from '/capanga1_down.webp';
+import capanga1JumpSheetUrl from '/capanga1_jump_sheet.webp';
+import capanga1ThrowSheetUrl from '/capanga1_throw_sheet.webp';
+import capangapJumpSheetUrl from '/capangap_jump_sheet.webp';
+import capangapThrowSheetUrl from '/capangap_throw_sheet.webp';
+import capangamJumpSheetUrl from '/capangam_jump_sheet.webp';
+import capangamThrowSheetUrl from '/capangam_throw_sheet.webp';
+import torreEstruturaUrl from '/torre_estrutura.webp';
+import torreCaixaUrl from '/torre_caixa.webp';
 import capangamDownUrl from '/capangam_down.webp';
 import capangapDownUrl from '/capangap_down.webp';
 import denteIdleUrl from '/dente_idle.webp';
@@ -1448,6 +1456,14 @@ export default function Game() {
   const capangamAimImgRef = useRef<HTMLImageElement | null>(null);
   const capangapAimImgRef = useRef<HTMLImageElement | null>(null);
   const capanga1DownImgRef = useRef<HTMLImageElement | null>(null);
+  const capanga1JumpSheetImgRef = useRef<HTMLImageElement | null>(null);
+  const capanga1ThrowSheetImgRef = useRef<HTMLImageElement | null>(null);
+  const capangapJumpSheetImgRef = useRef<HTMLImageElement | null>(null);
+  const capangapThrowSheetImgRef = useRef<HTMLImageElement | null>(null);
+  const capangamJumpSheetImgRef = useRef<HTMLImageElement | null>(null);
+  const capangamThrowSheetImgRef = useRef<HTMLImageElement | null>(null);
+  const torreEstruturaImgRef = useRef<HTMLImageElement | null>(null);
+  const torreCaixaImgRef = useRef<HTMLImageElement | null>(null);
   const capangamDownImgRef = useRef<HTMLImageElement | null>(null);
   const capangapDownImgRef = useRef<HTMLImageElement | null>(null);
   const denteIdleImgRef = useRef<HTMLImageElement | null>(null);
@@ -3466,6 +3482,14 @@ export default function Game() {
     loadImageWithRetry(capangamAimUrl, (img) => { capangamAimImgRef.current = img; });
     loadImageWithRetry(capangapAimUrl, (img) => { capangapAimImgRef.current = img; });
     loadImageWithRetry(capanga1DownUrl, (img) => { capanga1DownImgRef.current = img; });
+    loadImageWithRetry(capanga1JumpSheetUrl, (img) => { capanga1JumpSheetImgRef.current = img; });
+    loadImageWithRetry(capanga1ThrowSheetUrl, (img) => { capanga1ThrowSheetImgRef.current = img; });
+    loadImageWithRetry(capangapJumpSheetUrl, (img) => { capangapJumpSheetImgRef.current = img; });
+    loadImageWithRetry(capangapThrowSheetUrl, (img) => { capangapThrowSheetImgRef.current = img; });
+    loadImageWithRetry(capangamJumpSheetUrl, (img) => { capangamJumpSheetImgRef.current = img; });
+    loadImageWithRetry(capangamThrowSheetUrl, (img) => { capangamThrowSheetImgRef.current = img; });
+    loadImageWithRetry(torreEstruturaUrl, (img) => { torreEstruturaImgRef.current = img; });
+    loadImageWithRetry(torreCaixaUrl, (img) => { torreCaixaImgRef.current = img; });
     loadImageWithRetry(capangamDownUrl, (img) => { capangamDownImgRef.current = img; });
     loadImageWithRetry(capangapDownUrl, (img) => { capangapDownImgRef.current = img; });
     loadImageWithRetry(denteIdleUrl, (img) => { denteIdleImgRef.current = img; });
@@ -8412,6 +8436,14 @@ export default function Game() {
           capangamAim: capangamAimImgRef.current,
           capangapAim: capangapAimImgRef.current,
           capanga1Down: capanga1DownImgRef.current,
+          capanga1Jump: capanga1JumpSheetImgRef.current,
+          capanga1Throw: capanga1ThrowSheetImgRef.current,
+          capangapJump: capangapJumpSheetImgRef.current,
+          capangapThrow: capangapThrowSheetImgRef.current,
+          capangamJump: capangamJumpSheetImgRef.current,
+          capangamThrow: capangamThrowSheetImgRef.current,
+          torreEstrutura: torreEstruturaImgRef.current,
+          torreCaixa: torreCaixaImgRef.current,
           capangamDown: capangamDownImgRef.current,
           capangapDown: capangapDownImgRef.current,
           denteIdle: denteIdleImgRef.current,
