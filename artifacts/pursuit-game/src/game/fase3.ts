@@ -288,6 +288,7 @@ interface Bullet {
   smgPierceFx?: boolean;  // poeira do atravessar já mostrada
   crateId?: number;       // tiro inimigo que erra e bate neste caixa do ferro-velho
   tireId?: number;        // idem, na pilha de pneus da Fase 1 (desmonta)
+  carHit?: boolean;       // tiro inimigo que bate no carro (faísca)
 }
 
 interface Particle { x: number; y: number; vx: number; vy: number; life: number; color: string; size: number }
@@ -313,10 +314,15 @@ export interface Fase3Crate {
   hp: number; vy: number; falling: boolean;
 }
 // Pilha de pneus DA FASE 1 (tireHideout 90×113 do editor, Cris
-// 2026-12-23): esconderijo sólido no ferro-velho; tiro de qualquer
-// lado DESMONTA a pilha igual ao drone na Fase 1 — 4 pneus soltos
-// voam/rolam/quicam e assentam (spawnRollingTiresFromHideout de lá,
-// unidades de quadro convertidas p/ segundos aqui).
+// 2026-12-23, corrigido no mesmo dia: 'meu tiro nao deve acertar
+// os pneus. e os personagens devem passar por trás dele pois é
+// esconderijo. como na primeira fase com o drone... o tiro dos
+// inimigos que devem acertar o pneu e desfaze-lo'): esconderijo
+// em PRIMEIRO PLANO sem colisão — passa por trás andando/rolando,
+// abaixado atrás fica escondido/protegido, em pé exposto acima
+// dela. Tiro do JOGADOR (Jay/Palito/faca) NÃO acerta os pneus:
+// passa direto. Tiro INIMIGO acerta e DESMONTA igual ao drone na
+// Fase 1 — 4 pneus soltos voam/rolam/quicam e assentam.
 export interface Fase3TireStack { id: number; x: number; alive: boolean }
 export interface Fase3FlyingTire {
   x: number; y: number; vx: number; vy: number; // px/quadro, como na Fase 1
@@ -542,8 +548,9 @@ export const SCRAP_STACKS: Array<[number, number]> = [
   [2520, 1], [2585, 2], // escada final antes da última pilha de pneus
 ];
 // Pilhas de pneus DA FASE 1 (tireHideout 90×113, topo a 104px):
-// esconderijo sólido — abaixado atrás protegido, em pé exposto;
-// tiro de qualquer lado desmonta (4 pneus soltos, como o drone).
+// esconderijo em primeiro plano, sem colisão (passa por trás);
+// abaixado atrás protegido, em pé exposto; tiro do jogador não
+// acerta, tiro inimigo desmonta (4 pneus soltos, como o drone).
 export const TIRE_W = 90;
 export const TIRE_H = 113; // desenho; topo sólido a 104 (y = GY-104 no editor)
 export const TIRE_TOP = 104;
@@ -2012,7 +2019,7 @@ interface ScrapSolid {
   kind: 'caixa' | 'carro' | 'pneu';
   crateId?: number; tireId?: number;
 }
-function scrapSolids(s: Fase3State): ScrapSolid[] {
+function scrapSolids(s: Fase3State, includeTires = true): ScrapSolid[] {
   const out: ScrapSolid[] = [];
   for (const c of s.crates) {
     if (c.hp <= 0) continue;
@@ -2021,7 +2028,9 @@ function scrapSolids(s: Fase3State): ScrapSolid[] {
       kind: 'caixa', crateId: c.id,
     });
   }
-  for (const t of s.tires) {
+  // pneus só entram como ESCUDO de bala inimiga; p/ colisão de
+  // corpo eles não existem (esconderijo: passa por trás)
+  if (includeTires) for (const t of s.tires) {
     if (!t.alive) continue;
     out.push({
       x0: t.x, x1: t.x + TIRE_W, top: GROUND_Y - TIRE_TOP, bottom: GROUND_Y,
@@ -2055,13 +2064,6 @@ function scrapSurfaceY(s: Fase3State, x: number): number | null {
       if (best === null || top < best) best = top;
     }
   }
-  for (const t of s.tires) {
-    if (!t.alive) continue;
-    if (x >= t.x - 4 && x <= t.x + TIRE_W + 4) {
-      const top = GROUND_Y - TIRE_TOP;
-      if (best === null || top < best) best = top;
-    }
-  }
   return best;
 }
 // Resolve a colisão sólida de um ator depois do movimento dele:
@@ -2087,7 +2089,7 @@ function resolveScrapSolid(
     const surfCands = [a.x - 20, a.x, a.x + 20]
       .map((x) => scrapSurfaceY(s, x)).filter((v) => v !== null);
     const surf = surfCands.length ? Math.min(...surfCands) : null;
-    for (const sol of scrapSolids(s)) {
+    for (const sol of scrapSolids(s, false)) {
       if (a.x + SCRAP_HALF <= sol.x0 || a.x - SCRAP_HALF >= sol.x1) continue;
       if (a.feetY <= sol.top + 2 || a.feetY - height >= sol.bottom - 2) continue;
       if (Math.abs(a.feetY - sol.top) <= 3) continue; // em cima dele
@@ -2130,11 +2132,6 @@ function resolveScrapSolid(
       const canStep = groundedStep && surf !== null && surfStep > 0 && (
         // degrau de caixa: a superfície real é o topo deste sólido
         (surfStep <= 58 && Math.abs(surf - sol.top) <= 3)
-        // pilha de pneus: sobe andando p/ cima dela (104px, como
-        // pousar nela na Fase 1) — ninguém fica preso atrás dela,
-        // Palito/Prata/automático inclusive; por dentro, nunca
-        || (sol.kind === 'pneu' && surfStep <= TIRE_TOP + 4
-          && Math.abs(surf - sol.top) <= 3)
         // capô/porta-malas do carro: degrau de 78px, como na Fase 1
         || (surfStep <= 82 && Math.abs(surf - (GROUND_Y - 78)) <= 3
           && Math.abs(sol.top - (GROUND_Y - 78)) <= 3)
@@ -2177,14 +2174,6 @@ function supportY(s: Fase3State, x: number, feetY: number): number {
     if (c.hp <= 0) continue;
     const top = c.y - CRATE_H;
     if (x + 20 >= c.x - 4 && x - 20 <= c.x + CRATE_W + 4
-      && top >= feetY - 2 && top < best) {
-      best = top;
-    }
-  }
-  for (const t of s.tires) {
-    if (!t.alive) continue;
-    const top = GROUND_Y - TIRE_TOP;
-    if (x + 20 >= t.x - 4 && x - 20 <= t.x + TIRE_W + 4
       && top >= feetY - 2 && top < best) {
       best = top;
     }
@@ -3056,8 +3045,9 @@ function updateKnife(s: Fase3State, dt: number, events: Fase3Event[]): void {
       if (t !== null && t < bestT) { bestT = t; bestEnemy = e; hitKind = null; }
     }
     for (const c of activeCovers(s)) {
+      if (c.kind === 'pneuFerro') continue; // pneu é esconderijo: faca dela passa
       // a cobertura de onde ela jogou não bloqueia o arremesso
-      if (c.kind !== 'caixaMadeira' && c.kind !== 'carro' && c.kind !== 'pneuFerro'
+      if (c.kind !== 'caixaMadeira' && c.kind !== 'carro'
         && kn.ox >= c.x - 10 && kn.ox <= c.x + c.w + 10) continue;
       const baseY = c.y ?? GROUND_Y;
       const t = segRectT(kn.x, kn.y, nx, ny, c.x, baseY - c.h, c.w, c.h);
@@ -4760,7 +4750,12 @@ function enemyShootOnce(
   // exposto tem a MESMA chance de em pé exposto (o tiro vem
   // baixo mirando ele) — a chegada só respeita a reação do
   // alvo durante o voo
-  const shield = scrapShield(s, m, aimPoint, target);
+  // escudo calculado do CORPO do atirador, não da boca da arma:
+  // capanga colado na caixa tinha a boca (62-65px à frente) já do
+  // outro lado dela e o tiro furava sem quebrar (Cris, 2026-12-23:
+  // 'nem todos os inimigos respeitam o tiro quebrar primeiro a
+  // caixa') — vale p/ pistola, escopeta e cada bala da rajada
+  const shield = scrapShield(s, { x: e.x, y: m.y }, aimPoint, target);
   const exposed = !shield && !coverProtects(s, e.x, target, e.feetY);
   const hitChance = !exposed ? 0
     : burst
@@ -4772,7 +4767,7 @@ function enemyShootOnce(
   if (willHit) {
     fireBullet(s, 'enemy', m.x, m.y, aimPoint.x, aimPoint.y, -1, true, {
       hero: target.kind as 'jay' | 'palito',
-      fromX: e.x,
+      fromX: e.x, oy: m.y,
       moveDir: target.pose === 'run' || target.pose === 'runShoot' ? target.face
         : target.pose === 'roll' ? (target.rollDir ?? target.face) : 0,
       wasRoll: target.pose === 'roll',
@@ -4788,6 +4783,7 @@ function enemyShootOnce(
       ...(burst ? { burst: true, damage: SMG_BULLET_DAMAGE } : {}),
       ...(shield.sol.crateId !== undefined ? { crateId: shield.sol.crateId } : {}),
       ...(shield.sol.tireId !== undefined ? { tireId: shield.sol.tireId } : {}),
+      ...(shield.sol.kind === 'carro' ? { carHit: true } : {}),
     });
   } else if (lowPose && exposed) {
     // erro no alvo abaixado exposto: passa baixo, rente a ele
@@ -4806,6 +4802,8 @@ function enemyShootOnce(
         // ferro-velho: o erro bate no caixa e erode a cobertura
         // do herói — a pilha vai quebrando dos dois lados
         ...(cover.crateId !== undefined ? { crateId: cover.crateId } : {}),
+        ...(cover.tireId !== undefined ? { tireId: cover.tireId } : {}),
+        ...(cover.kind === 'carro' ? { carHit: true } : {}),
       });
   }
 }
@@ -5378,19 +5376,32 @@ function updateEnemies(
               ? { x: target.x, y: target.feetY - (target.pose === 'prone' ? 20 : 46) }
               : chestOf(target);
             e.aimAngle = Math.atan2(aimPoint.y - m.y, Math.abs(aimPoint.x - m.x));
-            const exposed = !coverProtects(s, e.x, target, e.feetY);
+            // mesmo escudo dos capangas comuns: sólido no caminho
+            // (caixa/pneu/carro) toma o tiro primeiro, sem furar
+            const shield = scrapShield(s, { x: e.x, y: m.y }, aimPoint, target);
+            const exposed = !shield && !coverProtects(s, e.x, target, e.feetY);
             const hitChance = !exposed ? 0
               : target.pose === 'roll' ? 0.22 : 0.78;
             if (rng(s) < hitChance) {
               fireBullet(s, 'enemy', m.x, m.y, aimPoint.x, aimPoint.y, -1, true, {
                 hero: target.kind as 'jay' | 'palito',
-                fromX: e.x,
+                fromX: e.x, oy: m.y,
                 moveDir: target.pose === 'run' || target.pose === 'runShoot' ? target.face
                   : target.pose === 'roll' ? (target.rollDir ?? target.face) : 0,
                 wasRoll: target.pose === 'roll',
                 wasAir: target.feetY < GROUND_Y - 0.5,
                 wasLow: lowPose,
                 damage: SNIPER_DAMAGE, sniperShot: true,
+              });
+              s.bullets[s.bullets.length - 1].speed = 1250;
+            } else if (shield) {
+              // bate no sólido primeiro: caixa quebra (2 de dano do
+              // sniper), pneu desmonta, carro faísca
+              fireBullet(s, 'enemy', m.x, m.y, shield.x, shield.y, -1, false, {
+                sniperShot: true, damage: SNIPER_DAMAGE,
+                ...(shield.sol.crateId !== undefined ? { crateId: shield.sol.crateId } : {}),
+                ...(shield.sol.tireId !== undefined ? { tireId: shield.sol.tireId } : {}),
+                ...(shield.sol.kind === 'carro' ? { carHit: true } : {}),
               });
               s.bullets[s.bullets.length - 1].speed = 1250;
             } else {
@@ -5582,7 +5593,12 @@ function updateGrenade(s: Fase3State, dt: number, events: Fase3Event[], hurt: bo
     // raio da explosão conta a altura dos pés: pular sobre a granada
     // (ápice ~154px) sai do raio; no chão, o raio é o mesmo de sempre
     const blast = Math.hypot(hero.x - g.tx, g.ty - hero.feetY);
-    if (hurt && blast < 95) {
+    // sólido entre a explosão e o herói segura o dano (a caixa/
+    // pneu no raio já quebrou/desmontou acima): granada não fere
+    // através da caixa sem quebrá-la primeiro
+    const blastShield = scrapShield(s, { x: g.tx, y: g.ty - 10 },
+      { x: hero.x, y: hero.feetY - 46 }, hero);
+    if (hurt && blast < 95 && !blastShield) {
       hero.invulnT = 0; // explosão ignora a invencibilidade curta de tiro
       damagePlayer(s, GRENADE_DAMAGE, events, hero);
       say(s, hero.kind === 'jay' ? 'Palito' : 'Jay', 'Eu falei pra sair daí!', 2);
@@ -6012,6 +6028,7 @@ export function jayAimTarget(
     if (t !== null && t < bestT) { bestT = t; bestEnemy = e; blocked = false; }
   }
   for (const c of activeCovers(s)) {
+    if (c.kind === 'pneuFerro') continue; // tiro dela não acerta pneu: não bloqueia
     if (p.x >= c.x - 10 && p.x <= c.x + c.w + 10) continue; // cobertura dela
     const baseY = c.y ?? GROUND_Y;
     const t = segRectT(m.x, m.y, ex, ey, c.x, baseY - c.h, c.w, c.h);
@@ -6233,6 +6250,9 @@ function updateBullets(s: Fase3State, dt: number, events: Fase3Event[]): void {
         if (t !== null && t < bestT) { bestT = t; bestEnemy = e; hitCover = false; }
       }
       for (const c of activeCovers(s)) {
+        // pneu da Fase 1 é esconderijo: tiro do jogador NÃO acerta
+        // (Cris, 2026-12-23) — passa direto, sem desmontar
+        if (c.kind === 'pneuFerro') continue;
         // cobertura NÃO bloqueia o sniper do Palito (atravessa) — mas
         // o caixa que o rifle atravessa QUEBRA (1 tiro dele), e a
         // carro só faísca; p/ a Jay, a cobertura de quem atira não
@@ -6241,7 +6261,7 @@ function updateBullets(s: Fase3State, dt: number, events: Fase3Event[]): void {
         // do vão dela e na altura dela (atrás da pilha, o tiro
         // abaixado sai por cima do caixa de baixo sem bater nele;
         // atrás da carro idem)
-        if (c.kind !== 'caixaMadeira' && c.kind !== 'carro' && c.kind !== 'pneuFerro'
+        if (c.kind !== 'caixaMadeira' && c.kind !== 'carro'
           && (b.ox ?? 0) >= c.x - 10 && (b.ox ?? 0) <= c.x + c.w + 10) continue;
         if (b.from === 'palito') {
           const baseYp = c.y ?? GROUND_Y;
@@ -6422,6 +6442,31 @@ function resolveBullet(s: Fase3State, b: Bullet, events: Fase3Event[]): void {
     // era erro (mirado na cobertura) nunca passa por aqui.
     const hero = b.hero === 'palito' ? s.palito
       : b.hero === 'jay' ? s.jay : activeActor(s);
+    // BARREIRA na chegada (Cris, 2026-12-23): qualquer tiro
+    // inimigo — pistola, escopeta, cada bala da rajada, ponte,
+    // flanco, telhado p/ baixo, descendente, sniper — com caixa/
+    // pneu/carro no caminho entre o atirador e o ponto de impacto
+    // bate NO SÓLIDO primeiro e não fere quem está atrás, mesmo
+    // se ele se moveu p/ trás da caixa durante o voo ou o atirador
+    // estava colado nela. Rosto exposto atrás de UM caixote segue
+    // valendo: a linha p/ o rosto passa por cima da caixa.
+    const arrivalShield = b.fromX !== undefined
+      ? scrapShield(s, { x: b.fromX, y: b.oy ?? b.ty }, { x: b.tx, y: b.ty }, hero)
+      : null;
+    if (arrivalShield) {
+      if (arrivalShield.sol.crateId !== undefined) {
+        const crate = s.crates.find((o) => o.id === arrivalShield.sol.crateId);
+        if (crate) damageCrate(s, crate, b.sniperShot ? 2 : b.burst ? 0.5 : 1,
+          events, arrivalShield.x, arrivalShield.y);
+      } else if (arrivalShield.sol.tireId !== undefined) {
+        const stack = s.tires.find((o) => o.id === arrivalShield.sol.tireId);
+        if (stack) breakTireStack(s, stack, hero.x - (b.fromX ?? hero.x), events);
+      } else if (arrivalShield.sol.kind === 'carro') {
+        dust(s, arrivalShield.x, arrivalShield.y, 5, '#ffd9a0');
+        events.push('carHit');
+      }
+      return;
+    }
     const dx = hero.x - b.tx;
     const nowLow = hero.pose === 'crouch' || hero.pose === 'crouchShoot'
       || hero.pose === 'aimCrouch' || hero.pose === 'prone';
@@ -6465,9 +6510,14 @@ function resolveBullet(s: Fase3State, b: Bullet, events: Fase3Event[]): void {
   if (b.crateId !== undefined) {
     const crate = s.crates.find((o) => o.id === b.crateId);
     if (crate) {
-      damageCrate(s, crate, b.burst ? 0.5 : 1, events, b.tx, b.ty);
+      damageCrate(s, crate, b.sniperShot ? 2 : b.burst ? 0.5 : 1, events, b.tx, b.ty);
       return;
     }
+  }
+  if (b.carHit) {
+    dust(s, b.tx, b.ty, 5, '#ffd9a0');
+    events.push('carHit');
+    return;
   }
   if (b.tireId !== undefined) {
     const stack = s.tires.find((o) => o.id === b.tireId);
