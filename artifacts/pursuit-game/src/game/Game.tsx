@@ -78,7 +78,7 @@ import jayShotgunCrouchSheetUrl from '/jay_shotgun_crouch_sheet.webp';
 import jayShotgunRunSheetUrl from '/jay_shotgun_run_sheet.webp';
 import jayShotgunAimUpSheetUrl from '/jay_shotgun_aimup_sheet.webp';
 import jayShotgunJumpSheetUrl from '/jay_shotgun_jump_sheet.webp';
-import jayShotgunRollSheetUrl from '/jay_shotgun_roll_sheet.webp';
+import jayShotgunRollSheetUrl from '/jay_shotgun_roll_sheet_v2.webp';
 import jayShotgunClimbSheetUrl from '/jay_shotgun_climb_sheet.webp';
 import palitoReloadSheetUrl from '/palito_reload_sheet.webp';
 import palitoReloadProneSheetUrl from '/palito_reload_prone_sheet.webp';

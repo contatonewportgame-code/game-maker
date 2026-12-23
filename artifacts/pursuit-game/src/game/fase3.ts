@@ -1554,7 +1554,9 @@ export function jayShotgunFrame(shotgunT: number, crouch: boolean): number {
 
 // Folhas de movimentos com a 12 (Cris, 2026-12-22, aprovadas no
 // chat): correr 6 quadros, mira cima/diagonal 4, pulo 5,
-// rolamento 4, escada 4 (12 nas costas, escada do sprite removida
+// rolamento 6 (cambalhota completa, folha v2 aprovada depois que
+// a de 4 quadros leu como mergulho estranho), escada 4 (12 nas
+// costas, escada do sprite removida
 // na integração — quem desenha a escada é o código, atrás dela).
 // Antes ela deslizava correndo com a folha parada, mirava p/ cima
 // com a arma horizontal e pulo/rolamento/escada caíam nas poses de
@@ -1587,7 +1589,7 @@ export function jayShotgunDraw(
       return { sheet: 'jump', frame: 4 };
     case 'roll': {
       const prog = 1 - Math.max(0, Math.min(1, rollT / JAY_ROLL_TIME));
-      return { sheet: 'roll', frame: Math.min(3, Math.floor(prog * 4)) };
+      return { sheet: 'roll', frame: Math.min(5, Math.floor(prog * 6)) };
     }
     case 'climb':
       return { sheet: 'climb', frame: climbFrame(feetY) };
@@ -4288,7 +4290,7 @@ export interface Fase3DrawAssets {
   jayShotgunRun?: HTMLImageElement | null; // 12 correndo (6 quadros 190×158, aprovada 2026-12-22)
   jayShotgunAimUp?: HTMLImageElement | null; // 12 mira cima/diagonal (4 quadros, aprovada)
   jayShotgunJump?: HTMLImageElement | null; // 12 no pulo (5 quadros, aprovada)
-  jayShotgunRoll?: HTMLImageElement | null; // 12 rolando (4 quadros, aprovada)
+  jayShotgunRoll?: HTMLImageElement | null; // 12 rolando, cambalhota (6 quadros, folha v2 aprovada)
   jayShotgunClimb?: HTMLImageElement | null; // 12 nas costas na escada (4 quadros, aprovada)
   jayClimbLadder?: HTMLImageElement | null; // escada da Jay (4 quadros 190×158, aprovada 2026-12-22)
   palitoClimbLadder?: HTMLImageElement | null; // escada do Palito (idem)
