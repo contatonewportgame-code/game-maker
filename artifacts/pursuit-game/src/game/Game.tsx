@@ -70,6 +70,9 @@ import denteWalkSheetUrl from '/dente_walk_sheet.webp';
 import denteCrouchUrl from '/dente_crouch.webp';
 import denteAimUrl from '/dente_aim.webp';
 import denteDownUrl from '/dente_down.webp';
+import denteWalkSheetV2Url from '/dente_walk_sheet_v2.webp';
+import pilarEscombroDenteUrl from '/pilar_escombro_dente.webp';
+import prataAimSheetUrl from '/prata_aim_sheet.webp';
 import jayThrowSheetUrl from '/jay_throw_sheet.webp';
 import jayReloadSheetUrl from '/jay_reload_sheet.webp';
 import jayReloadCrouchSheetUrl from '/jay_reload_crouch_sheet.webp';
@@ -1450,6 +1453,9 @@ export default function Game() {
   const denteCrouchImgRef = useRef<HTMLImageElement | null>(null);
   const denteAimImgRef = useRef<HTMLImageElement | null>(null);
   const denteDownImgRef = useRef<HTMLImageElement | null>(null);
+  const denteWalkSheetV2ImgRef = useRef<HTMLImageElement | null>(null);
+  const pilarEscombroDenteImgRef = useRef<HTMLImageElement | null>(null);
+  const prataAimSheetImgRef = useRef<HTMLImageElement | null>(null);
   const jayThrowSheetImgRef = useRef<HTMLImageElement | null>(null);
   const jayReloadSheetImgRef = useRef<HTMLImageElement | null>(null);
   const jayReloadCrouchSheetImgRef = useRef<HTMLImageElement | null>(null);
@@ -3463,6 +3469,9 @@ export default function Game() {
     loadImageWithRetry(denteCrouchUrl, (img) => { denteCrouchImgRef.current = img; });
     loadImageWithRetry(denteAimUrl, (img) => { denteAimImgRef.current = img; });
     loadImageWithRetry(denteDownUrl, (img) => { denteDownImgRef.current = img; });
+    loadImageWithRetry(denteWalkSheetV2Url, (img) => { denteWalkSheetV2ImgRef.current = img; });
+    loadImageWithRetry(pilarEscombroDenteUrl, (img) => { pilarEscombroDenteImgRef.current = img; });
+    loadImageWithRetry(prataAimSheetUrl, (img) => { prataAimSheetImgRef.current = img; });
     loadImageWithRetry(jayThrowSheetUrl, (img) => { jayThrowSheetImgRef.current = img; });
     loadImageWithRetry(jayReloadSheetUrl, (img) => { jayReloadSheetImgRef.current = img; });
     loadImageWithRetry(jayReloadCrouchSheetUrl, (img) => { jayReloadCrouchSheetImgRef.current = img; });
@@ -8328,6 +8337,7 @@ export default function Game() {
       } else if ((gs.gamePhase === 'fase3' || (gs.gamePhase === 'paused' && pausedFromRef.current === 'fase3')) && fase3Ref.current) {
         drawFase3(ctx, fase3Ref.current, {
           prataIdle: idleImgRef.current,
+          prataAim: prataAimSheetImgRef.current,
           prataRun: runSheetImgRef.current,
           jayIdle: jayIdleImgRef.current,
           jayCrouch: jayCrouchImgRef.current,
@@ -8393,6 +8403,8 @@ export default function Game() {
           denteCrouch: denteCrouchImgRef.current,
           denteAim: denteAimImgRef.current,
           denteDown: denteDownImgRef.current,
+          denteWalkV2: denteWalkSheetV2ImgRef.current,
+          pilarDente: pilarEscombroDenteImgRef.current,
           coverPneus: coverPneusImgRef.current,
           coverMureta: coverMuretaImgRef.current,
           coverMuretaLarga: coverMuretaLargaImgRef.current,

@@ -189,6 +189,7 @@ interface Actor {
   smgBurstVx?: number; smgBurstVy?: number; // direção guardada no gatilho
   smgBurstLow?: boolean; smgBurstDiag?: boolean;
   smgBurstUp?: boolean; smgBurstAir?: boolean;
+  aimFrame?: number; // Prata na cena do Dente: quadro da folha de mira (0 saca … 5 abaixa)
 }
 
 interface Enemy extends Actor {
@@ -453,7 +454,10 @@ function generatedCovers(): Cover[] {
     { x: 6860 + FINAL_OFF, w: 190, h: 72, kind: 'pneus' },
     { x: 7080 + FINAL_OFF, w: 190, h: 72, kind: 'pneus' },
     { x: 7340 + FINAL_OFF, w: 120, h: 72, kind: 'mureta' },
-    { x: 7920 + FINAL_OFF, w: 190, h: 72, kind: 'muretaLarga' },
+    // sem cobertura no fim do beco: ali fica o PILAR de escombro
+    // (Cris, 2026-12-22) atrás do qual o Dente espera escondido e
+    // de onde sai andando — desenhado na frente dele em drawFase3,
+    // sem hitbox de cobertura (arena da cena, não é esconderijo)
   );
   return out;
 }
@@ -826,6 +830,12 @@ function muzzleOf(a: Actor): { x: number; y: number } {
       ? { x: a.x + a.face * 30, y: a.feetY - 56 }
       : { x: a.x + a.face * 54, y: a.feetY - 87 };
   }
+  // Prata apontando na cena do Dente (folha aprovada 2026-12-22):
+  // ponta do cano medida no quadro de mira, com o tronco ancorado
+  // na posição física (ver drawActor) — +48px/91px acima dos pés.
+  if (a.kind === 'prata' && a.pose === 'aim') {
+    return { x: a.x + a.face * 48, y: a.feetY - 91 };
+  }
   // Prata em pé mirando: sprite ancorado 11px acima (pés na linha do
   // chão, ver drawActor) — a pistola sobe junto. Agachado segue 72.
   const h = a.pose === 'crouch' || a.pose === 'aimCrouch' ? 72
@@ -1156,10 +1166,16 @@ function setupDente(s: Fase3State): void {
     denteMark: Math.min(7860 + FINAL_OFF, Math.max(prataMark + 240, 7720 + FINAL_OFF)),
     rearT: 0, jayShotT: 0, palitoShotT: 0, aimT: 0,
   };
-  // Dente atrás do escombro do fim do beco (mureta larga em 7920),
-  // mas NÃO desenhado ainda: só aparece depois que a Jay já virou
-  // de costas atirando p/ a retaguarda (pedido do Cris, 2026-12-21)
-  s.dente.x = 7980 + FINAL_OFF;
+  // Dente escondido atrás do PILAR de escombro do fim do beco
+  // (centro em 7953, 66×128 — cobre o corpo inteiro dele; Cris,
+  // 2026-12-22: 'ele sair dentro de um escombro mais alto em pixel
+  // arte que cubra ele pra pegar prata de surpresa', pilar sutil
+  // como as coberturas, só mais comprido verticalmente). NÃO
+  // desenhado ainda na retaguarda: só sai andando de trás do pilar
+  // depois que a Jay já virou de costas (Cris, 2026-12-21/22)
+  s.dente.x = 7953 + FINAL_OFF;
+  s.dente.anim = 0;
+  s.prata.aimFrame = undefined;
   s.dente.feetY = GROUND_Y;
   s.dente.pose = 'stand';
   s.dente.face = -1;
@@ -4059,8 +4075,18 @@ function updateDente(s: Fase3State, input: Fase3Input, dtRaw: number, events: Fa
     prata.pose = 'aim';
     prata.anim += dt * 30; // mão tremendo (desenho usa o anim)
     if (sc.phase === 'mira') sc.aimT += dt;
+    // Folha de mira aprovada (Cris, 2026-12-22): saca hesitante,
+    // levanta, mira TREMENDO alternando os quadros 3/4, firma no
+    // fim da respiração; no tiro o quadro do recuo e depois abaixa
+    prata.aimFrame = sc.phase === 'tiro'
+      ? (sc.t < 0.4 ? 4 : 5)
+      : sc.t < 0.45 ? 0
+      : sc.t < 0.9 ? 1
+      : sc.t < 2.1 ? 2 + (Math.floor((sc.t - 0.9) / 0.18) % 2)
+      : 3;
   } else {
     prata.pose = 'stand'; // levantou na arena limpa, sem sair do lugar
+    prata.aimFrame = undefined;
   }
 
   // Linha do tempo: cada batida espera a chegada de quem ela depende
@@ -4071,8 +4097,13 @@ function updateDente(s: Fase3State, input: Fase3Input, dtRaw: number, events: Fa
       sc.phase = 'dente-surge'; sc.t = 0;
     }
   } else if (sc.phase === 'dente-surge') {
-    // lento como um espectro (livro), emergindo do escombro
+    // lento como um espectro (livro), saindo ANDANDO de trás do
+    // pilar de escombro até a marca, sem aparecer do nada; o
+    // ciclo de pernas da folha nova avança pela distância
+    // andada (1 quadro a cada 16px — a saída inteira mostra o
+    // ciclo completo, pernas alternando embaixo do sobretudo)
     const arrived = moveToward(dente, sc.denteMark, 68, dt);
+    dente.anim = Math.max(0, (7953 + FINAL_OFF - dente.x) / 16);
     if (arrived) {
       dente.pose = 'aim'; dente.face = -1;
       sc.phase = 'provoca1'; sc.t = 0;
@@ -4117,7 +4148,8 @@ function updateDente(s: Fase3State, input: Fase3Input, dtRaw: number, events: Fa
 function updateFuga(s: Fase3State, dt: number, events: Fase3Event[]): void {
   s.silenceT += dt;
   if (s.silenceT < 2.1) {
-    s.prata.pose = 'aim'; // arma ainda levantada, respirando
+    s.prata.pose = 'aim'; // arma abaixando (quadro 6 da folha), respirando
+    s.prata.aimFrame = 5;
     // O fogo da retaguarda calou: Jay baixa a arma ainda virada p/
     // trás, estranha o silêncio, se volta e vê o Dente caído de
     // longe — não diz nada (livro). Palito levanta do rifle.
@@ -4130,6 +4162,7 @@ function updateFuga(s: Fase3State, dt: number, events: Fase3Event[]): void {
     }
     return;
   }
+  s.prata.aimFrame = undefined;
   beat(s, 'fuga-corre', 2.1, () => say(s, 'Jay', 'Corre. Pro beco, agora.', 2.4));
   const doneP = moveToward(s.prata, 8285 + FINAL_OFF, 255, dt);
   moveToward(s.jay, 8235 + FINAL_OFF, 300, dt);
@@ -4526,6 +4559,7 @@ function resolveBullet(s: Fase3State, b: Bullet, events: Fase3Event[]): void {
 export interface Fase3DrawAssets {
   prataIdle?: HTMLImageElement | null;
   prataRun?: HTMLImageElement | null;
+  prataAim?: HTMLImageElement | null; // Prata segurando/apontando a arma (6 quadros 190×158, aprovada 2026-12-22)
   jayIdle?: HTMLImageElement | null;
   jayCrouch?: HTMLImageElement | null;
   jayRun?: HTMLImageElement | null;
@@ -4587,6 +4621,8 @@ export interface Fase3DrawAssets {
   capangamDown?: HTMLImageElement | null;
   denteIdle?: HTMLImageElement | null;
   denteWalk?: HTMLImageElement | null;
+  denteWalkV2?: HTMLImageElement | null; // caminhada do Dente, pernas animadas (6 quadros 190×158, aprovada 2026-12-22)
+  pilarDente?: HTMLImageElement | null; // pilar de escombro onde o Dente se esconde (66×128 em jogo, aprovado 2026-12-22)
   denteCrouch?: HTMLImageElement | null;
   denteAim?: HTMLImageElement | null;
   denteDown?: HTMLImageElement | null;
@@ -4963,6 +4999,24 @@ function drawActor(
       drawFrame(ctx, sheet, runFrame * 106, 106, 158, x, feet, 160, a.face, 0, a.flash);
       return;
     }
+    // Apontando a arma na cena do Dente (folha aprovada
+    // 2026-12-22): saca → levanta → mira tremendo → firma →
+    // tiro com recuo → abaixa. Tronco ancorado na posição física
+    // (corpo desenhado à esquerda do quadro: desloca +30px p/ não
+    // saltar de lugar ao levantar a arma); clarão é o MESMO
+    // clarão único da Jay, na ponta do cano medida na folha.
+    if (a.pose === 'aim' && imgOk(assets.prataAim)) {
+      const frame = Math.max(0, Math.min(5, a.aimFrame ?? 3));
+      ctx.save();
+      if (a.face < 0) { ctx.translate(x, 0); ctx.scale(-1, 1); ctx.translate(-x, 0); }
+      ctx.imageSmoothingEnabled = false;
+      if (a.flash > 0) ctx.filter = 'brightness(2.1) saturate(0.35)';
+      ctx.drawImage(assets.prataAim, frame * 190, 0, 190, 158, x - 65, feet - 158, 190, 158);
+      ctx.restore();
+      ctx.imageSmoothingEnabled = true;
+      if (showMuzzle) drawMuzzleFlash3(ctx, x + a.face * 48, feet - 91, a.face);
+      return;
+    }
     const idle = imgOk(assets.prataIdle) ? assets.prataIdle : null;
     if (!idle) { drawSilhouette(ctx, a, camX); return; }
     const crouch = a.pose === 'crouch' || a.pose === 'aimCrouch';
@@ -5239,9 +5293,24 @@ function drawActor(
   // transparente de verdade, sem quadrado atrás.
   if (a.kind === 'dente') {
     if (a.pose === 'run') {
+      // Caminhada aprovada (Cris, 2026-12-22: 'nao esqueça de
+      // animar as pernas de dente'): 6 quadros 190×158 exibidos a
+      // 190×158 com os pés na base, pernas alternando embaixo do
+      // sobretudo; o quadro vem da distância andada (anim, ver
+      // updateDente) p/ a perna casar com o chão sem deslizar
+      if (imgOk(assets.denteWalkV2)) {
+        const frame = Math.floor(Math.abs(a.anim)) % 6;
+        ctx.save();
+        if (a.face < 0) { ctx.translate(x, 0); ctx.scale(-1, 1); ctx.translate(-x, 0); }
+        ctx.imageSmoothingEnabled = false;
+        if (a.flash > 0) ctx.filter = 'brightness(2.1) saturate(0.35)';
+        ctx.drawImage(assets.denteWalkV2, frame * 190, 0, 190, 158, x - 95, feet - 158, 190, 158);
+        ctx.restore();
+        ctx.imageSmoothingEnabled = true;
+        return;
+      }
       if (!imgOk(assets.denteWalk)) { drawSilhouette(ctx, a, camX); return; }
-      // folha 4 quadros 260x316 exibida a 152px, como a corrida do
-      // Palito/capangas; cadência do moveToward casa perna e chão
+      // folha antiga 4 quadros 260x316 exibida a 152px (fallback)
       drawFrame(ctx, assets.denteWalk, runFrame * 260, 260, 316, x, feet, 152, a.face, -5, a.flash);
       return;
     }
@@ -5987,6 +6056,27 @@ export function drawFase3(ctx: CanvasRenderingContext2D, s: Fase3State, assets: 
   for (const c of FASE3_COVERS) {
     layers.push({ y: (c.y ?? GROUND_Y) + 0.5, order: layerOrder++, fn: () => drawCover(ctx, c, camX, assets) });
   }
+  // Pilar de escombro do fim do beco (Cris, 2026-12-22): pixel
+  // art sutil como as coberturas, só mais comprido verticalmente
+  // (66×128, cobre o corpo do Dente inteiro atrás dele). Desenha
+  // NA FRENTE dos atores do mesmo nível: o Dente espera escondido
+  // atrás e sai andando de trás dele p/ pegar o Prata de surpresa
+  // — sem aparecer do nada. Sem hitbox: é a arena da cena.
+  layers.push({
+    y: GROUND_Y + 0.6, order: layerOrder++,
+    fn: () => {
+      if (!imgOk(assets.pilarDente)) return;
+      const px = 7953 + FINAL_OFF - camX;
+      if (px < -80 || px > CANVAS_W + 80) return;
+      ctx.fillStyle = 'rgba(24,12,8,0.5)'; // sombra longa do entardecer
+      ctx.beginPath();
+      ctx.ellipse(px + 16, GROUND_Y + 4, 58, 7, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(assets.pilarDente, px - 33, GROUND_Y - 128, 66, 128);
+      ctx.imageSmoothingEnabled = true;
+    },
+  });
   layers.sort((a, b) => a.y - b.y || a.order - b.order);
   for (const l of layers) l.fn();
   // clarão ÚNICO de quem atira atrás da cobertura, por cima dela,
