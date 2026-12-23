@@ -148,7 +148,8 @@ type Pose = 'stand' | 'crouch' | 'prone' | 'run' | 'aim' | 'aimCrouch' | 'dead' 
   | 'runShoot' | 'aimUp' | 'aimDiag' | 'crouchShoot'
   | 'jump' | 'jumpShoot' | 'jumpUp' | 'jumpDown' | 'roll' | 'climb'
   | 'throwKnife' // Jay jogando a faca (folha da Fase 2, 4 quadros)
-  | 'throwBomb'; // capanga jogando granada (folha nova, 3 quadros)
+  | 'throwBomb' // capanga jogando granada (folha nova, 3 quadros)
+  | 'aimDown'; // capanga de telhado mirando p/ BAIXO (folha nova, cano na diagonal do tiro)
 type Kind = 'prata' | 'jay' | 'palito' | 'dente' | 'capanga' | 'inimigo';
 
 interface Actor {
@@ -226,6 +227,10 @@ interface Enemy extends Actor {
   smgDrop?: boolean;     // morto de submetralhadora: a arma piscando p/ a Jay pegar com ↓
   dropAmmo?: number;     // munição guardada na arma caída (sorteada na morte; não ressorteia)
   roofReactT?: number; // atraso humano da reação da laje sob mira de baixo
+  roofJumpCd?: number; // respiro entre pulos laterais na laje
+  roofVx?: number;     // velocidade horizontal durante o pulo lateral
+  roofBaseY?: number;  // y da laje de onde pulou (pouso nela, nunca na rua)
+  roofAirShot?: boolean; // já atirou p/ baixo neste pulo lateral
   sniper?: boolean;    // sniper inimigo da metade da fase (trecho 13)
   bridge?: boolean;    // capanga da ponte: IA agressiva própria (corre/abaixa/pula/bomba), sem sair do deck
   bridgeState?: 'wait' | 'run' | 'aim' | 'burst' | 'crouch' | 'land';
@@ -810,7 +815,7 @@ export function enemyHitRect(e: Enemy): { x: number; y: number; w: number; h: nu
       ? { x: e.x - 72, y: e.feetY - 56, w: 122, h: 56 }
       : { x: e.x - 35, y: e.feetY - 88, w: 70, h: 88 };
   }
-  const top = e.feetY - (e.pose === 'crouch' ? 88 : e.pose === 'aim' ? 118 : 112);
+  const top = e.feetY - (e.pose === 'crouch' ? 88 : e.pose === 'aim' || e.pose === 'aimDown' ? 118 : 112);
   return { x: e.x - 26, y: top, w: 52, h: e.feetY - top };
 }
 
@@ -824,6 +829,23 @@ export function enemyHitRect(e: Enemy): { x: number; y: number; w: number; h: nu
 // parecendo bug); só com a reserva já em 36 o drop fica
 // brilhando no chão p/ ela voltar depois de gastar/recarregar.
 export const JAY_AMMO_DROP = 12;
+// DROP ALEATÓRIO (Cris, 2026-12-23): 'vamos mudar pra nem todo
+// capanga deixar armas. faça um sistema random/aleatório que
+// alguns deixam e outros não. pra não ficar tão fácil.' Sorteio
+// por morte, sem padrão por posição: metade dos capangas de
+// escopeta/submetralhadora deixa a arma pegável (e a soma direta
+// na mão da Jay segue o MESMO sorteio, senão o atalho furava o
+// sistema); a munição +12 do capanga de pistola cai em 65% —
+// taxa maior que a da arma porque ela é a reposição da munição
+// finita aprovada: a fase tem 28 capangas de pistola (~18 drops
+// = +216 balas potenciais) e a simulação de economia (Jay
+// matando 75% dos 81 capangas só de pistola, 2,6 tiros/morte)
+// não deixa ela sem bala; com 50% ela ficava sem em ~9% das
+// fases sorteadas. Teto de reserva 36 e respawn 12/12 seguem.
+// A caixa de munição do sniper p/ o
+// Palito segue GARANTIDA: é a reposição única dele, aprovada.
+export const WEAPON_DROP_CHANCE = 0.5; // 12/metralhadora pegável ou soma na mão
+export const AMMO_DROP_CHANCE = 0.65;  // pistola caída +12 (reposição da munição finita)
 export const JAY_RESERVE_CAP = 36;
 
 // Faca da Jay (Cris, 2026-12-22): alcance médio, voo girando com
@@ -960,7 +982,19 @@ function muzzleOf(a: Actor): { x: number; y: number } {
   if (a.kind === 'inimigo' || a.kind === 'capanga') {
     // no pulo (folha nova da ponte) o cano fica um pouco mais
     // baixo/perto: ponta medida no quadro de subida/ápice
-    const m = a.pose === 'jump'
+    // telhado atirando p/ baixo (folhas novas, cano girado 34°):
+    // ponta medida na folha girada — mira escopeta +59/56, pistola
+    // +41/68, submetralhadora +54/54; no pulo lateral +54/48,
+    // +38/59, +49/47. A bala e o clarão nascem na ponta inclinada.
+    const m = a.pose === 'aimDown'
+      ? (a.weapon === 1 ? { dx: 41, dy: 68 }
+        : a.weapon === 2 ? { dx: 54, dy: 54 }
+        : { dx: 59, dy: 56 })
+      : a.pose === 'jumpDown'
+      ? (a.weapon === 1 ? { dx: 38, dy: 59 }
+        : a.weapon === 2 ? { dx: 49, dy: 47 }
+        : { dx: 54, dy: 48 })
+      : a.pose === 'jump'
       ? (a.weapon === 1 ? { dx: 40, dy: 83 }
         : a.weapon === 2 ? { dx: 56, dy: 83 }
         : { dx: 59, dy: 83 })
@@ -3932,7 +3966,8 @@ function executeReaction(s: Fase3State, e: Enemy, target: Actor): void {
   e.reactCd = 2.8;
   e.role = 'static'; e.advanceTo = e.x; // segura a posição reagindo
   if (mode === 'quick') {
-    e.phase = 'aim'; e.pose = 'aim';
+    e.phase = 'aim';
+    e.pose = e.roof && target.feetY > e.feetY + 80 ? 'aimDown' : 'aim';
     e.timer = Math.max(0.42, Math.min(e.timer, 0.42)); // mira legível antes do tiro
     reactBalloon(s, e, 'Vem então!');
   } else {
@@ -4207,6 +4242,104 @@ function updateBridgeEnemy(
   }
 }
 
+// ── Capanga de TELHADO desprotegido (Cris, 2026-12-23) ──────────
+// 'os capangas que ficam no telhado que nao tem proteção, atiram
+// pra baixo mas sem o cano ta virado pra baixo... e ele fica
+// parado deixando ser levado tiro. ponha folha de sprite nele pra
+// asim que jay ou palito chegar proximo de baixo dele ele pular
+// para um lado ou outro atirando pra baixo.'
+// Folhas novas *_aim_down/*_jump_down_sheet: cano virado p/ baixo
+// a 34° (diagonal do tiro na rua), clarão na ponta inclinada.
+// Herói ativo (Jay OU Palito) perto embaixo dele desprotegido:
+// PULA p/ um lado sobre a própria laje atirando p/ baixo no ar,
+// pousa agachado e continua o combate. Lado escolhido pelo espaço
+// da laje e distância da linha do herói (cobertura perto soma);
+// nunca cai na rua nem sai da laje. Cooldown de ~2,6–3,8s entre
+// pulos: não fica pulando sem parar nem vira imortal — continua
+// acertável pela diagonal da Jay e pelo rifle do Palito, HP 2.
+// Protegido atrás da caixa/cobertura mantém o comportamento
+// aprovado (só Palito/faca em arco); de longe, a reação aprovada
+// de correr p/ cobertura segue valendo — o pulo é a reação ao
+// herói PERTO embaixo.
+export const ROOF_JUMP_RANGE = 340; // herói embaixo a até 340px: pula
+function roofPlatformOf(e: Enemy) {
+  return FASE3_PLATFORMS.find((pl) => pl.seg !== SNIPER_SEG
+    && Math.abs(pl.y - (e.roofBaseY ?? e.feetY)) < 3
+    && e.x >= pl.x - 30 && e.x <= pl.x + pl.w + 30);
+}
+function roofJump(s: Fase3State, e: Enemy, target: Actor): boolean {
+  const pl = roofPlatformOf(e);
+  if (!pl) return false;
+  const minX = pl.x + 34, maxX = pl.x + pl.w - 34;
+  let bestDir = 1, bestLand = e.x, bestScore = -Infinity;
+  for (const dir of [1, -1]) {
+    const land = Math.max(minX, Math.min(maxX, e.x + dir * (150 + rng(s) * 60)));
+    if (Math.abs(land - e.x) < 60) continue; // sem espaço desse lado
+    let score = Math.abs(land - target.x); // longe da linha do herói
+    const coverNear = activeCovers(s).some((c) =>
+      Math.abs((c.y ?? GROUND_Y) - pl.y) < 3
+      && land >= c.x - 70 && land <= c.x + c.w + 70);
+    if (coverNear) score += 70; // pousar perto de cobertura é melhor
+    if (score > bestScore) { bestScore = score; bestDir = dir; bestLand = land; }
+  }
+  if (bestScore === -Infinity) return false; // laje curta demais: fica e atira
+  e.roofBaseY = pl.y;
+  e.vy = -(560 + rng(s) * 90); // ápice ~79–107px sobre a laje
+  const airTime = 2 * Math.abs(e.vy) / JAY_GRAVITY;
+  e.roofVx = (bestLand - e.x) / airTime;
+  void bestDir;
+  e.roofJumpCd = 2.6 + rng(s) * 1.2;
+  e.roofAirShot = false;
+  e.burstLeft = 0;
+  e.phase = 'aim';
+  e.pose = 'jumpDown';
+  e.face = target.x >= e.x ? 1 : -1;
+  reactBalloon(s, e, 'Tá embaixo!');
+  return true;
+}
+// Física do pulo lateral: gravidade do elenco, clamp na laje,
+// um tiro p/ baixo no ar (rajada continua ao pousar), pouso
+// agachado e volta ao combate mirando p/ baixo se o herói seguir
+// embaixo. Retorna true enquanto o pulo/pouso manda no capanga.
+function updateRoofJump(
+  s: Fase3State, e: Enemy, dt: number, events: Fase3Event[], target: Actor,
+): boolean {
+  if (e.pose !== 'jumpDown') return false;
+  const baseY = e.roofBaseY ?? e.feetY;
+  e.face = target.x >= e.x ? 1 : -1;
+  if ((e.landT ?? 0) > 0) {
+    e.landT = Math.max(0, (e.landT ?? 0) - dt);
+    if ((e.landT ?? 0) <= 0) {
+      e.phase = 'aim';
+      e.pose = target.feetY > e.feetY + 80 ? 'aimDown' : 'aim';
+      e.timer = (e.burstLeft ?? 0) > 0 ? 999 : 0.5;
+      e.burstT = SMG_BURST_INTERVAL;
+    }
+    return true;
+  }
+  e.vy = Math.min(18 * 60, (e.vy ?? 0) + JAY_GRAVITY * dt);
+  e.feetY += (e.vy ?? 0) * dt;
+  const pl = roofPlatformOf(e);
+  e.x += (e.roofVx ?? 0) * dt;
+  if (pl) e.x = Math.max(pl.x + 30, Math.min(pl.x + pl.w - 30, e.x));
+  if (!e.roofAirShot && (e.vy ?? 0) > -160
+    && target.feetY > e.feetY + 60 && Math.abs(e.x - target.x) < 720) {
+    e.roofAirShot = true;
+    if (e.weapon === 2) {
+      enemyShootOnce(s, e, target, events, true);
+      e.burstLeft = SMG_BURST_SHOTS - 1;
+    } else enemyShootOnce(s, e, target, events);
+  }
+  if (e.feetY >= baseY) {
+    e.feetY = baseY;
+    e.vy = 0;
+    e.roofVx = 0;
+    e.landT = 0.24;
+    dust(s, e.x, baseY, 3);
+  }
+  return true;
+}
+
 function updateEnemies(
   s: Fase3State, dt: number, events: Fase3Event[], target: Actor = s.prata,
 ): void {
@@ -4240,6 +4373,8 @@ function updateEnemies(
       continue;
     }
     if (e.bridge) { updateBridgeEnemy(s, e, dt, events, target); continue; }
+    e.roofJumpCd = Math.max(0, (e.roofJumpCd ?? 0) - dt);
+    if (e.roof && updateRoofJump(s, e, dt, events, target)) continue;
     // ── Sniper inimigo (metade da fase, atrás da caixa da torre) ──
     // Ciclo legível: ajoelhado escondido atrás da caixa (1,5s) →
     // aparece deitado e MIRA
@@ -4343,6 +4478,14 @@ function updateEnemies(
     // responde logo; sem cobertura na laje, todo mundo atira
     // p/ baixo). Protegido atrás da caixa segue como aprovado,
     // sem reação nova; capanga do chão intacto.
+    if (e.roof && (target.kind === 'jay' || target.kind === 'palito')
+      && target.feetY > e.feetY + 80
+      && Math.abs(e.x - target.x) < ROOF_JUMP_RANGE
+      && (e.roofJumpCd ?? 0) <= 0
+      && !coverProtects(s, target.x, e, target.feetY - 92)
+      && roofJump(s, e, target)) {
+      continue;
+    }
     if (e.roof && target.kind === 'jay' && target.feetY > e.feetY + 80
       && Math.abs(e.x - target.x) < 760
       && !coverProtects(s, target.x, e, target.feetY - 92)) {
@@ -4381,7 +4524,7 @@ function updateEnemies(
         // dano/velocidade dos outros capangas — sem virar sniper)
         if (e.phase !== 'aim') e.timer = 0.42;
         else e.timer = Math.min(e.timer, 0.42); // nao reinicia a mira a cada acerto
-        e.phase = 'aim'; e.pose = 'aim';
+        e.phase = 'aim'; e.pose = 'aimDown';
         e.reactCd = 2.8;
         reactBalloon(s, e, 'Tá embaixo!');
         }
@@ -4425,9 +4568,12 @@ function updateEnemies(
     e.timer -= dt;
     if (e.phase === 'hide') {
       e.pose = 'crouch';
-      if (e.timer <= 0) { e.phase = 'aim'; e.timer = 0.6; e.pose = 'aim'; }
+      if (e.timer <= 0) {
+        e.phase = 'aim'; e.timer = 0.6;
+        e.pose = e.roof && target.feetY > e.feetY + 80 ? 'aimDown' : 'aim';
+      }
     } else if (e.phase === 'aim') {
-      e.pose = 'aim';
+      e.pose = e.roof && target.feetY > e.feetY + 80 ? 'aimDown' : 'aim';
       if ((e.burstLeft ?? 0) > 0) {
         // rajada da submetralhadora em curso: uma bala a cada
         // 0,09s, mirando de novo a cada bala (se ela abaixar
@@ -4968,16 +5114,20 @@ function hitEnemy(s: Fase3State, e: Enemy, events: Fase3Event[], from: Bullet['f
       s.sniperAmmoBox = { x: TOWER_CX, y: GROUND_Y };
       say(s, 'Palito', 'A caixa dele caiu na base da torre! É pra mim — passo por cima pra pegar!', 3.2);
     }
-    // capanga de PISTOLA deixa a munição dele no chão p/ a Jay;
-    // escopeta e submetralhadora deixam a arma p/ ela pegar
-    if (e.weapon === 0 && (s.jay.shotgun ?? 0) > 0) {
+    // capanga de PISTOLA pode deixar a munição dele no chão p/ a
+    // Jay; escopeta e submetralhadora podem deixar a arma p/ ela
+    // pegar — sorteio por morte (Cris, 2026-12-23): nem todo
+    // capanga deixa, p/ não ficar tão fácil. Sem sorteio, nenhuma
+    // plaquinha nem arma piscando; com sorteio, tudo como aprovado.
+    const weaponDropRoll = rng(s) < WEAPON_DROP_CHANCE;
+    if (e.weapon === 0 && (s.jay.shotgun ?? 0) > 0 && weaponDropRoll) {
       // Jay já com a 12 em mãos: as balas dele (1 a 3) SOMAM
       // direto na dela, sem drop no chão (Cris, 2026-12-22)
       const gain = 1 + Math.floor(rng(s) * 3);
       s.jay.shotgun = (s.jay.shotgun ?? 0) + gain;
       s.ammoFloats.push({ x: e.x, y: e.feetY - 64, t: 0, label: `+${gain} balas da 12` });
       events.push('ammo');
-    } else if (e.weapon === 0) {
+    } else if (e.weapon === 0 && weaponDropRoll) {
       // capanga de escopeta deixa a 12 piscando p/ a Jay pegar
       // com ↓ em cima dela (Cris, 2026-12-22)
       e.shotgunDrop = true;
@@ -4989,7 +5139,7 @@ function hitEnemy(s: Fase3State, e: Enemy, events: Fase3Event[], from: Bullet['f
         say(s, 'Jay', 'A 12 dele! Ponho pra baixo em cima dela pra pegar!', 2.6);
       }
     }
-    if (e.weapon === 2 && !e.sniper && (s.jay.smg ?? 0) > 0) {
+    if (e.weapon === 2 && !e.sniper && (s.jay.smg ?? 0) > 0 && weaponDropRoll) {
       // Jay já com a metralhadora em mãos: os disparos dele (1 a
       // 3) SOMAM direto na dela, sem drop no chão — mesma regra
       // da 12 (Cris, 2026-12-22). O sniper não entra: a
@@ -4998,7 +5148,7 @@ function hitEnemy(s: Fase3State, e: Enemy, events: Fase3Event[], from: Bullet['f
       s.jay.smg = (s.jay.smg ?? 0) + gain;
       s.ammoFloats.push({ x: e.x, y: e.feetY - 64, t: 0, label: `+${gain} disparos da metralhadora` });
       events.push('ammo');
-    } else if (e.weapon === 2 && !e.sniper) {
+    } else if (e.weapon === 2 && !e.sniper && weaponDropRoll) {
       // capanga de submetralhadora deixa a arma piscando p/ a Jay
       // pegar com ↓ em cima dela (Cris, 2026-12-22)
       e.smgDrop = true;
@@ -5008,7 +5158,7 @@ function hitEnemy(s: Fase3State, e: Enemy, events: Fase3Event[], from: Bullet['f
         say(s, 'Jay', 'A metralhadora dele! Ponho pra baixo em cima dela pra pegar!', 2.6);
       }
     }
-    if (e.weapon === 1) {
+    if (e.weapon === 1 && rng(s) < AMMO_DROP_CHANCE) {
       e.ammoDrop = true;
       if (!s.ammoHintShown && !s.dialogue) {
         s.ammoHintShown = true;
@@ -5027,8 +5177,11 @@ function hitEnemy(s: Fase3State, e: Enemy, events: Fase3Event[], from: Bullet['f
       e.phase = 'hide';
       e.pose = 'crouch';
     }
-  } else if (e.phase === 'aim') {
-    e.phase = 'hide'; // recua para a cobertura ao ser atingido
+  } else if (e.phase === 'aim' && e.pose !== 'jumpDown') {
+    // recua para a cobertura ao ser atingido — menos no pulo
+    // lateral da laje: tomar tiro no ar não congela o pulo no
+    // ápice (a física do pulo segue até pousar na laje)
+    e.phase = 'hide';
     e.timer = 1.6;
     e.pose = 'crouch';
     e.burstLeft = 0; // rajada cortada no meio
@@ -5150,7 +5303,7 @@ function updateBullets(s: Fase3State, dt: number, events: Fase3Event[]): void {
         // tiro (Cris, 2026-12-22: embaixo atirando p/ cima, ele
         // sofre dano mesmo de perto)
         if ((b.diagShot || b.upShot) && s.enemies.some((e) => e.phase !== 'dead' && e.roof
-          && Math.abs(e.feetY - pl.y) < 3
+          && e.feetY <= pl.y + 3
           && !coverProtects(s, b.ox ?? b.x, e, b.oy ?? b.y)
           && segRectT(b.x, b.y, b.x + (b.vx ?? 0) * 4, b.y + (b.vy ?? 0) * 4,
             e.x - 26, e.feetY - (e.pose === 'crouch' ? 88 : 118), 52,
@@ -5335,6 +5488,8 @@ export interface Fase3DrawAssets {
   capanga1Crouch?: HTMLImageElement | null;
   capanga1Aim?: HTMLImageElement | null;
   capanga1Down?: HTMLImageElement | null;
+  capanga1AimDown?: HTMLImageElement | null; // telhado mirando p/ baixo (380x316, cano a 34°)
+  capanga1JumpDown?: HTMLImageElement | null; // pulo lateral na laje atirando p/ baixo (4 quadros 300x316)
   capanga1Jump?: HTMLImageElement | null; // pulo do capanga da ponte (4 quadros 300×316, folha nova)
   capanga1Throw?: HTMLImageElement | null; // arremesso de granada (3 quadros 300×316, folha nova)
   capangapIdle?: HTMLImageElement | null;
@@ -5342,6 +5497,8 @@ export interface Fase3DrawAssets {
   capangapCrouch?: HTMLImageElement | null;
   capangapAim?: HTMLImageElement | null;
   capangapDown?: HTMLImageElement | null;
+  capangapAimDown?: HTMLImageElement | null; // telhado mirando p/ baixo (380x316, cano a 34°)
+  capangapJumpDown?: HTMLImageElement | null; // pulo lateral na laje atirando p/ baixo (4 quadros 300x316)
   capangapJump?: HTMLImageElement | null;
   capangapThrow?: HTMLImageElement | null;
   capangamIdle?: HTMLImageElement | null;
@@ -5349,6 +5506,8 @@ export interface Fase3DrawAssets {
   capangamCrouch?: HTMLImageElement | null;
   capangamAim?: HTMLImageElement | null;
   capangamDown?: HTMLImageElement | null;
+  capangamAimDown?: HTMLImageElement | null; // telhado mirando p/ baixo (380x316, cano a 34°)
+  capangamJumpDown?: HTMLImageElement | null; // pulo lateral na laje atirando p/ baixo (4 quadros 300x316)
   capangamJump?: HTMLImageElement | null;
   capangamThrow?: HTMLImageElement | null;
   torreEstrutura?: HTMLImageElement | null; // torre maior pixel art (520×560, exibida 260×280)
@@ -5374,16 +5533,19 @@ function capangaSet(assets: Fase3DrawAssets, weapon: 0 | 1 | 2 | undefined) {
     idle: assets.capangapIdle, run: assets.capangapRun,
     crouch: assets.capangapCrouch, aim: assets.capangapAim, down: assets.capangapDown,
     jump: assets.capangapJump, throwBomb: assets.capangapThrow,
+    aimDown: assets.capangapAimDown, jumpDown: assets.capangapJumpDown,
   };
   if (weapon === 2) return {
     idle: assets.capangamIdle, run: assets.capangamRun,
     crouch: assets.capangamCrouch, aim: assets.capangamAim, down: assets.capangamDown,
     jump: assets.capangamJump, throwBomb: assets.capangamThrow,
+    aimDown: assets.capangamAimDown, jumpDown: assets.capangamJumpDown,
   };
   return {
     idle: assets.capanga1Idle, run: assets.capanga1Run,
     crouch: assets.capanga1Crouch, aim: assets.capanga1Aim, down: assets.capanga1Down,
     jump: assets.capanga1Jump, throwBomb: assets.capanga1Throw,
+    aimDown: assets.capanga1AimDown, jumpDown: assets.capanga1JumpDown,
   };
 }
 
@@ -6046,6 +6208,21 @@ function drawActor(
       }
       return;
     }
+    if (a.pose === 'jumpDown' && imgOk(set.jumpDown)) {
+      // pulo lateral na laje atirando p/ baixo (folha nova, 4
+      // quadros 300x316 exibidos a 152px como o pulo da ponte):
+      // subida → ápice → descida → pouso agachado, cano p/ baixo
+      const e = a as Enemy;
+      const frame = (e.landT ?? 0) > 0 ? 3
+        : (a.vy ?? 0) < -220 ? 0
+        : (a.vy ?? 0) < 200 ? 1 : 2;
+      drawFrame(ctx, set.jumpDown, frame * 300, 300, 316, x, feet, 152, a.face, -5, a.flash);
+      if (showMuzzle) {
+        const m = muzzleOf(a);
+        drawMuzzleFlash3(ctx, m.x - camX, m.y, a.face, muzzleAngle(a));
+      }
+      return;
+    }
     if (a.pose === 'throwBomb' && imgOk(set.throwBomb)) {
       // folha nova do arremesso de granada (3 quadros 300x316):
       // arma o braço p/ trás → solta p/ cima/frente → acompanha
@@ -6054,8 +6231,8 @@ function drawActor(
       drawFrame(ctx, set.throwBomb, frame * 300, 300, 316, x, feet, 152, a.face, -5, a.flash);
       return;
     }
-    if (a.pose === 'aim' || a.pose === 'knife') {
-      const img = set.aim;
+    if (a.pose === 'aim' || a.pose === 'aimDown' || a.pose === 'knife') {
+      const img = a.pose === 'aimDown' && imgOk(set.aimDown) ? set.aimDown : set.aim;
       if (!imgOk(img)) { drawSilhouette(ctx, a, camX); return; }
       // capanga1_aim 380x316 exibido a 190x158; clarão na ponta do cano
       // (pose 'knife' reusa a folha de mira — braço estendido — e a
@@ -6069,7 +6246,7 @@ function drawActor(
       ctx.imageSmoothingEnabled = true;
       if (showMuzzle) {
         const m = muzzleOf(a);
-        drawMuzzleFlash3(ctx, m.x - camX, m.y, a.face);
+        drawMuzzleFlash3(ctx, m.x - camX, m.y, a.face, muzzleAngle(a));
       }
       return;
     }

@@ -65,10 +65,16 @@ import capangapAimUrl from '/capangap_aim.webp';
 import capanga1DownUrl from '/capanga1_down.webp';
 import capanga1JumpSheetUrl from '/capanga1_jump_sheet.webp';
 import capanga1ThrowSheetUrl from '/capanga1_throw_sheet.webp';
+import capanga1AimDownUrl from '/capanga1_aim_down.webp';
+import capanga1JumpDownSheetUrl from '/capanga1_jump_down_sheet.webp';
 import capangapJumpSheetUrl from '/capangap_jump_sheet.webp';
 import capangapThrowSheetUrl from '/capangap_throw_sheet.webp';
+import capangapAimDownUrl from '/capangap_aim_down.webp';
+import capangapJumpDownSheetUrl from '/capangap_jump_down_sheet.webp';
 import capangamJumpSheetUrl from '/capangam_jump_sheet.webp';
 import capangamThrowSheetUrl from '/capangam_throw_sheet.webp';
+import capangamAimDownUrl from '/capangam_aim_down.webp';
+import capangamJumpDownSheetUrl from '/capangam_jump_down_sheet.webp';
 import torreEstruturaUrl from '/torre_estrutura.webp';
 import torreCaixaUrl from '/torre_caixa.webp';
 import capangamDownUrl from '/capangam_down.webp';
@@ -1458,10 +1464,16 @@ export default function Game() {
   const capanga1DownImgRef = useRef<HTMLImageElement | null>(null);
   const capanga1JumpSheetImgRef = useRef<HTMLImageElement | null>(null);
   const capanga1ThrowSheetImgRef = useRef<HTMLImageElement | null>(null);
+  const capanga1AimDownImgRef = useRef<HTMLImageElement | null>(null);
+  const capanga1JumpDownSheetImgRef = useRef<HTMLImageElement | null>(null);
   const capangapJumpSheetImgRef = useRef<HTMLImageElement | null>(null);
   const capangapThrowSheetImgRef = useRef<HTMLImageElement | null>(null);
+  const capangapAimDownImgRef = useRef<HTMLImageElement | null>(null);
+  const capangapJumpDownSheetImgRef = useRef<HTMLImageElement | null>(null);
   const capangamJumpSheetImgRef = useRef<HTMLImageElement | null>(null);
   const capangamThrowSheetImgRef = useRef<HTMLImageElement | null>(null);
+  const capangamAimDownImgRef = useRef<HTMLImageElement | null>(null);
+  const capangamJumpDownSheetImgRef = useRef<HTMLImageElement | null>(null);
   const torreEstruturaImgRef = useRef<HTMLImageElement | null>(null);
   const torreCaixaImgRef = useRef<HTMLImageElement | null>(null);
   const capangamDownImgRef = useRef<HTMLImageElement | null>(null);
@@ -3484,10 +3496,16 @@ export default function Game() {
     loadImageWithRetry(capanga1DownUrl, (img) => { capanga1DownImgRef.current = img; });
     loadImageWithRetry(capanga1JumpSheetUrl, (img) => { capanga1JumpSheetImgRef.current = img; });
     loadImageWithRetry(capanga1ThrowSheetUrl, (img) => { capanga1ThrowSheetImgRef.current = img; });
+    loadImageWithRetry(capanga1AimDownUrl, (img) => { capanga1AimDownImgRef.current = img; });
+    loadImageWithRetry(capanga1JumpDownSheetUrl, (img) => { capanga1JumpDownSheetImgRef.current = img; });
     loadImageWithRetry(capangapJumpSheetUrl, (img) => { capangapJumpSheetImgRef.current = img; });
     loadImageWithRetry(capangapThrowSheetUrl, (img) => { capangapThrowSheetImgRef.current = img; });
+    loadImageWithRetry(capangapAimDownUrl, (img) => { capangapAimDownImgRef.current = img; });
+    loadImageWithRetry(capangapJumpDownSheetUrl, (img) => { capangapJumpDownSheetImgRef.current = img; });
     loadImageWithRetry(capangamJumpSheetUrl, (img) => { capangamJumpSheetImgRef.current = img; });
     loadImageWithRetry(capangamThrowSheetUrl, (img) => { capangamThrowSheetImgRef.current = img; });
+    loadImageWithRetry(capangamAimDownUrl, (img) => { capangamAimDownImgRef.current = img; });
+    loadImageWithRetry(capangamJumpDownSheetUrl, (img) => { capangamJumpDownSheetImgRef.current = img; });
     loadImageWithRetry(torreEstruturaUrl, (img) => { torreEstruturaImgRef.current = img; });
     loadImageWithRetry(torreCaixaUrl, (img) => { torreCaixaImgRef.current = img; });
     loadImageWithRetry(capangamDownUrl, (img) => { capangamDownImgRef.current = img; });
@@ -8438,10 +8456,16 @@ export default function Game() {
           capanga1Down: capanga1DownImgRef.current,
           capanga1Jump: capanga1JumpSheetImgRef.current,
           capanga1Throw: capanga1ThrowSheetImgRef.current,
+          capanga1AimDown: capanga1AimDownImgRef.current,
+          capanga1JumpDown: capanga1JumpDownSheetImgRef.current,
           capangapJump: capangapJumpSheetImgRef.current,
           capangapThrow: capangapThrowSheetImgRef.current,
+          capangapAimDown: capangapAimDownImgRef.current,
+          capangapJumpDown: capangapJumpDownSheetImgRef.current,
           capangamJump: capangamJumpSheetImgRef.current,
           capangamThrow: capangamThrowSheetImgRef.current,
+          capangamAimDown: capangamAimDownImgRef.current,
+          capangamJumpDown: capangamJumpDownSheetImgRef.current,
           torreEstrutura: torreEstruturaImgRef.current,
           torreCaixa: torreCaixaImgRef.current,
           capangamDown: capangamDownImgRef.current,
