@@ -3959,11 +3959,15 @@ function updateGrenade(s: Fase3State, dt: number, events: Fase3Event[], hurt: bo
 //     nenhum obstáculo na frente dele na cena).
 //  2. 'dente-surge' — com Jay/Palito ocupados à esquerda, o Dente
 //     emerge de trás da pilastra à direita e dá uns 3 passos.
-//  3. 'provoca1'/'provoca2'/'avanca' — só Prata × Dente: ele fala
-//     as frases da provocação ANDANDO, caminhando bastante e
-//     lentamente até perto do Prata; Jay segue atirando p/ trás.
-//  4. 'mira' — Prata levanta onde já está, visível, mira com a
-//     mão tremendo, respira. 5. 'tiro' — UM tiro seco (o único dele
+//  3. 'provoca1'/'provoca2' — só Prata × Dente: ele PARA depois
+//     dos 3 passos e fala as frases da provocação PARADO (Cris,
+//     2026-12-22: 'falar as frases dele parado'); Jay segue
+//     atirando p/ trás.
+//  4. 'avanca' — terminou de falar, ele volta a andar lentamente
+//     em direção ao Prata e, assim que começa a andar de novo, o
+//     Prata já aponta a arma, mirando tremendo durante a
+//     aproximação inteira. 'mira' — chegou perto, Prata firma.
+//     5. 'tiro' — UM tiro seco (o único dele
 //     na fase), bala acerta antes da queda, fogo da retaguarda para.
 // Chegadas gateadas por posição, não só por relógio: quem foi
 // deixado atrás alcança a marca a pé, sem teleporte nem corte.
@@ -4080,7 +4084,10 @@ function updateDente(s: Fase3State, input: Fase3Input, dtRaw: number, events: Fa
       prata.x += Math.sign(sc.prataMark - prata.x)
         * Math.min(Math.abs(sc.prataMark - prata.x), 90 * dt);
     }
-  } else if (sc.phase === 'mira' || sc.phase === 'tiro') {
+  } else if (sc.phase === 'avanca' || sc.phase === 'mira' || sc.phase === 'tiro') {
+    // Assim que o Dente volta a andar depois de falar, o Prata já
+    // aponta a arma (Cris, 2026-12-22) e segue mirando tremendo
+    // durante a aproximação inteira; firma quando ele chega perto
     prata.pose = 'aim';
     prata.anim += dt * 30; // mão tremendo (desenho usa o anim)
     if (sc.phase === 'mira') sc.aimT += dt;
@@ -4089,10 +4096,10 @@ function updateDente(s: Fase3State, input: Fase3Input, dtRaw: number, events: Fa
     // fim da respiração; no tiro o quadro do recuo e depois abaixa
     prata.aimFrame = sc.phase === 'tiro'
       ? (sc.t < 0.4 ? 4 : 5)
+      : sc.phase === 'mira' ? 3
       : sc.t < 0.45 ? 0
       : sc.t < 0.9 ? 1
-      : sc.t < 2.1 ? 2 + (Math.floor((sc.t - 0.9) / 0.18) % 2)
-      : 3;
+      : 2 + (Math.floor((sc.t - 0.9) / 0.18) % 2);
   } else {
     prata.pose = 'stand'; // levantou na arena limpa, sem sair do lugar
     prata.aimFrame = undefined;
@@ -4115,32 +4122,36 @@ function updateDente(s: Fase3State, input: Fase3Input, dtRaw: number, events: Fa
     const arrived = moveToward(dente, sc.denteMark, 58, dt);
     dente.anim = Math.max(0, (DENTE_PILAR_X - dente.x) / 16);
     if (arrived) {
+      dente.pose = 'stand'; dente.face = -1; // para p/ falar
       sc.phase = 'provoca1'; sc.t = 0;
       say(s, 'Dente', 'Sabia… Sabia que era só pose, garoto.', 3.2);
     }
-  } else if (sc.phase === 'provoca1' || sc.phase === 'provoca2' || sc.phase === 'avanca') {
-    // As frases saem com ele ANDANDO: caminha bastante, lento e
-    // ameaçador (42px/s), da pilastra até perto do Prata (~420px
-    // no total) — diálogo durante a aproximação, sem parar
-    // esperando. Só para a ~165px do Prata; aí o Prata levanta a
-    // arma, mira tremendo e atira o único tiro
-    const arrived = moveToward(dente, sc.prataMark + 165, 42, dt);
-    dente.anim = Math.max(0, (DENTE_PILAR_X - dente.x) / 16);
+  } else if (sc.phase === 'provoca1' || sc.phase === 'provoca2') {
+    // PARADO falando (Cris, 2026-12-22: 'ele deve sair da
+    // pilastra, dar uns 3 passos e falar as frases dele parado.
+    // depois que ele falar que ele vem andando lentamente')
+    dente.pose = 'stand'; dente.face = -1;
     if (sc.phase === 'provoca1' && sc.t >= 3.4) {
       sc.phase = 'provoca2'; sc.t = 0;
       say(s, 'Dente', 'Você tem o cheiro da dúvida. Vai, então… me mostra que é igual a nós.', 4.0);
     } else if (sc.phase === 'provoca2' && sc.t >= 3.6) {
       sc.phase = 'avanca'; sc.t = 0;
+      say(s, 'Prata', '(respira… mira no peito…)', 2.4);
     }
-    if (arrived) { dente.pose = 'aim'; dente.face = -1; }
-    if (arrived && sc.phase === 'avanca') {
+  } else if (sc.phase === 'avanca') {
+    // Terminou de falar, volta a andar lentamente em direção ao
+    // Prata (42px/s, pernas animadas pela distância, de frente
+    // sem moonwalk) — e o Prata já aponta a arma desde o primeiro
+    // passo (batida do Prata acima). Para a ~165px dele
+    const arrived = moveToward(dente, sc.prataMark + 165, 42, dt);
+    dente.anim = Math.max(0, (DENTE_PILAR_X - dente.x) / 16);
+    if (arrived) {
       dente.pose = 'aim'; dente.face = -1;
       sc.phase = 'mira'; sc.t = 0; sc.aimT = 0;
-      say(s, 'Prata', '(respira… mira no peito…)', 2.4);
     }
   } else if (sc.phase === 'mira') {
     dente.pose = 'aim'; dente.face = -1;
-    if (sc.t >= 2.6) {
+    if (sc.t >= 0.9) {
       // o único tiro do Prata na fase: projétil sai, acerta, Dente tomba
       sc.phase = 'tiro'; sc.t = 0;
       s.denteShotFired = true;
