@@ -4000,12 +4000,12 @@ export function drawHoracioSpriteInfo(
   const isClimbing  = p.state === 'climb';
   const climbingUp  = isClimbing && p.vy <= 0;
   const rows: SpriteRow[] = [
-    { label: 'estático',      file: 'horacio_transparent.webp',        active: p.state === 'idle' && Math.abs(p.vx) < 0.5 },
-    { label: 'idle animado',  file: 'idle_transparent.webp',           active: p.state === 'idle' && Math.abs(p.vx) < 0.5 },
-    { label: 'corrida',       file: 'run_sheet_transparent.webp',      active: p.state === 'run' },
-    { label: 'rolamento',     file: 'roll_sheet.webp',                 active: p.state === 'roll' },
-    { label: 'pulo / queda',  file: 'jump_sheet.webp',                 active: p.state === 'jump' || p.state === 'fall' },
-    { label: 'dive jump',     file: 'dive_jump_sheet.webp',            active: p.isDivejumping },
+    { label: 'estático',      file: 'horacio_transparent_v2.webp',        active: p.state === 'idle' && Math.abs(p.vx) < 0.5 },
+    { label: 'idle animado',  file: 'idle_transparent_v2.webp',           active: p.state === 'idle' && Math.abs(p.vx) < 0.5 },
+    { label: 'corrida',       file: 'run_sheet_transparent_v2.webp',      active: p.state === 'run' },
+    { label: 'rolamento',     file: 'roll_sheet_v2.webp',                 active: p.state === 'roll' },
+    { label: 'pulo / queda',  file: 'jump_sheet_v2.webp',                 active: p.state === 'jump' || p.state === 'fall' },
+    { label: 'dive jump',     file: 'dive_jump_sheet_v2.webp',            active: p.isDivejumping },
     { label: 'wall run',      file: 'Wall_Run_1776005817769.webp',     active: p.state === 'wallrun' },
     { label: 'wall flip',     file: 'mortal_1776009939272.webp',       active: p.state === 'wallflip' },
     { label: 'subida parede', file: 'subida_1776012458574.webp',       active: p.state === 'wallclimb' },
