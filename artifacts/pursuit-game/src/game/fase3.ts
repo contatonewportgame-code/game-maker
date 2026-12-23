@@ -4287,11 +4287,11 @@ export interface Fase3DrawAssets {
   jayReloadCrouch?: HTMLImageElement | null; // recarga abaixada (idem)
   jayShotgun?: HTMLImageElement | null; // 12 em pé (6 quadros 190×158, aprovada 2026-12-22)
   jayShotgunCrouch?: HTMLImageElement | null; // 12 abaixada (4 quadros 190×158, aprovada)
-  jayShotgunRun?: HTMLImageElement | null; // 12 correndo (6 quadros 190×158, aprovada 2026-12-22)
+  jayShotgunRun?: HTMLImageElement | null; // 12 correndo (6 quadros 190×158, folha v2 bota preta aprovada 2026-12-22)
   jayShotgunAimUp?: HTMLImageElement | null; // 12 mira cima/diagonal (4 quadros, aprovada)
   jayShotgunJump?: HTMLImageElement | null; // 12 no pulo (5 quadros, aprovada)
   jayShotgunRoll?: HTMLImageElement | null; // 12 rolando, cambalhota (6 quadros, folha v2 aprovada)
-  jayShotgunClimb?: HTMLImageElement | null; // 12 nas costas na escada (4 quadros, aprovada)
+  jayShotgunClimb?: HTMLImageElement | null; // 12 nas costas na escada (4 quadros, folha v5 aprovada 2026-12-22)
   jayClimbLadder?: HTMLImageElement | null; // escada da Jay (4 quadros 190×158, aprovada 2026-12-22)
   palitoClimbLadder?: HTMLImageElement | null; // escada do Palito (idem)
   palitoIdle?: HTMLImageElement | null;
@@ -4585,10 +4585,11 @@ function drawActor(
     // tiro/recarga (sem encolher nem crescer ao entrar/sair).
     // Quadro pela altura (climbFrame): um por degrau de 24px,
     // parado congela, descer inverte o ciclo.
-    // Com a 12, ela sobe com a arma nas costas (folha aprovada
-    // 2026-12-22, escada do sprite removida — a do código desenha
-    // atrás). Deslocamento -10: a mão dela agarra o montante
-    // direito da escada do código (x+15), corpo à esquerda dela.
+    // Com a 12, ela sobe com a arma nas costas (folha v5 aprovada
+    // 2026-12-22: corpo/pernas copiados da subida aprovada com
+    // pistola + a mesma 12 de combate nas costas, sem escada no
+    // sprite — a do código desenha atrás). Mesma âncora da subida
+    // com pistola, sem deslocamento: o corpo é o mesmo.
     const shotgunClimb = a.kind === 'jay'
       && ((a.shotgun ?? 0) > 0 || (a.shotgunT ?? 0) > 0)
       && imgOk(assets.jayShotgunClimb);
@@ -4601,7 +4602,7 @@ function drawActor(
       ctx.imageSmoothingEnabled = false;
       if (a.flash > 0) ctx.filter = 'brightness(2.1) saturate(0.35)';
       ctx.drawImage(ladderImg, climbFrame(feet) * 190, 0, 190, 158,
-        x - 95 - (shotgunClimb ? 10 : 0), feet - 158, 190, 158);
+        x - 95, feet - 158, 190, 158);
       ctx.restore();
       ctx.imageSmoothingEnabled = true;
       return;
