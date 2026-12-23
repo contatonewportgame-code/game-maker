@@ -543,6 +543,10 @@ function generatedCovers(): Cover[] {
 const WORLD_MIN = 90;
 const WORLD_MAX = 34400; // mundo 4x + ponte dobrada: 8400 → 34400px
 const ROOF_Y = GROUND_Y - 148;
+// Prédios desmoronados dos atiradores de telhado dos trechos 2, 3 e 5:
+// laje desenhada de bx-6 a bx+236, capanga nasce em bx+100 SEM
+// cobertura nenhuma — são os desprotegidos que pulam (ver roofJump).
+const EARLY_ROOF_BX = [2180, 3220, 6020];
 
 function actor(kind: Kind, x: number, feetY = GROUND_Y): Actor {
   return { kind, x, feetY, face: 1, pose: 'stand', anim: 0, muzzle: 0, flash: 0, mag: 6, reserve: 24 };
@@ -4257,15 +4261,43 @@ function updateBridgeEnemy(
 // nunca cai na rua nem sai da laje. Cooldown de ~2,6–3,8s entre
 // pulos: não fica pulando sem parar nem vira imortal — continua
 // acertável pela diagonal da Jay e pelo rifle do Palito, HP 2.
-// Protegido atrás da caixa/cobertura mantém o comportamento
-// aprovado (só Palito/faca em arco); de longe, a reação aprovada
-// de correr p/ cobertura segue valendo — o pulo é a reação ao
-// herói PERTO embaixo.
+// Protegido atrás da caixa/cobertura PERMANECE PARADO na posição
+// (Cris, 2026-12-23: 'os capangas do telhado que pulam devem ser
+// somente os que não ficam atras de proteção... os que ficam
+// escondidos atras de proteção no telhado permanecem parados pois
+// eles ja tem proteção') — sem pulo e sem correr p/ cobertura, só o
+// ciclo aprovado escondido/mirando p/ baixo (só Palito/faca em
+// arco derruba). Desprotegido de longe: reação aprovada de correr
+// p/ cobertura segue valendo — o pulo é a reação ao herói PERTO
+// embaixo. Classificação pelo vão desenhado da cobertura
+// (behindRoofCover), não pela pose.
 export const ROOF_JUMP_RANGE = 340; // herói embaixo a até 340px: pula
+// Protegido no telhado (Cris, 2026-12-23: 'os que ficam escondidos
+// atras de proteção no telhado permanecem parados pois eles ja tem
+// proteção'): corpo dentro do vão DESENHADO de uma cobertura da
+// própria laje (caixa d'água/mureta), em qualquer pose. NÃO usar
+// coverProtects aqui: ela só protege agachado/deitado, então ao
+// levantar p/ mirar (aimDown) o capanga atrás da caixa virava
+// 'desprotegido' p/ o gatilho e pulava — todos os 16 dos trechos de
+// telhado nascem atrás da cobertura e todos pulavam, enquanto os 3
+// desprotegidos dos trechos 2/3/5 nunca pulavam (sem plataforma).
+export function behindRoofCover(e: Enemy): boolean {
+  return FASE3_COVERS.some((c) => c.y !== undefined
+    && Math.abs(c.y - (e.roofBaseY ?? e.feetY)) < 3
+    && e.x >= c.x && e.x <= c.x + c.w);
+}
 function roofPlatformOf(e: Enemy) {
-  return FASE3_PLATFORMS.find((pl) => pl.seg !== SNIPER_SEG
-    && Math.abs(pl.y - (e.roofBaseY ?? e.feetY)) < 3
-    && e.x >= pl.x - 30 && e.x <= pl.x + pl.w + 30);
+  const pl = FASE3_PLATFORMS.find((p) => p.seg !== SNIPER_SEG
+    && Math.abs(p.y - (e.roofBaseY ?? e.feetY)) < 3
+    && e.x >= p.x - 30 && e.x <= p.x + p.w + 30);
+  if (pl) return pl;
+  // atiradores dos prédios desmoronados (trechos 2/3/5): a laje é a
+  // desenhada (bx-6..bx+236 em ROOF_Y), sem cobertura — desprotegidos
+  if (Math.abs((e.roofBaseY ?? e.feetY) - ROOF_Y) < 3) {
+    const bx = EARLY_ROOF_BX.find((b) => e.x >= b - 36 && e.x <= b + 266);
+    if (bx !== undefined) return { x: bx - 6, w: 242, y: ROOF_Y, seg: 0 };
+  }
+  return undefined;
 }
 function roofJump(s: Fase3State, e: Enemy, target: Actor): boolean {
   const pl = roofPlatformOf(e);
@@ -4482,13 +4514,13 @@ function updateEnemies(
       && target.feetY > e.feetY + 80
       && Math.abs(e.x - target.x) < ROOF_JUMP_RANGE
       && (e.roofJumpCd ?? 0) <= 0
-      && !coverProtects(s, target.x, e, target.feetY - 92)
+      && !behindRoofCover(e) // protegido atrás da cobertura: parado
       && roofJump(s, e, target)) {
       continue;
     }
     if (e.roof && target.kind === 'jay' && target.feetY > e.feetY + 80
       && Math.abs(e.x - target.x) < 760
-      && !coverProtects(s, target.x, e, target.feetY - 92)) {
+      && !behindRoofCover(e)) { // protegido: parado, ciclo aprovado
       const aimedFromBelow = (target.aim === 'up' && Math.abs(e.x - target.x) < 320)
         || (target.aim === 'diag' && Math.sign(e.x - target.x) === target.face);
       const wasHit = e.flash > 0;
@@ -7133,9 +7165,7 @@ function drawWorld3(ctx: CanvasRenderingContext2D, s: Fase3State, assets: Fase3D
     vine3(ctx, roofX + 12, GROUND_Y, 132, bx + 7);
     vine3(ctx, roofX + 216, GROUND_Y, 96, bx + 11);
   };
-  drawRoofBuilding(2180); // atirador do trecho 2 (x=2280)
-  drawRoofBuilding(3220); // atirador do trecho 3 (x=3320)
-  drawRoofBuilding(6020); // atirador do trecho 5 (x=6120)
+  for (const bx of EARLY_ROOF_BX) drawRoofBuilding(bx); // atiradores dos trechos 2, 3 e 5
 
   // Muros das pontas + boca do beco seguro (concreto descascado)
   const endWallX = 8220 + FINAL_OFF;
