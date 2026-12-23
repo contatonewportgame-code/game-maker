@@ -73,6 +73,8 @@ import denteDownUrl from '/dente_down.webp';
 import denteWalkSheetV2Url from '/dente_walk_sheet_v2.webp';
 import pilarEscombroDenteUrl from '/pilar_escombro_dente.webp';
 import prataAimSheetUrl from '/prata_aim_sheet.webp';
+import prataHitSheetUrl from '/prata_hit_sheet.webp';
+import denteShootSheetUrl from '/dente_shoot_sheet.webp';
 import jayThrowSheetUrl from '/jay_throw_sheet.webp';
 import jayReloadSheetUrl from '/jay_reload_sheet.webp';
 import jayReloadCrouchSheetUrl from '/jay_reload_crouch_sheet.webp';
@@ -1456,6 +1458,8 @@ export default function Game() {
   const denteWalkSheetV2ImgRef = useRef<HTMLImageElement | null>(null);
   const pilarEscombroDenteImgRef = useRef<HTMLImageElement | null>(null);
   const prataAimSheetImgRef = useRef<HTMLImageElement | null>(null);
+  const prataHitSheetImgRef = useRef<HTMLImageElement | null>(null);
+  const denteShootSheetImgRef = useRef<HTMLImageElement | null>(null);
   const jayThrowSheetImgRef = useRef<HTMLImageElement | null>(null);
   const jayReloadSheetImgRef = useRef<HTMLImageElement | null>(null);
   const jayReloadCrouchSheetImgRef = useRef<HTMLImageElement | null>(null);
@@ -3472,6 +3476,8 @@ export default function Game() {
     loadImageWithRetry(denteWalkSheetV2Url, (img) => { denteWalkSheetV2ImgRef.current = img; });
     loadImageWithRetry(pilarEscombroDenteUrl, (img) => { pilarEscombroDenteImgRef.current = img; });
     loadImageWithRetry(prataAimSheetUrl, (img) => { prataAimSheetImgRef.current = img; });
+    loadImageWithRetry(prataHitSheetUrl, (img) => { prataHitSheetImgRef.current = img; });
+    loadImageWithRetry(denteShootSheetUrl, (img) => { denteShootSheetImgRef.current = img; });
     loadImageWithRetry(jayThrowSheetUrl, (img) => { jayThrowSheetImgRef.current = img; });
     loadImageWithRetry(jayReloadSheetUrl, (img) => { jayReloadSheetImgRef.current = img; });
     loadImageWithRetry(jayReloadCrouchSheetUrl, (img) => { jayReloadCrouchSheetImgRef.current = img; });
@@ -8338,6 +8344,7 @@ export default function Game() {
         drawFase3(ctx, fase3Ref.current, {
           prataIdle: idleImgRef.current,
           prataAim: prataAimSheetImgRef.current,
+          prataHit: prataHitSheetImgRef.current,
           prataRun: runSheetImgRef.current,
           jayIdle: jayIdleImgRef.current,
           jayCrouch: jayCrouchImgRef.current,
@@ -8405,6 +8412,7 @@ export default function Game() {
           denteDown: denteDownImgRef.current,
           denteWalkV2: denteWalkSheetV2ImgRef.current,
           pilarDente: pilarEscombroDenteImgRef.current,
+          denteShoot: denteShootSheetImgRef.current,
           coverPneus: coverPneusImgRef.current,
           coverMureta: coverMuretaImgRef.current,
           coverMuretaLarga: coverMuretaLargaImgRef.current,

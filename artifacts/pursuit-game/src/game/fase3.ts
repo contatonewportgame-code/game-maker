@@ -190,6 +190,8 @@ interface Actor {
   smgBurstLow?: boolean; smgBurstDiag?: boolean;
   smgBurstUp?: boolean; smgBurstAir?: boolean;
   aimFrame?: number; // Prata na cena do Dente: quadro da folha de mira (0 saca … 5 abaixa)
+  shootFrame?: number; // Dente atirando na falha da barra (0 baixa … 4 abaixa, aprovada 2026-12-22)
+  hitFrame?: number; // Prata atingido na falha da barra (0 aponta … 5 caído, aprovada 2026-12-22)
 }
 
 interface Enemy extends Actor {
@@ -516,12 +518,24 @@ export interface Fase3State {
   // coreografia da cena final (2026-12-21): fases nomeadas e marcas
   // ancoradas onde o Prata já está — ele nunca toma a frente da Jay
   denteScene: {
-    phase: 'retaguarda' | 'dente-surge' | 'provoca1' | 'provoca2' | 'avanca' | 'mira' | 'tiro';
+    phase: 'retaguarda' | 'dente-surge' | 'provoca1' | 'provoca2' | 'avanca' | 'mira' | 'tiro' | 'falha';
     t: number;            // segundos na fase atual da cena
     prataMark: number; jayMark: number; palitoMark: number; denteMark: number;
     rearT: number;        // cadência dos tiros vindos da retaguarda
     jayShotT: number; palitoShotT: number; // cadência do fogo de cobertura
     aimT: number;         // tempo mirando (retícula treme e firma)
+    // Barra de precisão do avanço (Cris, 2026-12-22): ponto
+    // rolando pra lá e pra cá, zona-alvo no meio; apertar o
+    // botão de atirar com o ponto no alvo acerta o Dente, fora
+    // erra e ele mata o Prata, e não apertar até ele chegar
+    // perto idem — morrendo volta pro MEIO da fase (trecho 13).
+    barPos: number;       // ponto da barra, -1 (esquerda) … 1 (direita)
+    barDir: 1 | -1;       // sentido do ponto
+    barHalf: number;      // meia-largura da zona-alvo (fração da meia-barra)
+    prevFire: boolean;    // botão de atirar no passo anterior (borda)
+    failKind: 'miss' | 'timeout' | null; // como a barra falhou
+    failShot: boolean;    // Dente já disparou na falha
+    hitT: number;         // segundos desde o impacto no Prata (-1 = ainda não)
   } | null;
   prataShots: number;    // tiros do Prata na fase (só o do Dente: deve ser 1)
   silenceT: number;
@@ -1173,6 +1187,8 @@ function setupDente(s: Fase3State): void {
     // (~72px): aí começam as frases, sem parar de andar
     denteMark: DENTE_PILAR_X - 72,
     rearT: 0, jayShotT: 0, palitoShotT: 0, aimT: 0,
+    barPos: -1, barDir: 1, barHalf: 0.17, prevFire: true,
+    failKind: null, failShot: false, hitT: -1,
   };
   // Dente escondido atrás do PILAR de escombro do fim do beco
   // (centro em DENTE_PILAR_X, 66×128 — cobre o corpo inteiro dele; Cris,
@@ -1183,7 +1199,7 @@ function setupDente(s: Fase3State): void {
   // depois que a Jay já virou de costas (Cris, 2026-12-21/22)
   s.dente.x = DENTE_PILAR_X;
   s.dente.anim = 0;
-  s.prata.aimFrame = undefined;
+  s.prata.aimFrame = undefined; s.prata.hitFrame = undefined; s.dente.shootFrame = undefined;
   s.dente.feetY = GROUND_Y;
   s.dente.pose = 'stand';
   s.dente.face = -1;
@@ -1272,7 +1288,16 @@ export function updateFase3(
       break;
     case 'gameover':
       if (input.confirm || input.reload) {
-        if (s.checkpoint === 'dente') {
+        if (s.checkpoint === 'dente-falha') {
+          // errou a barra de precisão: o Dente matou o Prata e
+          // volta pro MEIO da fase (Cris, 2026-12-22) — trecho
+          // 13, com o estado de respawn normal (HP cheio, pente
+          // cheio e reserva mínima da Jay, cartuchos do Palito
+          // como estavam, faca na mão)
+          s.denteScene = null;
+          s.prata.hitFrame = undefined; s.dente.shootFrame = undefined;
+          setupTrecho(s, 13);
+        } else if (s.checkpoint === 'dente') {
           s.jay.hp = 100; s.palito.hp = 100; s.hp = 100;
           setupDente(s); // cena automática de novo, do início
         } else {
@@ -3966,20 +3991,36 @@ function updateGrenade(s: Fase3State, dt: number, events: Fase3Event[], hurt: bo
 //  4. 'avanca' — terminou de falar, ele volta a andar lentamente
 //     em direção ao Prata e, assim que começa a andar de novo, o
 //     Prata já aponta a arma, mirando tremendo durante a
-//     aproximação inteira. 'mira' — chegou perto, Prata firma.
-//     5. 'tiro' — UM tiro seco (o único dele
-//     na fase), bala acerta antes da queda, fogo da retaguarda para.
+//     aproximação inteira — e aparece a BARRA DE PRECISÃO (Cris,
+//     2026-12-22, tipo a do arremesso no basquete): ponto rolando
+//     pra lá e pra cá, zona-alvo no meio, ponto acelerando
+//     conforme o Dente se aproxima. Apertar o botão de atirar
+//     (C/clique no PC, ATIRAR no celular, □ no controle; Espaço/✕
+//     também valem p/ não punir reflexo) com o ponto no alvo:
+//     'tiro' — UM tiro seco (o único dele na fase), bala acerta
+//     antes da queda, fogo da retaguarda para. Fora do alvo ele
+//     atira e ERRA; não apertar até o Dente chegar perto idem:
+//     'falha' — o Dente levanta a pistola, atira, o Prata cai
+//     atingido e volta pro MEIO da fase (trecho 13).
 // Chegadas gateadas por posição, não só por relógio: quem foi
 // deixado atrás alcança a marca a pé, sem teleporte nem corte.
 function updateDente(s: Fase3State, input: Fase3Input, dtRaw: number, events: Fase3Event[]): void {
-  void input;
   const dt = dtRaw; // cena no tempo nominal; Espaço/C não aceleram
   const sc = s.denteScene;
   if (!sc) { setupDente(s); return; }
   sc.t += dt;
   const prata = s.prata;
   const dente = s.dente;
-  const firing = sc.phase !== 'tiro'; // o tiro do Prata cala o beco
+  // o tiro do Prata cala o beco; na falha, o beco cala quando o
+  // Prata cai (o fogo de cobertura para junto)
+  const firing = sc.phase !== 'tiro' && !(sc.phase === 'falha' && sc.hitT >= 0);
+  // botão de atirar da barra: C/clique (PC), ATIRAR (celular,
+  // chega como C), □ (controle, idem) — e Espaço/✕/Enter também
+  // valem, p/ não punir o reflexo de quem aperta o outro botão
+  const fireHeld = !!input.keys.c || !!input.keys.space
+    || !!input.aimFire || input.confirm;
+  const fireEdge = fireHeld && !sc.prevFire;
+  sc.prevFire = fireHeld;
 
   // Tiros da retaguarda: entram pela borda esquerda e batem na
   // cobertura do Palito — ameaça legível sem inimigo em cena e sem
@@ -4100,6 +4141,11 @@ function updateDente(s: Fase3State, input: Fase3Input, dtRaw: number, events: Fa
       : sc.t < 0.45 ? 0
       : sc.t < 0.9 ? 1
       : 2 + (Math.floor((sc.t - 0.9) / 0.18) % 2);
+  } else if (sc.phase === 'falha') {
+    // folha do Prata atingido manda no desenho (hitFrame); antes
+    // do impacto ele fica de arma abaixada, sem reação
+    prata.pose = 'stand';
+    prata.aimFrame = sc.hitT >= 0 ? undefined : 5;
   } else {
     prata.pose = 'stand'; // levantou na arena limpa, sem sair do lugar
     prata.aimFrame = undefined;
@@ -4142,25 +4188,83 @@ function updateDente(s: Fase3State, input: Fase3Input, dtRaw: number, events: Fa
     // Terminou de falar, volta a andar lentamente em direção ao
     // Prata (42px/s, pernas animadas pela distância, de frente
     // sem moonwalk) — e o Prata já aponta a arma desde o primeiro
-    // passo (batida do Prata acima). Para a ~165px dele
+    // passo (batida do Prata acima). Para a ~165px dele — se o
+    // jogador não apertar até lá, o Dente atira primeiro.
     const arrived = moveToward(dente, sc.prataMark + 165, 42, dt);
     dente.anim = Math.max(0, (DENTE_PILAR_X - dente.x) / 16);
-    if (arrived) {
-      dente.pose = 'aim'; dente.face = -1;
-      sc.phase = 'mira'; sc.t = 0; sc.aimT = 0;
-    }
-  } else if (sc.phase === 'mira') {
-    dente.pose = 'aim'; dente.face = -1;
-    if (sc.t >= 0.9) {
-      // o único tiro do Prata na fase: projétil sai, acerta, Dente tomba
-      sc.phase = 'tiro'; sc.t = 0;
+    // Barra de precisão (Cris, 2026-12-22): ponto rolando pra lá
+    // e pra cá sobre a barra, zona-alvo no meio. O ponto acelera
+    // (1,4 → 2,6 meias-barras/s) e o alvo estreita um pouco
+    // (48 → 36px numa barra de 280px) conforme o Dente se
+    // aproxima — a janela de acerto vai de ~0,24s p/ ~0,10s.
+    const total = Math.max(1, sc.denteMark - (sc.prataMark + 165));
+    const prog = Math.max(0, Math.min(1, 1 - (dente.x - (sc.prataMark + 165)) / total));
+    sc.barHalf = 0.17 - 0.04 * prog;
+    sc.barPos += sc.barDir * (1.4 + 1.2 * prog) * dt;
+    if (sc.barPos > 1) { sc.barPos = 2 - sc.barPos; sc.barDir = -1; }
+    if (sc.barPos < -1) { sc.barPos = -2 - sc.barPos; sc.barDir = 1; }
+    if (fireEdge && sc.t >= 0.9) {
+      // apertou com a arma já levantada (quadros de saca/levanta
+      // não contam, p/ o aperto da transição não virar erro):
+      // o Prata atira NA HORA — no alvo acerta, fora erra
       s.denteShotFired = true;
       s.prataShots += 1;
       prata.pose = 'aim'; prata.face = 1; prata.muzzle = 110;
+      prata.aimFrame = 4; // recuo
       events.push('shot');
       const m = muzzleOf(prata);
-      fireBullet(s, 'prata', m.x, m.y, dente.x, dente.feetY - 86, -3);
-      events.push('silence');
+      if (Math.abs(sc.barPos) <= sc.barHalf) {
+        // ponto dentro do alvo: o único tiro dele acerta o Dente
+        sc.phase = 'tiro'; sc.t = 0;
+        dente.pose = 'stand'; dente.face = -1; // para, surpreso
+        fireBullet(s, 'prata', m.x, m.y, dente.x, dente.feetY - 86, -3);
+        events.push('silence');
+      } else {
+        // fora do alvo: a bala passa por cima do Dente e bate
+        // atrás dele — e ele responde (folha dele atirando)
+        sc.phase = 'falha'; sc.t = 0; sc.failKind = 'miss';
+        dente.pose = 'stand'; dente.face = -1;
+        fireBullet(s, 'prata', m.x, m.y, dente.x + 300, dente.feetY - 158, -1);
+      }
+    } else if (arrived) {
+      // não apertou a tempo: chegou perto, ele atira primeiro
+      s.denteShotFired = true;
+      sc.phase = 'falha'; sc.t = 0; sc.failKind = 'timeout';
+      dente.pose = 'stand'; dente.face = -1;
+    }
+  } else if (sc.phase === 'falha') {
+    // O Dente levanta a pistola e atira (folha aprovada: baixa →
+    // levanta → mira → recuo → abaixa), clarão igual ao da Jay;
+    // o Prata cai atingido (folha aprovada) e volta pro MEIO da
+    // fase. Errando, ele tem o tempo de reação do susto; no
+    // timeout já está perto e levanta mais rápido.
+    dente.face = -1;
+    const raiseT = sc.failKind === 'miss' ? 0.55 : 0.35;
+    dente.shootFrame = sc.hitT >= 0.55 ? 4
+      : sc.failShot ? 3
+      : sc.t < raiseT * 0.45 ? 0
+      : sc.t < raiseT ? 1 : 2;
+    if (!sc.failShot && sc.t >= raiseT) {
+      sc.failShot = true;
+      dente.muzzle = 110;
+      events.push('enemyShot');
+      const m = muzzleOf(dente);
+      fireBullet(s, 'dente', m.x, m.y, prata.x, prata.feetY - 86, -4);
+    }
+    if (sc.hitT >= 0) {
+      sc.hitT += dt;
+      // impacto → cambaleia → caindo → bate no chão → caído
+      prata.hitFrame = sc.hitT < 0.22 ? 1
+        : sc.hitT < 0.5 ? 2
+        : sc.hitT < 0.8 ? 3
+        : sc.hitT < 1.1 ? 4 : 5;
+      if (sc.hitT >= 2.1) {
+        // morreu: painel e, ao confirmar, meio da fase (trecho 13)
+        s.checkpoint = 'dente-falha';
+        s.objective = '';
+        setAct(s, 'gameover');
+        events.push('death');
+      }
     }
   } else if (sc.phase === 'tiro') {
     if (sc.t >= 0.75) {
@@ -4535,6 +4639,16 @@ function resolveBullet(s: Fase3State, b: Bullet, events: Fase3Event[]): void {
     dust(s, s.dente.x, s.dente.feetY - 4, 8);
     return;
   }
+  if (b.enemyId === -4) {
+    // o tiro do Dente no Prata (falha da barra de precisão):
+    // impacto no peito e a queda começa (folha aprovada)
+    s.prata.flash = 160;
+    s.prata.hitFrame = 1;
+    if (s.denteScene && s.denteScene.hitT < 0) s.denteScene.hitT = 0;
+    dust(s, s.prata.x, s.prata.feetY - 4, 8);
+    events.push('playerHit');
+    return;
+  }
   if (b.enemyId >= 0) {
     const e = s.enemies.find((en) => en.id === b.enemyId);
     if (e) hitEnemy(s, e, events, b.from);
@@ -4588,6 +4702,7 @@ export interface Fase3DrawAssets {
   prataIdle?: HTMLImageElement | null;
   prataRun?: HTMLImageElement | null;
   prataAim?: HTMLImageElement | null; // Prata segurando/apontando a arma (6 quadros 190×158, aprovada 2026-12-22)
+  prataHit?: HTMLImageElement | null; // Prata atingido e caindo (6 quadros 190×158, aprovada 2026-12-22)
   jayIdle?: HTMLImageElement | null;
   jayCrouch?: HTMLImageElement | null;
   jayRun?: HTMLImageElement | null;
@@ -4651,6 +4766,7 @@ export interface Fase3DrawAssets {
   denteWalk?: HTMLImageElement | null;
   denteWalkV2?: HTMLImageElement | null; // caminhada do Dente, pernas animadas (6 quadros 190×158, aprovada 2026-12-22)
   pilarDente?: HTMLImageElement | null; // pilar de escombro onde o Dente se esconde (66×128 em jogo, aprovado 2026-12-22)
+  denteShoot?: HTMLImageElement | null; // Dente atirando (5 quadros 190×158, nasce virada p/ esquerda, aprovada 2026-12-22)
   denteCrouch?: HTMLImageElement | null;
   denteAim?: HTMLImageElement | null;
   denteDown?: HTMLImageElement | null;
@@ -5021,6 +5137,20 @@ function drawActor(
 
   // ── Prata (sprites reais) ──
   if (a.kind === 'prata') {
+    // Atingido na falha da barra (folha aprovada 2026-12-22):
+    // impacto → cambaleia → caindo → chão → caído de costas,
+    // corpo inteiro proporcional na linha do chão
+    if (a.hitFrame !== undefined && imgOk(assets.prataHit)) {
+      const frame = Math.max(0, Math.min(5, a.hitFrame));
+      ctx.save();
+      if (a.face < 0) { ctx.translate(x, 0); ctx.scale(-1, 1); ctx.translate(-x, 0); }
+      ctx.imageSmoothingEnabled = false;
+      if (a.flash > 0) ctx.filter = 'brightness(2.1) saturate(0.35)';
+      ctx.drawImage(assets.prataHit, frame * 190, 0, 190, 158, x - 95, feet - 158, 190, 158);
+      ctx.restore();
+      ctx.imageSmoothingEnabled = true;
+      return;
+    }
     if (a.pose === 'run') {
       const sheet = imgOk(assets.prataRun) ? assets.prataRun : null;
       if (!sheet) { drawSilhouette(ctx, a, camX); return; }
@@ -5320,6 +5450,25 @@ function drawActor(
   // mirando ~118px, agachado ~87px, pés na linha do chão), fundo
   // transparente de verdade, sem quadrado atrás.
   if (a.kind === 'dente') {
+    // Atirando na falha da barra (folha aprovada 2026-12-22):
+    // baixa → levanta → mira → recuo → abaixa; a folha já nasce
+    // virada p/ a ESQUERDA (p/ o Prata), espelha só p/ a direita,
+    // clarão igual ao da Jay na ponta do cano medida
+    if (a.shootFrame !== undefined && imgOk(assets.denteShoot)) {
+      const frame = Math.max(0, Math.min(4, a.shootFrame));
+      ctx.save();
+      if (a.face > 0) { ctx.translate(x, 0); ctx.scale(-1, 1); ctx.translate(-x, 0); }
+      ctx.imageSmoothingEnabled = false;
+      if (a.flash > 0) ctx.filter = 'brightness(2.1) saturate(0.35)';
+      ctx.drawImage(assets.denteShoot, frame * 190, 0, 190, 158, x - 95, feet - 158, 190, 158);
+      ctx.restore();
+      ctx.imageSmoothingEnabled = true;
+      if (showMuzzle) {
+        const m = muzzleOf(a);
+        drawMuzzleFlash3(ctx, m.x - camX, m.y, a.face);
+      }
+      return;
+    }
     if (a.pose === 'run') {
       // Caminhada aprovada (Cris, 2026-12-22: 'nao esqueça de
       // animar as pernas de dente'): 6 quadros 190×158 exibidos a
@@ -6611,6 +6760,44 @@ export function drawFase3(ctx: CanvasRenderingContext2D, s: Fase3State, assets: 
 }
 
 function drawHUD3(ctx: CanvasRenderingContext2D, s: Fase3State): void {
+  if (s.act === 'dente' && s.denteScene?.phase === 'avanca') {
+    // Barra de precisão (Cris, 2026-12-22): embaixo, perto do
+    // Prata, sem cobrir a cena — ponto rolando pra lá e pra cá,
+    // zona-alvo dourada no meio; o ponto acelera e o alvo
+    // estreita conforme o Dente se aproxima (ver updateDente)
+    const sc = s.denteScene;
+    const BW = 280, BH = 14;
+    const cx = Math.max(BW / 2 + 12, Math.min(CANVAS_W - BW / 2 - 12, s.prata.x - s.camera.x));
+    const bx = cx - BW / 2, by = GROUND_Y + 30;
+    ctx.font = 'bold 11px monospace';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = 'rgba(10,9,14,0.72)';
+    const label = t('APERTE C / ATIRAR COM O PONTO NO ALVO!');
+    const lw = ctx.measureText(label).width + 24;
+    ctx.beginPath(); ctx.roundRect(cx - lw / 2, by - 28, lw, 20, 6); ctx.fill();
+    ctx.fillStyle = 'rgba(240,230,210,0.95)';
+    ctx.fillText(label, cx, by - 14);
+    // trilho
+    ctx.beginPath(); ctx.roundRect(bx - 4, by - 4, BW + 8, BH + 8, 7);
+    ctx.fillStyle = 'rgba(10,9,14,0.82)'; ctx.fill();
+    ctx.strokeStyle = 'rgba(200,160,75,0.55)'; ctx.stroke();
+    ctx.beginPath(); ctx.roundRect(bx, by, BW, BH, 4);
+    ctx.fillStyle = 'rgba(70,58,52,0.95)'; ctx.fill();
+    // zona-alvo no meio
+    const tw = sc.barHalf * (BW / 2); // meia-largura do alvo em px
+    const inTarget = Math.abs(sc.barPos) <= sc.barHalf;
+    ctx.fillStyle = inTarget ? '#ffd968' : 'rgba(216,164,65,0.85)';
+    ctx.fillRect(cx - tw, by, tw * 2, BH);
+    ctx.fillStyle = 'rgba(120,72,16,0.9)';
+    ctx.fillRect(cx - 1, by, 2, BH);
+    // ponto rolando
+    const px = cx + sc.barPos * (BW / 2);
+    ctx.fillStyle = inTarget ? '#ffffff' : '#ff5a45';
+    ctx.beginPath(); ctx.arc(px, by + BH / 2, 7, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = 'rgba(10,9,14,0.9)'; ctx.lineWidth = 2; ctx.stroke();
+    ctx.lineWidth = 1;
+    ctx.textAlign = 'left';
+  }
   if (s.act === 'dente' || s.act === 'fuga') {
     // sem painel de combate; só o objetivo no rodapé
     if (s.objective) {
@@ -6908,14 +7095,17 @@ function drawEndPanel(ctx: CanvasRenderingContext2D, s: Fase3State): void {
     drawGlassButton(ctx, 'MENU INICIAL  (Enter)', cx, y + 252, true);
     drawGlassButton(ctx, 'JOGAR DE NOVO  (R)', cx, y + 304, false);
   } else {
-    drawCardTitle3(ctx, s.activeHero === 'jay' ? 'A JAY CAIU' : 'O PALITO CAIU', y + 74);
+    drawCardTitle3(ctx, s.checkpoint === 'dente-falha' ? 'O PRATA CAIU'
+      : s.activeHero === 'jay' ? 'A JAY CAIU' : 'O PALITO CAIU', y + 74);
     ctx.textAlign = 'center';
     ctx.font = '13px monospace';
     ctx.fillStyle = 'rgba(230,235,245,0.92)';
-    ctx.fillText(s.checkpoint === 'dente'
+    ctx.fillText(s.checkpoint === 'dente-falha'
+      ? 'O Dente foi mais rápido. Você volta pro meio da fase.'
+      : s.checkpoint === 'dente'
       ? 'A cena roda de novo, do início.'
       : 'Capanga vivo bloqueia a passagem: atravessar rende facada de metade do HP.', cx, y + 122);
-    if (s.checkpoint !== 'dente') ctx.fillText('Derrube ele ou passe por outro nível. HP de Jay e Palito é separado.', cx, y + 146);
+    if (s.checkpoint !== 'dente' && s.checkpoint !== 'dente-falha') ctx.fillText('Derrube ele ou passe por outro nível. HP de Jay e Palito é separado.', cx, y + 146);
     ctx.textAlign = 'left';
     drawGlassButton(ctx, 'TENTAR DE NOVO  (Espaço)', cx, y + 216, true);
     drawGlassButton(ctx, 'MENU INICIAL  (Esc)', cx, y + 268, false);
