@@ -4200,7 +4200,13 @@ function updateDente(s: Fase3State, input: Fase3Input, dtRaw: number, events: Fa
     const total = Math.max(1, sc.denteMark - (sc.prataMark + 165));
     const prog = Math.max(0, Math.min(1, 1 - (dente.x - (sc.prataMark + 165)) / total));
     sc.barHalf = 0.17 - 0.04 * prog;
-    sc.barPos += sc.barDir * (1.4 + 1.2 * prog) * dt;
+    // O ponto só parte quando a arma já levantou (0,9s, mesmo
+    // gate do tiro abaixo): partindo do avanço ele cruzava o
+    // alvo aceso em t≈0,58–0,82s, e apertar ali — como o
+    // rótulo manda — não fazia nada (auditoria 2026-12-23).
+    // Parado na borda esquerda durante saca/levanta, a 1ª
+    // passagem acesa já vale.
+    if (sc.t >= 0.9) sc.barPos += sc.barDir * (1.4 + 1.2 * prog) * dt;
     if (sc.barPos > 1) { sc.barPos = 2 - sc.barPos; sc.barDir = -1; }
     if (sc.barPos < -1) { sc.barPos = -2 - sc.barPos; sc.barDir = 1; }
     if (fireEdge && sc.t >= 0.9) {

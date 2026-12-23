@@ -6683,6 +6683,12 @@ export default function Game() {
           escJustPressed.current = false;
           enterJustPressed.current = false;
           spaceJustPressed.current = false;
+          // Barra de precisão (Fase 3): na pausa o update não
+          // roda e o prevFire congela — botão segurado ao
+          // retomar (Espaço do CONTINUAR, C/□ apertado na
+          // pausa) viraria tiro do Prata no 1º passo. Trava a
+          // borda: só dispara depois de soltar e reapertar.
+          if (fase3Ref.current?.denteScene) fase3Ref.current.denteScene.prevFire = true;
           gs.gamePhase = pausedFromRef.current;
           wasPausedRef.current = false;
           duckMusic(false);
@@ -6692,6 +6698,9 @@ export default function Game() {
           wasPausedRef.current = false;
           duckMusic(false);
           if (pauseSelection.current === 0) {
+            // idem ESC acima: Espaço/✕ do CONTINUAR segurado
+            // não vira tiro da barra ao retomar
+            if (fase3Ref.current?.denteScene) fase3Ref.current.denteScene.prevFire = true;
             gs.gamePhase = pausedFromRef.current;
           } else if (pausedFromRef.current === 'fase3') {
             // sair da Fase 3 só por aqui, como na Fase 1
