@@ -216,6 +216,7 @@ interface Enemy extends Actor {
   ammoDrop?: boolean; // morto de pistola: munição dele no chão p/ a Jay pegar
   shotgunDrop?: boolean; // morto de escopeta: a 12 piscando no chão p/ a Jay pegar com ↓
   smgDrop?: boolean;     // morto de submetralhadora: a arma piscando p/ a Jay pegar com ↓
+  dropAmmo?: number;     // munição guardada na arma caída (sorteada na morte; não ressorteia)
   roofReactT?: number; // atraso humano da reação da laje sob mira de baixo
   sniper?: boolean;    // sniper inimigo da metade da fase (trecho 13)
   recoilT?: number;    // sniper: segundos restantes do quadro de recuo
@@ -563,6 +564,17 @@ export interface Fase3State {
   knifeHintShown: boolean; // balão de ensino da faca já dado
   shotgunHintShown: boolean; // balão de ensino da 12 caída já dado
   smgHintShown: boolean;     // balão de ensino da metralhadora caída já dado
+  // Arma que a Jay LARGOU ao trocar (Cris, 2026-12-22): com a 12
+  // pegando a metralhadora, a 12 fica no chão onde ela está, com
+  // as balas restantes, piscando com a plaquinha, pegável depois
+  // com ↓ — e vice-versa. Guarda a munição exata, não ressorteia
+  // nem soma sozinha; some ao avançar de trecho/respawn, como os
+  // drops dos corpos. needRelease: só pega de novo depois de
+  // soltar o ↓ (senão o ↓ segurado trocaria de volta na hora).
+  jayWeaponDrops: {
+    kind: 'shotgun' | 'smg'; x: number; feetY: number;
+    ammo: number; face: 1 | -1; id: number; needRelease?: boolean;
+  }[];
   sniperKilled: boolean; // sniper inimigo já derrubado (não ressuscita)
   // caixa de munição do sniper morto (Cris, 2026-12-22): fica
   // piscando onde ele caiu, com mensagem que é munição p/ o
@@ -718,7 +730,7 @@ export function createFase3State(skipIntro = false): Fase3State {
     },
     knifeAim: { x: 0, y: 0, show: false, alpha: 0 },
     knifeMouseIdle: Infinity,
-    knifeThrowDir: null, knifeHintShown: false, knifeFloat: null, shotgunHintShown: false, smgHintShown: false,
+    knifeThrowDir: null, knifeHintShown: false, knifeFloat: null, shotgunHintShown: false, smgHintShown: false, jayWeaponDrops: [],
     sniperKilled: false, sniperHintShown: false, sniperAmmoBox: null,
     heroTrail: [],
   };
@@ -856,6 +868,7 @@ function setAct(s: Fase3State, act: Fase3Act): void {
 // e nunca na cara do jogador.
 type Seg = number;
 function spawnTrecho(s: Fase3State, seg: Seg): void {
+  s.jayWeaponDrops = []; // arma largada some com os drops do trecho
   if (seg >= 6 && seg <= 23) { spawnGenerated(s, seg); return; }
   if (seg === 24) {
     // último beco aprovado, deslocado p/ o fim do mundo 4x
@@ -2455,33 +2468,78 @@ function updateJayCombat(
   // (teclado/controle/celular — o direcional p/ baixo é o mesmo
   // k.down). Não pega só passando, ↓+direção continua rolando e
   // perto da escada pegar manda sobre descer. Munição sorteada
-  // de 1 a 3; pegar uma substitui a outra.
+  // de 1 a 3 na morte do capanga e guardada na arma caída.
+  // Troca (Cris, 2026-12-22): com a 12 pegando a metralhadora,
+  // ela LARGA a 12 no chão onde está, com as balas restantes,
+  // piscando com a plaquinha, pegável depois com ↓ de novo — e
+  // vice-versa. A largada guarda a munição exata (não ressorteia
+  // nem soma sozinha) e só pega depois de soltar o ↓, senão o
+  // botão segurado trocaria de volta na hora. Pegar arma do
+  // mesmo tipo da que já segura soma a munição dela na mão.
+  if (!k.down) {
+    for (const d of s.jayWeaponDrops) d.needRelease = false;
+  }
   if (k.down && dir === 0 && grounded && !p.climbing) {
-    // arma caída mais perto: 12 ou metralhadora — pegar uma
-    // substitui a outra que ela estiver segurando
-    const drop = s.enemies
-      .filter((e) => (e.shotgunDrop || e.smgDrop) && e.phase === 'dead'
-        && Math.abs(p.x - e.x) <= 56 && Math.abs(p.feetY - e.feetY) <= 36)
-      .sort((a, b) => Math.abs(p.x - a.x) - Math.abs(p.x - b.x))[0];
-    if (drop && drop.smgDrop) {
-      drop.smgDrop = false;
-      p.smg = 1 + Math.floor(rng(s) * 3); // 1 a 3 disparos de 6 tiros
-      p.smgT = 0; p.smgBurstLeft = 0; p.smgBurstT = 0;
-      p.shotgun = 0; p.shotgunT = 0; // largou a 12, se tinha
-      s.reloading = 0; // largou a pistola: recarga dela cancela
-      events.push('smgPickup');
-      if (!s.dialogue) {
-        say(s, 'Jay', `Peguei a metralhadora! ${p.smg} disparo${p.smg > 1 ? 's' : ''} de 6 tiros — mata na hora!`, 2.2);
-      }
-    } else if (drop) {
-      drop.shotgunDrop = false;
-      p.shotgun = 1 + Math.floor(rng(s) * 3); // 1 a 3 balas
-      p.shotgunT = 0;
-      p.smg = 0; p.smgT = 0; p.smgBurstLeft = 0; p.smgBurstT = 0; // largou a metralhadora, se tinha
-      s.reloading = 0; // largou a pistola: recarga dela cancela
-      events.push('shotgunPickup');
-      if (!s.dialogue) {
-        say(s, 'Jay', `Peguei a 12! ${p.shotgun} bala${p.shotgun > 1 ? 's' : ''} — mata com um tiro!`, 2.2);
+    // arma caída mais perto: do corpo do capanga ou largada por ela
+    type Cand = { kind: 'shotgun' | 'smg'; x: number; ammo?: number; take: () => void };
+    const cands: Cand[] = [];
+    for (const e of s.enemies) {
+      if ((!e.shotgunDrop && !e.smgDrop) || e.phase !== 'dead') continue;
+      if (Math.abs(p.x - e.x) > 56 || Math.abs(p.feetY - e.feetY) > 36) continue;
+      cands.push({
+        kind: e.smgDrop ? 'smg' : 'shotgun', x: e.x, ammo: e.dropAmmo,
+        take: () => { e.shotgunDrop = false; e.smgDrop = false; e.dropAmmo = undefined; },
+      });
+    }
+    for (const d of s.jayWeaponDrops) {
+      if (d.needRelease) continue;
+      if (Math.abs(p.x - d.x) > 56 || Math.abs(p.feetY - d.feetY) > 36) continue;
+      cands.push({
+        kind: d.kind, x: d.x, ammo: d.ammo,
+        take: () => { s.jayWeaponDrops = s.jayWeaponDrops.filter((o) => o !== d); },
+      });
+    }
+    const drop = cands.sort((a, b) => Math.abs(p.x - a.x) - Math.abs(p.x - b.x))[0];
+    if (drop) {
+      const ammo = drop.ammo ?? (1 + Math.floor(rng(s) * 3));
+      drop.take();
+      // larga a arma atual no chão, com a munição exata que tinha
+      // (zerada some sem virar drop, como aprovado)
+      const dropHeld = (kind: 'shotgun' | 'smg', held: number) => {
+        if (held <= 0) return;
+        s.jayWeaponDrops.push({
+          kind, x: p.x, feetY: p.feetY, ammo: held,
+          face: p.face, id: 9000 + s.jayWeaponDrops.length, needRelease: true,
+        });
+      };
+      if (drop.kind === 'smg') {
+        if ((p.smg ?? 0) > 0) {
+          p.smg = (p.smg ?? 0) + ammo; // mesmo tipo: soma na mão
+        } else {
+          dropHeld('shotgun', p.shotgun ?? 0);
+          p.shotgun = 0; p.shotgunT = 0;
+          p.smg = ammo;
+        }
+        p.smgT = 0; p.smgBurstLeft = 0; p.smgBurstT = 0;
+        s.reloading = 0; // largou a pistola: recarga dela cancela
+        events.push('smgPickup');
+        if (!s.dialogue) {
+          say(s, 'Jay', `Peguei a metralhadora! ${p.smg} disparo${p.smg > 1 ? 's' : ''} de 6 tiros — mata na hora!`, 2.2);
+        }
+      } else {
+        if ((p.shotgun ?? 0) > 0) {
+          p.shotgun = (p.shotgun ?? 0) + ammo; // mesmo tipo: soma na mão
+        } else {
+          dropHeld('smg', p.smg ?? 0);
+          p.smg = 0; p.smgT = 0; p.smgBurstLeft = 0; p.smgBurstT = 0;
+          p.shotgun = ammo;
+        }
+        p.shotgunT = 0;
+        s.reloading = 0; // largou a pistola: recarga dela cancela
+        events.push('shotgunPickup');
+        if (!s.dialogue) {
+          say(s, 'Jay', `Peguei a 12! ${p.shotgun} bala${p.shotgun > 1 ? 's' : ''} — mata com um tiro!`, 2.2);
+        }
       }
     }
   }
@@ -4231,6 +4289,7 @@ function hitEnemy(s: Fase3State, e: Enemy, events: Fase3Event[], from: Bullet['f
       // capanga de escopeta deixa a 12 piscando p/ a Jay pegar
       // com ↓ em cima dela (Cris, 2026-12-22)
       e.shotgunDrop = true;
+      e.dropAmmo = 1 + Math.floor(rng(s) * 3); // 1 a 3 balas, guardadas na arma
       // morto pela faca em voo: o balão de ensino da faca tem
       // prioridade neste instante; o da 12 fica p/ próxima morte
       if (!s.shotgunHintShown && !s.dialogue && s.knife.state !== 'flying') {
@@ -4251,6 +4310,7 @@ function hitEnemy(s: Fase3State, e: Enemy, events: Fase3Event[], from: Bullet['f
       // capanga de submetralhadora deixa a arma piscando p/ a Jay
       // pegar com ↓ em cima dela (Cris, 2026-12-22)
       e.smgDrop = true;
+      e.dropAmmo = 1 + Math.floor(rng(s) * 3); // 1 a 3 disparos, guardados na arma
       if (!s.smgHintShown && !s.dialogue && s.knife.state !== 'flying') {
         s.smgHintShown = true;
         say(s, 'Jay', 'A metralhadora dele! Ponho pra baixo em cima dela pra pegar!', 2.6);
@@ -5975,10 +6035,22 @@ export function drawFase3(ctx: CanvasRenderingContext2D, s: Fase3State, assets: 
   // metralhadora piscando no chão ao lado do corpo, halo +
   // estrela como o drop de munição — lê de longe que dá p/
   // pegar com ↓, com a mesma plaquinha abaixo.
-  for (const e of s.enemies) {
-    if ((!e.shotgunDrop && !e.smgDrop) || e.phase !== 'dead') continue;
-    const gx = e.x - camX + e.face * 52;
-    const gy = e.feetY - 4;
+  const weaponDropsDraw = [
+    ...s.enemies
+      .filter((e) => (e.shotgunDrop || e.smgDrop) && e.phase === 'dead')
+      .map((e) => ({
+        gx: e.x - camX + e.face * 52, gy: e.feetY - 4,
+        face: e.face, id: e.id, smgDrop: !!e.smgDrop,
+      })),
+    // arma largada pela Jay ao trocar: mesma plaquinha, nos pés dela
+    ...s.jayWeaponDrops.map((d) => ({
+      gx: d.x - camX, gy: d.feetY - 4,
+      face: d.face, id: d.id, smgDrop: d.kind === 'smg',
+    })),
+  ];
+  for (const e of weaponDropsDraw) {
+    const gx = e.gx;
+    const gy = e.gy;
     if (gx < -40 || gx > CANVAS_W + 40) continue;
     const pulse = 0.5 + 0.5 * Math.sin(s.time * 7 + e.id * 2.1);
     ctx.fillStyle = `rgba(255,214,120,${(0.12 + pulse * 0.16).toFixed(2)})`;
