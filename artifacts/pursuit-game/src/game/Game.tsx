@@ -2486,11 +2486,15 @@ export default function Game() {
     editorTestModeRef.current = false;
     stopDogAmbient();
     clearKeys();
-    if (!menuMutedRef.current) {
-      stopBeat();
-      setMusicType('suspense');
-      startBeat();
-    }
+    // Fase 3 SEM música de fundo por enquanto (Cris, 2026-12-23:
+    // 'retire a musica de fundo dessa fase por enquanto. deixe
+    // so os efeitos sonoros dos tiros e etc') — para a trilha
+    // que vinha do menu/fase anterior e não religa: pausa,
+    // respawn, restart e troca de trecho passam por aqui ou só
+    // duckam, nenhum caminho chama startBeat nesta fase. Os
+    // SFX seguem em handleFase3Events. Outras fases/menu e a
+    // opção de música nas configurações intactos.
+    stopBeat();
     gsRef.current = {
       ...makeInitialState('story'),
       gamePhase: 'fase3',

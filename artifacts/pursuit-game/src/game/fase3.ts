@@ -227,6 +227,10 @@ interface Enemy extends Actor {
   smgDrop?: boolean;     // morto de submetralhadora: a arma piscando p/ a Jay pegar com ↓
   dropAmmo?: number;     // munição guardada na arma caída (sorteada na morte; não ressorteia)
   roofReactT?: number; // atraso humano da reação da laje sob mira de baixo
+  roofBorn?: boolean;  // nasceu em telhado: drop de arma pegável é só dele (Cris, 2026-12-23)
+  roofChase?: 'drop' | 'chase'; // passou dele sem matar: salta p/ a rua e persegue atirando
+  chaseVx?: number;    // velocidade horizontal na queda da laje p/ a rua
+  chaseAirShot?: boolean; // já atirou p/ baixo na queda p/ a rua
   roofJumpCd?: number; // respiro entre pulos laterais na laje
   roofVx?: number;     // velocidade horizontal durante o pulo lateral
   roofBaseY?: number;  // y da laje de onde pulou (pouso nela, nunca na rua)
@@ -643,7 +647,7 @@ export interface Fase3State {
   aimManual: boolean;    // mira manual assumida pelo jogador
   aimWalkT: number;      // andando sem mexer na mira: realinha p/ frente
   advanceDir: 1 | -1;    // sentido do avanço (retaguarda = oposto)
-  ammoFloats: { x: number; y: number; t: number; label?: string; color?: string }[]; // '+12 balas' subindo na coleta; '-2 HP' do sniper
+  ammoFloats: { x: number; y: number; t: number; label?: string; color?: string }[]; // '+8 balas' subindo na coleta; '-2 HP' do sniper
   ammoHintShown: boolean; // balão da primeira munição caída já dado
   // Faca arremessável da Jay (Cris, 2026-12-22): UMA só, alcance
   // médio (~460px, não vai ao fim da tela), mata na hora quem
@@ -728,7 +732,7 @@ function makeEnemy(
     ...actor('inimigo', x, feetY ?? (roof ? ROOF_Y : GROUND_Y)),
     weapon: (id % 3) as 0 | 1 | 2, // alterna escopeta/pistola/submetralhadora
     face: roof ? -1 : (role === 'flank' ? 1 : -1), pose: 'crouch', id,
-    hp: Math.min(hp, 2), roof,
+    hp: Math.min(hp, 2), roof, roofBorn: roof,
     phase: 'hide', timer: 1 + (id % 9) * 0.37, entered: true, role, advanceTo,
     aiMode: 'normal', reactT: 0, reactCd: 0, retreatTo: x,
     knifeT: 0, knifeCd: 0, knifeDir: -1,
@@ -823,33 +827,42 @@ export function enemyHitRect(e: Enemy): { x: number; y: number; w: number; h: nu
   return { x: e.x - 26, y: top, w: 52, h: e.feetY - top };
 }
 
-// Munição FINITA da Jay (Cris, 2026-12-22): começa 12/24 (pente +
-// 2 recargas próprias), sem reposição por trecho nem reserva de
-// emergência — o resto ela pega dos capangas de PISTOLA mortos
-// (+12 por corpo — Cris, 2026-12-22: 'devem ser de 12, pra
-// encher e não 8' — brilho na pistola caída, coleta ao passar
-// por cima). Coleta sempre, travando no teto de reserva 36 (não
-// exige caber inteiro, senão ela passa por cima e não pega,
-// parecendo bug); só com a reserva já em 36 o drop fica
-// brilhando no chão p/ ela voltar depois de gastar/recarregar.
-export const JAY_AMMO_DROP = 12;
+// Munição FINITA da Jay (Cris, 2026-12-22): começa 12/24 (pente
+// PADRÃO de 12 balas + 2 recargas próprias; recarga enche 12),
+// sem reposição por trecho nem reserva de emergência — o resto
+// ela pega dos capangas de PISTOLA mortos pelo caminho: +8 por
+// corpo (Cris, 2026-12-23: 'agora que temos mais opções de
+// armas, o pente que jay pega da pistola pelo caminho pode
+// voltar a ser de 8 balas ao invez de 12' + esclarecimento
+// 'por padrão jay tem 12 balas. 8 é o que ela pega pelo
+// caminho' — pente=12, drop=+8). Brilho na pistola caída,
+// coleta ao passar por cima, sempre, travando no teto de
+// reserva 36 (não exige caber inteiro, senão ela passa por
+// cima e não pega, parecendo bug); só com a reserva já em 36 o
+// drop fica brilhando no chão p/ ela voltar depois de gastar.
+export const JAY_AMMO_DROP = 8;
 // DROP ALEATÓRIO (Cris, 2026-12-23): 'vamos mudar pra nem todo
 // capanga deixar armas. faça um sistema random/aleatório que
 // alguns deixam e outros não. pra não ficar tão fácil.' Sorteio
 // por morte, sem padrão por posição: metade dos capangas de
-// escopeta/submetralhadora deixa a arma pegável (e a soma direta
+// TELHADO de escopeta/submetralhadora deixa a arma pegável —
+// capanga de chão nunca (Cris, 2026-12-23, item 1) — e a soma direta
 // na mão da Jay segue o MESMO sorteio, senão o atalho furava o
-// sistema); a munição +12 do capanga de pistola cai em 65% —
-// taxa maior que a da arma porque ela é a reposição da munição
-// finita aprovada: a fase tem 28 capangas de pistola (~18 drops
-// = +216 balas potenciais) e a simulação de economia (Jay
-// matando 75% dos 81 capangas só de pistola, 2,6 tiros/morte)
-// não deixa ela sem bala; com 50% ela ficava sem em ~9% das
-// fases sorteadas. Teto de reserva 36 e respawn 12/12 seguem.
+// sistema); a munição do capanga de pistola cai em 65% — taxa
+// maior que a da arma porque ela é a reposição da munição
+// finita aprovada. Com o drop de volta a +8 (2026-12-23): a
+// fase tem 30 capangas de pistola (~19,5 drops esperados =
+// +156 balas potenciais se matar todos) e a economia fica
+// apertada de propósito — Jay matando metade dos 89 capangas
+// só de pistola a 2,3 tiros/morte fica sem bala em ~50% das
+// fases sorteadas se NÃO usar Palito (20 tiros que matam na
+// hora), faca, 12/metralhadora dos telhados e companheiro de
+// retaguarda; usando as opções, o caminho normal fecha.
+// Teto de reserva 36 e respawn 12/12 seguem.
 // A caixa de munição do sniper p/ o
 // Palito segue GARANTIDA: é a reposição única dele, aprovada.
 export const WEAPON_DROP_CHANCE = 0.5; // 12/metralhadora pegável ou soma na mão
-export const AMMO_DROP_CHANCE = 0.65;  // pistola caída +12 (reposição da munição finita)
+export const AMMO_DROP_CHANCE = 0.65;  // pistola caída +8 (reposição da munição finita)
 export const JAY_RESERVE_CAP = 36;
 
 // Faca da Jay (Cris, 2026-12-22): alcance médio, voo girando com
@@ -1319,6 +1332,17 @@ function reachCheckpoint(s: Fase3State, point: 'meio' | 'dente'): void {
 }
 
 function advanceTrecho(s: Fase3State, seg: number): void {
+  // Capanga de TELHADO vivo NÃO SOME na troca de trecho (Cris,
+  // 2026-12-23: 'se a gente passa pelos capangas do telhado sem
+  // mata-los e voltarmos eles somem. eles não devem sumir').
+  // A causa era esta: advanceTrecho -> spawnTrecho substituía
+  // s.enemies inteiro, descartando quem ficou vivo p/ trás.
+  // Agora o de telhado vivo é carregado p/ o trecho seguinte
+  // (ele já saltou p/ a rua e persegue, ou salta assim que o
+  // update vê o herói além dele); capanga de chão segue como
+  // aprovado. Respawn/setupTrecho monta do zero, sem carregar.
+  const carryRoof = s.enemies.filter((e) =>
+    e.roofBorn && !e.sniper && e.phase !== 'dead');
   s.segment = seg;
   s.checkpoint = `trecho${seg}`;
   // entrar no trecho 13 ainda NÃO é checkpoint: ele grava ao
@@ -1336,6 +1360,9 @@ function advanceTrecho(s: Fase3State, seg: number): void {
     s.flankWarned = false; s.flankTimer = 0; s.flankSpawned = false;
   }
   spawnTrecho(s, seg);
+  for (const e of carryRoof) {
+    if (!s.enemies.some((o) => o.id === e.id)) s.enemies.push(e);
+  }
   s.objective = s.activeHero === 'palito' ? PALITO_OBJETIVO : trechoObjetivo(seg);
   const d = segmentDef(seg);
   if (seg === 2) say(s, 'Jay', 'Telhado! Resolvo na diagonal!', 3.2);
@@ -3587,7 +3614,7 @@ function updateCompanionFollow(s: Fase3State, dt: number, events: Fase3Event[]):
 // tolerância antiga de ±36px recusava com ela sobre a mureta) e
 // pulinho baixo; rua embaixo de laje (148px) e laje sobre drop
 // da rua seguem sem coletar (nível diferente).
-// Teto de reserva 36: coleta sempre e trava no teto (+12 vira o
+// Teto de reserva 36: coleta sempre e trava no teto (+8 vira o
 // que couber); só com a reserva já em 36 o drop fica brilhando
 // no chão p/ ela voltar depois de gastar/recarregar.
 // Caixa de munição do sniper (Cris, 2026-12-22): é o CORPO do
@@ -4372,6 +4399,135 @@ function updateRoofJump(
   return true;
 }
 
+// ── Capanga de telhado NÃO SOME: passou dele, ele desce ────────
+// Cris, 2026-12-23: 'vi que se a gente passa pelos capangas do
+// telhado sem mata-los e voltarmos eles somem. eles não devem
+// sumir. se a gente passar por eles sem matar ai sim eles podem
+// saltar de la, cair no chão e ir atrás da gente atirando.'
+// Enquanto o herói ativo não passou dele, vale o aprovado
+// (protegido parado atrás da proteção mirando p/ baixo;
+// desprotegido pula lateral atirando p/ baixo). Passou da
+// posição dele seguindo em frente sem matar: ele SALTA da laje
+// (folha jumpDown, cano p/ baixo, um tiro na queda), cai na rua
+// com gravidade e passa a PERSEGUIR o herói ativo no chão
+// atirando — corre atrás, para na distância de tiro e entra no
+// ciclo esconde/mira da arma dele; bloqueia o corpo e toma
+// facada como capanga de chão (resolveEnemyBlock). Não some ao
+// sair da tela/trecho (advanceTrecho carrega ele vivo), morre
+// com 2 tiros da Jay e o drop de arma segue sendo de telhado
+// (roofBorn). Sniper da torre NÃO desce: ele é da torre.
+export const ROOF_PASS_MARGIN = 90; // herói 90px além dele = passou
+function startRoofDrop(s: Fase3State, e: Enemy, target: Actor): void {
+  e.roof = false; // agora é corpo no chão/rua (tiro reto acerta)
+  e.roofChase = 'drop';
+  e.aiMode = 'normal';
+  e.burstLeft = 0;
+  e.vy = -260; // saltinho p/ fora da laje, depois a gravidade manda
+  e.chaseVx = 175; // p/ a frente, atrás do herói que passou
+  e.chaseAirShot = false;
+  e.landT = 0;
+  e.phase = 'aim';
+  e.pose = 'jumpDown';
+  e.face = target.x >= e.x ? 1 : -1;
+  reactBalloon(s, e, 'Não foge!');
+}
+function updateRoofChase(
+  s: Fase3State, e: Enemy, dt: number, events: Fase3Event[], target: Actor,
+): void {
+  e.face = target.x >= e.x ? 1 : -1;
+  if (e.roofChase === 'drop') {
+    e.vy = Math.min(18 * 60, (e.vy ?? 0) + JAY_GRAVITY * dt);
+    e.feetY += (e.vy ?? 0) * dt;
+    e.x += (e.chaseVx ?? 0) * dt;
+    e.pose = 'jumpDown';
+    if (!e.chaseAirShot && (e.vy ?? 0) > -160
+      && Math.abs(e.x - target.x) < 720) {
+      e.chaseAirShot = true; // um tiro p/ baixo na queda
+      if (e.weapon === 2) {
+        enemyShootOnce(s, e, target, events, true);
+        e.burstLeft = SMG_BURST_SHOTS - 1;
+        e.burstT = SMG_BURST_INTERVAL;
+      } else enemyShootOnce(s, e, target, events);
+    }
+    if (e.feetY >= GROUND_Y) {
+      e.feetY = GROUND_Y;
+      e.vy = 0;
+      e.chaseVx = 0;
+      e.landT = 0.24; // pouso agachado (quadro 3 da folha)
+      e.roofChase = 'chase';
+      dust(s, e.x, GROUND_Y, 4);
+    }
+    return;
+  }
+  // perseguição no chão: corre atrás do herói ativo (188px/s —
+  // alcança o Palito a 150, a Jay a 245 abre distância mas ele
+  // não desiste nem some), para a ~400px e atira no ciclo da
+  // arma dele; colado demais, recua p/ manter o respiro.
+  e.feetY = GROUND_Y;
+  e.vy = 0;
+  const dist = target.x - e.x;
+  const adist = Math.abs(dist);
+  if ((e.landT ?? 0) > 0) {
+    e.landT = Math.max(0, (e.landT ?? 0) - dt);
+    e.pose = 'jumpDown';
+    if ((e.landT ?? 0) <= 0) {
+      e.phase = 'aim';
+      e.pose = 'aim';
+      e.timer = (e.burstLeft ?? 0) > 0 ? 999 : 0.45;
+      e.burstT = SMG_BURST_INTERVAL;
+    }
+    return;
+  }
+  if ((e.burstLeft ?? 0) > 0) {
+    e.phase = 'aim';
+    e.pose = 'aim';
+    e.burstT = (e.burstT ?? 0) - dt;
+    if ((e.burstT ?? 0) <= 0) {
+      e.burstLeft = (e.burstLeft ?? 0) - 1;
+      enemyShootOnce(s, e, target, events, true);
+      if ((e.burstLeft ?? 0) > 0) e.burstT = SMG_BURST_INTERVAL;
+      else {
+        e.phase = 'hide'; e.pose = 'crouch';
+        e.timer = SMG_BURST_PAUSE + rng(s) * 0.7;
+      }
+    }
+    return;
+  }
+  if (adist > 430) {
+    moveToward(e, target.x - Math.sign(dist) * 400, 188, dt);
+    e.face = target.x >= e.x ? 1 : -1;
+    e.phase = 'hide';
+    e.timer = 0.55; // chegou: mira legível antes do tiro
+    return;
+  }
+  if (adist < 190 && Math.abs(target.feetY - GROUND_Y) < 80) {
+    moveToward(e, target.x - Math.sign(dist || 1) * 270, 150, dt);
+    e.face = target.x >= e.x ? 1 : -1;
+    e.phase = 'hide';
+    e.timer = Math.max(e.timer, 0.4);
+    return;
+  }
+  e.timer -= dt;
+  if (e.phase === 'hide') {
+    e.pose = 'crouch';
+    if (e.timer <= 0) { e.phase = 'aim'; e.timer = 0.6; e.pose = 'aim'; }
+  } else {
+    e.phase = 'aim';
+    e.pose = 'aim';
+    if (e.timer <= 0) {
+      if (e.weapon === 2) {
+        e.burstLeft = SMG_BURST_SHOTS - 1;
+        e.burstT = SMG_BURST_INTERVAL;
+        enemyShootOnce(s, e, target, events, true);
+      } else {
+        e.phase = 'hide';
+        e.timer = 1.4 + rng(s) * 1.0;
+        enemyShootOnce(s, e, target, events);
+      }
+    }
+  }
+}
+
 function updateEnemies(
   s: Fase3State, dt: number, events: Fase3Event[], target: Actor = s.prata,
 ): void {
@@ -4405,6 +4561,20 @@ function updateEnemies(
       continue;
     }
     if (e.bridge) { updateBridgeEnemy(s, e, dt, events, target); continue; }
+    if (e.roofChase) { updateRoofChase(s, e, dt, events, target); continue; }
+    // passou do capanga de telhado sem matar (herói ativo além
+    // dele, no nível da rua ou da laje): ele salta p/ a rua e
+    // persegue atirando — protegido ou desprotegido (item 2).
+    // Antes de passar, nada muda: protegido parado, desprotegido
+    // pulando lateral na laje, como aprovado.
+    if (e.roof && !e.sniper
+      && (target.kind === 'jay' || target.kind === 'palito')
+      && target.x > e.x + ROOF_PASS_MARGIN
+      && target.feetY > e.feetY - 40) {
+      startRoofDrop(s, e, target);
+      updateRoofChase(s, e, dt, events, target);
+      continue;
+    }
     e.roofJumpCd = Math.max(0, (e.roofJumpCd ?? 0) - dt);
     if (e.roof && updateRoofJump(s, e, dt, events, target)) continue;
     // ── Sniper inimigo (metade da fase, atrás da caixa da torre) ──
@@ -5147,11 +5317,18 @@ function hitEnemy(s: Fase3State, e: Enemy, events: Fase3Event[], from: Bullet['f
       say(s, 'Palito', 'A caixa dele caiu na base da torre! É pra mim — passo por cima pra pegar!', 3.2);
     }
     // capanga de PISTOLA pode deixar a munição dele no chão p/ a
-    // Jay; escopeta e submetralhadora podem deixar a arma p/ ela
-    // pegar — sorteio por morte (Cris, 2026-12-23): nem todo
-    // capanga deixa, p/ não ficar tão fácil. Sem sorteio, nenhuma
-    // plaquinha nem arma piscando; com sorteio, tudo como aprovado.
-    const weaponDropRoll = rng(s) < WEAPON_DROP_CHANCE;
+    // Jay (+8, sorteio de 65% como aprovado); arma PEGÁVEL (12/
+    // metralhadora) só capanga de TELHADO deixa — protegido atrás
+    // da proteção ou desprotegido, e inclusive o que desceu p/ a
+    // rua perseguindo (roofBorn) — no mesmo sorteio de 50% por
+    // morte (Cris, 2026-12-23: 'as armas aleatorias que os
+    // capangas deixam só vão ser deixadas pelos capangas dos
+    // telhados... seguindo o mesmo esquema'). Capanga de chão de
+    // escopeta/submetralhadora morto NÃO deixa arma nem soma na
+    // mão dela. Sem sorteio, nenhuma plaquinha nem arma
+    // piscando; com sorteio, tudo como aprovado.
+    const weaponDropRoll = !!e.roofBorn && !e.sniper
+      && rng(s) < WEAPON_DROP_CHANCE;
     if (e.weapon === 0 && (s.jay.shotgun ?? 0) > 0 && weaponDropRoll) {
       // Jay já com a 12 em mãos: as balas dele (1 a 3) SOMAM
       // direto na dela, sem drop no chão (Cris, 2026-12-22)
@@ -7753,7 +7930,7 @@ export function drawFase3(ctx: CanvasRenderingContext2D, s: Fase3State, assets: 
   }
   ctx.globalAlpha = 1;
 
-  // '+12 balas' subindo de onde a Jay coletou
+  // '+8 balas' subindo de onde a Jay coletou
   ctx.font = 'bold 13px monospace';
   ctx.textAlign = 'center';
   for (const fl of s.ammoFloats) {
