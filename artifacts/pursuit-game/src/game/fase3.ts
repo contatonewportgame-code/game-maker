@@ -5701,6 +5701,7 @@ export interface Fase3DrawAssets {
   capanga1JumpDown?: HTMLImageElement | null; // pulo lateral na laje atirando p/ baixo (4 quadros 300x316)
   capanga1Jump?: HTMLImageElement | null; // pulo do capanga da ponte (4 quadros 300×316, folha nova)
   capanga1Throw?: HTMLImageElement | null; // arremesso de granada (3 quadros 300×316, folha nova)
+  capanga1Knife?: HTMLImageElement | null; // facada corpo a corpo (3 quadros 300×316, derivada do arremesso)
   capangapIdle?: HTMLImageElement | null;
   capangapRun?: HTMLImageElement | null;
   capangapCrouch?: HTMLImageElement | null;
@@ -5710,6 +5711,7 @@ export interface Fase3DrawAssets {
   capangapJumpDown?: HTMLImageElement | null; // pulo lateral na laje atirando p/ baixo (4 quadros 300x316)
   capangapJump?: HTMLImageElement | null;
   capangapThrow?: HTMLImageElement | null;
+  capangapKnife?: HTMLImageElement | null; // facada corpo a corpo (3 quadros 300×316)
   capangamIdle?: HTMLImageElement | null;
   capangamRun?: HTMLImageElement | null;
   capangamCrouch?: HTMLImageElement | null;
@@ -5719,6 +5721,7 @@ export interface Fase3DrawAssets {
   capangamJumpDown?: HTMLImageElement | null; // pulo lateral na laje atirando p/ baixo (4 quadros 300x316)
   capangamJump?: HTMLImageElement | null;
   capangamThrow?: HTMLImageElement | null;
+  capangamKnife?: HTMLImageElement | null; // facada corpo a corpo (3 quadros 300×316)
   torreEstrutura?: HTMLImageElement | null; // torre maior pixel art (520×560, exibida 260×280)
   torreCaixa?: HTMLImageElement | null; // caixa menor pixel art (420×192, exibida 210×96), na frente do sniper
   denteIdle?: HTMLImageElement | null;
@@ -5741,19 +5744,19 @@ function capangaSet(assets: Fase3DrawAssets, weapon: 0 | 1 | 2 | undefined) {
   if (weapon === 1) return {
     idle: assets.capangapIdle, run: assets.capangapRun,
     crouch: assets.capangapCrouch, aim: assets.capangapAim, down: assets.capangapDown,
-    jump: assets.capangapJump, throwBomb: assets.capangapThrow,
+    jump: assets.capangapJump, throwBomb: assets.capangapThrow, knife: assets.capangapKnife,
     aimDown: assets.capangapAimDown, jumpDown: assets.capangapJumpDown,
   };
   if (weapon === 2) return {
     idle: assets.capangamIdle, run: assets.capangamRun,
     crouch: assets.capangamCrouch, aim: assets.capangamAim, down: assets.capangamDown,
-    jump: assets.capangamJump, throwBomb: assets.capangamThrow,
+    jump: assets.capangamJump, throwBomb: assets.capangamThrow, knife: assets.capangamKnife,
     aimDown: assets.capangamAimDown, jumpDown: assets.capangamJumpDown,
   };
   return {
     idle: assets.capanga1Idle, run: assets.capanga1Run,
     crouch: assets.capanga1Crouch, aim: assets.capanga1Aim, down: assets.capanga1Down,
-    jump: assets.capanga1Jump, throwBomb: assets.capanga1Throw,
+    jump: assets.capanga1Jump, throwBomb: assets.capanga1Throw, knife: assets.capanga1Knife,
     aimDown: assets.capanga1AimDown, jumpDown: assets.capanga1JumpDown,
   };
 }
@@ -6440,12 +6443,23 @@ function drawActor(
       drawFrame(ctx, set.throwBomb, frame * 300, 300, 316, x, feet, 152, a.face, -5, a.flash);
       return;
     }
+    if (a.pose === 'knife' && imgOk(set.knife)) {
+      // facada corpo a corpo (Cris, 2026-12-23: 'ta parecendo um
+      // sabre de luz'): folha própria derivada do arremesso aprovado
+      // — mesmo corpo/tamanho, braço arma p/ trás agachado, corta
+      // p/ a frente e acompanha; lâmina CURTA de aço fosco na mão,
+      // sem brilho. Arma de fogo fica na outra mão, abaixada.
+      const e = a as Enemy;
+      const prog = 1 - Math.max(0, Math.min(1, (e.knifeT ?? 0) / KNIFE_ANIM));
+      const frame = prog < 0.34 ? 0 : prog < 0.7 ? 1 : 2;
+      drawFrame(ctx, set.knife, frame * 300, 300, 316, x, feet, 152, a.face, -5, a.flash);
+      return;
+    }
     if (a.pose === 'aim' || a.pose === 'aimDown' || a.pose === 'knife') {
       const img = a.pose === 'aimDown' && imgOk(set.aimDown) ? set.aimDown : set.aim;
       if (!imgOk(img)) { drawSilhouette(ctx, a, camX); return; }
       // capanga1_aim 380x316 exibido a 190x158; clarão na ponta do cano
-      // (pose 'knife' reusa a folha de mira — braço estendido — e a
-      // lâmina é desenhada por cima das coberturas em drawFase3)
+      // (pose 'knife' sem folha carregada cai aqui como fallback)
       ctx.save();
       if (a.face < 0) { ctx.translate(x, 0); ctx.scale(-1, 1); ctx.translate(-x, 0); }
       ctx.imageSmoothingEnabled = false;
@@ -7844,41 +7858,46 @@ export function drawFase3(ctx: CanvasRenderingContext2D, s: Fase3State, assets: 
     ctx.textAlign = 'left';
   }
 
-  // Facada do capanga que bloqueia a passagem: arco da lâmina por
-  // cima das coberturas p/ o golpe ler mesmo atrás de pneus/mureta
+  // Facada do capanga que bloqueia a passagem (Cris, 2026-12-23:
+  // 'o corte de faca... deve ser mais realista pois ta parecendo um
+  // sabre de luz'): a lâmina curta de aço fosco vai na folha do
+  // capanga (pose 'knife'); aqui só o rastro FINO e fosco do arco
+  // — sem glow, sem feixe luminoso, sem cor neon — e o impacto
+  // discreto em quem tomou. Por cima das coberturas p/ o golpe ler
+  // mesmo atrás de pneus/mureta.
   for (const e of s.enemies) {
     if ((e.knifeT ?? 0) <= 0 || e.phase === 'dead') continue;
     const prog = 1 - (e.knifeT ?? 0) / KNIFE_ANIM; // 0→1 no golpe
     const dir = e.knifeDir ?? e.face;
-    const hx = e.x - camX + dir * 34;
-    const hy = e.feetY - 78;
-    const ang = dir > 0
-      ? -2.25 + prog * 2.5   // varre de cima p/ baixo, p/ a frente
-      : Math.PI + 2.25 - prog * 2.5;
-    const bx = hx + Math.cos(ang) * 44;
-    const by = hy + Math.sin(ang) * 44;
+    const hx = e.x - camX + dir * 30;
+    const hy = e.feetY - 82;
+    const sweep = Math.max(0, Math.min(1, (prog - 0.3) / 0.4)); // corte no meio do golpe
     ctx.save();
     ctx.lineCap = 'round';
-    // rastro do arco
-    ctx.strokeStyle = `rgba(240,230,210,${(0.55 * (1 - prog)).toFixed(2)})`;
-    ctx.lineWidth = 5;
-    ctx.beginPath();
-    if (dir > 0) ctx.arc(hx, hy, 44, -2.25, ang);
-    else ctx.arc(hx, hy, 44, ang, Math.PI + 2.25);
-    ctx.stroke();
-    // braço + cabo + lâmina prateada
-    ctx.strokeStyle = '#3a2e26';
-    ctx.lineWidth = 9;
-    ctx.beginPath(); ctx.moveTo(e.x - camX + dir * 10, e.feetY - 84); ctx.lineTo(hx, hy); ctx.stroke();
-    ctx.strokeStyle = '#191b20';
-    ctx.lineWidth = 5;
-    ctx.beginPath(); ctx.moveTo(hx, hy); ctx.lineTo(hx + Math.cos(ang) * 12, hy + Math.sin(ang) * 12); ctx.stroke();
-    ctx.strokeStyle = '#e8eef4';
-    ctx.lineWidth = 4;
-    ctx.beginPath();
-    ctx.moveTo(hx + Math.cos(ang) * 12, hy + Math.sin(ang) * 12);
-    ctx.lineTo(bx, by);
-    ctx.stroke();
+    if (sweep > 0 && sweep < 1) {
+      const a0 = dir > 0 ? -1.9 : Math.PI + 1.9;
+      const a1 = dir > 0 ? -1.9 + sweep * 1.7 : Math.PI + 1.9 - sweep * 1.7;
+      ctx.strokeStyle = `rgba(168,176,184,${(0.22 * (1 - sweep)).toFixed(2)})`;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      if (dir > 0) ctx.arc(hx, hy, 40, a0, a1);
+      else ctx.arc(hx, hy, 40, a1, a0);
+      ctx.stroke();
+    }
+    // impacto: três riscos curtos foscos no ponto do corte
+    if (prog > 0.42 && prog < 0.85) {
+      const ix = e.x - camX + dir * 56;
+      const iy = e.feetY - 74;
+      const k = 1 - (prog - 0.42) / 0.43;
+      ctx.strokeStyle = `rgba(122,52,38,${(0.75 * k).toFixed(2)})`;
+      ctx.lineWidth = 2;
+      for (const [dx, dy] of [[-7, -5], [0, -9], [7, -4]] as const) {
+        ctx.beginPath();
+        ctx.moveTo(ix + dx * 0.4, iy + dy * 0.4);
+        ctx.lineTo(ix + dx, iy + dy);
+        ctx.stroke();
+      }
+    }
     ctx.restore();
   }
 
