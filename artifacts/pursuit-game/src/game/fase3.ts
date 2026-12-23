@@ -283,12 +283,13 @@ export interface Fase3Segment {
 const SEG6_BASE = 6500;
 const SEG_LEN = 1400;
 const FINAL_OFF = 25200; // deslocamento do último beco (8400 → 33600)
-// Pilar de escombro do Dente mais p/ a direita (Cris, 2026-12-22:
-// 'a pilastra pode ficar mais pra direita da tela pra dar mais
-// tempo de dente vir andando'): 7953 → 8085, caminhada de saída
-// de ~265px até a marca (antes ~133px), enquadramento da cena
-// centrado no vão Palito↔pilar p/ ele seguir visível à direita
-const DENTE_PILAR_X = 8085 + FINAL_OFF;
+// Pilar de escombro do Dente ainda mais p/ a direita (Cris,
+// 2026-12-22: 'a pilastra pode ser ainda mais pra direita'): 8085 →
+// 8165. Ele sai de trás dela, dá uns 3 passos e já fala as frases
+// ANDANDO, caminhando bastante (lento) até perto do Prata — a
+// aproximação inteira é ~420px. Enquadramento centrado no vão
+// Palito↔pilar: trio e pilar seguem na tela (900px lógicos)
+const DENTE_PILAR_X = 8165 + FINAL_OFF;
 const ROOF_SEGS = [7, 9, 11, 13, 15, 17, 19, 21];
 export const FASE3_SEGMENTS: Fase3Segment[] = (() => {
   const types: Record<number, Fase3SegType> = {
@@ -1168,8 +1169,9 @@ function setupDente(s: Fase3State): void {
     prataMark,
     jayMark: prataMark - 140,
     palitoMark: prataMark - 260,
-    // Dente para na zona livre entre o Prata e o escombro
-    denteMark: Math.min(7860 + FINAL_OFF, Math.max(prataMark + 240, 7720 + FINAL_OFF)),
+    // marca onde ele já saiu da pilastra e deu uns 3 passos
+    // (~72px): aí começam as frases, sem parar de andar
+    denteMark: DENTE_PILAR_X - 72,
     rearT: 0, jayShotT: 0, palitoShotT: 0, aimT: 0,
   };
   // Dente escondido atrás do PILAR de escombro do fim do beco
@@ -1302,7 +1304,7 @@ export function updateFase3(
     // atirando p/ trás, Prata no meio, Dente à direita) deslizando
     // no movimento normal da câmera, sem corte
     : s.act === 'dente' && s.denteScene
-      ? (s.denteScene.palitoMark + DENTE_PILAR_X) / 2 - CANVAS_W * 0.10
+      ? (s.denteScene.palitoMark + DENTE_PILAR_X) / 2 - CANVAS_W * 0.10 + 6
     : s.prata.x;
   const target = Math.max(0, Math.min(WORLD_MAX - CANVAS_W, focus - CANVAS_W * 0.40));
   const camStep = (target - s.camera.x) * Math.min(1, dt * 3.2);
@@ -3956,9 +3958,10 @@ function updateGrenade(s: Fase3State, dt: number, events: Fase3Event[], hurt: bo
 //     e VISÍVEL, tremendo — nunca toma a frente (Cris, 2026-12-21:
 //     nenhum obstáculo na frente dele na cena).
 //  2. 'dente-surge' — com Jay/Palito ocupados à esquerda, o Dente
-//     emerge de trás do escombro à direita, andando devagar.
-//  3. 'provoca1'/'provoca2' — só Prata × Dente: provocação do livro
-//     em balões com respiro, Jay segue atirando para trás sem ver.
+//     emerge de trás da pilastra à direita e dá uns 3 passos.
+//  3. 'provoca1'/'provoca2'/'avanca' — só Prata × Dente: ele fala
+//     as frases da provocação ANDANDO, caminhando bastante e
+//     lentamente até perto do Prata; Jay segue atirando p/ trás.
 //  4. 'mira' — Prata levanta onde já está, visível, mira com a
 //     mão tremendo, respira. 5. 'tiro' — UM tiro seco (o único dele
 //     na fase), bala acerta antes da queda, fogo da retaguarda para.
@@ -4103,37 +4106,34 @@ function updateDente(s: Fase3State, input: Fase3Input, dtRaw: number, events: Fa
       sc.phase = 'dente-surge'; sc.t = 0;
     }
   } else if (sc.phase === 'dente-surge') {
-    // lento como um espectro (livro), saindo ANDANDO de trás do
-    // pilar de escombro até a marca, sem aparecer do nada; o
-    // ciclo de pernas da folha nova avança pela distância
-    // andada (1 quadro a cada 16px — a saída inteira mostra o
-    // ciclo completo, pernas alternando embaixo do sobretudo)
-    const arrived = moveToward(dente, sc.denteMark, 68, dt);
+    // Sai ANDANDO de trás da pilastra e dá uns 3 passos (~72px,
+    // já inteiro fora dela) — logo depois já fala (Cris,
+    // 2026-12-22: 'dente deve falar as frases logo depois que ele
+    // sai da pilastra e dar uns 3 passos'). Ciclo de pernas pela
+    // distância andada (1 quadro a cada 16px), de frente p/ o
+    // Prata, sem moonwalk nem deslizar
+    const arrived = moveToward(dente, sc.denteMark, 58, dt);
     dente.anim = Math.max(0, (DENTE_PILAR_X - dente.x) / 16);
     if (arrived) {
-      dente.pose = 'aim'; dente.face = -1;
       sc.phase = 'provoca1'; sc.t = 0;
       say(s, 'Dente', 'Sabia… Sabia que era só pose, garoto.', 3.2);
     }
-  } else if (sc.phase === 'provoca1') {
-    dente.pose = 'aim'; dente.face = -1;
-    if (sc.t >= 3.4) {
+  } else if (sc.phase === 'provoca1' || sc.phase === 'provoca2' || sc.phase === 'avanca') {
+    // As frases saem com ele ANDANDO: caminha bastante, lento e
+    // ameaçador (42px/s), da pilastra até perto do Prata (~420px
+    // no total) — diálogo durante a aproximação, sem parar
+    // esperando. Só para a ~165px do Prata; aí o Prata levanta a
+    // arma, mira tremendo e atira o único tiro
+    const arrived = moveToward(dente, sc.prataMark + 165, 42, dt);
+    dente.anim = Math.max(0, (DENTE_PILAR_X - dente.x) / 16);
+    if (sc.phase === 'provoca1' && sc.t >= 3.4) {
       sc.phase = 'provoca2'; sc.t = 0;
       say(s, 'Dente', 'Você tem o cheiro da dúvida. Vai, então… me mostra que é igual a nós.', 4.0);
-    }
-  } else if (sc.phase === 'provoca2') {
-    dente.pose = 'aim'; dente.face = -1;
-    if (sc.t >= 3.6) {
+    } else if (sc.phase === 'provoca2' && sc.t >= 3.6) {
       sc.phase = 'avanca'; sc.t = 0;
     }
-  } else if (sc.phase === 'avanca') {
-    // Depois do diálogo ele vem andando LENTAMENTE na direção do
-    // Prata, ameaçador, antes do tiro (Cris, 2026-12-22): ciclo
-    // de pernas pela distância, de frente p/ o Prata, para a
-    // ~165px dele — aí o Prata levanta a arma e atira
-    const arrived = moveToward(dente, sc.prataMark + 165, 36, dt);
-    dente.anim = Math.max(0, (DENTE_PILAR_X - dente.x) / 16);
-    if (arrived || sc.t >= 3.2) {
+    if (arrived) { dente.pose = 'aim'; dente.face = -1; }
+    if (arrived && sc.phase === 'avanca') {
       dente.pose = 'aim'; dente.face = -1;
       sc.phase = 'mira'; sc.t = 0; sc.aimT = 0;
       say(s, 'Prata', '(respira… mira no peito…)', 2.4);
