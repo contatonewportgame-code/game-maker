@@ -81,7 +81,7 @@ import jayShotgunJumpSheetUrl from '/jay_shotgun_jump_sheet.webp';
 import jayShotgunRollSheetUrl from '/jay_shotgun_roll_sheet_v2.webp';
 import jayShotgunClimbSheetUrl from '/jay_shotgun_climb_sheet_v5.webp';
 import palitoReloadSheetUrl from '/palito_reload_sheet.webp';
-import palitoReloadProneSheetUrl from '/palito_reload_prone_sheet.webp';
+import palitoReloadProneSheetUrl from '/palito_reload_prone_sheet_v2.webp';
 import sniperInimigoSheetUrl from '/sniper_inimigo_sheet_v2.webp';
 import jayClimbLadderSheetUrl from '/jay_climb_ladder_sheet.webp';
 import palitoClimbLadderSheetUrl from '/palito_climb_ladder_sheet.webp';

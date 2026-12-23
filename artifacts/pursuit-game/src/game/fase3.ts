@@ -526,7 +526,7 @@ export interface Fase3State {
   aimManual: boolean;    // mira manual assumida pelo jogador
   aimWalkT: number;      // andando sem mexer na mira: realinha p/ frente
   advanceDir: 1 | -1;    // sentido do avanço (retaguarda = oposto)
-  ammoFloats: { x: number; y: number; t: number }[]; // '+12 balas' subindo na coleta
+  ammoFloats: { x: number; y: number; t: number; label?: string }[]; // '+12 balas' subindo na coleta
   ammoHintShown: boolean; // balão da primeira munição caída já dado
   // Faca arremessável da Jay (Cris, 2026-12-22): UMA só, alcance
   // médio (~460px, não vai ao fim da tela), mata na hora quem
@@ -3064,8 +3064,14 @@ function updateCompanionFollow(s: Fase3State, dt: number, events: Fase3Event[]):
 // Coleta da munição caída (Cris, 2026-12-22): é o CORPO da Jay que
 // coleta — controlada ou automática na retaguarda — passando por
 // cima do capanga de pistola morto, sem botão. Palito e Prata
-// passando não coletam. Raio generoso no mesmo nível (chão ou
-// laje do telhado); pular por cima alto não coleta, rolar coleta.
+// passando não coletam. Coleta INFALÍVEL ao encostar (Cris,
+// 2026-12-22: 'só de encostar. Sem erro'): centro na pistolinha
+// desenhada (e.x + face*58), raio horizontal largo e tolerância
+// vertical que cobre ela passando POR CIMA da cobertura/escombro
+// (72px acima do drop — era a causa de 'às vezes não pega': a
+// tolerância antiga de ±36px recusava com ela sobre a mureta) e
+// pulinho baixo; rua embaixo de laje (148px) e laje sobre drop
+// da rua seguem sem coletar (nível diferente).
 // Teto de reserva 36: coleta sempre e trava no teto (+12 vira o
 // que couber); só com a reserva já em 36 o drop fica brilhando
 // no chão p/ ela voltar depois de gastar/recarregar.
@@ -3091,8 +3097,8 @@ function updateAmmoDrops(s: Fase3State, events: Fase3Event[]): void {
   updateSniperAmmoBox(s, events);
   for (const e of s.enemies) {
     if (!e.ammoDrop || e.phase !== 'dead') continue;
-    if (Math.abs(s.jay.x - e.x) > 72) continue;
-    if (Math.abs(s.jay.feetY - e.feetY) > 36) continue;
+    if (Math.abs(s.jay.x - (e.x + e.face * 58)) > 92) continue;
+    if (s.jay.feetY > e.feetY + 36 || s.jay.feetY < e.feetY - 92) continue;
     const reserve = s.jay.reserve ?? 0;
     if (reserve >= JAY_RESERVE_CAP) continue; // cheia: fica no chão
     e.ammoDrop = false;
@@ -4047,7 +4053,14 @@ function hitEnemy(s: Fase3State, e: Enemy, events: Fase3Event[], from: Bullet['f
     }
     // capanga de PISTOLA deixa a munição dele no chão p/ a Jay
     // (escopeta/submetralhadora não servem p/ ela — Cris, 2026-12-22)
-    if (e.weapon === 0) {
+    if (e.weapon === 0 && (s.jay.shotgun ?? 0) > 0) {
+      // Jay já com a 12 em mãos: as balas dele (1 a 3) SOMAM
+      // direto na dela, sem drop no chão (Cris, 2026-12-22)
+      const gain = 1 + Math.floor(rng(s) * 3);
+      s.jay.shotgun = (s.jay.shotgun ?? 0) + gain;
+      s.ammoFloats.push({ x: e.x, y: e.feetY - 64, t: 0, label: `+${gain} balas da 12` });
+      events.push('ammo');
+    } else if (e.weapon === 0) {
       // capanga de escopeta deixa a 12 piscando p/ a Jay pegar
       // com ↓ em cima dela (Cris, 2026-12-22)
       e.shotgunDrop = true;
@@ -6023,9 +6036,10 @@ export function drawFase3(ctx: CanvasRenderingContext2D, s: Fase3State, assets: 
     ctx.strokeStyle = 'rgba(10,9,14,0.85)';
     ctx.lineWidth = 3;
     const fy = fl.y - fl.t * 38;
-    ctx.strokeText(`+${JAY_AMMO_DROP} balas`, fl.x - camX, fy);
+    const label = fl.label ?? `+${JAY_AMMO_DROP} balas`;
+    ctx.strokeText(label, fl.x - camX, fy);
     ctx.fillStyle = '#ffe9a8';
-    ctx.fillText(`+${JAY_AMMO_DROP} balas`, fl.x - camX, fy);
+    ctx.fillText(label, fl.x - camX, fy);
   }
   ctx.globalAlpha = 1;
   ctx.textAlign = 'left';
