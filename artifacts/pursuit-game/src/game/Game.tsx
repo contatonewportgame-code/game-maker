@@ -103,7 +103,7 @@ import jaySmgRollSheetUrl from '/jay_smg_roll_sheet.webp';
 import jaySmgClimbSheetUrl from '/jay_smg_climb_sheet.webp';
 import palitoReloadSheetUrl from '/palito_reload_sheet.webp';
 import palitoReloadProneSheetUrl from '/palito_reload_prone_sheet_v2.webp';
-import sniperInimigoSheetUrl from '/sniper_inimigo_sheet_v2.webp';
+import sniperInimigoSheetUrl from '/sniper_inimigo_sheet_v3.webp';
 import jayClimbLadderSheetUrl from '/jay_climb_ladder_sheet.webp';
 import palitoClimbLadderSheetUrl from '/palito_climb_ladder_sheet.webp';
 import rollSheetUrl from '/roll_sheet.webp';

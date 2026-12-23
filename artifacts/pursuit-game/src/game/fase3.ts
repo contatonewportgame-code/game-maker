@@ -267,7 +267,7 @@ interface Bullet {
   wasRoll?: boolean; // já rolando no disparo (chance menor já aplicada)
   wasAir?: boolean;  // já no ar no disparo (idem)
   wasLow?: boolean;  // alvo já abaixado/deitado no disparo: tiro veio baixo
-  damage?: number;   // dano no herói (padrão 10; sniper 22; rajada 4/bala)
+  damage?: number;   // dano no herói (padrão 10; sniper 2; rajada 4/bala)
   sniperShot?: boolean; // tiro do sniper inimigo (traçante legível)
   burst?: boolean;   // bala de rajada da submetralhadora: invencibilidade
                      // curta menor na chegada, p/ a sequência poder ferir
@@ -555,7 +555,7 @@ export interface Fase3State {
   shotCooldown: number;
   shotsFired: number;
   tiroteioT: number;
-  grenade: { x: number; y: number; tx: number; ty: number; t: number; dur: number; sx: number; sy: number } | null;
+  grenades: { x: number; y: number; tx: number; ty: number; t: number; dur: number; sx: number; sy: number; throwerId?: number }[];
   grenadeTimer: number;
   segment: number; // trecho atual do tiroteio (1–24)
   heroPrevX: number; heroVelX: number; // velocidade do herói ativo (IA reativa)
@@ -714,7 +714,7 @@ function makeEnemy(
 // por cima pega e recarrega os 3 cartuchos de 5 (volta a 5 no
 // rifle + 3 cartuchos) — é a única reposição dele na fase. Justo e legível: ajoelhado vigiando, deita e MIRA por
 // 1,1s com brilho da luneta + linha de mira antes de atirar; tiro
-// perigoso (22 de dano) mas desviável — abaixar atrás de cobertura
+// de 2 de dano (Cris, 2026-12-23) e desviável — abaixar atrás de cobertura
 // protege, rolar durante o aviso/voo desvia. Escondido atrás da
 // caixa, tiro da Jay não acerta (a caixa é a cobertura dele):
 // ele só fica exposto na janela de mira/recuo p/ a diagonal/cima
@@ -724,7 +724,7 @@ function makeEnemy(
 export const SNIPER_SEG = 13;
 export const SNIPER_AIM_TIME = 1.1;   // aviso de mira antes do tiro
 export const SNIPER_CYCLE = 1.5;      // vigia ajoelhado entre tiros
-export const SNIPER_DAMAGE = 22;
+export const SNIPER_DAMAGE = 2; // Cris, 2026-12-23: 'o tiro do sniper inimigo deve tirar 2 de dano' (era 22)
 export const SNIPER_RANGE = 1180;
 
 // Submetralhadora em RAJADA (Cris, 2026-12-22): 'os inimigos de
@@ -771,7 +771,7 @@ export function enemyHitRect(e: Enemy): { x: number; y: number; w: number; h: nu
     // (cabeça/tronco/rifle); escondido: corpo ajoelhado inteiro
     // (alvo do Palito, que atravessa a caixa)
     return e.pose === 'prone'
-      ? { x: e.x - 72, y: e.feetY - 50, w: 118, h: 50 }
+      ? { x: e.x - 72, y: e.feetY - 56, w: 122, h: 56 }
       : { x: e.x - 35, y: e.feetY - 88, w: 70, h: 88 };
   }
   const top = e.feetY - (e.pose === 'crouch' ? 88 : e.pose === 'aim' ? 118 : 112);
@@ -818,7 +818,7 @@ export function createFase3State(skipIntro = false): Fase3State {
     enemies: [], bullets: [], particles: [],
     hp: 100, activeHero: 'jay', mag: 12, reserve: 24, reloading: 0, shotCooldown: 0,
     shotsFired: 0, tiroteioT: 0,
-    grenade: null, grenadeTimer: 10,
+    grenades: [], grenadeTimer: 10,
     segment: 1, flankWarned: false, flankTimer: 0, flankSpawned: false,
     invuln: 0, dialogue: null, objective: '', beatsFired: new Set(),
     triggerHeld: false, denteShotFired: false, denteScene: null, prataShots: 0,
@@ -877,7 +877,9 @@ function muzzleOf(a: Actor): { x: number; y: number } {
   // Palito (folhas próprias, proporção adulta/caricatura do Prata/Jay):
   // ponta do cano medida nos sprites — deitado +88px/30px acima dos
   // pés; em pé mirando +72px/87px (cabeça ampliada p/ casar com a Jay).
-  if ((a as Enemy).sniper) return { x: a.x + a.face * 82, y: a.feetY - 27 }; // ponta do rifle menor da folha v2 (78%)
+  // folha v3 (Cris, 2026-12-23): rifle inclinado p/ baixo a 16°,
+  // ponta do cano medida na folha nova (+92, 10 acima dos pés)
+  if ((a as Enemy).sniper) return { x: a.x + a.face * 92, y: a.feetY - 10 };
   if (a.pose === 'prone') return { x: a.x + a.face * 88, y: a.feetY - 30 };
   if (a.kind === 'palito') return { x: a.x + a.face * 72, y: a.feetY - 87 }; // rifle
   // Jay Metal Slug: ponta do cano medida em cada folha nova, já com
@@ -1139,7 +1141,7 @@ function setupTrecho(s: Fase3State, seg: Seg): void {
   // restava é o que ele tem p/ administrar até o fim (Cris,
   // 2026-12-22). Só o início da fase nasce 5 + 3 cartuchos.
   s.mag = s.jay.mag; s.reserve = s.jay.reserve;
-  s.reloading = 0; s.shotCooldown = 0; s.grenade = null;
+  s.reloading = 0; s.shotCooldown = 0; s.grenades = [];
   s.bullets = []; // respawn/início limpo: nenhuma bala do trecho anterior sobrevive
   s.grenadeTimer = seg === 1 ? 10 : 4.5;
   s.invuln = 1;
@@ -1290,7 +1292,7 @@ function setupDente(s: Fase3State): void {
   s.denteShotFired = false;
   s.prataShots = 0; // nova tentativa do duelo: o tiro que conta é o dela
   resetKnife(s); // cena automática: faca na mão, sem brilho perdido no beco
-  s.grenade = null; s.bullets = [];
+  s.grenades = []; s.bullets = [];
   // quem restou do trecho vira a ameaça invisível da retaguarda:
   // tiros entrando pela esquerda, sem sprite nenhum em cena
   s.enemies = [];
@@ -3443,7 +3445,7 @@ function updateCompanionFollow(s: Fase3State, dt: number, events: Fase3Event[]):
       && e.x > c.x - 60 && e.x - c.x < 820)
     || s.bullets.some((b) => b.from === 'enemy' && !b.manual
       && Math.abs(b.x - c.x) < 220 && Math.abs(b.y - (c.feetY - 70)) < 110)
-    || (!!s.grenade && Math.abs(s.grenade.tx - c.x) < 300));
+    || s.grenades.some((g) => Math.abs(g.tx - c.x) < 300));
   s.companionShelterT = underFire ? 0 : (s.companionShelterT ?? 99) + dt;
   if ((underFire || (s.companionShelterT ?? 99) < 0.8) && !aheadOfActive) {
     const shelter = activeCovers(s)
@@ -3623,36 +3625,53 @@ function updateTiroteio(s: Fase3State, input: Fase3Input, dt: number, events: Fa
   // trocar de cobertura: balão + marcador vermelho no chão + 1,55s
   // de voo — tempo de reação de sobra, dano só de quem ficar no raio
   s.grenadeTimer -= dt;
-  if (s.segment >= 2 && s.grenadeTimer <= 0 && !s.grenade) {
-    // Na ponte eles jogam MAIS bombas (Cris, 2026-12-23): cadência
-    // de 4,6s (fora dela, 13s), uma de cada vez, só com o herói já
-    // no deck e alvo preso ao deck — nunca bomba sem aviso em cima
-    // da entrada/checkpoint, e o voo telegrafado de sempre (balão +
-    // marcador + ≥1,55s) dá janela justa rolando/correndo/pulando.
+  // Na ponte pode ter até 2 bombas em voo desencontradas; fora
+  // dela segue uma de cada vez, como aprovado
+  const maxGrenades = s.segment === SNIPER_SEG ? 2 : 1;
+  if (s.segment >= 2 && s.grenadeTimer <= 0 && s.grenades.length < maxGrenades) {
+    // Na ponte eles jogam MAIS bombas (Cris, 2026-12-23, reforçado
+    // depois de aprovar a v2: 'pode ter mais bombas'): cadência de
+    // 3,0s e até 2 em voo (fora dela, 13s e uma só), só com o
+    // herói já no deck e alvo preso ao deck — nunca bomba sem
+    // aviso em cima da entrada/checkpoint, nunca duas caindo no
+    // mesmo ponto ao mesmo tempo (a segunda mira deslocada do
+    // marcador da primeira), e o voo telegrafado de sempre (balão
+    // + marcador + ≥1,55s) dá janela justa rolando/correndo/pulando.
     const onBridge = s.segment === SNIPER_SEG && p.x >= BRIDGE_X0 + 40 && p.x <= BRIDGE_X1 + 120;
+    const busyThrowers = new Set(s.grenades.map((g) => g.throwerId));
     const thrower = s.segment === SNIPER_SEG
       ? (onBridge
         ? s.enemies.filter((e) => e.bridge && e.phase !== 'dead'
             && e.feetY >= GROUND_Y - 0.5 && Math.abs(e.x - p.x) < 1150)
-            .sort((a, b) => Math.abs(a.x - p.x) - Math.abs(b.x - p.x))[0]
+            .sort((a, b) => (busyThrowers.has(a.id) ? 1 : 0) - (busyThrowers.has(b.id) ? 1 : 0)
+              || Math.abs(a.x - p.x) - Math.abs(b.x - p.x))[0]
         : undefined)
       : s.enemies.find((e) => e.phase !== 'dead' && !e.roof && Math.abs(e.x - p.x) < 1350);
-    if (thrower) {
+    let targetX = s.segment === SNIPER_SEG
+      ? Math.max(BRIDGE_X0 + 70, Math.min(BRIDGE_X1 - 40, p.x)) : p.x;
+    const other = s.grenades[0];
+    if (other && Math.abs(other.tx - targetX) < 260) {
+      // segunda bomba desencontrada: desloca o marcador p/ o lado
+      // oposto ao da primeira, ainda preso ao deck
+      targetX = Math.max(BRIDGE_X0 + 70, Math.min(BRIDGE_X1 - 40,
+        p.x + (other.tx <= p.x ? 280 : -280)));
+    }
+    if (thrower && !(other && Math.abs(other.tx - targetX) < 180)) {
       thrower.throwT = 0.45; // folha de arremesso (3 quadros)
-      s.grenade = {
+      s.grenades.push({
         x: thrower.x, y: thrower.feetY - 100,
-        tx: s.segment === SNIPER_SEG
-          ? Math.max(BRIDGE_X0 + 70, Math.min(BRIDGE_X1 - 40, p.x)) : p.x,
+        tx: targetX,
         ty: p.feetY, t: 0,
         // voo mais longo p/ arremesso de longe: reação sempre justa
         dur: Math.max(1.55, Math.min(2.2, Math.abs(thrower.x - p.x) / 650)),
         sx: thrower.x, sy: thrower.feetY - 100,
-      };
+        throwerId: thrower.id,
+      });
       s.grenadeTimer = s.segment === SNIPER_SEG ? BRIDGE_GRENADE_CADENCE : 13;
       events.push('grenade');
       say(s, p.kind === 'palito' ? 'Jay' : 'Palito',
         p.kind === 'jay' ? 'GRANADA! Sai daí, Jay!' : 'GRANADA! Eco, se mexe!', 1.8);
-    } else s.grenadeTimer = s.segment === SNIPER_SEG ? 1.2 : 3;
+    } else s.grenadeTimer = s.segment === SNIPER_SEG ? 0.8 : 3;
   }
   updateGrenade(s, dt, events, true);
 
@@ -3769,8 +3788,9 @@ function updatePrataFollow(s: Fase3State, dt: number): void {
     }
   }
   // granada caindo perto: não atravessa a zona da explosão
-  if (s.grenade && s.grenade.ty >= GROUND_Y - 4 && Math.abs(prata.x - s.grenade.tx) < 150) {
-    const away = prata.x < s.grenade.tx ? s.grenade.tx - 190 : s.grenade.tx + 190;
+  const nearGrenade = s.grenades.find((g) => g.ty >= GROUND_Y - 4 && Math.abs(prata.x - g.tx) < 150);
+  if (nearGrenade) {
+    const away = prata.x < nearGrenade.tx ? nearGrenade.tx - 190 : nearGrenade.tx + 190;
     target = Math.max(180, Math.min(limit, away));
   }
   const dist = Math.abs(target - prata.x);
@@ -3930,7 +3950,7 @@ function enemyShootOnce(
 // no mesmo nível e a dificuldade é justa: um decide de cada vez
 // por respiros próprios, pulo tem cooldown e ninguém atira sem
 // janela de mira legível. Capanga do resto da fase intacto.
-export const BRIDGE_GRENADE_CADENCE = 4.6; // s entre bombas na ponte (fora dela: 13)
+export const BRIDGE_GRENADE_CADENCE = 3.0; // s entre bombas na ponte, até 2 em voo (fora dela: 13, uma só)
 const BRIDGE_MIN_X = BRIDGE_X0 + 60;
 const BRIDGE_MAX_X = BRIDGE_X1 - 30;
 function bridgeClamp(x: number): number {
@@ -4150,7 +4170,7 @@ function updateEnemies(
     // Ciclo legível: ajoelhado escondido atrás da caixa (1,5s) →
     // aparece deitado e MIRA
     // por 1,1s com brilho da luneta + linha de mira (aviso p/
-    // buscar cobertura/rolar) → tiro perigoso (22) e recuo →
+    // buscar cobertura/rolar) → tiro (2 de dano) e recuo →
     // volta a vigiar. Atrás de cobertura o tiro bate nela;
     // rolando a chance cai muito; a reação durante o voo salva
     // como nos outros tiros. Não avança, não recua, não faca.
@@ -4367,14 +4387,13 @@ function updateEnemies(
 }
 
 function updateGrenade(s: Fase3State, dt: number, events: Fase3Event[], hurt: boolean): void {
-  const g = s.grenade;
-  if (!g) return;
+  for (const g of [...s.grenades]) {
   g.t += dt;
   const k = Math.min(1, g.t / g.dur);
   g.x = g.sx + (g.tx - g.sx) * k;
   g.y = g.sy + (g.ty - 6 - g.sy) * k - Math.sin(k * Math.PI) * 130;
   if (k >= 1) {
-    s.grenade = null;
+    s.grenades = s.grenades.filter((o) => o !== g);
     s.shake = Math.max(s.shake, 9);
     events.push('explosion');
     dust(s, g.tx, g.ty - 8, 26);
@@ -4388,6 +4407,7 @@ function updateGrenade(s: Fase3State, dt: number, events: Fase3Event[], hurt: bo
       damagePlayer(s, 26, events, hero);
       say(s, hero.kind === 'jay' ? 'Palito' : 'Jay', 'Eu falei pra sair daí!', 2);
     }
+  }
   }
 }
 
@@ -5194,7 +5214,7 @@ export interface Fase3DrawAssets {
   palitoCrawl?: HTMLImageElement | null; // arrasto deitado (6 quadros 260×158, aprovado 2026-12-22)
   palitoReload?: HTMLImageElement | null; // recarga em pé (7 quadros 190×158, aprovada 2026-12-22)
   palitoReloadProne?: HTMLImageElement | null; // recarga deitado (5 quadros 260×158, aprovada)
-  sniperInimigo?: HTMLImageElement | null; // sniper inimigo v2 (4 quadros 260×158, corpo a 78% = tamanho do elenco)
+  sniperInimigo?: HTMLImageElement | null; // sniper inimigo v3 (4 quadros 260×158; mira/recuo com rifle inclinado p/ baixo)
   palitoDown?: HTMLImageElement | null;
   capanga1Idle?: HTMLImageElement | null;
   capanga1Run?: HTMLImageElement | null;
@@ -5431,7 +5451,8 @@ function drawActor(
     ctx.drawImage(assets.sniperInimigo, frame * 260, 0, 260, 158, x - 130, feet - 158, 260, 158);
     ctx.restore();
     ctx.imageSmoothingEnabled = true;
-    if (showMuzzle) drawMuzzleFlash3(ctx, x + a.face * 82, feet - 27, a.face);
+    if (showMuzzle) drawMuzzleFlash3(ctx, x + a.face * 92, feet - 10, a.face,
+      (a as Enemy).aimAngle ?? 0.28); // clarão na diagonal do tiro p/ baixo
     return;
   }
 
@@ -7296,8 +7317,7 @@ export function drawFase3(ctx: CanvasRenderingContext2D, s: Fase3State, assets: 
 
   // Granada: marcador telegrafado + arco (por cima das coberturas,
   // p/ o aviso nunca sumir atrás de uma mureta)
-  if (s.grenade) {
-    const g = s.grenade;
+  for (const g of s.grenades) {
     const pulse = 0.45 + Math.sin(s.time * 14) * 0.3;
     ctx.fillStyle = `rgba(220,60,40,${pulse.toFixed(2)})`;
     ctx.beginPath();
@@ -7377,8 +7397,8 @@ export function drawFase3(ctx: CanvasRenderingContext2D, s: Fase3State, assets: 
     ctx.lineTo(heroA.x - camX, heroA.feetY - 62);
     ctx.stroke();
     ctx.setLineDash([]);
-    const gx = e.x - camX + e.face * 62;
-    const gy = e.feetY - 44;
+    const gx = e.x - camX + e.face * 58; // luneta da folha v3 inclinada
+    const gy = e.feetY - 40;
     const r = 6 + pulse * 6;
     ctx.strokeStyle = `rgba(255,120,100,${(0.55 + pulse * 0.45).toFixed(2)})`;
     ctx.lineWidth = 1.8;
