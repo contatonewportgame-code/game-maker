@@ -161,7 +161,7 @@ interface Actor {
   muzzle: number; // ms restantes do clarão
   flash: number;  // ms restantes do flash de dano
   mag?: number;     // munição própria (Jay/Palito jogáveis)
-  hp?: number;      // HP individual (Jay/Palito jogáveis; máx. 100)
+  hp?: number;      // HP individual em BLOCOS inteiros (Jay/Palito; máx. 5)
   invulnT?: number; // invencibilidade curta individual após dano
   knockT?: number;  // empurrão da facada (segundos restantes)
   knockDir?: 1 | -1;
@@ -192,6 +192,8 @@ interface Actor {
   smgBurstVx?: number; smgBurstVy?: number; // direção guardada no gatilho
   smgBurstLow?: boolean; smgBurstDiag?: boolean;
   smgBurstUp?: boolean; smgBurstAir?: boolean;
+  smgBurstId?: number;   // Jay: id da rajada em curso (dano dividido 3+3)
+  smgBurstIndex?: number; // Jay: próxima bala da rajada (0..5)
   aimFrame?: number; // Prata na cena do Dente: quadro da folha de mira (0 saca … 5 abaixa)
   shootFrame?: number; // Dente atirando na falha da barra (0 baixa … 4 abaixa, aprovada 2026-12-22)
   hitFrame?: number; // Prata atingido na falha da barra (0 aponta … 5 caído, aprovada 2026-12-22)
@@ -267,10 +269,13 @@ interface Bullet {
   wasRoll?: boolean; // já rolando no disparo (chance menor já aplicada)
   wasAir?: boolean;  // já no ar no disparo (idem)
   wasLow?: boolean;  // alvo já abaixado/deitado no disparo: tiro veio baixo
-  damage?: number;   // dano no herói (padrão 10; sniper 2; rajada 4/bala)
+  damage?: number;   // dano no herói em BLOCOS (comum 1; sniper 2; rajada 1)
   sniperShot?: boolean; // tiro do sniper inimigo (traçante legível)
-  burst?: boolean;   // bala de rajada da submetralhadora: invencibilidade
-                     // curta menor na chegada, p/ a sequência poder ferir
+  burst?: boolean;   // bala de rajada inimiga (1 bloco; invencibilidade
+                     // padrão limita a rajada a 1 bloco no total)
+  smgBurstId?: number;    // rajada da metralhadora da Jay (dano 3+3)
+  smgIndex?: number;      // bala 0..5 da rajada dela (3+ atravessa o 1º corpo)
+  smgPierceFx?: boolean;  // poeira do atravessar já mostrada
 }
 
 interface Particle { x: number; y: number; vx: number; vy: number; life: number; color: string; size: number }
@@ -321,6 +326,11 @@ const ROOF_SEGS = [7, 9, 11, 13, 15, 17, 19, 21]; // ordem dos atalhos telhado1.
 // empurra os trechos 14–24 e o beco final +800px, sem mudar o
 // conteúdo aprovado deles.
 export const BRIDGE_X0 = 16500; // entrada da ponte (checkpoint)
+// Kit de primeiros socorros (Cris, 2026-12-23): no chão logo
+// ANTES do deck, junto aos pneus da entrada — chegando no
+// checkpoint, antes de pisar na ponte sob fogo. Cruz vermelha
+// como o da Fase 2; encostar enche Jay e Palito.
+export const MEDKIT_X = BRIDGE_X0 - 25;
 export const BRIDGE_X1 = 18100; // fim do deck (1600px de ponte, 2x a v1)
 export const TOWER_CX = 18320;  // centro da torre/caixa
 export const TOWER_TANK_X = 18215;
@@ -670,6 +680,17 @@ export interface Fase3State {
   // cartuchos de 5. Persiste no estado: respawn antes de coletar
   // mantém a caixa lá, depois de coletar não duplica.
   sniperAmmoBox: { x: number; y: number } | null;
+  // Kit de primeiros socorros do checkpoint da ponte (Cris,
+  // 2026-12-23): cruz vermelha no chão na entrada da ponte;
+  // encostar com o ativo enche os blocos da Jay E do Palito.
+  // Some ao usar; volta no respawn no meio (tentativa nova,
+  // como os inimigos do trecho). Só neste checkpoint.
+  medkitAvailable: boolean;
+  // Rajadas da metralhadora da Jay em voo (dano dividido 3+3):
+  // first = inimigo que tomou o 1 dano das 3 primeiras balas,
+  // second = o de trás que tomou o 1 dano das 3 que atravessam.
+  jaySmgBurstSeq: number;
+  jaySmgBursts: Record<number, { first: number; second: number }>;
   sniperHintShown: boolean; // aviso da primeira mira do sniper já dado
   knifeFloat: { x: number; y: number; t: number } | null; // 'FACA ✓' na coleta
   companionShotT?: number; // cadência do tiro de retaguarda do companheiro
@@ -724,22 +745,37 @@ function makeEnemy(
 export const SNIPER_SEG = 13;
 export const SNIPER_AIM_TIME = 1.1;   // aviso de mira antes do tiro
 export const SNIPER_CYCLE = 1.5;      // vigia ajoelhado entre tiros
-export const SNIPER_DAMAGE = 2; // Cris, 2026-12-23: 'o tiro do sniper inimigo deve tirar 2 de dano' (era 22)
+export const SNIPER_DAMAGE = 2; // Cris, 2026-12-23: 'o tiro do sniper inimigo deve tirar 2 de dano' = 2 BLOCOS
+// HP EM BLOCOS INTEIROS (Cris, 2026-12-23): 'antes cada bloco era
+// um dano e pronto, como nas outras fases; deve voltar a ser
+// assim' — sem bloco fracionado nem número tipo 98/100 (o
+// fracionamento da rodada anterior ele NÃO pediu). Jay e Palito
+// têm 5 blocos cada, como o HUD sempre mostrou. Conversão das
+// fontes de dano (antes, em pontos de 100 -> agora, em blocos):
+// tiro comum de capanga 10 -> 1 bloco; rajada inimiga 4/bala ->
+// 1 bloco por rajada (invencibilidade padrão de 0,55s cobre a
+// rajada de ~0,45s); sniper 2 -> 2 blocos (o '2 de dano' dele);
+// granada 26 -> 2 blocos; facada ao atravessar 50 (metade) ->
+// 2 blocos; fôlego de trecho 70/100 -> 4 blocos (3,5 arredondado).
+export const HERO_MAX_HP = 5;        // blocos de HP de Jay/Palito
+export const HERO_SEGMENT_FLOOR = 4; // fôlego mínimo ao avançar de trecho
+export const COMMON_BULLET_DAMAGE = 1; // tiro comum de capanga: 1 bloco
+export const GRENADE_DAMAGE = 2;       // explosão: 2 blocos
 export const SNIPER_RANGE = 1180;
 
 // Submetralhadora em RAJADA (Cris, 2026-12-22): 'os inimigos de
 // sub metralhadores devem ter tiro de metralhadora, as balas
 // devem sair sequenciais, talvez uma sequencia de 6 tiros
 // juntos'. 6 balas a cada 0,09s (rajada de ~0,45s) com leve
-// espalhamento, dano 4 por bala e chance por bala menor que a
-// do tiro único (0,28 exposto em pé contra 0,48): dano esperado
-// ~6,7 se ficar exposto a rajada inteira, teto 24 — perigoso
-// sem virar execução; atrás de cobertura a chance é 0 como
+// espalhamento e chance por bala menor que a do tiro único
+// (0,28 exposto em pé contra 0,48). HP em blocos (2026-12-23):
+// a rajada tira 1 bloco no total — a invencibilidade padrão de
+// 0,55s após o acerto cobre o resto da sequência; atrás de cobertura a chance é 0 como
 // sempre e rolando cai p/ 0,08/bala. Depois da rajada, pausa
 // maior escondido (recarregando) antes de mirar de novo.
 export const SMG_BURST_SHOTS = 6;
 export const SMG_BURST_INTERVAL = 0.09;
-export const SMG_BULLET_DAMAGE = 4;
+export const SMG_BULLET_DAMAGE = 1; // 1 bloco (a rajada inteira fere uma vez: ver invencibilidade)
 export const SMG_BURST_PAUSE = 1.9; // + rng*0.7 escondido após a rajada
 function makeSniper(x: number, feetY: number): Enemy {
   const e = makeEnemy(139, x, 2, true, 'static', x, feetY);
@@ -816,7 +852,7 @@ export function createFase3State(skipIntro = false): Fase3State {
     prata: actor('prata', 565), jay: actor('jay', 445), palito: actor('palito', 280),
     dente: actor('dente', 980), capanga: { ...actor('capanga', 905), weapon: 0 as const },
     enemies: [], bullets: [], particles: [],
-    hp: 100, activeHero: 'jay', mag: 12, reserve: 24, reloading: 0, shotCooldown: 0,
+    hp: HERO_MAX_HP, activeHero: 'jay', mag: 12, reserve: 24, reloading: 0, shotCooldown: 0,
     shotsFired: 0, tiroteioT: 0,
     grenades: [], grenadeTimer: 10,
     segment: 1, flankWarned: false, flankTimer: 0, flankSpawned: false,
@@ -836,12 +872,14 @@ export function createFase3State(skipIntro = false): Fase3State {
     knifeMouseIdle: Infinity,
     knifeThrowDir: null, knifeHintShown: false, knifeFloat: null, shotgunHintShown: false, smgHintShown: false, jayWeaponDrops: [],
     sniperKilled: false, sniperHintShown: false, sniperAmmoBox: null,
+    medkitAvailable: true, jaySmgBurstSeq: 0, jaySmgBursts: {},
     heroTrail: [],
   };
   s.dente.face = -1; s.capanga.face = -1;
-  s.jay.mag = 12; s.jay.reserve = 24; s.jay.hp = 100; s.jay.invulnT = 0; s.jay.shotgun = 0; s.jay.shotgunT = 0;
+  s.jay.mag = 12; s.jay.reserve = 24; s.jay.hp = HERO_MAX_HP; s.jay.invulnT = 0; s.jay.shotgun = 0; s.jay.shotgunT = 0;
   s.jay.smg = 0; s.jay.smgT = 0; s.jay.smgBurstLeft = 0; s.jay.smgBurstT = 0;
-  s.palito.mag = 5; s.palito.reserve = 3; // 3 cartuchos (Cris, 2026-12-22) s.palito.hp = 100; s.palito.invulnT = 0;
+  s.palito.mag = 5; s.palito.reserve = 3; // 3 cartuchos (Cris, 2026-12-22)
+  s.palito.hp = HERO_MAX_HP; s.palito.invulnT = 0;
   // nasce já montado no tiroteio (posições de cobertura); as caixas de
   // contexto rodam por cima e, ao terminar, o tiroteio começa direto
   setupTiroteio(s, true);
@@ -1105,7 +1143,7 @@ function spawnGenerated(s: Fase3State, seg: number): void {
 }
 
 const TRECHO_OBJETIVO: Record<number, string> = {
-  1: 'Jay: ←→ anda atirando (C) · ↑ cima/diagonal · ↓ abaixa · Espaço pula · X Palito · capanga vivo bloqueia: facada −50% HP',
+  1: 'Jay: ←→ anda atirando (C) · ↑ cima/diagonal · ↓ abaixa · Espaço pula · X Palito · capanga vivo bloqueia: facada −2 blocos',
   2: 'Ruínas: telhado — mire p/ cima/diagonal · granada: troque de cobertura!',
   3: 'Segure a frente — a retaguarda é vigiada por quem segue atrás',
   4: 'Ruínas profundas: eles avançam — granada, troque de cobertura!',
@@ -1125,10 +1163,11 @@ function setupTrecho(s: Fase3State, seg: Seg): void {
   // setup NÃO apaga: renascer no meio não perde o checkpoint
   s.checkpoint = `trecho${seg}` as Fase3State['checkpoint'];
   s.activeHero = 'jay';
-  s.jay.hp = 100; s.palito.hp = 100; // respawn/início restaura os dois
+  s.jay.hp = HERO_MAX_HP; s.palito.hp = HERO_MAX_HP; // respawn/início: blocos cheios
   s.jay.invulnT = 1; s.palito.invulnT = 1;
   s.jay.knockT = 0; s.palito.knockT = 0;
-  s.hp = 100; // espelho do HP do ativo p/ compatibilidade
+  s.hp = HERO_MAX_HP; // espelho do HP do ativo p/ compatibilidade
+  if (seg === SNIPER_SEG) s.medkitAvailable = true; // tentativa nova no meio: kit de volta
   // início/respawn: pente cheio e reserva de pelo menos 12 (sem
   // reduzir quem tinha mais, teto 36) — no início da fase ela
   // nasce 12/24 e o setup preserva os 24; renascer sem bala não
@@ -1247,9 +1286,9 @@ function advanceTrecho(s: Fase3State, seg: number): void {
   // entrar no trecho 13 ainda NÃO é checkpoint: ele grava ao
   // CHEGAR na ponte (updateTiroteio, x >= BRIDGE_X0)
   // fôlego a cada trecho p/ os DOIS, sem curar quem estava bem
-  s.jay.hp = Math.max(s.jay.hp ?? 100, 70);
-  s.palito.hp = Math.max(s.palito.hp ?? 100, 70);
-  s.hp = (s.activeHero === 'jay' ? s.jay.hp : s.palito.hp) ?? 100;
+  s.jay.hp = Math.max(s.jay.hp ?? HERO_MAX_HP, HERO_SEGMENT_FLOOR);
+  s.palito.hp = Math.max(s.palito.hp ?? HERO_MAX_HP, HERO_SEGMENT_FLOOR);
+  s.hp = (s.activeHero === 'jay' ? s.jay.hp : s.palito.hp) ?? HERO_MAX_HP;
   // munição dos dois é FINITA (Cris, 2026-12-22): avançar de
   // trecho NÃO repõe a reserva da Jay (ela pega a dos capangas de
   // pistola) nem cartucho do Palito (ele não rouba no caminho).
@@ -1429,14 +1468,14 @@ export function updateFase3(
           // cena rearmada do início, trio nas marcas naturais
           s.denteScene = null;
           s.prata.hitFrame = undefined; s.dente.shootFrame = undefined;
-          s.jay.hp = 100; s.palito.hp = 100; s.hp = 100;
+          s.jay.hp = HERO_MAX_HP; s.palito.hp = HERO_MAX_HP; s.hp = HERO_MAX_HP;
           s.jay.x = 7760 + FINAL_OFF; s.jay.pose = 'aimCrouch'; s.jay.face = 1;
           s.prata.x = 7580 + FINAL_OFF; s.prata.pose = 'crouch'; s.prata.face = 1;
           s.palito.x = 7360 + FINAL_OFF; s.palito.pose = 'prone'; s.palito.face = 1;
           s.camera.x = 7250 + FINAL_OFF;
           setupDente(s);
         } else if (s.checkpoint === 'dente') {
-          s.jay.hp = 100; s.palito.hp = 100; s.hp = 100;
+          s.jay.hp = HERO_MAX_HP; s.palito.hp = HERO_MAX_HP; s.hp = HERO_MAX_HP;
           setupDente(s); // cena automática de novo, do início
         } else {
           // respawn no último checkpoint alcançado (início ou
@@ -1622,7 +1661,7 @@ function updateClimb(p: Actor, input: Fase3Input, dt: number): boolean {
 // transfere dano; invencibilidade curta também é de cada um. O
 // companheiro inativo não é alvo (tiro inimigo e granada miram o
 // ativo) e não morre seguindo atrás fora de tela.
-function heroHp(a: Actor): number { return a.hp ?? 100; }
+function heroHp(a: Actor): number { return a.hp ?? HERO_MAX_HP; }
 function damagePlayer(
   s: Fase3State, dmg: number, events: Fase3Event[], who: Actor = s.prata,
   invulnAfter = 0.55,
@@ -1649,13 +1688,13 @@ function damagePlayer(
 // ── Capanga bloqueia a passagem (Cris, 2026-12-21) ─────────────────
 // Corpo a corpo no MESMO nível: o herói ativo não atravessa capanga
 // vivo correndo, rolando ou pulando baixo — p/ passar por aquele
-// ponto tem que derrubar ele. Tentar rende facada de METADE do HP
-// total (50), empurrão p/ o lado de onde veio, invencibilidade
+// ponto tem que derrubar ele. Tentar rende facada de 2 BLOCOS,
+// empurrão p/ o lado de onde veio, invencibilidade
 // breve e cooldown do capanga. Outro nível (telhado sobre a rua,
 // rua sob a laje, pulo alto por cima) segue rota legítima.
 // Companheiro inativo e Prata não tomam facada nem bloqueiam.
 const BLOCK_DIST = 54;      // distância mínima entre centros (corpos encostados)
-const KNIFE_DMG = 50;       // metade do HP total (100)
+const KNIFE_DMG = 2;        // 2 blocos (era metade dos 100 pontos)
 const KNIFE_ANIM = 0.38;    // segundos da animação do golpe
 const KNIFE_CD = 1.15;      // cooldown do capanga entre facadas
 const KNIFE_KNOCK_T = 0.28; // duração do empurrão
@@ -1988,7 +2027,7 @@ function syncAmmoHud(s: Fase3State, p: Actor): void {
   s.reserve = p.reserve ?? 0;
 }
 
-const PALITO_OBJETIVO = 'Palito sniper: mouse/direcional de cima mira · clique/C/Espaço atira (não pula: rifle pesa; 5 tiros + 3 cartuchos, R recarrega, mata na hora, atravessa cobertura) · ↓ deitado · X Jay · capanga vivo bloqueia: facada −50% HP';
+const PALITO_OBJETIVO = 'Palito sniper: mouse/direcional de cima mira · clique/C/Espaço atira (não pula: rifle pesa; 5 tiros + 3 cartuchos, R recarrega, mata na hora, atravessa cobertura) · ↓ deitado · X Jay · capanga vivo bloqueia: facada −2 blocos';
 
 // Recarga: Jay com R ou pente vazio (reserva dela). Palito com R
 // (L1/R1 no controle) ou gatilho no vazio, consumindo 1 cartucho
@@ -2066,15 +2105,22 @@ function jayShoot(s: Fase3State, events: Fase3Event[], p: Actor): void {
       say(s, 'Jay', 'Acabou a 12! Volto pra pistola!', 1.8);
     }
   } else if (withSmg) {
-    // disparo da metralhadora (Cris, 2026-12-22): gasta 1 disparo
-    // e solta a rajada sequencial de 6 — a 1ª bala já, as outras
-    // 5 em sequência a cada 0,09s (updateJaySmgBurst), na direção
-    // guardada do gatilho, cada uma matando na hora quem acertar
+    // disparo da metralhadora: gasta 1 disparo e solta a rajada
+    // sequencial de 6 — a 1ª bala já, as outras 5 em sequência a
+    // cada 0,09s (updateJaySmgBurst), na direção guardada do
+    // gatilho. Dano dividido (Cris, 2026-12-23): NÃO mata mais na
+    // hora — as 3 primeiras balas tiram 1 dano do primeiro
+    // inimigo e as 3 restantes ATRAVESSAM ele e tiram 1 dano do
+    // próximo atrás na mesma linha (a 12 segue matando na hora)
     p.smg = (p.smg ?? 0) - 1;
     p.smgT = JAY_SMG_COOLDOWN; // ciclo da rajada + respiro
     s.shotCooldown = JAY_SMG_COOLDOWN; // cadência entre disparos
     p.smgBurstLeft = SMG_BURST_SHOTS - 1;
     p.smgBurstT = SMG_BURST_INTERVAL;
+    s.jaySmgBurstSeq += 1;
+    p.smgBurstId = s.jaySmgBurstSeq;
+    p.smgBurstIndex = 1; // a bala 0 sai já abaixo
+    s.jaySmgBursts[p.smgBurstId] = { first: -1, second: -1 };
     p.smgBurstVx = vx; p.smgBurstVy = vy;
     p.smgBurstLow = p.pose === 'crouchShoot';
     p.smgBurstDiag = aim === 'diag';
@@ -2092,7 +2138,8 @@ function jayShoot(s: Fase3State, events: Fase3Event[], p: Actor): void {
     events.push('jayShot');
   }
   s.shotsFired += 1;
-  jayBullet(s, p, vx, vy, withShotgun || withSmg, withShotgun, withSmg);
+  jayBullet(s, p, vx, vy, withShotgun, withShotgun, withSmg,
+    undefined, withSmg ? { burstId: p.smgBurstId ?? 0, index: 0 } : undefined);
   syncAmmoHud(s, p);
 }
 
@@ -2103,6 +2150,7 @@ function jayBullet(
   s: Fase3State, p: Actor, vx: number, vy: number,
   kill: boolean, shotgun: boolean, spread: boolean,
   flags?: { low: boolean; diag: boolean; up: boolean; air: boolean },
+  smg?: { burstId: number; index: number },
 ): void {
   let dx = vx; let dy = vy;
   if (spread) {
@@ -2116,7 +2164,8 @@ function jayBullet(
     x: m.x, y: m.y, tx: m.x + dx * 10000, ty: m.y + dy * 10000,
     speed: 950, from: 'jay', enemyId: -1, hitPlayer: false,
     manual: true, vx: dx * 950, vy: dy * 950,
-    kill, shotgun, // 12/metralhadora matam com 1 tiro só
+    kill, shotgun, // 12 mata com 1 tiro só; metralhadora divide o dano 3+3
+    ...(smg ? { smgBurstId: smg.burstId, smgIndex: smg.index } : {}),
     ox: p.x, oy: m.y,
     airShot: flags ? flags.air : p.feetY < GROUND_Y - 30,
     lowShot: flags ? flags.low : p.pose === 'crouchShoot',
@@ -2140,10 +2189,11 @@ function updateJaySmgBurst(s: Fase3State, dt: number, events: Fase3Event[], p: A
     p.smgBurstT = (p.smgBurstT ?? 0) + SMG_BURST_INTERVAL;
     p.muzzle = 90;
     events.push('smgShot');
-    jayBullet(s, p, p.smgBurstVx ?? p.face, p.smgBurstVy ?? 0, true, false, true, {
+    jayBullet(s, p, p.smgBurstVx ?? p.face, p.smgBurstVy ?? 0, false, false, true, {
       low: !!p.smgBurstLow, diag: !!p.smgBurstDiag,
       up: !!p.smgBurstUp, air: !!p.smgBurstAir,
-    });
+    }, { burstId: p.smgBurstId ?? 0, index: p.smgBurstIndex ?? 0 });
+    p.smgBurstIndex = (p.smgBurstIndex ?? 0) + 1;
   }
 }
 
@@ -3520,8 +3570,32 @@ function updateSniperAmmoBox(s: Fase3State, events: Fase3Event[]): void {
   say(s, 'Palito', 'Peguei a munição dele! 3 cartuchos de 5 — rifle cheio de novo!', 3);
 }
 
+// Kit de primeiros socorros do checkpoint da ponte (Cris,
+// 2026-12-23): o personagem ATIVO encostando/passando por cima
+// enche os blocos da Jay E do Palito — renovados p/ continuar
+// da metade. Com os dois já cheios, NÃO consome: fica lá p/
+// depois. Usado, some naquela passagem e só volta no respawn
+// no meio (setupTrecho do trecho 13).
+function updateMedkit(s: Fase3State, events: Fase3Event[]): void {
+  if (!s.medkitAvailable) return;
+  const p = activeActor(s);
+  if (Math.abs(p.x - MEDKIT_X) > 46) return;
+  if (p.feetY > GROUND_Y + 4 || p.feetY < GROUND_Y - 92) return;
+  if (heroHp(s.jay) >= HERO_MAX_HP && heroHp(s.palito) >= HERO_MAX_HP) return;
+  s.medkitAvailable = false;
+  s.jay.hp = HERO_MAX_HP;
+  s.palito.hp = HERO_MAX_HP;
+  s.hp = HERO_MAX_HP;
+  s.ammoFloats.push({ x: MEDKIT_X, y: GROUND_Y - 64, t: 0,
+    label: 'HP CHEIO ✓', color: '#7dff9a' });
+  events.push('ammo');
+  say(s, p.kind === 'jay' ? 'Jay' : 'Palito',
+    'Kit de primeiros socorros! HP cheio pra continuar!', 2.6);
+}
+
 function updateAmmoDrops(s: Fase3State, events: Fase3Event[]): void {
   updateSniperAmmoBox(s, events);
+  updateMedkit(s, events);
   for (const e of s.enemies) {
     if (!e.ammoDrop || e.phase !== 'dead') continue;
     if (Math.abs(s.jay.x - (e.x + e.face * 58)) > 92) continue;
@@ -4404,7 +4478,7 @@ function updateGrenade(s: Fase3State, dt: number, events: Fase3Event[], hurt: bo
     const blast = Math.hypot(hero.x - g.tx, g.ty - hero.feetY);
     if (hurt && blast < 95) {
       hero.invulnT = 0; // explosão ignora a invencibilidade curta de tiro
-      damagePlayer(s, 26, events, hero);
+      damagePlayer(s, GRENADE_DAMAGE, events, hero);
       say(s, hero.kind === 'jay' ? 'Palito' : 'Jay', 'Eu falei pra sair daí!', 2);
     }
   }
@@ -4871,9 +4945,9 @@ export function jayAimTarget(
   return { x: e.x, y: cy, enemyId: e.id };
 }
 
-function hitEnemy(s: Fase3State, e: Enemy, events: Fase3Event[], from: Bullet['from'], kill = false, companion = false): void {
+function hitEnemy(s: Fase3State, e: Enemy, events: Fase3Event[], from: Bullet['from'], kill = false, companion = false, dmg = 1): void {
   if (e.phase === 'dead') return;
-  e.hp = kill ? 0 : e.hp - 1; // rifle do Palito mata na hora
+  e.hp = kill ? 0 : e.hp - dmg; // rifle do Palito/12 matam na hora; resto tira `dmg`
   e.flash = 150;
   events.push('hit');
   if (!companion && (from === 'jay' || from === 'palito')) s.hits += 1;
@@ -4978,6 +5052,22 @@ function updateBullets(s: Fase3State, dt: number, events: Fase3Event[]): void {
       let hitCover = false;
       for (const e of s.enemies) {
         if (e.phase === 'dead') continue;
+        // Metralhadora da Jay, balas 4–6 (Cris, 2026-12-23):
+        // ATRAVESSAM o corpo do primeiro inimigo que tomou o
+        // dano das 3 primeiras — a bala segue visível p/ o de
+        // trás na mesma linha. Cobertura continua bloqueando.
+        if (b.smgIndex !== undefined && b.smgIndex >= 3
+          && s.jaySmgBursts[b.smgBurstId ?? -1]?.first === e.id) {
+          if (!b.smgPierceFx) {
+            const r0 = enemyHitRect(e);
+            if (segRectT(b.x, b.y, nx, ny, r0.x, r0.y, r0.w, r0.h) !== null) {
+              b.smgPierceFx = true;
+              e.flash = Math.max(e.flash, 90);
+              dust(s, e.x, b.y, 3, '#c9a0a0');
+            }
+          }
+          continue;
+        }
         // Capanga na parte alta das casas (Cris, 2026-12-21/22):
         // tiro RETO horizontal da Jay do chão não acerta lá em
         // cima e o protegido atrás da caixa d'água é só do
@@ -5070,7 +5160,29 @@ function updateBullets(s: Fase3State, dt: number, events: Fase3Event[]): void {
       }
       let consumed = false;
       if (bestEnemy) {
-        hitEnemy(s, bestEnemy, events, b.from, !!b.kill, !!b.companion);
+        if (b.smgIndex !== undefined) {
+          // Dano dividido da metralhadora (Cris, 2026-12-23):
+          // balas 1–3 tiram 1 dano NO TOTAL do primeiro inimigo;
+          // balas 4–6 tiram 1 dano NO TOTAL do próximo atrás.
+          // Capanga aguenta 2: nenhum morre só com a rajada, salvo
+          // quem já estava com 1 de vida. Bala repetida no mesmo
+          // corpo só pisca — não soma dano.
+          const rec = s.jaySmgBursts[b.smgBurstId ?? -1]
+            ?? (s.jaySmgBursts[b.smgBurstId ?? -1] = { first: -1, second: -1 });
+          if (b.smgIndex < 3 && rec.first === -1) {
+            rec.first = bestEnemy.id;
+            hitEnemy(s, bestEnemy, events, b.from, false, false, 1);
+          } else if (b.smgIndex >= 3 && rec.second === -1
+            && bestEnemy.id !== rec.first) {
+            rec.second = bestEnemy.id;
+            hitEnemy(s, bestEnemy, events, b.from, false, false, 1);
+          } else {
+            bestEnemy.flash = Math.max(bestEnemy.flash, 90);
+            dust(s, nx, ny, 2, '#c9a0a0');
+          }
+        } else {
+          hitEnemy(s, bestEnemy, events, b.from, !!b.kill, !!b.companion);
+        }
         consumed = true;
       } else if (hitCover) {
         dust(s, nx, ny, 4, '#c9b896');
@@ -5151,20 +5263,12 @@ function resolveBullet(s: Fase3State, b: Bullet, events: Fase3Event[]): void {
       dust(s, b.tx, b.ty, 4, '#c9b896'); // bate na cobertura / no ponto
       return;
     }
-    // bala de rajada: invencibilidade curta de 0,05s (contra
-    // 0,55 do tiro único) p/ a sequência poder ferir mais de
-    // uma vez — o dano por bala é 4, o teto da rajada é 24
-    const applied = damagePlayer(s, b.damage ?? 10, events, hero, b.burst ? 0.05 : 0.55);
-    // Feedback do tiro do sniper (Cris, 2026-12-23: 'o sniper
-    // inimigo nao ta tirando dano de jay/palito'): o dano de 2
-    // que ele pediu JA caia no HP, mas era invisivel — o HUD de
-    // 5 segmentos so muda a cada 20 pontos (100->82 seguia com
-    // 5 segmentos cheios). '-2 HP' sobe de quem tomou e o painel
-    // ganhou o numero + segmento parcial (drawHud).
-    if (applied && b.sniperShot) {
-      s.ammoFloats.push({ x: hero.x, y: hero.feetY - 132, t: 0,
-        label: `-${b.damage ?? 10} HP`, color: '#ff7a66' });
-    }
+    // HP em blocos inteiros (Cris, 2026-12-23): tiro comum apaga
+    // 1 bloco, sniper apaga 2, rajada inimiga apaga 1 no total
+    // (invencibilidade padrão de 0,55s cobre o resto da rajada).
+    // O bloco apagando no HUD é o feedback — sem fração, sem
+    // número, sem '-2 HP'.
+    damagePlayer(s, b.damage ?? COMMON_BULLET_DAMAGE, events, hero, 0.55);
     return;
   }
   // impacto em cobertura/parede: faísca de poeira
@@ -7183,6 +7287,55 @@ export function drawFase3(ctx: CanvasRenderingContext2D, s: Fase3State, assets: 
     ctx.textAlign = 'left';
   }
 
+  // Kit de primeiros socorros do checkpoint da ponte (Cris,
+  // 2026-12-23): maleta clara com cruz vermelha no chão antes do
+  // deck, halo pulsante como os drops — lê de longe que cura.
+  if (s.medkitAvailable) {
+    const gx = MEDKIT_X - camX;
+    const gy = GROUND_Y;
+    if (gx > -90 && gx < CANVAS_W + 90) {
+      const pulse = 0.5 + 0.5 * Math.sin(s.time * 6 + 2.2);
+      ctx.fillStyle = `rgba(125,255,154,${(0.10 + pulse * 0.14).toFixed(2)})`;
+      ctx.beginPath(); ctx.ellipse(gx, gy + 3, 30 + pulse * 6, 7, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.save();
+      ctx.translate(gx, gy);
+      // sombra de contato
+      ctx.fillStyle = 'rgba(20,10,6,0.45)';
+      ctx.beginPath(); ctx.ellipse(0, 2, 26, 5, 0, 0, Math.PI * 2); ctx.fill();
+      // maleta: corpo claro gasto, tampa, alça e fechos
+      ctx.strokeStyle = 'rgba(60,44,34,0.9)';
+      ctx.lineWidth = 1.2;
+      ctx.fillStyle = '#e8e2d4';
+      ctx.beginPath(); ctx.rect(-23, -30, 46, 30); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#d8d0bc';
+      ctx.beginPath(); ctx.rect(-23, -30, 46, 8); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#c9bfa4'; // sujeira/ferrugem da rua
+      ctx.fillRect(-23, -6, 46, 6);
+      ctx.fillRect(-19, -18, 5, 4); ctx.fillRect(13, -13, 6, 3);
+      ctx.strokeStyle = '#6e5a44';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath(); // alça
+      ctx.moveTo(-10, -30); ctx.lineTo(-10, -37); ctx.lineTo(10, -37); ctx.lineTo(10, -30);
+      ctx.stroke();
+      ctx.fillStyle = '#8a7a5a'; // fechos
+      ctx.fillRect(-17, -24, 6, 6); ctx.fillRect(11, -24, 6, 6);
+      // cruz vermelha (a do kit da Fase 2)
+      ctx.fillStyle = '#c8102e';
+      ctx.fillRect(-4, -22, 8, 18);
+      ctx.fillRect(-10, -17, 20, 8);
+      ctx.fillStyle = 'rgba(255,255,255,0.25)';
+      ctx.fillRect(-4, -22, 3, 18);
+      ctx.restore();
+      const r = 6 + pulse * 4;
+      ctx.strokeStyle = `rgba(125,255,154,${(0.5 + pulse * 0.5).toFixed(2)})`;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(gx, gy - 52 - r); ctx.lineTo(gx, gy - 52 + r);
+      ctx.moveTo(gx - r, gy - 52); ctx.lineTo(gx + r, gy - 52);
+      ctx.stroke();
+    }
+  }
+
   // Caixa de munição do sniper morto (Cris, 2026-12-22): caixa
   // piscando onde ele caiu, com mensagem que é munição p/ o
   // Palito (3 cartuchos de 5) — ele passando por cima pega.
@@ -7606,7 +7759,7 @@ function drawHUD3(ctx: CanvasRenderingContext2D, s: Fase3State): void {
   ctx.moveTo(PX + 8, PY + 1.5); ctx.lineTo(PX + PW - 8, PY + 1.5);
   ctx.strokeStyle = 'rgba(255,255,255,0.10)'; ctx.stroke();
 
-  const segments = (y: number, total: number, filled: number, top: string, bottom: string, border: string, partial = 0) => {
+  const segments = (y: number, total: number, filled: number, top: string, bottom: string, border: string) => {
     const segW = Math.min(30, (PW - 92) / total - 4);
     for (let i = 0; i < total; i++) {
       const x = PX + 74 + i * (segW + 4);
@@ -7618,17 +7771,6 @@ function drawHUD3(ctx: CanvasRenderingContext2D, s: Fase3State): void {
         ctx.strokeStyle = border; ctx.stroke();
         ctx.beginPath(); ctx.roundRect(x + 1.5, y + 1.5, Math.max(2, segW - 3), 5, 2);
         ctx.fillStyle = 'rgba(255,255,255,0.22)'; ctx.fill();
-      } else if (i === filled && partial > 0) {
-        // segmento parcial (HP): a fracao restante do segmento
-        // encolhe a cada ponto de dano — dano de 2 aparece na hora
-        ctx.fillStyle = 'rgba(255,255,255,0.05)'; ctx.fill();
-        ctx.strokeStyle = 'rgba(255,255,255,0.10)'; ctx.stroke();
-        const pw = Math.max(2, segW * partial);
-        ctx.beginPath(); ctx.roundRect(x, y, pw, 13, 3);
-        const g = ctx.createLinearGradient(0, y, 0, y + 13);
-        g.addColorStop(0, top); g.addColorStop(1, bottom);
-        ctx.fillStyle = g; ctx.fill();
-        ctx.strokeStyle = border; ctx.stroke();
       } else {
         ctx.fillStyle = 'rgba(255,255,255,0.05)'; ctx.fill();
         ctx.strokeStyle = 'rgba(255,255,255,0.10)'; ctx.stroke();
@@ -7638,18 +7780,13 @@ function drawHUD3(ctx: CanvasRenderingContext2D, s: Fase3State): void {
   ctx.font = 'bold 9px monospace';
   ctx.fillStyle = 'rgba(216,208,200,0.75)';
   ctx.fillText('HP', PX + 14, PY + 19);
-  // HP do ativo (5 segmentos, como antes): alternar troca os pontos.
-  // Segmento parcial + numero ao lado (Cris, 2026-12-23): com o
-  // dano de 2 do sniper, ceil(hp/20) escondia 9 tiros seguidos
-  // (100->82 com os 5 segmentos cheios) e parecia que ele nao
-  // tirava dano. Agora cada ponto encolhe o segmento e o numero
-  // mostra o HP exato do ativo.
-  const activeHp = Math.max(0, (s.activeHero === 'jay' ? s.jay.hp : s.palito.hp) ?? 100);
-  segments(PY + 9, 5, Math.floor(activeHp / 20),
-    '#ff6a55', '#a80f1d', 'rgba(255,130,115,0.55)', (activeHp % 20) / 20);
-  ctx.font = 'bold 11px monospace';
-  ctx.fillStyle = activeHp <= 30 ? '#ff8a76' : 'rgba(240,230,210,0.92)';
-  ctx.fillText(`${Math.round(activeHp)}/100`, PX + 258, PY + 20);
+  // HP do ativo em BLOCOS INTEIROS (Cris, 2026-12-23): cada
+  // bloco é um dano, como nas outras fases — sem fração e sem
+  // número. Tiro comum apaga 1, sniper apaga 2.
+  const activeHp = Math.max(0, Math.min(HERO_MAX_HP,
+    (s.activeHero === 'jay' ? s.jay.hp : s.palito.hp) ?? HERO_MAX_HP));
+  segments(PY + 9, HERO_MAX_HP, activeHp,
+    '#ff6a55', '#a80f1d', 'rgba(255,130,115,0.55)');
   ctx.fillStyle = 'rgba(216,208,200,0.75)';
   ctx.fillText('MUNIÇÃO', PX + 14, PY + 39);
   // pente de verdade: 12 segmentos da Jay, 5 do Palito sniper;
