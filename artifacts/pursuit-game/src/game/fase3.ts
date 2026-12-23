@@ -624,7 +624,7 @@ export interface Fase3State {
   aimManual: boolean;    // mira manual assumida pelo jogador
   aimWalkT: number;      // andando sem mexer na mira: realinha p/ frente
   advanceDir: 1 | -1;    // sentido do avanço (retaguarda = oposto)
-  ammoFloats: { x: number; y: number; t: number; label?: string }[]; // '+12 balas' subindo na coleta
+  ammoFloats: { x: number; y: number; t: number; label?: string; color?: string }[]; // '+12 balas' subindo na coleta; '-2 HP' do sniper
   ammoHintShown: boolean; // balão da primeira munição caída já dado
   // Faca arremessável da Jay (Cris, 2026-12-22): UMA só, alcance
   // médio (~460px, não vai ao fim da tela), mata na hora quem
@@ -5154,7 +5154,17 @@ function resolveBullet(s: Fase3State, b: Bullet, events: Fase3Event[]): void {
     // bala de rajada: invencibilidade curta de 0,05s (contra
     // 0,55 do tiro único) p/ a sequência poder ferir mais de
     // uma vez — o dano por bala é 4, o teto da rajada é 24
-    damagePlayer(s, b.damage ?? 10, events, hero, b.burst ? 0.05 : 0.55);
+    const applied = damagePlayer(s, b.damage ?? 10, events, hero, b.burst ? 0.05 : 0.55);
+    // Feedback do tiro do sniper (Cris, 2026-12-23: 'o sniper
+    // inimigo nao ta tirando dano de jay/palito'): o dano de 2
+    // que ele pediu JA caia no HP, mas era invisivel — o HUD de
+    // 5 segmentos so muda a cada 20 pontos (100->82 seguia com
+    // 5 segmentos cheios). '-2 HP' sobe de quem tomou e o painel
+    // ganhou o numero + segmento parcial (drawHud).
+    if (applied && b.sniperShot) {
+      s.ammoFloats.push({ x: hero.x, y: hero.feetY - 132, t: 0,
+        label: `-${b.damage ?? 10} HP`, color: '#ff7a66' });
+    }
     return;
   }
   // impacto em cobertura/parede: faísca de poeira
@@ -5872,13 +5882,33 @@ function drawActor(
       drawFrame(ctx, assets.jayRun, runFrame * 106, 106, 158, x, feet, 160, a.face, 0, a.flash);
       return;
     }
+    // Parada/abaixada COM A ARMA EM PUNHO (Cris, 2026-12-23: 'a
+    // posicao parada de jay precisa esta com a sua arma em
+    // punho'): a folha antiga jay_idle/jay_crouch nao tinha arma
+    // nenhuma. Em pe usa o quadro 0 da folha de tiro aprovada —
+    // ela parada com a pistola na mao ao lado da coxa, corpo
+    // 118px como na mira/12/metralhadora paradas (a antiga
+    // encolhia p/ 108px ao parar); abaixada usa a folha do tiro
+    // agachado aprovada (corpo 84px, mesmo tamanho da antiga,
+    // pistola em punho mirando baixo). Vale ativa e automatica
+    // na retaguarda, nos dois lados (espelho do drawJaySheet).
+    // Sem os assets, cai na folha antiga (fallback nao quebra).
+    if (a.pose === 'crouch' && imgOk(assets.jayCrouchShoot)) {
+      drawJaySheet(assets.jayCrouchShoot, 0, 380); return;
+    }
+    if (a.pose !== 'crouch' && imgOk(assets.jayShoot)) {
+      // quadro 0 sem clarão: parada nao esta atirando
+      ctx.save();
+      if (a.face < 0) { ctx.translate(x, 0); ctx.scale(-1, 1); ctx.translate(-x, 0); }
+      ctx.imageSmoothingEnabled = false;
+      if (a.flash > 0) ctx.filter = 'brightness(2.1) saturate(0.35)';
+      ctx.drawImage(assets.jayShoot, 0, 0, 190, 158, x - 95, feet - 158, 190, 158);
+      ctx.restore();
+      ctx.imageSmoothingEnabled = true;
+      return;
+    }
     const img = a.pose === 'crouch' ? assets.jayCrouch : assets.jayIdle;
     if (!imgOk(img)) { drawSilhouette(ctx, a, camX); return; }
-    // Mesma folha antiga do Prata (bbox alfa y9–119): sink 0 afundava
-    // os pés 11px abaixo do chão (topo parada feet-96 contra feet-118
-    // da folha de tiro; agachada feet-73 contra feet-84 do tiro
-    // agachado). Sink -11: pés ~feet+0, parada feet-107, agachada
-    // feet-84 — casando com as folhas novas.
     drawFrame(ctx, img, 0, 108, 135, x, feet, 131, a.face, -11, a.flash);
     return;
   }
@@ -7374,7 +7404,7 @@ export function drawFase3(ctx: CanvasRenderingContext2D, s: Fase3State, assets: 
     const fy = fl.y - fl.t * 38;
     const label = fl.label ?? `+${JAY_AMMO_DROP} balas`;
     ctx.strokeText(label, fl.x - camX, fy);
-    ctx.fillStyle = '#ffe9a8';
+    ctx.fillStyle = fl.color ?? '#ffe9a8';
     ctx.fillText(label, fl.x - camX, fy);
   }
   ctx.globalAlpha = 1;
@@ -7576,7 +7606,7 @@ function drawHUD3(ctx: CanvasRenderingContext2D, s: Fase3State): void {
   ctx.moveTo(PX + 8, PY + 1.5); ctx.lineTo(PX + PW - 8, PY + 1.5);
   ctx.strokeStyle = 'rgba(255,255,255,0.10)'; ctx.stroke();
 
-  const segments = (y: number, total: number, filled: number, top: string, bottom: string, border: string) => {
+  const segments = (y: number, total: number, filled: number, top: string, bottom: string, border: string, partial = 0) => {
     const segW = Math.min(30, (PW - 92) / total - 4);
     for (let i = 0; i < total; i++) {
       const x = PX + 74 + i * (segW + 4);
@@ -7588,6 +7618,17 @@ function drawHUD3(ctx: CanvasRenderingContext2D, s: Fase3State): void {
         ctx.strokeStyle = border; ctx.stroke();
         ctx.beginPath(); ctx.roundRect(x + 1.5, y + 1.5, Math.max(2, segW - 3), 5, 2);
         ctx.fillStyle = 'rgba(255,255,255,0.22)'; ctx.fill();
+      } else if (i === filled && partial > 0) {
+        // segmento parcial (HP): a fracao restante do segmento
+        // encolhe a cada ponto de dano — dano de 2 aparece na hora
+        ctx.fillStyle = 'rgba(255,255,255,0.05)'; ctx.fill();
+        ctx.strokeStyle = 'rgba(255,255,255,0.10)'; ctx.stroke();
+        const pw = Math.max(2, segW * partial);
+        ctx.beginPath(); ctx.roundRect(x, y, pw, 13, 3);
+        const g = ctx.createLinearGradient(0, y, 0, y + 13);
+        g.addColorStop(0, top); g.addColorStop(1, bottom);
+        ctx.fillStyle = g; ctx.fill();
+        ctx.strokeStyle = border; ctx.stroke();
       } else {
         ctx.fillStyle = 'rgba(255,255,255,0.05)'; ctx.fill();
         ctx.strokeStyle = 'rgba(255,255,255,0.10)'; ctx.stroke();
@@ -7597,10 +7638,18 @@ function drawHUD3(ctx: CanvasRenderingContext2D, s: Fase3State): void {
   ctx.font = 'bold 9px monospace';
   ctx.fillStyle = 'rgba(216,208,200,0.75)';
   ctx.fillText('HP', PX + 14, PY + 19);
-  // HP do ativo (5 segmentos, como antes): alternar troca os pontos
-  const activeHp = (s.activeHero === 'jay' ? s.jay.hp : s.palito.hp) ?? 100;
-  segments(PY + 9, 5, Math.ceil(Math.max(0, activeHp) / 20),
-    '#ff6a55', '#a80f1d', 'rgba(255,130,115,0.55)');
+  // HP do ativo (5 segmentos, como antes): alternar troca os pontos.
+  // Segmento parcial + numero ao lado (Cris, 2026-12-23): com o
+  // dano de 2 do sniper, ceil(hp/20) escondia 9 tiros seguidos
+  // (100->82 com os 5 segmentos cheios) e parecia que ele nao
+  // tirava dano. Agora cada ponto encolhe o segmento e o numero
+  // mostra o HP exato do ativo.
+  const activeHp = Math.max(0, (s.activeHero === 'jay' ? s.jay.hp : s.palito.hp) ?? 100);
+  segments(PY + 9, 5, Math.floor(activeHp / 20),
+    '#ff6a55', '#a80f1d', 'rgba(255,130,115,0.55)', (activeHp % 20) / 20);
+  ctx.font = 'bold 11px monospace';
+  ctx.fillStyle = activeHp <= 30 ? '#ff8a76' : 'rgba(240,230,210,0.92)';
+  ctx.fillText(`${Math.round(activeHp)}/100`, PX + 258, PY + 20);
   ctx.fillStyle = 'rgba(216,208,200,0.75)';
   ctx.fillText('MUNIÇÃO', PX + 14, PY + 39);
   // pente de verdade: 12 segmentos da Jay, 5 do Palito sniper;
