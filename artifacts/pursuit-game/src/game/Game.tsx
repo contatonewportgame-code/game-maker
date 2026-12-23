@@ -80,9 +80,7 @@ import capangamAimDownUrl from '/capangam_aim_down.webp';
 import capangamJumpDownSheetUrl from '/capangam_jump_down_sheet.webp';
 import torreEstruturaUrl from '/torre_estrutura.webp';
 import torreCaixaUrl from '/torre_caixa.webp';
-import caixoteFase3Url from '/caixote_fase3.webp';
-import caixoteFase3RachadoUrl from '/caixote_fase3_rachado.webp';
-import carcacaFase3Url from '/carcaca_fase3.webp';
+import carroAbandonadoFase1Url from '@assets/carro_abandonado_pixelart_1776652992846.webp';
 import capangamDownUrl from '/capangam_down.webp';
 import capangapDownUrl from '/capangap_down.webp';
 import denteIdleUrl from '/dente_idle.webp';
@@ -1485,9 +1483,7 @@ export default function Game() {
   const capangamJumpDownSheetImgRef = useRef<HTMLImageElement | null>(null);
   const torreEstruturaImgRef = useRef<HTMLImageElement | null>(null);
   const torreCaixaImgRef = useRef<HTMLImageElement | null>(null);
-  const caixoteFase3ImgRef = useRef<HTMLImageElement | null>(null);
-  const caixoteFase3RachadoImgRef = useRef<HTMLImageElement | null>(null);
-  const carcacaFase3ImgRef = useRef<HTMLImageElement | null>(null);
+  const carroAbandonadoFase1ImgRef = useRef<HTMLImageElement | null>(null);
   const capangamDownImgRef = useRef<HTMLImageElement | null>(null);
   const capangapDownImgRef = useRef<HTMLImageElement | null>(null);
   const denteIdleImgRef = useRef<HTMLImageElement | null>(null);
@@ -3530,9 +3526,7 @@ export default function Game() {
     loadImageWithRetry(capangamJumpDownSheetUrl, (img) => { capangamJumpDownSheetImgRef.current = img; });
     loadImageWithRetry(torreEstruturaUrl, (img) => { torreEstruturaImgRef.current = img; });
     loadImageWithRetry(torreCaixaUrl, (img) => { torreCaixaImgRef.current = img; });
-    loadImageWithRetry(caixoteFase3Url, (img) => { caixoteFase3ImgRef.current = img; });
-    loadImageWithRetry(caixoteFase3RachadoUrl, (img) => { caixoteFase3RachadoImgRef.current = img; });
-    loadImageWithRetry(carcacaFase3Url, (img) => { carcacaFase3ImgRef.current = img; });
+    loadImageWithRetry(carroAbandonadoFase1Url, (img) => { carroAbandonadoFase1ImgRef.current = img; });
     loadImageWithRetry(capangamDownUrl, (img) => { capangamDownImgRef.current = img; });
     loadImageWithRetry(capangapDownUrl, (img) => { capangapDownImgRef.current = img; });
     loadImageWithRetry(denteIdleUrl, (img) => { denteIdleImgRef.current = img; });
@@ -8511,9 +8505,7 @@ export default function Game() {
           coverMuretaLarga: coverMuretaLargaImgRef.current,
           coverBloco: coverBlocoImgRef.current,
           coverCaixa: coverCaixaImgRef.current,
-          coverCaixote: caixoteFase3ImgRef.current,
-          coverCaixoteRachado: caixoteFase3RachadoImgRef.current,
-          carcaca: carcacaFase3ImgRef.current,
+          carroFase1: carroAbandonadoFase1ImgRef.current,
         });
       } else if (gs.gamePhase === 'training') {
         // ── Render da Sala de Treino ────────────────────────────────────────
