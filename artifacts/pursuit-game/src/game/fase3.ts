@@ -4688,15 +4688,45 @@ function faceExposedBehindSingleCrate(
 // carro bate NELE primeiro — racha/quebra/desmonta/faísca — e só
 // depois de aberto o caminho atinge quem está atrás. Simetria
 // total com o tiro do jogador (que já colidia na cobertura).
+// Pneu só desmonta com alguém escondido atrás (Cris, 2026-12-23:
+// 'o tiro dos inimigos nos pneus so devem desfaze-los se jay ou
+// palito estiver escondido atrás. se eles nao tiverem, o tiro
+// passa pela frente'): a pilha é esconderijo — ela só é atingida
+// quando está protegendo Jay/Palito (ou o Prata/automático, que
+// são os mesmos atores) alinhado atrás dela em relação ao
+// atirador, abaixado protegido ou em pé com a parte de baixo
+// coberta. Pilha vazia no caminho de um tiro p/ outro alvo: o
+// tiro passa pela frente, sem acertar nem desmontar.
+function tireGuardsSomeone(
+  s: Fase3State, stack: Fase3TireStack, fromX: number,
+): boolean {
+  if (!stack.alive) return false;
+  if (fromX >= stack.x - 10 && fromX <= stack.x + TIRE_W + 10) return false;
+  return [s.jay, s.palito, s.prata].some((a) => {
+    if (a.pose === 'dead' || a.pose === 'jump' || a.pose === 'jumpShoot'
+      || a.pose === 'jumpUp' || a.pose === 'jumpDown') return false;
+    if (Math.abs(a.feetY - GROUND_Y) > 3) return false;
+    if (a.x < stack.x - 46 || a.x > stack.x + TIRE_W + 46) return false;
+    return fromX < stack.x ? a.x >= stack.x - 10 : a.x <= stack.x + TIRE_W + 10;
+  });
+}
 function scrapShield(
   s: Fase3State, from: { x: number; y: number },
   aim: { x: number; y: number }, target: Actor,
 ): { sol: ScrapSolid; x: number; y: number } | null {
   let best: { sol: ScrapSolid; x: number; y: number; t: number } | null = null;
   for (const sol of scrapSolids(s)) {
+    // pneu vazio não é escudo: só desmonta protegendo alguém
+    if (sol.kind === 'pneu') {
+      const stack = s.tires.find((o) => o.id === sol.tireId);
+      if (!stack || !tireGuardsSomeone(s, stack, from.x)) continue;
+    }
     const cx = (sol.x0 + sol.x1) / 2;
     if ((cx - from.x) * (target.x - from.x) <= 0) continue; // atrás do atirador
-    if (Math.abs(cx - from.x) >= Math.abs(target.x - from.x)) continue;
+    // centro do sólido pode coincidir com o alvo alinhado atrás
+    // dele (em pé atrás dos pneus): quem decide é o cruzamento
+    // do segmento com o retângulo, não a distância do centro
+    if (Math.abs(cx - from.x) > Math.abs(target.x - from.x) + (sol.x1 - sol.x0) / 2) continue;
     const t = segRectT(from.x, from.y, aim.x, aim.y,
       sol.x0, sol.top, sol.x1 - sol.x0, sol.bottom - sol.top);
     if (t === null || t <= 0.02) continue;
@@ -4792,9 +4822,14 @@ function enemyShootOnce(
       { wasLow: true, ...(burst ? { burst: true, damage: SMG_BULLET_DAMAGE } : {}) });
   } else {
     // bate na cobertura do nível do alvo / parede perto dele
-    const sameLevel = activeCovers(s).filter((c) =>
+    const usableCovers = activeCovers(s).filter((c) => {
+      if (c.kind !== 'pneuFerro') return true;
+      const stack = s.tires.find((o) => o.id === c.tireId);
+      return !!stack && tireGuardsSomeone(s, stack, e.x);
+    });
+    const sameLevel = usableCovers.filter((c) =>
       Math.abs((c.y ?? GROUND_Y) - target.feetY) < 3);
-    const cover = (sameLevel.length ? sameLevel : activeCovers(s)).reduce((best, c) =>
+    const cover = (sameLevel.length ? sameLevel : usableCovers).reduce((best, c) =>
       Math.abs(c.x + c.w / 2 - target.x) < Math.abs(best.x + best.w / 2 - target.x) ? c : best);
     fireBullet(s, 'enemy', m.x, m.y, cover.x + cover.w / 2, (cover.y ?? GROUND_Y) - cover.h + 8,
       -1, false, {
@@ -5583,7 +5618,9 @@ function updateGrenade(s: Fase3State, dt: number, events: Fase3Event[], hurt: bo
       }
     }
     for (const t of s.tires) {
-      if (t.alive && Math.abs(t.x + TIRE_W / 2 - g.tx) < 130) {
+      // granada idem: pneu só desmonta com alguém escondido atrás
+      if (t.alive && Math.abs(t.x + TIRE_W / 2 - g.tx) < 130
+        && tireGuardsSomeone(s, t, g.sx)) {
         breakTireStack(s, t, g.tx - g.sx, events);
       }
     }
