@@ -1524,6 +1524,50 @@ export function jayShotgunFrame(shotgunT: number, crouch: boolean): number {
   return e < 0.12 ? 1 : e < 0.30 ? 2 : e < 0.55 ? 3 : e < 0.72 ? 4 : 5;
 }
 
+// Folhas de movimentos com a 12 (Cris, 2026-12-22, aprovadas no
+// chat): correr 6 quadros, mira cima/diagonal 4, pulo 5,
+// rolamento 4, escada 4 (12 nas costas, escada do sprite removida
+// na integração — quem desenha a escada é o código, atrás dela).
+// Antes ela deslizava correndo com a folha parada, mirava p/ cima
+// com a arma horizontal e pulo/rolamento/escada caíam nas poses de
+// pistola sem a 12. Quadro da corrida pelo mesmo anim casado com
+// o chão (32,5px/quadro a 195px/s, sem deslizar); rolamento pelo
+// progresso do giro de 450ms; escada pela altura (climbFrame).
+export type JayShotgunSheet = 'stand' | 'crouch' | 'run' | 'aimUp' | 'jump' | 'roll' | 'climb';
+export function jayShotgunDraw(
+  pose: Pose, shotgunT: number, anim: number, vy: number, rollT: number, feetY: number,
+): { sheet: JayShotgunSheet; frame: number } | null {
+  const recoil = shotgunT > 0 && (JAY_SHOTGUN_COOLDOWN - shotgunT) < 0.15;
+  switch (pose) {
+    case 'stand': case 'aim':
+      return { sheet: 'stand', frame: jayShotgunFrame(shotgunT, false) };
+    case 'crouch': case 'aimCrouch': case 'crouchShoot':
+      return { sheet: 'crouch', frame: jayShotgunFrame(shotgunT, true) };
+    case 'run': case 'runShoot':
+      return { sheet: 'run', frame: Math.floor(anim * 0.75) % 6 };
+    case 'aimUp':
+      return { sheet: 'aimUp', frame: recoil ? 1 : 0 };
+    case 'aimDiag':
+      return { sheet: 'aimUp', frame: recoil ? 3 : 2 };
+    case 'jump':
+      return { sheet: 'jump', frame: vy < 0 ? 0 : 1 };
+    case 'jumpShoot':
+      return { sheet: 'jump', frame: 2 };
+    case 'jumpUp':
+      return { sheet: 'jump', frame: 3 };
+    case 'jumpDown':
+      return { sheet: 'jump', frame: 4 };
+    case 'roll': {
+      const prog = 1 - Math.max(0, Math.min(1, rollT / JAY_ROLL_TIME));
+      return { sheet: 'roll', frame: Math.min(3, Math.floor(prog * 4)) };
+    }
+    case 'climb':
+      return { sheet: 'climb', frame: climbFrame(feetY) };
+    default:
+      return null; // dead/throwKnife: pose da ação manda
+  }
+}
+
 // Folhas de recarga da Jay (Cris, 2026-12-22, visual aprovado no
 // chat): 7 quadros de 190×158 (em pé e abaixada) distribuídos nos
 // 0,9s da recarga (~128ms/quadro), terminando na pose de mira.
@@ -4145,6 +4189,11 @@ export interface Fase3DrawAssets {
   jayReloadCrouch?: HTMLImageElement | null; // recarga abaixada (idem)
   jayShotgun?: HTMLImageElement | null; // 12 em pé (6 quadros 190×158, aprovada 2026-12-22)
   jayShotgunCrouch?: HTMLImageElement | null; // 12 abaixada (4 quadros 190×158, aprovada)
+  jayShotgunRun?: HTMLImageElement | null; // 12 correndo (6 quadros 190×158, aprovada 2026-12-22)
+  jayShotgunAimUp?: HTMLImageElement | null; // 12 mira cima/diagonal (4 quadros, aprovada)
+  jayShotgunJump?: HTMLImageElement | null; // 12 no pulo (5 quadros, aprovada)
+  jayShotgunRoll?: HTMLImageElement | null; // 12 rolando (4 quadros, aprovada)
+  jayShotgunClimb?: HTMLImageElement | null; // 12 nas costas na escada (4 quadros, aprovada)
   jayClimbLadder?: HTMLImageElement | null; // escada da Jay (4 quadros 190×158, aprovada 2026-12-22)
   palitoClimbLadder?: HTMLImageElement | null; // escada do Palito (idem)
   palitoIdle?: HTMLImageElement | null;
@@ -4438,14 +4487,23 @@ function drawActor(
     // tiro/recarga (sem encolher nem crescer ao entrar/sair).
     // Quadro pela altura (climbFrame): um por degrau de 24px,
     // parado congela, descer inverte o ciclo.
-    const ladderImg = a.kind === 'jay' ? assets.jayClimbLadder
+    // Com a 12, ela sobe com a arma nas costas (folha aprovada
+    // 2026-12-22, escada do sprite removida — a do código desenha
+    // atrás). Deslocamento -10: a mão dela agarra o montante
+    // direito da escada do código (x+15), corpo à esquerda dela.
+    const shotgunClimb = a.kind === 'jay'
+      && ((a.shotgun ?? 0) > 0 || (a.shotgunT ?? 0) > 0)
+      && imgOk(assets.jayShotgunClimb);
+    const ladderImg = shotgunClimb ? assets.jayShotgunClimb
+      : a.kind === 'jay' ? assets.jayClimbLadder
       : a.kind === 'palito' ? assets.palitoClimbLadder : null;
     if (imgOk(ladderImg)) {
       ctx.save();
       if (a.face < 0) { ctx.translate(x, 0); ctx.scale(-1, 1); ctx.translate(-x, 0); }
       ctx.imageSmoothingEnabled = false;
       if (a.flash > 0) ctx.filter = 'brightness(2.1) saturate(0.35)';
-      ctx.drawImage(ladderImg, climbFrame(feet) * 190, 0, 190, 158, x - 95, feet - 158, 190, 158);
+      ctx.drawImage(ladderImg, climbFrame(feet) * 190, 0, 190, 158,
+        x - 95 - (shotgunClimb ? 10 : 0), feet - 158, 190, 158);
       ctx.restore();
       ctx.imageSmoothingEnabled = true;
       return;
@@ -4613,19 +4671,25 @@ function drawActor(
       ctx.imageSmoothingEnabled = true;
       return;
     }
-    // Com a 12 na mão (folhas aprovadas 2026-12-22): em
-    // pé/correndo/mirando a folha de 6 quadros, abaixada a de 4,
-    // quadro pelo ciclo tiro+pump; o último tiro ainda mostra o
-    // pump antes de voltar p/ a pistola. No ar/rolando/escada/
-    // faca a pose da ação manda, como na recarga. Sem asset, cai
-    // nas poses de sempre.
-    const shotgunCrouch = a.pose === 'crouch' || a.pose === 'aimCrouch' || a.pose === 'crouchShoot';
-    const shotgunGround = shotgunCrouch || a.pose === 'stand' || a.pose === 'run'
-      || a.pose === 'aim' || a.pose === 'runShoot' || a.pose === 'aimUp' || a.pose === 'aimDiag';
-    if (((a.shotgun ?? 0) > 0 || (a.shotgunT ?? 0) > 0) && shotgunGround) {
-      const img = shotgunCrouch ? assets.jayShotgunCrouch : assets.jayShotgun;
+    // Com a 12 na mão (folhas aprovadas 2026-12-22): parada/
+    // abaixada pelo ciclo tiro+pump; correndo, mira cima/diagonal,
+    // pulo e rolamento nas folhas de movimento aprovadas (antes
+    // deslizava correndo, arma horizontal mirando p/ cima e poses
+    // de pistola no ar/rolando). Escada é no ramo climb acima.
+    // O último tiro ainda mostra o pump antes de voltar p/ a
+    // pistola. Sem asset, cai nas poses de sempre.
+    const shotgunDraw = ((a.shotgun ?? 0) > 0 || (a.shotgunT ?? 0) > 0)
+      ? jayShotgunDraw(a.pose, a.shotgunT ?? 0, a.anim, a.vy ?? 0, a.rollT ?? 0, feet)
+      : null;
+    if (shotgunDraw && shotgunDraw.sheet !== 'climb') {
+      const img = shotgunDraw.sheet === 'crouch' ? assets.jayShotgunCrouch
+        : shotgunDraw.sheet === 'run' ? assets.jayShotgunRun
+        : shotgunDraw.sheet === 'aimUp' ? assets.jayShotgunAimUp
+        : shotgunDraw.sheet === 'jump' ? assets.jayShotgunJump
+        : shotgunDraw.sheet === 'roll' ? assets.jayShotgunRoll
+        : assets.jayShotgun;
       if (imgOk(img)) {
-        const frame = jayShotgunFrame(a.shotgunT ?? 0, shotgunCrouch);
+        const frame = shotgunDraw.frame;
         ctx.save();
         if (a.face < 0) { ctx.translate(x, 0); ctx.scale(-1, 1); ctx.translate(-x, 0); }
         ctx.imageSmoothingEnabled = false;

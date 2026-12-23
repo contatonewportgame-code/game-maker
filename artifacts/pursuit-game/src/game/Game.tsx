@@ -75,6 +75,11 @@ import jayReloadSheetUrl from '/jay_reload_sheet.webp';
 import jayReloadCrouchSheetUrl from '/jay_reload_crouch_sheet.webp';
 import jayShotgunSheetUrl from '/jay_shotgun_sheet.webp';
 import jayShotgunCrouchSheetUrl from '/jay_shotgun_crouch_sheet.webp';
+import jayShotgunRunSheetUrl from '/jay_shotgun_run_sheet.webp';
+import jayShotgunAimUpSheetUrl from '/jay_shotgun_aimup_sheet.webp';
+import jayShotgunJumpSheetUrl from '/jay_shotgun_jump_sheet.webp';
+import jayShotgunRollSheetUrl from '/jay_shotgun_roll_sheet.webp';
+import jayShotgunClimbSheetUrl from '/jay_shotgun_climb_sheet.webp';
 import palitoReloadSheetUrl from '/palito_reload_sheet.webp';
 import palitoReloadProneSheetUrl from '/palito_reload_prone_sheet.webp';
 import sniperInimigoSheetUrl from '/sniper_inimigo_sheet_v2.webp';
@@ -1442,6 +1447,11 @@ export default function Game() {
   const jayReloadCrouchSheetImgRef = useRef<HTMLImageElement | null>(null);
   const jayShotgunSheetImgRef = useRef<HTMLImageElement | null>(null);
   const jayShotgunCrouchSheetImgRef = useRef<HTMLImageElement | null>(null);
+  const jayShotgunRunSheetImgRef = useRef<HTMLImageElement | null>(null);
+  const jayShotgunAimUpSheetImgRef = useRef<HTMLImageElement | null>(null);
+  const jayShotgunJumpSheetImgRef = useRef<HTMLImageElement | null>(null);
+  const jayShotgunRollSheetImgRef = useRef<HTMLImageElement | null>(null);
+  const jayShotgunClimbSheetImgRef = useRef<HTMLImageElement | null>(null);
   const palitoReloadSheetImgRef = useRef<HTMLImageElement | null>(null);
   const palitoReloadProneSheetImgRef = useRef<HTMLImageElement | null>(null);
   const sniperInimigoSheetImgRef = useRef<HTMLImageElement | null>(null);
@@ -3440,6 +3450,11 @@ export default function Game() {
     loadImageWithRetry(jayReloadCrouchSheetUrl, (img) => { jayReloadCrouchSheetImgRef.current = img; });
     loadImageWithRetry(jayShotgunSheetUrl, (img) => { jayShotgunSheetImgRef.current = img; });
     loadImageWithRetry(jayShotgunCrouchSheetUrl, (img) => { jayShotgunCrouchSheetImgRef.current = img; });
+    loadImageWithRetry(jayShotgunRunSheetUrl, (img) => { jayShotgunRunSheetImgRef.current = img; });
+    loadImageWithRetry(jayShotgunAimUpSheetUrl, (img) => { jayShotgunAimUpSheetImgRef.current = img; });
+    loadImageWithRetry(jayShotgunJumpSheetUrl, (img) => { jayShotgunJumpSheetImgRef.current = img; });
+    loadImageWithRetry(jayShotgunRollSheetUrl, (img) => { jayShotgunRollSheetImgRef.current = img; });
+    loadImageWithRetry(jayShotgunClimbSheetUrl, (img) => { jayShotgunClimbSheetImgRef.current = img; });
     loadImageWithRetry(palitoReloadSheetUrl, (img) => { palitoReloadSheetImgRef.current = img; });
     loadImageWithRetry(palitoReloadProneSheetUrl, (img) => { palitoReloadProneSheetImgRef.current = img; });
     loadImageWithRetry(sniperInimigoSheetUrl, (img) => { sniperInimigoSheetImgRef.current = img; });
@@ -8307,6 +8322,11 @@ export default function Game() {
           jayReloadCrouch: jayReloadCrouchSheetImgRef.current,
           jayShotgun: jayShotgunSheetImgRef.current,
           jayShotgunCrouch: jayShotgunCrouchSheetImgRef.current,
+          jayShotgunRun: jayShotgunRunSheetImgRef.current,
+          jayShotgunAimUp: jayShotgunAimUpSheetImgRef.current,
+          jayShotgunJump: jayShotgunJumpSheetImgRef.current,
+          jayShotgunRoll: jayShotgunRollSheetImgRef.current,
+          jayShotgunClimb: jayShotgunClimbSheetImgRef.current,
           palitoReload: palitoReloadSheetImgRef.current,
           palitoReloadProne: palitoReloadProneSheetImgRef.current,
           sniperInimigo: sniperInimigoSheetImgRef.current,
