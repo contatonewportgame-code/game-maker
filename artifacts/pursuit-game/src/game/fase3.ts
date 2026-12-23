@@ -5701,7 +5701,7 @@ export interface Fase3DrawAssets {
   capanga1JumpDown?: HTMLImageElement | null; // pulo lateral na laje atirando p/ baixo (4 quadros 300x316)
   capanga1Jump?: HTMLImageElement | null; // pulo do capanga da ponte (4 quadros 300×316, folha nova)
   capanga1Throw?: HTMLImageElement | null; // arremesso de granada (3 quadros 300×316, folha nova)
-  capanga1Knife?: HTMLImageElement | null; // facada corpo a corpo (3 quadros 300×316, derivada do arremesso)
+  capanga1Knife?: HTMLImageElement | null; // facada corpo a corpo v2 (3 quadros 300×316, dois braços)
   capangapIdle?: HTMLImageElement | null;
   capangapRun?: HTMLImageElement | null;
   capangapCrouch?: HTMLImageElement | null;
@@ -6445,10 +6445,12 @@ function drawActor(
     }
     if (a.pose === 'knife' && imgOk(set.knife)) {
       // facada corpo a corpo (Cris, 2026-12-23: 'ta parecendo um
-      // sabre de luz'): folha própria derivada do arremesso aprovado
-      // — mesmo corpo/tamanho, braço arma p/ trás agachado, corta
-      // p/ a frente e acompanha; lâmina CURTA de aço fosco na mão,
-      // sem brilho. Arma de fogo fica na outra mão, abaixada.
+      // sabre de luz'; depois 'como se fosse um terceiro braço ou
+      // tentáculo. refaça'): folha v2 refeita do zero sobre o corpo
+      // aprovado parado — EXATAMENTE dois braços: um segura a arma
+      // de fogo abaixada (intacto), o outro, com braçadeira, arma
+      // atrás com o cotovelo dobrado, corta p/ a frente e acompanha
+      // p/ baixo; lâmina CURTA de aço fosco na mão, sem brilho.
       const e = a as Enemy;
       const prog = 1 - Math.max(0, Math.min(1, (e.knifeT ?? 0) / KNIFE_ANIM));
       const frame = prog < 0.34 ? 0 : prog < 0.7 ? 1 : 2;
