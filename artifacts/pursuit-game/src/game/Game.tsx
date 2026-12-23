@@ -80,6 +80,14 @@ import jayShotgunAimUpSheetUrl from '/jay_shotgun_aimup_sheet.webp';
 import jayShotgunJumpSheetUrl from '/jay_shotgun_jump_sheet.webp';
 import jayShotgunRollSheetUrl from '/jay_shotgun_roll_sheet_v2.webp';
 import jayShotgunClimbSheetUrl from '/jay_shotgun_climb_sheet_v5.webp';
+import jaySmgSheetUrl from '/jay_smg_sheet.webp';
+import jaySmgCrouchSheetUrl from '/jay_smg_crouch_sheet.webp';
+import jaySmgRunSheetUrl from '/jay_smg_run_sheet.webp';
+import jaySmgAimUpSheetUrl from '/jay_smg_aimup_sheet.webp';
+import jaySmgAimDiagSheetUrl from '/jay_smg_aimdiag_sheet.webp';
+import jaySmgJumpSheetUrl from '/jay_smg_jump_sheet.webp';
+import jaySmgRollSheetUrl from '/jay_smg_roll_sheet.webp';
+import jaySmgClimbSheetUrl from '/jay_smg_climb_sheet.webp';
 import palitoReloadSheetUrl from '/palito_reload_sheet.webp';
 import palitoReloadProneSheetUrl from '/palito_reload_prone_sheet_v2.webp';
 import sniperInimigoSheetUrl from '/sniper_inimigo_sheet_v2.webp';
@@ -1452,6 +1460,14 @@ export default function Game() {
   const jayShotgunJumpSheetImgRef = useRef<HTMLImageElement | null>(null);
   const jayShotgunRollSheetImgRef = useRef<HTMLImageElement | null>(null);
   const jayShotgunClimbSheetImgRef = useRef<HTMLImageElement | null>(null);
+  const jaySmgSheetImgRef = useRef<HTMLImageElement | null>(null);
+  const jaySmgCrouchSheetImgRef = useRef<HTMLImageElement | null>(null);
+  const jaySmgRunSheetImgRef = useRef<HTMLImageElement | null>(null);
+  const jaySmgAimUpSheetImgRef = useRef<HTMLImageElement | null>(null);
+  const jaySmgAimDiagSheetImgRef = useRef<HTMLImageElement | null>(null);
+  const jaySmgJumpSheetImgRef = useRef<HTMLImageElement | null>(null);
+  const jaySmgRollSheetImgRef = useRef<HTMLImageElement | null>(null);
+  const jaySmgClimbSheetImgRef = useRef<HTMLImageElement | null>(null);
   const palitoReloadSheetImgRef = useRef<HTMLImageElement | null>(null);
   const palitoReloadProneSheetImgRef = useRef<HTMLImageElement | null>(null);
   const sniperInimigoSheetImgRef = useRef<HTMLImageElement | null>(null);
@@ -2464,6 +2480,8 @@ export default function Game() {
         case 'knifePickup': playBrilho(0.5); break; // recolheu a faca
         case 'shotgunShot': playShot(0.95); break; // tiro pesado da 12
         case 'shotgunPickup': playMetalHit(0.45); break; // pegou a 12 do chão
+        case 'smgShot': playShot(0.5); break; // cada bala da rajada da metralhadora
+        case 'smgPickup': playMetalHit(0.45); break; // pegou a metralhadora do chão
         case 'death': stopBeat(); playDeath(); break;
         case 'finish': stopBeat(); break;
       }
@@ -3455,6 +3473,14 @@ export default function Game() {
     loadImageWithRetry(jayShotgunJumpSheetUrl, (img) => { jayShotgunJumpSheetImgRef.current = img; });
     loadImageWithRetry(jayShotgunRollSheetUrl, (img) => { jayShotgunRollSheetImgRef.current = img; });
     loadImageWithRetry(jayShotgunClimbSheetUrl, (img) => { jayShotgunClimbSheetImgRef.current = img; });
+    loadImageWithRetry(jaySmgSheetUrl, (img) => { jaySmgSheetImgRef.current = img; });
+    loadImageWithRetry(jaySmgCrouchSheetUrl, (img) => { jaySmgCrouchSheetImgRef.current = img; });
+    loadImageWithRetry(jaySmgRunSheetUrl, (img) => { jaySmgRunSheetImgRef.current = img; });
+    loadImageWithRetry(jaySmgAimUpSheetUrl, (img) => { jaySmgAimUpSheetImgRef.current = img; });
+    loadImageWithRetry(jaySmgAimDiagSheetUrl, (img) => { jaySmgAimDiagSheetImgRef.current = img; });
+    loadImageWithRetry(jaySmgJumpSheetUrl, (img) => { jaySmgJumpSheetImgRef.current = img; });
+    loadImageWithRetry(jaySmgRollSheetUrl, (img) => { jaySmgRollSheetImgRef.current = img; });
+    loadImageWithRetry(jaySmgClimbSheetUrl, (img) => { jaySmgClimbSheetImgRef.current = img; });
     loadImageWithRetry(palitoReloadSheetUrl, (img) => { palitoReloadSheetImgRef.current = img; });
     loadImageWithRetry(palitoReloadProneSheetUrl, (img) => { palitoReloadProneSheetImgRef.current = img; });
     loadImageWithRetry(sniperInimigoSheetUrl, (img) => { sniperInimigoSheetImgRef.current = img; });
@@ -8327,6 +8353,14 @@ export default function Game() {
           jayShotgunJump: jayShotgunJumpSheetImgRef.current,
           jayShotgunRoll: jayShotgunRollSheetImgRef.current,
           jayShotgunClimb: jayShotgunClimbSheetImgRef.current,
+          jaySmg: jaySmgSheetImgRef.current,
+          jaySmgCrouch: jaySmgCrouchSheetImgRef.current,
+          jaySmgRun: jaySmgRunSheetImgRef.current,
+          jaySmgAimUp: jaySmgAimUpSheetImgRef.current,
+          jaySmgAimDiag: jaySmgAimDiagSheetImgRef.current,
+          jaySmgJump: jaySmgJumpSheetImgRef.current,
+          jaySmgRoll: jaySmgRollSheetImgRef.current,
+          jaySmgClimb: jaySmgClimbSheetImgRef.current,
           palitoReload: palitoReloadSheetImgRef.current,
           palitoReloadProne: palitoReloadProneSheetImgRef.current,
           sniperInimigo: sniperInimigoSheetImgRef.current,

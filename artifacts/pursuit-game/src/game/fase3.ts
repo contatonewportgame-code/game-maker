@@ -101,6 +101,7 @@ export type Fase3Event =
   | 'shot' | 'enemyShot' | 'jayShot' | 'hit' | 'playerHit' | 'knife' | 'grenade'
   | 'explosion' | 'estalo' | 'silence' | 'reload' | 'empty' | 'swap' | 'ammo'
   | 'knifeThrow' | 'knifeHit' | 'knifePickup' | 'shotgunShot' | 'shotgunPickup'
+  | 'smgShot' | 'smgPickup'
   | 'death' | 'finish';
 
 export interface Fase3Input {
@@ -181,6 +182,13 @@ interface Actor {
   throwT?: number;    // Jay: segundos restantes da animação de jogar a faca
   shotgun?: number;   // Jay: balas na 12 pegada (0/ausente = pistola)
   shotgunT?: number;  // Jay: segundos restantes do ciclo tiro+pump da 12
+  smg?: number;       // Jay: disparos (rajadas de 6) na metralhadora pegada
+  smgT?: number;      // Jay: segundos restantes do ciclo do disparo (rajada+pausa)
+  smgBurstLeft?: number; // Jay: balas restantes da rajada em curso
+  smgBurstT?: number;    // Jay: tempo até a próxima bala da rajada
+  smgBurstVx?: number; smgBurstVy?: number; // direção guardada no gatilho
+  smgBurstLow?: boolean; smgBurstDiag?: boolean;
+  smgBurstUp?: boolean; smgBurstAir?: boolean;
 }
 
 interface Enemy extends Actor {
@@ -207,6 +215,7 @@ interface Enemy extends Actor {
   aimAngle?: number; // ângulo do último tiro (clarão acompanha o tiro baixo)
   ammoDrop?: boolean; // morto de pistola: munição dele no chão p/ a Jay pegar
   shotgunDrop?: boolean; // morto de escopeta: a 12 piscando no chão p/ a Jay pegar com ↓
+  smgDrop?: boolean;     // morto de submetralhadora: a arma piscando p/ a Jay pegar com ↓
   roofReactT?: number; // atraso humano da reação da laje sob mira de baixo
   sniper?: boolean;    // sniper inimigo da metade da fase (trecho 13)
   recoilT?: number;    // sniper: segundos restantes do quadro de recuo
@@ -553,6 +562,7 @@ export interface Fase3State {
   knifeThrowDir: { x: number; y: number; dist?: number } | null;    // direção guardada até soltar a faca
   knifeHintShown: boolean; // balão de ensino da faca já dado
   shotgunHintShown: boolean; // balão de ensino da 12 caída já dado
+  smgHintShown: boolean;     // balão de ensino da metralhadora caída já dado
   sniperKilled: boolean; // sniper inimigo já derrubado (não ressuscita)
   // caixa de munição do sniper morto (Cris, 2026-12-22): fica
   // piscando onde ele caiu, com mensagem que é munição p/ o
@@ -708,12 +718,13 @@ export function createFase3State(skipIntro = false): Fase3State {
     },
     knifeAim: { x: 0, y: 0, show: false, alpha: 0 },
     knifeMouseIdle: Infinity,
-    knifeThrowDir: null, knifeHintShown: false, knifeFloat: null, shotgunHintShown: false,
+    knifeThrowDir: null, knifeHintShown: false, knifeFloat: null, shotgunHintShown: false, smgHintShown: false,
     sniperKilled: false, sniperHintShown: false, sniperAmmoBox: null,
     heroTrail: [],
   };
   s.dente.face = -1; s.capanga.face = -1;
   s.jay.mag = 12; s.jay.reserve = 24; s.jay.hp = 100; s.jay.invulnT = 0; s.jay.shotgun = 0; s.jay.shotgunT = 0;
+  s.jay.smg = 0; s.jay.smgT = 0; s.jay.smgBurstLeft = 0; s.jay.smgBurstT = 0;
   s.palito.mag = 5; s.palito.reserve = 3; // 3 cartuchos (Cris, 2026-12-22) s.palito.hp = 100; s.palito.invulnT = 0;
   // nasce já montado no tiroteio (posições de cobertura); as caixas de
   // contexto rodam por cima e, ao terminar, o tiroteio começa direto
@@ -768,6 +779,15 @@ function muzzleOf(a: Actor): { x: number; y: number } {
       || a.pose === 'stand' || a.pose === 'crouch')) {
       const crouchM = a.pose === 'aimCrouch' || a.pose === 'crouchShoot' || a.pose === 'crouch';
       return { x: a.x + a.face * 62, y: a.feetY - (crouchM ? 68 : 92) };
+    }
+    // com a metralhadora na mão (folhas aprovadas 2026-12-22):
+    // arma curta de 68px — boca medida na folha em pé (+52/95) e
+    // abaixada (+58/72); cima/diagonal/pulo seguem as folhas de sempre
+    if ((a.smg ?? 0) > 0 && (a.pose === 'aim' || a.pose === 'aimCrouch'
+      || a.pose === 'crouchShoot' || a.pose === 'runShoot' || a.pose === 'run'
+      || a.pose === 'stand' || a.pose === 'crouch')) {
+      const crouchM = a.pose === 'aimCrouch' || a.pose === 'crouchShoot' || a.pose === 'crouch';
+      return { x: a.x + a.face * (crouchM ? 58 : 52), y: a.feetY - (crouchM ? 72 : 95) };
     }
     const m = a.pose === 'aimUp' ? { dx: 23, dy: 138 }
       : a.pose === 'aimDiag' ? { dx: 43, dy: 127 }
@@ -1031,8 +1051,10 @@ function setupTrecho(s: Fase3State, seg: Seg): void {
   s.aim = { x: s.palito.x + 520, y: s.palito.feetY - 86 };
   resetKnife(s); // início/respawn: faca na mão
   // 12 pegada: respawn/avançar de trecho MANTÉM a que ela tinha com
-  // as balas restantes (não cria 12 do nada nem some com a dela)
+  // as balas restantes (não cria 12 do nada nem some com a dela);
+  // metralhadora idem, com os disparos restantes
   s.jay.shotgunT = 0;
+  s.jay.smgT = 0; s.jay.smgBurstLeft = 0; s.jay.smgBurstT = 0;
   s.heroTrail = [{ x: s.jay.x, y: s.jay.feetY, climb: false }];
   s.heroPrevX = s.jay.x; s.heroVelX = 0;
   spawnTrecho(s, seg);
@@ -1537,8 +1559,33 @@ const HERO_PROFILE = {
 // Palito mantém a 12 com ela (automática não gasta as balas).
 export const JAY_SHOTGUN_SPEED = 195;
 export const JAY_SHOTGUN_COOLDOWN = 0.85;
+// Metralhadora pegável da Jay (Cris, 2026-12-22): MESMA coisa da
+// 12 — capanga de submetralhadora morto deixa a arma piscando,
+// Jay ativa em cima + ↓ pega, munição aleatória de 1 a 3
+// DISPAROS e cada disparo solta a rajada sequencial de 6 tiros
+// (a mesma sequência do inimigo: 6 balas a cada 0,09s, leve
+// espalhamento), matando na hora quem acertar. Cadência entre
+// disparos de 0,7s (rajada de ~0,45s + respiro). Com ela na mão
+// anda na mesma velocidade intermediária da 12 (195px/s), rola,
+// pula e sobe escada nas folhas aprovadas; faca NÃO joga e
+// recarga da pistola não se aplica (munição de pistola segue
+// coletando ao encostar). Acabou: larga e volta p/ a pistola.
+// Pegar a 12 substitui a metralhadora e vice-versa. Já com ela
+// em mãos, os disparos do capanga de submetralhadora morto
+// SOMAM direto nela, sem drop — mesma regra da 12.
+export const JAY_SMG_SPEED = 195;
+export const JAY_SMG_COOLDOWN = 0.7; // rajada (~0,45s) + respiro entre disparos
 export function jayMoveSpeed(p: Actor): number {
-  return (p.shotgun ?? 0) > 0 ? JAY_SHOTGUN_SPEED : HERO_PROFILE.jay.speed;
+  return (p.shotgun ?? 0) > 0 || (p.smg ?? 0) > 0
+    ? JAY_SHOTGUN_SPEED : HERO_PROFILE.jay.speed;
+}
+// Bala da rajada em curso pelo tempo restante do ciclo: 0..5
+// durante a sequência de 6 (uma a cada 0,09s), -1 fora dela.
+export function jaySmgBurstShot(smgT: number): number {
+  if (smgT <= 0) return -1;
+  const e = JAY_SMG_COOLDOWN - smgT; // decorrido do ciclo
+  if (e >= SMG_BURST_SHOTS * SMG_BURST_INTERVAL) return -1;
+  return Math.min(SMG_BURST_SHOTS - 1, Math.floor(e / SMG_BURST_INTERVAL));
 }
 // Folhas aprovadas no chat (2026-12-22): em pé 6 quadros
 // (mira→disparo/recuo→recupera→pump trás c/ cartucho→pump
@@ -1579,6 +1626,49 @@ export function jayShotgunDraw(
       return { sheet: 'aimUp', frame: recoil ? 1 : 0 };
     case 'aimDiag':
       return { sheet: 'aimUp', frame: recoil ? 3 : 2 };
+    case 'jump':
+      return { sheet: 'jump', frame: vy < 0 ? 0 : 1 };
+    case 'jumpShoot':
+      return { sheet: 'jump', frame: 2 };
+    case 'jumpUp':
+      return { sheet: 'jump', frame: 3 };
+    case 'jumpDown':
+      return { sheet: 'jump', frame: 4 };
+    case 'roll': {
+      const prog = 1 - Math.max(0, Math.min(1, rollT / JAY_ROLL_TIME));
+      return { sheet: 'roll', frame: Math.min(5, Math.floor(prog * 6)) };
+    }
+    case 'climb':
+      return { sheet: 'climb', frame: climbFrame(feetY) };
+    default:
+      return null; // dead/throwKnife: pose da ação manda
+  }
+}
+
+// Folhas da Jay com a metralhadora (Cris, 2026-12-22, aprovadas
+// no chat): corpos/movimentos copiados dos aprovados dela com a
+// 12 (bota toda preta, corrida do ciclo aprovado, cambalhota,
+// escada copiada da subida aprovada) com a mesma arma curta em
+// todas — em pé 6 quadros de tremida da rajada, abaixada 4,
+// corrida 6, mira cima 4, diagonal 4, pulo 5, rolamento 6,
+// escada 4 (arma nas costas, sem escada no sprite). Quadro da
+// rajada pela bala em curso; fora dela, quadro 0 (mira).
+export type JaySmgSheet = 'stand' | 'crouch' | 'run' | 'aimUp' | 'aimDiag' | 'jump' | 'roll' | 'climb';
+export function jaySmgDraw(
+  pose: Pose, smgT: number, anim: number, vy: number, rollT: number, feetY: number,
+): { sheet: JaySmgSheet; frame: number } | null {
+  const shot = jaySmgBurstShot(smgT);
+  switch (pose) {
+    case 'stand': case 'aim':
+      return { sheet: 'stand', frame: shot >= 0 ? shot : 0 };
+    case 'crouch': case 'aimCrouch': case 'crouchShoot':
+      return { sheet: 'crouch', frame: shot >= 0 ? shot % 4 : 0 };
+    case 'run': case 'runShoot':
+      return { sheet: 'run', frame: Math.floor(anim * 0.75) % 6 };
+    case 'aimUp':
+      return { sheet: 'aimUp', frame: shot >= 0 ? (shot % 2 ? 3 : 1) : 0 };
+    case 'aimDiag':
+      return { sheet: 'aimDiag', frame: shot >= 0 ? (shot % 2 ? 3 : 1) : 0 };
     case 'jump':
       return { sheet: 'jump', frame: vy < 0 ? 0 : 1 };
     case 'jumpShoot':
@@ -1722,7 +1812,7 @@ function updateReload(
       syncAmmoHud(s, p);
     }
   } else if (input.reload && p.mag < prof.magSize && p.reserve > 0
-    && !((p.shotgun ?? 0) > 0)) { // com a 12, recarga da pistola não se aplica
+    && !((p.shotgun ?? 0) > 0) && !((p.smg ?? 0) > 0)) { // com a 12/metralhadora, recarga da pistola não se aplica
     s.reloading = prof.reloadTime;
     events.push('reload');
   }
@@ -1736,7 +1826,7 @@ function tryFire(
 ): void {
   const prof = HERO_PROFILE[p.kind as keyof typeof HERO_PROFILE];
   if (s.shotCooldown > 0 || s.reloading > 0) return;
-  if (p.kind === 'jay' && (p.shotgun ?? 0) > 0) { shoot(); return; } // 12: sem pente/recarga
+  if (p.kind === 'jay' && ((p.shotgun ?? 0) > 0 || (p.smg ?? 0) > 0)) { shoot(); return; } // 12/metralhadora: sem pente/recarga
   if ((p.mag ?? 0) <= 0) {
     events.push('empty');
     s.shotCooldown = 0.3;
@@ -1763,6 +1853,7 @@ function jayShoot(s: Fase3State, events: Fase3Event[], p: Actor): void {
     : aim === 'down' ? 1
     : aim === 'diag' ? -Math.SQRT1_2 : 0;
   const withShotgun = (p.shotgun ?? 0) > 0;
+  const withSmg = !withShotgun && (p.smg ?? 0) > 0;
   if (withShotgun) {
     p.shotgun = (p.shotgun ?? 0) - 1;
     p.shotgunT = JAY_SHOTGUN_COOLDOWN; // ciclo tiro+pump da folha
@@ -1772,6 +1863,26 @@ function jayShoot(s: Fase3State, events: Fase3Event[], p: Actor): void {
     if ((p.shotgun ?? 0) <= 0 && !s.dialogue) {
       say(s, 'Jay', 'Acabou a 12! Volto pra pistola!', 1.8);
     }
+  } else if (withSmg) {
+    // disparo da metralhadora (Cris, 2026-12-22): gasta 1 disparo
+    // e solta a rajada sequencial de 6 — a 1ª bala já, as outras
+    // 5 em sequência a cada 0,09s (updateJaySmgBurst), na direção
+    // guardada do gatilho, cada uma matando na hora quem acertar
+    p.smg = (p.smg ?? 0) - 1;
+    p.smgT = JAY_SMG_COOLDOWN; // ciclo da rajada + respiro
+    s.shotCooldown = JAY_SMG_COOLDOWN; // cadência entre disparos
+    p.smgBurstLeft = SMG_BURST_SHOTS - 1;
+    p.smgBurstT = SMG_BURST_INTERVAL;
+    p.smgBurstVx = vx; p.smgBurstVy = vy;
+    p.smgBurstLow = p.pose === 'crouchShoot';
+    p.smgBurstDiag = aim === 'diag';
+    p.smgBurstUp = aim === 'up';
+    p.smgBurstAir = p.feetY < GROUND_Y - 30;
+    p.muzzle = 90;
+    events.push('smgShot');
+    if ((p.smg ?? 0) <= 0 && !s.dialogue) {
+      say(s, 'Jay', 'Acabou a metralhadora! Volto pra pistola!', 1.8);
+    }
   } else {
     p.mag = (p.mag ?? prof.magSize) - 1;
     s.shotCooldown = prof.cooldown;
@@ -1779,20 +1890,59 @@ function jayShoot(s: Fase3State, events: Fase3Event[], p: Actor): void {
     events.push('jayShot');
   }
   s.shotsFired += 1;
+  jayBullet(s, p, vx, vy, withShotgun || withSmg, withShotgun, withSmg);
+  syncAmmoHud(s, p);
+}
+
+// Uma bala manual da Jay na direção dada, da ponta do cano da
+// pose atual. kill = 12/metralhadora (mata na hora quem acertar);
+// a bala da rajada sai com leve espalhamento, como a do inimigo.
+function jayBullet(
+  s: Fase3State, p: Actor, vx: number, vy: number,
+  kill: boolean, shotgun: boolean, spread: boolean,
+  flags?: { low: boolean; diag: boolean; up: boolean; air: boolean },
+): void {
+  let dx = vx; let dy = vy;
+  if (spread) {
+    const ang = Math.atan2(dy, dx) + (rng(s) - 0.5) * 0.035; // ±~1°
+    dx = Math.cos(ang); dy = Math.sin(ang);
+  }
   const m = muzzleOf(p);
   s.bullets.push({
     // tx/ty bem longe só p/ a direção do rastro; quem para a bala é
     // colisão (inimigo/cobertura/chão) ou sair do mundo
-    x: m.x, y: m.y, tx: m.x + vx * 10000, ty: m.y + vy * 10000,
+    x: m.x, y: m.y, tx: m.x + dx * 10000, ty: m.y + dy * 10000,
     speed: 950, from: 'jay', enemyId: -1, hitPlayer: false,
-    manual: true, vx: vx * 950, vy: vy * 950,
-    kill: withShotgun, shotgun: withShotgun, // 12 mata com 1 tiro só
-    ox: p.x, oy: m.y, airShot: p.feetY < GROUND_Y - 30,
-    lowShot: p.pose === 'crouchShoot',
-    diagShot: aim === 'diag',
-    upShot: aim === 'up',
+    manual: true, vx: dx * 950, vy: dy * 950,
+    kill, shotgun, // 12/metralhadora matam com 1 tiro só
+    ox: p.x, oy: m.y,
+    airShot: flags ? flags.air : p.feetY < GROUND_Y - 30,
+    lowShot: flags ? flags.low : p.pose === 'crouchShoot',
+    diagShot: flags ? flags.diag : (p.aim ?? 'front') === 'diag',
+    upShot: flags ? flags.up : (p.aim ?? 'front') === 'up',
   });
-  syncAmmoHud(s, p);
+}
+
+// Rajada da metralhadora da Jay em curso: as 5 balas restantes
+// saem em sequência a cada 0,09s na direção guardada do gatilho
+// (a boca acompanha o corpo dela), clarão e som por bala.
+// Rolar, subir escada ou trocar de herói corta a rajada — o
+// disparo já foi gasto, como o tiro da 12.
+function updateJaySmgBurst(s: Fase3State, dt: number, events: Fase3Event[], p: Actor): void {
+  p.smgT = Math.max(0, (p.smgT ?? 0) - dt);
+  if ((p.smgBurstLeft ?? 0) <= 0) return;
+  if (p.climbing || (p.rollT ?? 0) > 0) { p.smgBurstLeft = 0; return; }
+  p.smgBurstT = (p.smgBurstT ?? 0) - dt;
+  while ((p.smgBurstT ?? 0) <= 0 && (p.smgBurstLeft ?? 0) > 0) {
+    p.smgBurstLeft = (p.smgBurstLeft ?? 0) - 1;
+    p.smgBurstT = (p.smgBurstT ?? 0) + SMG_BURST_INTERVAL;
+    p.muzzle = 90;
+    events.push('smgShot');
+    jayBullet(s, p, p.smgBurstVx ?? p.face, p.smgBurstVy ?? 0, true, false, true, {
+      low: !!p.smgBurstLow, diag: !!p.smgBurstDiag,
+      up: !!p.smgBurstUp, air: !!p.smgBurstAir,
+    });
+  }
 }
 
 
@@ -2265,6 +2415,7 @@ function updateJayCombat(
   const grounded = p.feetY >= support - 0.5 && (p.vy ?? 0) >= 0;
   const trigger = !!k.c; // C é o único botão de tiro (Cris, 2026-12-21); Espaço é pulo
   p.shotgunT = Math.max(0, (p.shotgunT ?? 0) - dt);
+  updateJaySmgBurst(s, dt, events, p); // rajada da metralhadora em curso
   updateReload(s, input, dt, events, p);
   // retícula da faca: só com ela na mão e mira manual ativa
   // (mouse/direcional de mira/analógico direito), parada no limite
@@ -2273,7 +2424,7 @@ function updateJayCombat(
   s.knifeAim = {
     x: knifeAim.rx, y: knifeAim.ry,
     show: knifeAim.show && s.knife.state === 'ready' && (p.throwT ?? 0) <= 0
-      && (p.shotgun ?? 0) <= 0, // com a 12 na mão, sem faca
+      && (p.shotgun ?? 0) <= 0 && (p.smg ?? 0) <= 0, // com a 12/metralhadora na mão, sem faca
     alpha: knifeAim.alpha,
   };
   // Animação do arremesso em curso: pés plantados (como a diagonal),
@@ -2299,19 +2450,34 @@ function updateJayCombat(
     syncAmmoHud(s, p);
     return;
   }
-  // Pegar a 12 caída (Cris, 2026-12-22): Jay ativa em cima da
-  // arma piscando + ↓ sozinho (teclado/controle/celular — o
-  // direcional p/ baixo é o mesmo k.down). Não pega só passando,
-  // ↓+direção continua rolando e perto da escada pegar manda
-  // sobre descer. Munição sorteada de 1 a 3; já tendo uma,
-  // substitui pela nova.
+  // Pegar a arma caída (Cris, 2026-12-22): 12 ou metralhadora —
+  // Jay ativa em cima da arma piscando + ↓ sozinho
+  // (teclado/controle/celular — o direcional p/ baixo é o mesmo
+  // k.down). Não pega só passando, ↓+direção continua rolando e
+  // perto da escada pegar manda sobre descer. Munição sorteada
+  // de 1 a 3; pegar uma substitui a outra.
   if (k.down && dir === 0 && grounded && !p.climbing) {
-    const drop = s.enemies.find((e) => e.shotgunDrop && e.phase === 'dead'
-      && Math.abs(p.x - e.x) <= 56 && Math.abs(p.feetY - e.feetY) <= 36);
-    if (drop) {
+    // arma caída mais perto: 12 ou metralhadora — pegar uma
+    // substitui a outra que ela estiver segurando
+    const drop = s.enemies
+      .filter((e) => (e.shotgunDrop || e.smgDrop) && e.phase === 'dead'
+        && Math.abs(p.x - e.x) <= 56 && Math.abs(p.feetY - e.feetY) <= 36)
+      .sort((a, b) => Math.abs(p.x - a.x) - Math.abs(p.x - b.x))[0];
+    if (drop && drop.smgDrop) {
+      drop.smgDrop = false;
+      p.smg = 1 + Math.floor(rng(s) * 3); // 1 a 3 disparos de 6 tiros
+      p.smgT = 0; p.smgBurstLeft = 0; p.smgBurstT = 0;
+      p.shotgun = 0; p.shotgunT = 0; // largou a 12, se tinha
+      s.reloading = 0; // largou a pistola: recarga dela cancela
+      events.push('smgPickup');
+      if (!s.dialogue) {
+        say(s, 'Jay', `Peguei a metralhadora! ${p.smg} disparo${p.smg > 1 ? 's' : ''} de 6 tiros — mata na hora!`, 2.2);
+      }
+    } else if (drop) {
       drop.shotgunDrop = false;
       p.shotgun = 1 + Math.floor(rng(s) * 3); // 1 a 3 balas
       p.shotgunT = 0;
+      p.smg = 0; p.smgT = 0; p.smgBurstLeft = 0; p.smgBurstT = 0; // largou a metralhadora, se tinha
       s.reloading = 0; // largou a pistola: recarga dela cancela
       events.push('shotgunPickup');
       if (!s.dialogue) {
@@ -2433,7 +2599,7 @@ function updateJayCombat(
   }
   if ((input.knife || (input.knifeClick && knifeClickVisible))
     && s.knife.state === 'ready' && !p.climbing
-    && (p.shotgun ?? 0) <= 0) { // com a 12 na mão ela não joga a faca
+    && (p.shotgun ?? 0) <= 0 && (p.smg ?? 0) <= 0) { // com a 12/metralhadora na mão ela não joga a faca
     if (Math.abs(knifeAim.dx) > 0.05) p.face = knifeAim.dx >= 0 ? 1 : -1;
     s.knifeThrowDir = { x: knifeAim.dx, y: knifeAim.dy, dist: knifeAim.retDist };
     p.throwT = KNIFE_THROW_TIME;
@@ -2789,6 +2955,7 @@ function doSwap(s: Fase3State, input: Fase3Input, events: Fase3Event[], auto = f
     // trocar no meio da animação cancela o arremesso pendente; faca
     // já voando/cravada fica onde está (Cris, 2026-12-22)
     out.throwT = 0; s.knifeThrowDir = null; s.knifeAim.show = false; s.knifeAim.alpha = 0;
+    out.smgBurstLeft = 0; out.smgT = 0; // trocar corta a rajada; a arma fica com ela
   }
   s.activeHero = s.activeHero === 'jay' ? 'palito' : 'jay';
   const inc = activeActor(s);
@@ -4051,8 +4218,8 @@ function hitEnemy(s: Fase3State, e: Enemy, events: Fase3Event[], from: Bullet['f
       s.sniperAmmoBox = { x: e.x, y: e.feetY };
       say(s, 'Palito', 'A caixa de munição dele! É pra mim — passo por cima pra pegar!', 3.2);
     }
-    // capanga de PISTOLA deixa a munição dele no chão p/ a Jay
-    // (escopeta/submetralhadora não servem p/ ela — Cris, 2026-12-22)
+    // capanga de PISTOLA deixa a munição dele no chão p/ a Jay;
+    // escopeta e submetralhadora deixam a arma p/ ela pegar
     if (e.weapon === 0 && (s.jay.shotgun ?? 0) > 0) {
       // Jay já com a 12 em mãos: as balas dele (1 a 3) SOMAM
       // direto na dela, sem drop no chão (Cris, 2026-12-22)
@@ -4069,6 +4236,24 @@ function hitEnemy(s: Fase3State, e: Enemy, events: Fase3Event[], from: Bullet['f
       if (!s.shotgunHintShown && !s.dialogue && s.knife.state !== 'flying') {
         s.shotgunHintShown = true;
         say(s, 'Jay', 'A 12 dele! Ponho pra baixo em cima dela pra pegar!', 2.6);
+      }
+    }
+    if (e.weapon === 2 && !e.sniper && (s.jay.smg ?? 0) > 0) {
+      // Jay já com a metralhadora em mãos: os disparos dele (1 a
+      // 3) SOMAM direto na dela, sem drop no chão — mesma regra
+      // da 12 (Cris, 2026-12-22). O sniper não entra: a
+      // recompensa dele é a caixa de munição do Palito.
+      const gain = 1 + Math.floor(rng(s) * 3);
+      s.jay.smg = (s.jay.smg ?? 0) + gain;
+      s.ammoFloats.push({ x: e.x, y: e.feetY - 64, t: 0, label: `+${gain} disparos da metralhadora` });
+      events.push('ammo');
+    } else if (e.weapon === 2 && !e.sniper) {
+      // capanga de submetralhadora deixa a arma piscando p/ a Jay
+      // pegar com ↓ em cima dela (Cris, 2026-12-22)
+      e.smgDrop = true;
+      if (!s.smgHintShown && !s.dialogue && s.knife.state !== 'flying') {
+        s.smgHintShown = true;
+        say(s, 'Jay', 'A metralhadora dele! Ponho pra baixo em cima dela pra pegar!', 2.6);
       }
     }
     if (e.weapon === 1) {
@@ -4305,6 +4490,14 @@ export interface Fase3DrawAssets {
   jayShotgunJump?: HTMLImageElement | null; // 12 no pulo (5 quadros, aprovada)
   jayShotgunRoll?: HTMLImageElement | null; // 12 rolando, cambalhota (6 quadros, folha v2 aprovada)
   jayShotgunClimb?: HTMLImageElement | null; // 12 nas costas na escada (4 quadros, folha v5 aprovada 2026-12-22)
+  jaySmg?: HTMLImageElement | null; // metralhadora em pé, rajada (6 quadros 190×158, aprovada 2026-12-22)
+  jaySmgCrouch?: HTMLImageElement | null; // metralhadora abaixada (4 quadros, aprovada)
+  jaySmgRun?: HTMLImageElement | null; // metralhadora correndo (6 quadros, aprovada)
+  jaySmgAimUp?: HTMLImageElement | null; // metralhadora mira cima (4 quadros, aprovada)
+  jaySmgAimDiag?: HTMLImageElement | null; // metralhadora diagonal 45° (4 quadros, aprovada)
+  jaySmgJump?: HTMLImageElement | null; // metralhadora no pulo (5 quadros, aprovada)
+  jaySmgRoll?: HTMLImageElement | null; // metralhadora rolando, cambalhota (6 quadros, aprovada)
+  jaySmgClimb?: HTMLImageElement | null; // metralhadora nas costas na escada (4 quadros, aprovada)
   jayClimbLadder?: HTMLImageElement | null; // escada da Jay (4 quadros 190×158, aprovada 2026-12-22)
   palitoClimbLadder?: HTMLImageElement | null; // escada do Palito (idem)
   palitoIdle?: HTMLImageElement | null;
@@ -4606,7 +4799,11 @@ function drawActor(
     const shotgunClimb = a.kind === 'jay'
       && ((a.shotgun ?? 0) > 0 || (a.shotgunT ?? 0) > 0)
       && imgOk(assets.jayShotgunClimb);
+    const smgClimb = a.kind === 'jay' && !shotgunClimb
+      && ((a.smg ?? 0) > 0 || (a.smgT ?? 0) > 0)
+      && imgOk(assets.jaySmgClimb);
     const ladderImg = shotgunClimb ? assets.jayShotgunClimb
+      : smgClimb ? assets.jaySmgClimb
       : a.kind === 'jay' ? assets.jayClimbLadder
       : a.kind === 'palito' ? assets.palitoClimbLadder : null;
     if (imgOk(ladderImg)) {
@@ -4802,6 +4999,40 @@ function drawActor(
         : assets.jayShotgun;
       if (imgOk(img)) {
         const frame = shotgunDraw.frame;
+        ctx.save();
+        if (a.face < 0) { ctx.translate(x, 0); ctx.scale(-1, 1); ctx.translate(-x, 0); }
+        ctx.imageSmoothingEnabled = false;
+        if (a.flash > 0) ctx.filter = 'brightness(2.1) saturate(0.35)';
+        ctx.drawImage(img, frame * 190, 0, 190, 158, x - 95, feet - 158, 190, 158);
+        ctx.restore();
+        ctx.imageSmoothingEnabled = true;
+        if (showMuzzle) {
+          const m = muzzleOf(a);
+          drawMuzzleFlash3(ctx, m.x - camX, m.y, a.face, flashAngle);
+        }
+        return;
+      }
+    }
+    // Com a metralhadora na mão (folhas aprovadas 2026-12-22):
+    // rajada em pé/abaixada/cima/diagonal pelo quadro da bala em
+    // curso; correndo, pulo e rolamento nas folhas de movimento
+    // aprovadas. Escada é no ramo climb acima. O último disparo
+    // ainda mostra a rajada inteira antes de voltar p/ a pistola
+    // (smgT segue contando com smg já em 0). Sem asset, cai nas
+    // poses de sempre.
+    const smgDraw = ((a.smg ?? 0) > 0 || (a.smgT ?? 0) > 0)
+      ? jaySmgDraw(a.pose, a.smgT ?? 0, a.anim, a.vy ?? 0, a.rollT ?? 0, feet)
+      : null;
+    if (smgDraw && smgDraw.sheet !== 'climb') {
+      const img = smgDraw.sheet === 'crouch' ? assets.jaySmgCrouch
+        : smgDraw.sheet === 'run' ? assets.jaySmgRun
+        : smgDraw.sheet === 'aimUp' ? assets.jaySmgAimUp
+        : smgDraw.sheet === 'aimDiag' ? assets.jaySmgAimDiag
+        : smgDraw.sheet === 'jump' ? assets.jaySmgJump
+        : smgDraw.sheet === 'roll' ? assets.jaySmgRoll
+        : assets.jaySmg;
+      if (imgOk(img)) {
+        const frame = smgDraw.frame;
         ctx.save();
         if (a.face < 0) { ctx.translate(x, 0); ctx.scale(-1, 1); ctx.translate(-x, 0); }
         ctx.imageSmoothingEnabled = false;
@@ -5740,11 +5971,12 @@ export function drawFase3(ctx: CanvasRenderingContext2D, s: Fase3State, assets: 
     ctx.beginPath(); ctx.arc(gx, gy - 12, 1.8, 0, Math.PI * 2); ctx.fill();
   }
 
-  // 12 caída do capanga de escopeta (Cris, 2026-12-22): arma
-  // piscando no chão ao lado do corpo, halo + estrela como o
-  // drop de munição — lê de longe que dá p/ pegar com ↓.
+  // Arma caída do capanga (Cris, 2026-12-22): 12 ou
+  // metralhadora piscando no chão ao lado do corpo, halo +
+  // estrela como o drop de munição — lê de longe que dá p/
+  // pegar com ↓, com a mesma plaquinha abaixo.
   for (const e of s.enemies) {
-    if (!e.shotgunDrop || e.phase !== 'dead') continue;
+    if ((!e.shotgunDrop && !e.smgDrop) || e.phase !== 'dead') continue;
     const gx = e.x - camX + e.face * 52;
     const gy = e.feetY - 4;
     if (gx < -40 || gx > CANVAS_W + 40) continue;
@@ -5758,15 +5990,35 @@ export function drawFase3(ctx: CanvasRenderingContext2D, s: Fase3State, assets: 
     ctx.rotate(-0.10);
     ctx.strokeStyle = 'rgba(255,233,168,0.9)';
     ctx.lineWidth = 1;
-    // coronha de madeira + corpo + pump + cano da 12
-    ctx.fillStyle = '#7a4a26';
-    ctx.beginPath(); ctx.rect(-24, -3, 13, 6); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = '#23252c';
-    ctx.beginPath(); ctx.rect(-12, -4, 16, 5); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = '#8a5a34';
-    ctx.beginPath(); ctx.rect(5, -2, 10, 5); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = '#191b20';
-    ctx.beginPath(); ctx.rect(4, -5, 24, 3.5); ctx.fill(); ctx.stroke();
+    if (e.smgDrop) {
+      // metralhadora improvisada caída: coronha curta, corpo
+      // escuro, carregador longo inclinado com fita e cano com
+      // quebra-chamas — a mesma arma das folhas aprovadas
+      ctx.fillStyle = '#3a3d46';
+      ctx.beginPath(); ctx.rect(-26, -3, 9, 5); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#23252c';
+      ctx.beginPath(); ctx.rect(-18, -5, 24, 6); ctx.fill(); ctx.stroke();
+      ctx.save();
+      ctx.translate(-2, 0); ctx.rotate(0.5); // carregador inclinado
+      ctx.fillStyle = '#2c2f38';
+      ctx.beginPath(); ctx.rect(-2.5, 0, 5, 13); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#8a7a5a'; // fita improvisada
+      ctx.beginPath(); ctx.rect(-2.5, 4, 5, 3); ctx.fill();
+      ctx.restore();
+      ctx.fillStyle = '#191b20';
+      ctx.beginPath(); ctx.rect(6, -4.5, 18, 3.5); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.rect(23, -5.5, 5, 5.5); ctx.fill(); ctx.stroke();
+    } else {
+      // coronha de madeira + corpo + pump + cano da 12
+      ctx.fillStyle = '#7a4a26';
+      ctx.beginPath(); ctx.rect(-24, -3, 13, 6); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#23252c';
+      ctx.beginPath(); ctx.rect(-12, -4, 16, 5); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#8a5a34';
+      ctx.beginPath(); ctx.rect(5, -2, 10, 5); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#191b20';
+      ctx.beginPath(); ctx.rect(4, -5, 24, 3.5); ctx.fill(); ctx.stroke();
+    }
     ctx.restore();
     ctx.globalAlpha = 1;
     const r = 6 + pulse * 4;
@@ -5783,7 +6035,7 @@ export function drawFase3(ctx: CanvasRenderingContext2D, s: Fase3State, assets: 
     // texto avisando que só a Jay pode pegar e que é opcional.
     // Acompanha a arma onde ela cair, abaixo dela p/ não cobrir
     // a Jay, e some ao pegar (o drop deixa de existir).
-    const label = 'PEGAR A 12';
+    const label = e.smgDrop ? 'PEGAR A METRALHADORA' : 'PEGAR A 12';
     const sub = 'só a Jay · opcional';
     ctx.font = 'bold 15px monospace';
     const tw = Math.max(ctx.measureText(label).width + 30, 132);
@@ -6223,8 +6475,10 @@ function drawHUD3(ctx: CanvasRenderingContext2D, s: Fase3State): void {
   // pente de verdade: 12 segmentos da Jay, 5 do Palito sniper;
   // com a 12 na mão, 3 segmentos = balas dela (Cris, 2026-12-22)
   const withShotgunHud = s.activeHero === 'jay' && (s.jay.shotgun ?? 0) > 0;
-  const magTotal = withShotgunHud ? 3 : s.activeHero === 'jay' ? 12 : 5;
-  const magFilled = withShotgunHud ? (s.jay.shotgun ?? 0) : s.mag;
+  const withSmgHud = s.activeHero === 'jay' && !withShotgunHud && (s.jay.smg ?? 0) > 0;
+  const magTotal = withShotgunHud || withSmgHud ? 3 : s.activeHero === 'jay' ? 12 : 5;
+  const magFilled = withShotgunHud ? (s.jay.shotgun ?? 0)
+    : withSmgHud ? (s.jay.smg ?? 0) : s.mag;
   segments(PY + 29, magTotal, Math.min(magTotal, magFilled), '#5ee9ff', '#0d74b8', 'rgba(110,225,255,0.55)');
   ctx.beginPath();
   ctx.moveTo(PX + 14, PY + 52); ctx.lineTo(PX + PW - 14, PY + 52);
@@ -6240,14 +6494,18 @@ function drawHUD3(ctx: CanvasRenderingContext2D, s: Fase3State): void {
     ammo = `${s.mag} tiros · ${s.palito.reserve ?? 0} cartuchos`;
   } else if (withShotgunHud) {
     ammo = `12 · ${s.jay.shotgun} bala${(s.jay.shotgun ?? 0) > 1 ? 's' : ''}`;
+  } else if (withSmgHud) {
+    ammo = `METRALHADORA · ${s.jay.smg} disparo${(s.jay.smg ?? 0) > 1 ? 's' : ''}`;
   } else {
     ammo = `${s.mag} / ${s.reserve} balas`;
   }
-  const swapHint = s.act !== 'tiroteio' ? ''
+  // com a metralhadora a linha é longa: sai a dica da troca p/
+  // caber no painel sem encolher a fonte aprovada
+  const swapHint = s.act !== 'tiroteio' || withSmgHud ? ''
     : s.activeHero === 'palito' ? ' · X ⇄ JAY' : ' · X ⇄ PALITO ✓';
   // faca pronta ou fora (voando/cravada): simples, no padrão da linha
   const knifeHint = s.act !== 'tiroteio' ? ''
-    : withShotgunHud ? ' · faca ✕' // com a 12 na mão ela não joga a faca
+    : withShotgunHud || withSmgHud ? ' · faca ✕' // com a 12/metralhadora na mão ela não joga a faca
     : s.knife.state === 'ready' ? ' · faca ✓' : ' · faca ✕';
   ctx.fillText(`${heroName} · ${ammo}${swapHint}${knifeHint}`, PX + 14, PY + 68);
 
