@@ -12,7 +12,8 @@
 // a chegada ao galpão/libertação (decisão do Cris em 2026-12-19: isso
 // fica só no livro). Em troca, o tiroteio é MAIOR: mundo de
 // 33600px (4x os 8400px, pedido do Cris em 2026-12-21) em 24
-// trechos com checkpoint em cada um, sem esticar as posições:
+// trechos, sem esticar as posições (checkpoints do grupo: início,
+// meio no trecho 13 do sniper e duelo final — Cris, 2026-12-23):
 // 1) coberturas iniciais; 2) ruínas — atirador no telhado,
 // granada telegrafada; 3) flanco; 4) ruínas profundas; 5) telhado
 // das ruínas; 6–23) becos, granadas, flancos e 8 trechos de
@@ -528,7 +529,7 @@ export interface Fase3State {
     // rolando pra lá e pra cá, zona-alvo no meio; apertar o
     // botão de atirar com o ponto no alvo acerta o Dente, fora
     // erra e ele mata o Prata, e não apertar até ele chegar
-    // perto idem — morrendo volta pro MEIO da fase (trecho 13).
+    // perto idem — morrendo consome 1 vida e volta ao duelo.
     barPos: number;       // ponto da barra, -1 (esquerda) … 1 (direita)
     barDir: 1 | -1;       // sentido do ponto
     barHalf: number;      // meia-largura da zona-alvo (fração da meia-barra)
@@ -539,7 +540,16 @@ export interface Fase3State {
   } | null;
   prataShots: number;    // tiros do Prata na fase (só o do Dente: deve ser 1)
   silenceT: number;
-  checkpoint: string; // 'trecho<n>' (1–24) | 'dente'
+  checkpoint: string; // 'trecho<n>' (1–24) | 'dente' | 'dente-falha'
+  // Vidas e checkpoints do grupo (Cris, 2026-12-23): 4 vidas
+  // compartilhadas p/ a fase inteira. Morrer consome 1 e volta ao
+  // último checkpoint alcançado — início da fase, meio (trecho 13,
+  // o do sniper inimigo) ou cena final do duelo com o Dente.
+  // Tentativas no duelo = vidas com que o grupo chegou ali.
+  // Zerou: game over e a fase recomeça do início com 4 vidas.
+  lives: number;        // vidas restantes do grupo (começa 4)
+  respawnPoint: 'inicio' | 'meio' | 'dente'; // último checkpoint
+  checkpointNoticeT: number; // aviso discreto 'CHECKPOINT' (s restantes)
   introPage: number;     // página atual das caixas de contexto
   rngState: number;
   endStats: { shots: number; hits: number; time: number };
@@ -744,7 +754,8 @@ export function createFase3State(skipIntro = false): Fase3State {
     segment: 1, flankWarned: false, flankTimer: 0, flankSpawned: false,
     invuln: 0, dialogue: null, objective: '', beatsFired: new Set(),
     triggerHeld: false, denteShotFired: false, denteScene: null, prataShots: 0,
-    silenceT: 0, checkpoint: 'trecho1', rngState: 1234567, heroPrevX: 445, heroVelX: 0,
+    silenceT: 0, checkpoint: 'trecho1', lives: 4, respawnPoint: 'inicio', checkpointNoticeT: 0,
+    rngState: 1234567, heroPrevX: 445, heroVelX: 0,
     endStats: { shots: 0, hits: 0, time: 0 }, hits: 0,
     introPage: 0,
     aim: { x: 800, y: GROUND_Y - 86 }, aimPrevPoint: null, aimSettle: 0, aimManual: false, aimWalkT: 0, advanceDir: 1,
@@ -1019,6 +1030,9 @@ function trechoObjetivo(seg: number): string {
 function setupTrecho(s: Fase3State, seg: Seg): void {
   setAct(s, 'tiroteio');
   s.segment = seg;
+  // checkpoint aqui é só o trecho montado; quem manda no respawn
+  // é respawnPoint (início/meio/duelo — Cris, 2026-12-23), que o
+  // setup NÃO apaga: renascer no meio não perde o checkpoint
   s.checkpoint = `trecho${seg}` as Fase3State['checkpoint'];
   s.activeHero = 'jay';
   s.jay.hp = 100; s.palito.hp = 100; // respawn/início restaura os dois
@@ -1128,9 +1142,19 @@ function setupTiroteio(s: Fase3State, fromCheckpoint = false): void {
 function isFlankSeg(seg: number): boolean {
   return seg === 3 || seg === 24 || segmentDef(seg)?.type === 'flanco';
 }
+// Checkpoint alcançado (Cris, 2026-12-23): só o meio da fase
+// (trecho 13, o do sniper) e o duelo final gravam respawn novo —
+// avançar de trecho não é mais checkpoint. Aviso discreto na tela.
+function reachCheckpoint(s: Fase3State, point: 'meio' | 'dente'): void {
+  if (s.respawnPoint === point) return;
+  s.respawnPoint = point;
+  s.checkpointNoticeT = 2.6;
+}
+
 function advanceTrecho(s: Fase3State, seg: number): void {
   s.segment = seg;
   s.checkpoint = `trecho${seg}`;
+  if (seg === SNIPER_SEG) reachCheckpoint(s, 'meio');
   // fôlego a cada trecho p/ os DOIS, sem curar quem estava bem
   s.jay.hp = Math.max(s.jay.hp ?? 100, 70);
   s.palito.hp = Math.max(s.palito.hp ?? 100, 70);
@@ -1171,7 +1195,11 @@ function advanceTrecho(s: Fase3State, seg: number): void {
 function setupDente(s: Fase3State): void {
   setAct(s, 'dente');
   s.checkpoint = 'dente';
+  // checkpoint do duelo (Cris, 2026-12-23): errar a barra volta
+  // p/ cá, consumindo 1 vida por tentativa
+  reachCheckpoint(s, 'dente');
   s.denteShotFired = false;
+  s.prataShots = 0; // nova tentativa do duelo: o tiro que conta é o dela
   resetKnife(s); // cena automática: faca na mão, sem brilho perdido no beco
   s.grenade = null; s.bullets = [];
   // quem restou do trecho vira a ameaça invisível da retaguarda:
@@ -1210,23 +1238,33 @@ function setupDente(s: Fase3State): void {
 // telhado1..telhado8|dente (&act=chegada|libertacao|kadu, dos atos
 // removidos, caem no último beco, trecho 24)
 export function debugWarpFase3(s: Fase3State, act: string): void {
-  if (act === 'tiroteio') { setupTrecho(s, 1); return; }
+  // atalho de teste entra com as 4 vidas e o checkpoint
+  // correspondente ao ponto (antes do meio = início; do meio em
+  // diante = meio; duelo = duelo), sem gravar checkpoint escondido
+  const warpTo = (seg: Seg) => {
+    s.lives = 4;
+    s.respawnPoint = seg >= SNIPER_SEG ? 'meio' : 'inicio';
+    s.checkpointNoticeT = 0;
+    setupTrecho(s, seg);
+  };
+  if (act === 'tiroteio') { warpTo(1); return; }
   const trecho = /^trecho(\d+)$/.exec(act);
   if (trecho) {
     const n = Math.max(1, Math.min(24, Number(trecho[1])));
-    setupTrecho(s, n);
+    warpTo(n);
     return;
   }
   const telhado = /^telhado(\d+)$/.exec(act);
   if (telhado) {
     const n = Math.max(1, Math.min(ROOF_SEGS.length, Number(telhado[1])));
-    setupTrecho(s, ROOF_SEGS[n - 1]);
+    warpTo(ROOF_SEGS[n - 1]);
     return;
   }
   if (act === 'kadu' || act === 'chegada' || act === 'libertacao') {
-    setupTrecho(s, 24); return;
+    warpTo(24); return;
   }
   if (act === 'dente') {
+    s.lives = 4; s.checkpointNoticeT = 0;
     setupTrecho(s, 24);
     s.enemies = [];
     s.flankSpawned = true;
@@ -1272,6 +1310,7 @@ export function updateFase3(
     a.flash = Math.max(0, a.flash - dt * 1000);
   }
   if (s.dialogue && s.time > s.dialogue.until) s.dialogue = null;
+  s.checkpointNoticeT = Math.max(0, s.checkpointNoticeT - dt);
 
   // Esc nas caixas de contexto pula direto p/ o tiroteio (como na Fase 2);
   // nos demais atos, Esc sai para o menu
@@ -1288,21 +1327,29 @@ export function updateFase3(
       break;
     case 'gameover':
       if (input.confirm || input.reload) {
-        if (s.checkpoint === 'dente-falha') {
-          // errou a barra de precisão: o Dente matou o Prata e
-          // volta pro MEIO da fase (Cris, 2026-12-22) — trecho
-          // 13, com o estado de respawn normal (HP cheio, pente
-          // cheio e reserva mínima da Jay, cartuchos do Palito
-          // como estavam, faca na mão)
+        if (s.lives <= 0) {
+          // vidas do grupo zeraram (Cris, 2026-12-23): game over
+          // da fase — recomeça do início, tudo restaurado, 4 vidas
+          Object.assign(s, createFase3State(true));
+        } else if (s.checkpoint === 'dente-falha') {
+          // errou a barra: o Dente matou o Prata, 1 vida consumida
+          // e volta ao checkpoint do DUELO (Cris, 2026-12-23) —
+          // cena rearmada do início, trio nas marcas naturais
           s.denteScene = null;
           s.prata.hitFrame = undefined; s.dente.shootFrame = undefined;
-          setupTrecho(s, 13);
+          s.jay.hp = 100; s.palito.hp = 100; s.hp = 100;
+          s.jay.x = 7760 + FINAL_OFF; s.jay.pose = 'aimCrouch'; s.jay.face = 1;
+          s.prata.x = 7580 + FINAL_OFF; s.prata.pose = 'crouch'; s.prata.face = 1;
+          s.palito.x = 7360 + FINAL_OFF; s.palito.pose = 'prone'; s.palito.face = 1;
+          s.camera.x = 7250 + FINAL_OFF;
+          setupDente(s);
         } else if (s.checkpoint === 'dente') {
           s.jay.hp = 100; s.palito.hp = 100; s.hp = 100;
           setupDente(s); // cena automática de novo, do início
         } else {
-          // respawn limpo no checkpoint do trecho, trio junto
-          setupTrecho(s, Number(s.checkpoint.slice(6)) || 1);
+          // respawn no último checkpoint alcançado (início ou
+          // meio/trecho 13), trio junto, estado de respawn normal
+          setupTrecho(s, s.respawnPoint === 'meio' ? SNIPER_SEG : 1);
         }
       }
       break;
@@ -1500,6 +1547,7 @@ function damagePlayer(
   if (who.hp <= 0) {
     who.pose = 'dead';
     who.rollT = 0; who.knockT = 0; who.climbing = false;
+    s.lives = Math.max(0, s.lives - 1); // 1 vida do grupo (Cris, 2026-12-23)
     setAct(s, 'gameover');
     events.push('death');
   }
@@ -4265,7 +4313,10 @@ function updateDente(s: Fase3State, input: Fase3Input, dtRaw: number, events: Fa
         : sc.hitT < 0.8 ? 3
         : sc.hitT < 1.1 ? 4 : 5;
       if (sc.hitT >= 2.1) {
-        // morreu: painel e, ao confirmar, meio da fase (trecho 13)
+        // morreu no duelo: consome 1 vida do grupo e, ao
+        // confirmar, volta ao checkpoint do duelo (Cris,
+        // 2026-12-23) — tentativas = vidas que restarem
+        s.lives = Math.max(0, s.lives - 1);
         s.checkpoint = 'dente-falha';
         s.objective = '';
         setAct(s, 'gameover');
@@ -6805,6 +6856,14 @@ function drawHUD3(ctx: CanvasRenderingContext2D, s: Fase3State): void {
     ctx.textAlign = 'left';
   }
   if (s.act === 'dente' || s.act === 'fuga') {
+    // vidas do grupo visíveis também no duelo (tentativas dele)
+    ctx.font = 'bold 11px monospace';
+    const vl = `${t('VIDAS')} ${'♥'.repeat(Math.max(0, s.lives))}${'♡'.repeat(Math.max(0, 4 - s.lives))}`;
+    const vw = ctx.measureText(vl).width + 24;
+    ctx.fillStyle = 'rgba(10,9,14,0.72)';
+    ctx.beginPath(); ctx.roundRect(10, 10, vw, 24, 6); ctx.fill();
+    ctx.fillStyle = 'rgba(240,230,210,0.92)';
+    ctx.fillText(vl, 22, 26);
     // sem painel de combate; só o objetivo no rodapé
     if (s.objective) {
       ctx.font = 'bold 11px monospace';
@@ -6814,13 +6873,14 @@ function drawHUD3(ctx: CanvasRenderingContext2D, s: Fase3State): void {
       ctx.fillStyle = 'rgba(240,230,210,0.92)';
       ctx.fillText(t(s.objective), 22, CANVAS_H - 18);
     }
+    drawCheckpointNotice(ctx, s);
     return;
   }
   // Painel HP/munição — mesma linguagem do HUD das fases 1/2.
   // Como antes (Cris, 2026-12-21): uma barra só, a do personagem
   // ATIVO — os pontos do HP mudam ao alternar. O HP segue
   // individual por baixo (dano só no ativo, troca não cura).
-  const PX = 10, PY = 10, PW = 312, PH = 80; // 252→312 p/ caber o estado da faca
+  const PX = 10, PY = 10, PW = 312, PH = 100; // +linha VIDAS do grupo (Cris, 2026-12-23)
   const grad = ctx.createLinearGradient(0, PY, 0, PY + PH);
   grad.addColorStop(0, 'rgba(24,20,28,0.90)');
   grad.addColorStop(1, 'rgba(10,9,14,0.90)');
@@ -6866,8 +6926,13 @@ function drawHUD3(ctx: CanvasRenderingContext2D, s: Fase3State): void {
   const magFilled = withShotgunHud ? (s.jay.shotgun ?? 0)
     : withSmgHud ? (s.jay.smg ?? 0) : s.mag;
   segments(PY + 29, magTotal, Math.min(magTotal, magFilled), '#5ee9ff', '#0d74b8', 'rgba(110,225,255,0.55)');
+  ctx.fillStyle = 'rgba(216,208,200,0.75)';
+  ctx.fillText('VIDAS', PX + 14, PY + 59);
+  // 4 vidas compartilhadas do grupo: segmento cheio = vida restante
+  segments(PY + 49, 4, Math.max(0, Math.min(4, s.lives)),
+    '#ffd968', '#b8860b', 'rgba(255,217,104,0.55)');
   ctx.beginPath();
-  ctx.moveTo(PX + 14, PY + 52); ctx.lineTo(PX + PW - 14, PY + 52);
+  ctx.moveTo(PX + 14, PY + 72); ctx.lineTo(PX + PW - 14, PY + 72);
   ctx.strokeStyle = 'rgba(255,255,255,0.08)'; ctx.stroke();
   ctx.font = '10px monospace';
   ctx.fillStyle = 'rgba(220,210,190,0.8)';
@@ -6893,7 +6958,7 @@ function drawHUD3(ctx: CanvasRenderingContext2D, s: Fase3State): void {
   const knifeHint = s.act !== 'tiroteio' ? ''
     : withShotgunHud || withSmgHud ? ' · faca ✕' // com a 12/metralhadora na mão ela não joga a faca
     : s.knife.state === 'ready' ? ' · faca ✓' : ' · faca ✕';
-  ctx.fillText(`${heroName} · ${ammo}${swapHint}${knifeHint}`, PX + 14, PY + 68);
+  ctx.fillText(`${heroName} · ${ammo}${swapHint}${knifeHint}`, PX + 14, PY + 88);
 
   // Objetivo atual (rodapé, discreto — como na Fase 2)
   if (s.objective) {
@@ -6904,6 +6969,23 @@ function drawHUD3(ctx: CanvasRenderingContext2D, s: Fase3State): void {
     ctx.fillStyle = 'rgba(240,230,210,0.92)';
     ctx.fillText(t(s.objective), 22, CANVAS_H - 18);
   }
+  drawCheckpointNotice(ctx, s);
+}
+
+// Aviso discreto de checkpoint alcançado (meio/duelo), some sozinho
+function drawCheckpointNotice(ctx: CanvasRenderingContext2D, s: Fase3State): void {
+  if (s.checkpointNoticeT <= 0) return;
+  const alpha = Math.min(1, s.checkpointNoticeT / 0.5);
+  ctx.font = 'bold 13px monospace';
+  ctx.textAlign = 'center';
+  const label = t('CHECKPOINT');
+  const w = ctx.measureText(label).width + 36;
+  ctx.fillStyle = `rgba(10,9,14,${0.72 * alpha})`;
+  ctx.beginPath(); ctx.roundRect(CANVAS_W / 2 - w / 2, 14, w, 26, 7); ctx.fill();
+  ctx.strokeStyle = `rgba(200,160,75,${0.6 * alpha})`; ctx.stroke();
+  ctx.fillStyle = `rgba(255,217,104,${alpha})`;
+  ctx.fillText(label, CANVAS_W / 2, 32);
+  ctx.textAlign = 'left';
 }
 
 // Balão de fala acima da cabeça de quem fala (mesmo desenho da Fase 2)
@@ -7100,6 +7182,17 @@ function drawEndPanel(ctx: CanvasRenderingContext2D, s: Fase3State): void {
     ctx.textAlign = 'left';
     drawGlassButton(ctx, 'MENU INICIAL  (Enter)', cx, y + 252, true);
     drawGlassButton(ctx, 'JOGAR DE NOVO  (R)', cx, y + 304, false);
+  } else if (s.lives <= 0) {
+    // game over do grupo: as 4 vidas acabaram (Cris, 2026-12-23)
+    drawCardTitle3(ctx, 'FIM DE JOGO', y + 74);
+    ctx.textAlign = 'center';
+    ctx.font = '13px monospace';
+    ctx.fillStyle = 'rgba(230,235,245,0.92)';
+    ctx.fillText('As 4 vidas do grupo acabaram.', cx, y + 122);
+    ctx.fillText('A fase recomeça do início, com 4 vidas.', cx, y + 146);
+    ctx.textAlign = 'left';
+    drawGlassButton(ctx, 'RECOMEÇAR A FASE  (Espaço)', cx, y + 216, true);
+    drawGlassButton(ctx, 'MENU INICIAL  (Esc)', cx, y + 268, false);
   } else {
     drawCardTitle3(ctx, s.checkpoint === 'dente-falha' ? 'O PRATA CAIU'
       : s.activeHero === 'jay' ? 'A JAY CAIU' : 'O PALITO CAIU', y + 74);
@@ -7107,11 +7200,14 @@ function drawEndPanel(ctx: CanvasRenderingContext2D, s: Fase3State): void {
     ctx.font = '13px monospace';
     ctx.fillStyle = 'rgba(230,235,245,0.92)';
     ctx.fillText(s.checkpoint === 'dente-falha'
-      ? 'O Dente foi mais rápido. Você volta pro meio da fase.'
+      ? 'O Dente foi mais rápido. Volta pro duelo, de novo.'
       : s.checkpoint === 'dente'
       ? 'A cena roda de novo, do início.'
       : 'Capanga vivo bloqueia a passagem: atravessar rende facada de metade do HP.', cx, y + 122);
     if (s.checkpoint !== 'dente' && s.checkpoint !== 'dente-falha') ctx.fillText('Derrube ele ou passe por outro nível. HP de Jay e Palito é separado.', cx, y + 146);
+    ctx.font = 'bold 14px monospace';
+    ctx.fillStyle = '#ffd968';
+    ctx.fillText(`${t('VIDAS DO GRUPO')}: ${'♥'.repeat(s.lives)}${'♡'.repeat(4 - s.lives)}`, cx, y + 182);
     ctx.textAlign = 'left';
     drawGlassButton(ctx, 'TENTAR DE NOVO  (Espaço)', cx, y + 216, true);
     drawGlassButton(ctx, 'MENU INICIAL  (Esc)', cx, y + 268, false);
