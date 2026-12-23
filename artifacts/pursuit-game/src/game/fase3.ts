@@ -210,6 +210,8 @@ interface Enemy extends Actor {
   roofReactT?: number; // atraso humano da reação da laje sob mira de baixo
   sniper?: boolean;    // sniper inimigo da metade da fase (trecho 13)
   recoilT?: number;    // sniper: segundos restantes do quadro de recuo
+  burstLeft?: number;  // submetralhadora: tiros restantes da rajada em curso
+  burstT?: number;     // submetralhadora: tempo até o próximo tiro da rajada
 }
 
 interface Bullet {
@@ -241,8 +243,10 @@ interface Bullet {
   wasRoll?: boolean; // já rolando no disparo (chance menor já aplicada)
   wasAir?: boolean;  // já no ar no disparo (idem)
   wasLow?: boolean;  // alvo já abaixado/deitado no disparo: tiro veio baixo
-  damage?: number;   // dano no herói (padrão 10; sniper inimigo 22)
+  damage?: number;   // dano no herói (padrão 10; sniper 22; rajada 4/bala)
   sniperShot?: boolean; // tiro do sniper inimigo (traçante legível)
+  burst?: boolean;   // bala de rajada da submetralhadora: invencibilidade
+                     // curta menor na chegada, p/ a sequência poder ferir
 }
 
 interface Particle { x: number; y: number; vx: number; vy: number; life: number; color: string; size: number }
@@ -549,7 +553,13 @@ export interface Fase3State {
   knifeThrowDir: { x: number; y: number; dist?: number } | null;    // direção guardada até soltar a faca
   knifeHintShown: boolean; // balão de ensino da faca já dado
   shotgunHintShown: boolean; // balão de ensino da 12 caída já dado
-  sniperKilled: boolean; // sniper inimigo já derrubado (recarga única do Palito)
+  sniperKilled: boolean; // sniper inimigo já derrubado (não ressuscita)
+  // caixa de munição do sniper morto (Cris, 2026-12-22): fica
+  // piscando onde ele caiu, com mensagem que é munição p/ o
+  // Palito; ele passando por cima pega e recarrega os 3
+  // cartuchos de 5. Persiste no estado: respawn antes de coletar
+  // mantém a caixa lá, depois de coletar não duplica.
+  sniperAmmoBox: { x: number; y: number } | null;
   sniperHintShown: boolean; // aviso da primeira mira do sniper já dado
   knifeFloat: { x: number; y: number; t: number } | null; // 'FACA ✓' na coleta
   companionShotT?: number; // cadência do tiro de retaguarda do companheiro
@@ -588,9 +598,10 @@ function makeEnemy(
 // Sniper inimigo da metade da fase (Cris, 2026-12-22): UM só, deitado
 // na última laje do trecho 13 (telhado, meio dos 24), sprite próprio
 // aprovado (balaclava vermelha, rifle longo com luneta — lê diferente
-// do Palito de longe). Matando ele, o Palito recarrega as munições ao
-// máximo UMA vez (5 no rifle + 3 cartuchos) — é a única reposição dele
-// na fase. Justo e legível: ajoelhado vigiando, deita e MIRA por
+// do Palito de longe). Matando ele, cai a CAIXA DE MUNIÇÃO dele
+// piscando onde ele caiu (Cris, 2026-12-22): o Palito passando
+// por cima pega e recarrega os 3 cartuchos de 5 (volta a 5 no
+// rifle + 3 cartuchos) — é a única reposição dele na fase. Justo e legível: ajoelhado vigiando, deita e MIRA por
 // 1,1s com brilho da luneta + linha de mira antes de atirar; tiro
 // perigoso (22 de dano) mas desviável — abaixar atrás de cobertura
 // protege, rolar durante o aviso/voo desvia. HP como os outros
@@ -600,6 +611,21 @@ export const SNIPER_AIM_TIME = 1.1;   // aviso de mira antes do tiro
 export const SNIPER_CYCLE = 1.5;      // vigia ajoelhado entre tiros
 export const SNIPER_DAMAGE = 22;
 export const SNIPER_RANGE = 1180;
+
+// Submetralhadora em RAJADA (Cris, 2026-12-22): 'os inimigos de
+// sub metralhadores devem ter tiro de metralhadora, as balas
+// devem sair sequenciais, talvez uma sequencia de 6 tiros
+// juntos'. 6 balas a cada 0,09s (rajada de ~0,45s) com leve
+// espalhamento, dano 4 por bala e chance por bala menor que a
+// do tiro único (0,28 exposto em pé contra 0,48): dano esperado
+// ~6,7 se ficar exposto a rajada inteira, teto 24 — perigoso
+// sem virar execução; atrás de cobertura a chance é 0 como
+// sempre e rolando cai p/ 0,08/bala. Depois da rajada, pausa
+// maior escondido (recarregando) antes de mirar de novo.
+export const SMG_BURST_SHOTS = 6;
+export const SMG_BURST_INTERVAL = 0.09;
+export const SMG_BULLET_DAMAGE = 4;
+export const SMG_BURST_PAUSE = 1.9; // + rng*0.7 escondido após a rajada
 function makeSniper(x: number, feetY: number): Enemy {
   const e = makeEnemy(139, x, 2, true, 'static', x, feetY);
   e.sniper = true;
@@ -683,7 +709,7 @@ export function createFase3State(skipIntro = false): Fase3State {
     knifeAim: { x: 0, y: 0, show: false, alpha: 0 },
     knifeMouseIdle: Infinity,
     knifeThrowDir: null, knifeHintShown: false, knifeFloat: null, shotgunHintShown: false,
-    sniperKilled: false, sniperHintShown: false,
+    sniperKilled: false, sniperHintShown: false, sniperAmmoBox: null,
     heroTrail: [],
   };
   s.dente.face = -1; s.capanga.face = -1;
@@ -1059,7 +1085,9 @@ function advanceTrecho(s: Fase3State, seg: number): void {
   else if (seg === 4) say(s, 'Jay', 'Eles não param de vir! Prata, atrás de mim!', 3);
   else if (seg === 5) say(s, 'Palito', 'Outro telhado, Jay! Diagonal nele!', 3);
   else if (seg === SNIPER_SEG && !s.sniperKilled) {
-    say(s, 'Palito', 'Sniper no telhado! Se derrubar ele, pego a munição dele!', 3.4);
+    say(s, 'Palito', 'Sniper no telhado! Se derrubar ele, pego a caixa de munição dele!', 3.4);
+  } else if (seg === SNIPER_SEG && s.sniperAmmoBox) {
+    say(s, 'Palito', 'A caixa de munição do sniper ficou no telhado! Preciso passar por cima dela!', 3.4);
   }
   else if (d?.balao) say(s, d.balaoQuem ?? 'Jay', d.balao, 3.2);
 }
@@ -3039,7 +3067,26 @@ function updateCompanionFollow(s: Fase3State, dt: number, events: Fase3Event[]):
 // Teto de reserva 36: coleta sempre e trava no teto (+12 vira o
 // que couber); só com a reserva já em 36 o drop fica brilhando
 // no chão p/ ela voltar depois de gastar/recarregar.
+// Caixa de munição do sniper (Cris, 2026-12-22): é o CORPO do
+// Palito que coleta — ativo ou automático seguindo — passando
+// por cima da caixa onde o sniper caiu, no mesmo nível. Jay e
+// Prata passando não coletam. Pegou: volta a 5 no rifle + 3
+// cartuchos de 5, uma vez só.
+function updateSniperAmmoBox(s: Fase3State, events: Fase3Event[]): void {
+  const box = s.sniperAmmoBox;
+  if (!box) return;
+  if (Math.abs(s.palito.x - box.x) > 72) return;
+  if (Math.abs(s.palito.feetY - box.y) > 36) return;
+  s.sniperAmmoBox = null;
+  s.palito.mag = 5;
+  s.palito.reserve = 3;
+  events.push('ammo');
+  if (s.activeHero === 'palito') syncAmmoHud(s, s.palito);
+  say(s, 'Palito', 'Peguei a munição dele! 3 cartuchos de 5 — rifle cheio de novo!', 3);
+}
+
 function updateAmmoDrops(s: Fase3State, events: Fase3Event[]): void {
+  updateSniperAmmoBox(s, events);
   for (const e of s.enemies) {
     if (!e.ammoDrop || e.phase !== 'dead') continue;
     if (Math.abs(s.jay.x - e.x) > 72) continue;
@@ -3275,6 +3322,7 @@ function reactBalloon(s: Fase3State, e: Enemy, text: string): void {
   say(s, '', text, 1.7);
 }
 function executeReaction(s: Fase3State, e: Enemy, target: Actor): void {
+  e.burstLeft = 0; // reação nova corta a rajada em curso
   const dist = Math.abs(e.x - target.x);
   const dirAway = e.x >= target.x ? 1 : -1;
   let mode: 'hide' | 'quick' | 'retreat' = e.weapon === 0 ? 'quick'
@@ -3312,6 +3360,74 @@ function executeReaction(s: Fase3State, e: Enemy, target: Actor): void {
     e.phase = 'hide'; e.pose = 'crouch';
     e.timer = Math.max(e.timer, 1.15);
     reactBalloon(s, e, 'Ele tá vindo!');
+  }
+}
+
+// Um disparo de capanga comum. burst=true é uma bala da RAJADA
+// da submetralhadora (Cris, 2026-12-22): chance por bala menor,
+// dano 4 e leve espalhamento no ponto de mira — a sequência de
+// 6 é que assusta, não cada bala. Escopeta/pistola: tiro único
+// exatamente como aprovado (chance/dano de sempre).
+function enemyShootOnce(
+  s: Fase3State, e: Enemy, target: Actor, events: Fase3Event[], burst = false,
+): void {
+  e.muzzle = 90;
+  events.push('enemyShot');
+  const m = muzzleOf(e);
+  // Mira na altura REAL do herói (Cris, 2026-12-21): abaixado
+  // FORA de cobertura não desvia de tudo só por estar baixo —
+  // o tiro sai baixo, diagonal p/ baixo no corpo abaixado.
+  // Atrás de cobertura segue protegido (p/ isso ela serve).
+  // E a exceção dele: tiro reto já saiu e ela abaixa durante
+  // o voo → aquela bala passa por cima (wasLow na chegada);
+  // os próximos já vêm baixos.
+  const lowPose = target.pose === 'crouch' || target.pose === 'crouchShoot'
+    || target.pose === 'aimCrouch' || target.pose === 'prone';
+  const chest = chestOf(target);
+  const baseAim = lowPose
+    ? { x: target.x, y: target.feetY - (target.pose === 'prone' ? 20 : 46) }
+    : chest;
+  // espalhamento da rajada: cada bala sai um pouco fora do centro
+  const aimPoint = burst
+    ? { x: baseAim.x + (rng(s) - 0.5) * 28, y: baseAim.y + (rng(s) - 0.5) * 20 }
+    : baseAim;
+  e.aimAngle = Math.atan2(aimPoint.y - m.y, Math.abs(aimPoint.x - m.x));
+  // probabilidade de acerto decidida no disparo; abaixado
+  // exposto tem a MESMA chance de em pé exposto (o tiro vem
+  // baixo mirando ele) — a chegada só respeita a reação do
+  // alvo durante o voo
+  const exposed = !coverProtects(s, e.x, target, e.feetY);
+  const hitChance = !exposed ? 0
+    : burst
+      ? target.pose === 'roll' ? 0.08
+        : target.feetY < GROUND_Y && !lowPose ? 0.22 : 0.28
+      : target.pose === 'roll' ? 0.15
+        : target.feetY < GROUND_Y && !lowPose ? 0.38 : 0.48;
+  const willHit = rng(s) < hitChance;
+  if (willHit) {
+    fireBullet(s, 'enemy', m.x, m.y, aimPoint.x, aimPoint.y, -1, true, {
+      hero: target.kind as 'jay' | 'palito',
+      fromX: e.x,
+      moveDir: target.pose === 'run' || target.pose === 'runShoot' ? target.face
+        : target.pose === 'roll' ? (target.rollDir ?? target.face) : 0,
+      wasRoll: target.pose === 'roll',
+      wasAir: target.feetY < GROUND_Y - 0.5,
+      wasLow: lowPose,
+      ...(burst ? { damage: SMG_BULLET_DAMAGE, burst: true } : {}),
+    });
+  } else if (lowPose && exposed) {
+    // erro no alvo abaixado exposto: passa baixo, rente a ele
+    fireBullet(s, 'enemy', m.x, m.y,
+      aimPoint.x + e.face * 80, aimPoint.y - 34, -1, false,
+      { wasLow: true, ...(burst ? { burst: true, damage: SMG_BULLET_DAMAGE } : {}) });
+  } else {
+    // bate na cobertura do nível do alvo / parede perto dele
+    const sameLevel = activeCovers(s).filter((c) =>
+      Math.abs((c.y ?? GROUND_Y) - target.feetY) < 3);
+    const cover = (sameLevel.length ? sameLevel : activeCovers(s)).reduce((best, c) =>
+      Math.abs(c.x + c.w / 2 - target.x) < Math.abs(best.x + best.w / 2 - target.x) ? c : best);
+    fireBullet(s, 'enemy', m.x, m.y, cover.x + cover.w / 2, (cover.y ?? GROUND_Y) - cover.h + 8,
+      -1, false, burst ? { burst: true, damage: SMG_BULLET_DAMAGE } : undefined);
   }
 }
 
@@ -3518,56 +3634,32 @@ function updateEnemies(
       if (e.timer <= 0) { e.phase = 'aim'; e.timer = 0.6; e.pose = 'aim'; }
     } else if (e.phase === 'aim') {
       e.pose = 'aim';
-      if (e.timer <= 0) {
-        e.phase = 'hide';
-        e.timer = 1.4 + rng(s) * 1.0;
-        e.muzzle = 90;
-        events.push('enemyShot');
-        const m = muzzleOf(e);
-        // Mira na altura REAL do herói (Cris, 2026-12-21): abaixado
-        // FORA de cobertura não desvia de tudo só por estar baixo —
-        // o tiro sai baixo, diagonal p/ baixo no corpo abaixado.
-        // Atrás de cobertura segue protegido (p/ isso ela serve).
-        // E a exceção dele: tiro reto já saiu e ela abaixa durante
-        // o voo → aquela bala passa por cima (wasLow na chegada);
-        // os próximos já vêm baixos.
-        const lowPose = target.pose === 'crouch' || target.pose === 'crouchShoot'
-          || target.pose === 'aimCrouch' || target.pose === 'prone';
-        const chest = chestOf(target);
-        const aimPoint = lowPose
-          ? { x: target.x, y: target.feetY - (target.pose === 'prone' ? 20 : 46) }
-          : chest;
-        e.aimAngle = Math.atan2(aimPoint.y - m.y, Math.abs(aimPoint.x - m.x));
-        // probabilidade de acerto decidida no disparo; abaixado
-        // exposto tem a MESMA chance de em pé exposto (o tiro vem
-        // baixo mirando ele) — a chegada só respeita a reação do
-        // alvo durante o voo
-        const exposed = !coverProtects(s, e.x, target, e.feetY);
-        const hitChance = !exposed ? 0
-          : target.pose === 'roll' ? 0.15
-          : target.feetY < GROUND_Y && !lowPose ? 0.38 : 0.48;
-        const willHit = rng(s) < hitChance;
-        if (willHit) {
-          fireBullet(s, 'enemy', m.x, m.y, aimPoint.x, aimPoint.y, -1, true, {
-            hero: target.kind as 'jay' | 'palito',
-            fromX: e.x,
-            moveDir: target.pose === 'run' || target.pose === 'runShoot' ? target.face
-              : target.pose === 'roll' ? (target.rollDir ?? target.face) : 0,
-            wasRoll: target.pose === 'roll',
-            wasAir: target.feetY < GROUND_Y - 0.5,
-            wasLow: lowPose,
-          });
-        } else if (lowPose && exposed) {
-          // erro no alvo abaixado exposto: passa baixo, rente a ele
-          fireBullet(s, 'enemy', m.x, m.y,
-            aimPoint.x + e.face * 80, aimPoint.y - 34, -1, false, { wasLow: true });
+      if ((e.burstLeft ?? 0) > 0) {
+        // rajada da submetralhadora em curso: uma bala a cada
+        // 0,09s, mirando de novo a cada bala (se ela abaixar
+        // atrás da cobertura no meio, o resto bate nela)
+        e.burstT = (e.burstT ?? 0) - dt;
+        if ((e.burstT ?? 0) <= 0) {
+          e.burstLeft = (e.burstLeft ?? 0) - 1;
+          enemyShootOnce(s, e, target, events, true);
+          if ((e.burstLeft ?? 0) > 0) {
+            e.burstT = SMG_BURST_INTERVAL;
+          } else {
+            // fim da rajada: pausa maior escondido, recarregando
+            e.phase = 'hide'; e.pose = 'crouch';
+            e.timer = SMG_BURST_PAUSE + rng(s) * 0.7;
+          }
+        }
+      } else if (e.timer <= 0) {
+        if (e.weapon === 2) {
+          // começa a rajada de 6: primeira bala já, resto em sequência
+          e.burstLeft = SMG_BURST_SHOTS - 1;
+          e.burstT = SMG_BURST_INTERVAL;
+          enemyShootOnce(s, e, target, events, true);
         } else {
-          // bate na cobertura do nível do alvo / parede perto dele
-          const sameLevel = activeCovers(s).filter((c) =>
-            Math.abs((c.y ?? GROUND_Y) - target.feetY) < 3);
-          const cover = (sameLevel.length ? sameLevel : activeCovers(s)).reduce((best, c) =>
-            Math.abs(c.x + c.w / 2 - target.x) < Math.abs(best.x + best.w / 2 - target.x) ? c : best);
-          fireBullet(s, 'enemy', m.x, m.y, cover.x + cover.w / 2, (cover.y ?? GROUND_Y) - cover.h + 8);
+          e.phase = 'hide';
+          e.timer = 1.4 + rng(s) * 1.0;
+          enemyShootOnce(s, e, target, events);
         }
       }
     }
@@ -3941,15 +4033,15 @@ function hitEnemy(s: Fase3State, e: Enemy, events: Fase3Event[], from: Bullet['f
     e.pose = 'dead';
     dust(s, e.x, e.feetY - 4, 8);
     if (e.sniper && !s.sniperKilled) {
-      // a única reposição do Palito na fase (Cris, 2026-12-22):
-      // munição do sniper inimigo = rifle e cartuchos cheios de
-      // novo, uma vez só — respawn não ressuscita nem duplica
+      // caixa de munição do sniper morto (Cris, 2026-12-22):
+      // aparece piscando onde ele caiu, com mensagem que é
+      // munição p/ o Palito — NÃO recarrega na hora; o Palito
+      // passando por cima pega e recarrega os 3 cartuchos de 5.
+      // Uma vez só: respawn não ressuscita o sniper nem duplica
+      // a caixa, e morrer antes de coletar mantém a caixa lá.
       s.sniperKilled = true;
-      s.palito.mag = 5;
-      s.palito.reserve = 3;
-      if (s.activeHero === 'palito') syncAmmoHud(s, s.palito);
-      events.push('ammo');
-      say(s, 'Palito', 'Peguei a munição dele! Rifle cheio de novo!', 3);
+      s.sniperAmmoBox = { x: e.x, y: e.feetY };
+      say(s, 'Palito', 'A caixa de munição dele! É pra mim — passo por cima pra pegar!', 3.2);
     }
     // capanga de PISTOLA deixa a munição dele no chão p/ a Jay
     // (escopeta/submetralhadora não servem p/ ela — Cris, 2026-12-22)
@@ -3975,6 +4067,7 @@ function hitEnemy(s: Fase3State, e: Enemy, events: Fase3Event[], from: Bullet['f
     e.phase = 'hide'; // recua para a cobertura ao ser atingido
     e.timer = 1.6;
     e.pose = 'crouch';
+    e.burstLeft = 0; // rajada cortada no meio
   }
 }
 
@@ -4154,7 +4247,10 @@ function resolveBullet(s: Fase3State, b: Bullet, events: Fase3Event[]): void {
       dust(s, b.tx, b.ty, 4, '#c9b896'); // bate na cobertura / no ponto
       return;
     }
-    damagePlayer(s, b.damage ?? 10, events, hero);
+    // bala de rajada: invencibilidade curta de 0,05s (contra
+    // 0,55 do tiro único) p/ a sequência poder ferir mais de
+    // uma vez — o dano por bala é 4, o teto da rajada é 24
+    damagePlayer(s, b.damage ?? 10, events, hero, b.burst ? 0.05 : 0.55);
     return;
   }
   // impacto em cobertura/parede: faísca de poeira
@@ -5531,13 +5627,22 @@ export function drawFase3(ctx: CanvasRenderingContext2D, s: Fase3State, assets: 
   }
   drawWorld3(ctx, s, assets);
 
-  // Coberturas SEMPRE em primeiro plano, em qualquer pose — em pé,
-  // andando, atirando, abaixada, rolando — como as coberturas
-  // frontais da Fase 2 (Cris, 2026-12-19: em pé a Jay ficava NA
-  // FRENTE da mureta e só abaixada aparecia atrás; a troca de camada
-  // por pose acabou). Quem atira de trás de uma cobertura tem o
-  // clarão segurado no ator e desenhado UMA vez por cima dela abaixo
-  // (clarão duplo corrigido em ba51bc7, mantido).
+  // Coberturas em primeiro plano NO NÍVEL DELAS, em qualquer pose
+  // — em pé, andando, atirando, abaixada, rolando — como as
+  // coberturas frontais da Fase 2 (Cris, 2026-12-19: em pé a Jay
+  // ficava NA FRENTE da mureta e só abaixada aparecia atrás; a
+  // troca de camada por pose acabou). Mas objeto de OUTRO nível
+  // não cobre quem está embaixo: Jay pulando na rua embaixo da
+  // laje com caixa d'água/escombro em cima fica SEMPRE na frente
+  // deles (Cris, 2026-12-22: 'ela atravessa por tras, mas ela
+  // deve sempre se manter na frente'). Separação: desenho
+  // ordenado pela base (feetY do ator, y da cobertura) — nível
+  // mais alto (menor y) desenha primeiro, quem está embaixo
+  // (maior y) por cima; no MESMO nível a cobertura ganha o
+  // empate e segue na frente de quem abaixa atrás dela.
+  // Quem atira de trás de uma cobertura tem o clarão segurado no
+  // ator e desenhado UMA vez por cima dela abaixo (clarão duplo
+  // corrigido em ba51bc7, mantido).
   const behindCover = new Set<Actor>();
   for (const a of [s.capanga, s.dente, s.prata, s.jay, s.palito, ...s.enemies]) {
     if (a.muzzle <= 0) continue;
@@ -5557,16 +5662,26 @@ export function drawFase3(ctx: CanvasRenderingContext2D, s: Fase3State, assets: 
     || (s.act === 'dente' && !!s.denteScene && s.denteScene.phase !== 'retaguarda');
   const draw = (a: Actor) => drawActor(ctx, a, camX, assets, s.act, behindCover.has(a),
     a.kind === s.activeHero ? s.reloading : 0);
-  if (s.act === 'intro' || s.act === 'tiroteio') draw(s.capanga);
-  for (const e of s.enemies) draw(e);
-  if (showDente) draw(s.dente);
-  draw(s.prata);
   const blink = s.invuln > 0.15 && Math.floor(s.time * 14) % 2 === 0;
-  if (!(blink && s.activeHero === 'palito')) draw(s.palito);
-  if (!(blink && s.activeHero === 'jay')) draw(s.jay);
-
-  // Coberturas por cima de todos os personagens, sempre
-  for (const c of FASE3_COVERS) drawCover(ctx, c, camX, assets);
+  // atores e coberturas intercalados pela base: cobertura do
+  // telhado (y menor) desenha antes de quem está na rua embaixo
+  // (feetY maior) — Jay pulando embaixo da laje fica na frente da
+  // caixa/escombro lá de cima; cobertura do mesmo nível desenha
+  // depois do ator (empate +0.5) e segue na frente dele.
+  const layers: { y: number; order: number; fn: () => void }[] = [];
+  let layerOrder = 0;
+  const actorLayer = (a: Actor) => layers.push({ y: a.feetY, order: layerOrder++, fn: () => draw(a) });
+  if (s.act === 'intro' || s.act === 'tiroteio') actorLayer(s.capanga);
+  for (const e of s.enemies) actorLayer(e);
+  if (showDente) actorLayer(s.dente);
+  actorLayer(s.prata);
+  if (!(blink && s.activeHero === 'palito')) actorLayer(s.palito);
+  if (!(blink && s.activeHero === 'jay')) actorLayer(s.jay);
+  for (const c of FASE3_COVERS) {
+    layers.push({ y: (c.y ?? GROUND_Y) + 0.5, order: layerOrder++, fn: () => drawCover(ctx, c, camX, assets) });
+  }
+  layers.sort((a, b) => a.y - b.y || a.order - b.order);
+  for (const l of layers) l.fn();
   // clarão ÚNICO de quem atira atrás da cobertura, por cima dela,
   // no ângulo da mira (cima/diagonal/baixo inclusos)
   for (const a of behindCover) {
@@ -5648,25 +5763,101 @@ export function drawFase3(ctx: CanvasRenderingContext2D, s: Fase3State, assets: 
     ctx.fillStyle = `rgba(255,244,200,${(0.6 + pulse * 0.4).toFixed(2)})`;
     ctx.beginPath(); ctx.arc(gx, gy - 16, 1.8, 0, Math.PI * 2); ctx.fill();
     // Legenda com seta abaixo da 12 caída (Cris, 2026-12-22):
-    // avisa que p/ pegar tem que pôr pra baixo em cima dela.
+    // seta BEM MAIOR indicando pôr pra baixo em cima dela, e
+    // texto avisando que só a Jay pode pegar e que é opcional.
     // Acompanha a arma onde ela cair, abaixo dela p/ não cobrir
     // a Jay, e some ao pegar (o drop deixa de existir).
-    const label = '↓ PEGAR A 12';
-    ctx.font = 'bold 12px monospace';
-    const tw = ctx.measureText(label).width;
+    const label = 'PEGAR A 12';
+    const sub = 'só a Jay · opcional';
+    ctx.font = 'bold 15px monospace';
+    const tw = Math.max(ctx.measureText(label).width + 30, 132);
     const lx = Math.max(tw / 2 + 4, Math.min(CANVAS_W - tw / 2 - 4, gx));
-    const ly = gy + 20 + Math.sin(s.time * 5 + e.id) * 1.5;
-    ctx.fillStyle = 'rgba(12,10,18,0.78)';
+    const ly = gy + 24 + Math.sin(s.time * 5 + e.id) * 1.5;
+    ctx.fillStyle = 'rgba(12,10,18,0.82)';
     ctx.beginPath();
-    ctx.roundRect(lx - tw / 2 - 7, ly - 12, tw + 14, 18, 5);
+    ctx.roundRect(lx - tw / 2 - 8, ly - 16, tw + 16, 36, 6);
     ctx.fill();
     ctx.strokeStyle = `rgba(255,214,120,${(0.55 + pulse * 0.45).toFixed(2)})`;
-    ctx.lineWidth = 1.2;
+    ctx.lineWidth = 1.4;
     ctx.stroke();
+    // seta grande desenhada (não depende da fonte): haste + ponta
+    const ax = lx - tw / 2 + 13;
+    const bob = Math.sin(s.time * 5 + e.id) * 2;
+    ctx.fillStyle = '#ffd678';
+    ctx.beginPath();
+    ctx.rect(ax - 3.5, ly - 13 + bob, 7, 13);
+    ctx.moveTo(ax - 9, ly + bob);
+    ctx.lineTo(ax + 9, ly + bob);
+    ctx.lineTo(ax, ly + 11 + bob);
+    ctx.closePath();
+    ctx.fill();
     ctx.fillStyle = '#ffe9a8';
     ctx.textAlign = 'center';
-    ctx.fillText(label, lx, ly + 1);
+    ctx.fillText(label, lx + 14, ly + 1);
+    ctx.font = 'bold 11px monospace';
+    ctx.fillStyle = 'rgba(255,233,168,0.85)';
+    ctx.fillText(sub, lx + 6, ly + 15);
     ctx.textAlign = 'left';
+  }
+
+  // Caixa de munição do sniper morto (Cris, 2026-12-22): caixa
+  // piscando onde ele caiu, com mensagem que é munição p/ o
+  // Palito (3 cartuchos de 5) — ele passando por cima pega.
+  if (s.sniperAmmoBox) {
+    const box = s.sniperAmmoBox;
+    const gx = box.x - camX;
+    const gy = box.y;
+    if (gx > -90 && gx < CANVAS_W + 90) {
+      const pulse = 0.5 + 0.5 * Math.sin(s.time * 7 + 0.6);
+      ctx.fillStyle = `rgba(140,220,255,${(0.12 + pulse * 0.16).toFixed(2)})`;
+      ctx.beginPath(); ctx.ellipse(gx, gy + 3, 30 + pulse * 6, 7, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.save();
+      ctx.globalAlpha = 0.7 + pulse * 0.3; // piscando
+      ctx.translate(gx, gy);
+      // caixa de munição: corpo, tampa, fecho e cartuchos dentro
+      ctx.strokeStyle = 'rgba(190,235,255,0.95)';
+      ctx.lineWidth = 1.2;
+      ctx.fillStyle = '#3d4a2e';
+      ctx.beginPath(); ctx.rect(-20, -16, 40, 16); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#4c5c38';
+      ctx.beginPath(); ctx.rect(-21, -21, 42, 6); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#c8a24a';
+      for (let i = -1; i <= 1; i++) {
+        ctx.beginPath(); ctx.rect(i * 11 - 2.5, -27, 5, 7); ctx.fill(); ctx.stroke();
+      }
+      ctx.fillStyle = '#23252c';
+      ctx.beginPath(); ctx.rect(-4, -15, 8, 6); ctx.fill(); ctx.stroke();
+      ctx.restore();
+      ctx.globalAlpha = 1;
+      const r = 6 + pulse * 4;
+      ctx.strokeStyle = `rgba(190,235,255,${(0.5 + pulse * 0.5).toFixed(2)})`;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(gx, gy - 38 - r); ctx.lineTo(gx, gy - 38 + r);
+      ctx.moveTo(gx - r, gy - 38); ctx.lineTo(gx + r, gy - 38);
+      ctx.stroke();
+      // plaquinha abaixo da caixa: de quem é e o que recarrega
+      const label = 'MUNIÇÃO DO PALITO';
+      const sub = '3 cartuchos × 5 tiros';
+      ctx.font = 'bold 13px monospace';
+      const tw = Math.max(ctx.measureText(label).width, 150);
+      const lx = Math.max(tw / 2 + 4, Math.min(CANVAS_W - tw / 2 - 4, gx));
+      const ly = gy + 24 + Math.sin(s.time * 5) * 1.5;
+      ctx.fillStyle = 'rgba(10,14,22,0.85)';
+      ctx.beginPath();
+      ctx.roundRect(lx - tw / 2 - 8, ly - 15, tw + 16, 34, 6);
+      ctx.fill();
+      ctx.strokeStyle = `rgba(140,220,255,${(0.55 + pulse * 0.45).toFixed(2)})`;
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+      ctx.fillStyle = '#cdeeff';
+      ctx.textAlign = 'center';
+      ctx.fillText(label, lx, ly);
+      ctx.font = 'bold 11px monospace';
+      ctx.fillStyle = 'rgba(205,238,255,0.85)';
+      ctx.fillText(sub, lx, ly + 14);
+      ctx.textAlign = 'left';
+    }
   }
 
   // Faca da Jay (Cris, 2026-12-22): lâmina curva com cabo, a mesma
