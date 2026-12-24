@@ -110,6 +110,7 @@ export type Fase3Event =
   | 'estalo' | 'silence' | 'jayReload' | 'palitoReload' | 'empty' | 'swap'
   | 'pistolAmmoPickup' | 'palitoAmmoBoxPickup' | 'medkitPickup' | 'weaponPickup'
   | 'enemyPain' | 'dentePain' | 'denteFall'
+  | 'denteShot' | 'prataScream' | 'prataFall'
   | 'knifeThrow' | 'knifeHit' | 'knifeBodyHit' | 'knifePickup' | 'shotgunShot'
   | 'smgShot' | 'crateHit' | 'crateBreak' | 'carHit' | 'tireBreak'
   // fogo de cobertura da cena final, em volume de fundo
@@ -398,6 +399,51 @@ export const DENTE_FALL_CONTACT = 0.70; // quadro 5: cabeça/corpo assentam, ent
 export const DENTE_FALL_SETTLE = 0.25; // corpo assentado legível antes da fuga
 export function denteFallFrameAt(fallT: number): number {
   return Math.max(0, Math.min(5, Math.floor(Math.max(0, fallT) / 0.14)));
+}
+// Queda maior e assentada (Cris, 2026-12-24: 'quando dente tiver
+// caindo no chão deixe ele um pouco maior. pois ele diminui de
+// tamanho e mais afundado um pouco pra cabeça dele encostar no
+// chão'). Medido no alfa das folhas: acertado em pé 112px de
+// altura (y46–157); caído (quadro 5) só 96×30px — o corpo encolhe
+// 14% ao deitar — e o fundo da cabeça/cabelo (y150, pontas y154)
+// ficava 4–8px acima da linha do chão, só o tronco (y157)
+// encostando: o 'flutuando' que ele viu, mesmo com o bbox em gap 0.
+// Correção progressiva, sem salto a partir da folha acertada:
+// quadro 0 idêntico ao aprovado (escala 1, afundamento 0) e o
+// corpo assentado a 1,15× (comprimento 96→110px, casando com os
+// 112px em pé, sem gigante nem achatado) afundado 8px — fundo da
+// cabeça em feet-1, pontas do cabelo em feet+3, tronco em feet+7,
+// cabeça visivelmente encostada. Freeze, quadros, baque e fuga
+// aprovados intactos; sem sombra/tapete novo.
+export const DENTE_FALL_FINAL_SCALE = 1.15;
+export const DENTE_FALL_FINAL_SINK = 8;
+export function denteFallTransform(frame: number): { scale: number; sink: number } {
+  const f = Math.max(0, Math.min(5, frame));
+  return {
+    scale: 1 + (DENTE_FALL_FINAL_SCALE - 1) * (f / 5),
+    // afunda só no assentamento (quadros 4–5), junto do baque:
+    // antes as botas ainda estão no chão e afundar enterraria
+    sink: f <= 3 ? 0 : f === 4 ? DENTE_FALL_FINAL_SINK / 2 : DENTE_FALL_FINAL_SINK,
+  };
+}
+// Mesmo tratamento p/ o Prata morrendo no duelo (Cris, 2026-12-24:
+// 'o mesmo pra prata se ele morrer, que se ele perde e morre, ele
+// fica flutuando'). Medido: quadro 5 caído 134×52px, mas só o
+// capuz/mão (y155–156) encostavam — tronco e pernas terminavam em
+// y142–146, 12–16px acima da linha do chão, corpo inteiro
+// flutuando na diagonal. Progressivo a partir do impacto (quadro
+// 1 idêntico ao aprovado): assentado a 1,08× (134→145px, um pouco
+// maior como ele pediu) e afundado 10px — tronco/pernas a
+// feet-5…feet-2 e cabeça/capuz bem encostados no chão. Folha,
+// tempos, vidas/respawn e barra aprovados intactos.
+export const PRATA_HIT_FINAL_SCALE = 1.08;
+export const PRATA_HIT_FINAL_SINK = 10;
+export function prataHitTransform(frame: number): { scale: number; sink: number } {
+  const f = Math.max(0, Math.min(5, frame));
+  return {
+    scale: 1 + (PRATA_HIT_FINAL_SCALE - 1) * (Math.max(0, f - 1) / 4),
+    sink: f <= 3 ? 0 : f === 4 ? PRATA_HIT_FINAL_SINK / 2 : PRATA_HIT_FINAL_SINK,
+  };
 }
 // dente_down.webp 520×316 exibido a 260×158: fundo da cabeça/
 // cabelo medido em y=281 da folha. Âncora antiga feet-155 deixava
@@ -835,6 +881,7 @@ export interface Fase3State {
     hitT: number;         // segundos desde o impacto no Prata (-1 = ainda não)
     impactT: number;      // segundos desde o tiro acertar o Dente (-1 = ainda não)
     fallSoundDone: boolean; // baque do corpo uma vez só, ao assentar
+    prataFallSoundDone: boolean; // idem p/ o corpo do Prata na falha
     jayDryDone: boolean; palitoDryDone: boolean; // clique seco final: uma vez cada
   } | null;
   prataShots: number;    // tiros do Prata na fase (só o do Dente: deve ser 1)
@@ -1701,7 +1748,7 @@ function setupDente(s: Fase3State): void {
     denteMark: DENTE_PILAR_X - 72,
     rearT: 0, jayShotT: 0, palitoShotT: 0, aimT: 0,
     barPos: -1, barDir: 1, barHalf: 0.17, prevFire: true,
-    failKind: null, failShot: false, hitT: -1, impactT: -1, fallSoundDone: false,
+    failKind: null, failShot: false, hitT: -1, impactT: -1, fallSoundDone: false, prataFallSoundDone: false,
     jayDryDone: false, palitoDryDone: false,
   };
   // Dente escondido atrás do PILAR de escombro do fim do beco
@@ -6642,7 +6689,12 @@ function updateDente(s: Fase3State, input: Fase3Input, dtRaw: number, events: Fa
     if (!sc.failShot && sc.t >= raiseT) {
       sc.failShot = true;
       dente.muzzle = 110;
-      events.push('enemyPistolShot');
+      // Tiro do Dente com som de pistola DE PERTO, sincronizado ao
+      // clarão (Cris, 2026-12-24: 'se dente atirar em prata a arma
+      // tambem deve ter som'): antes saía como tiro de capanga
+      // distante/abafado, igual ao fundo da cena — agora é o mesmo
+      // peso do tiro do Prata no duelo, uma vez só (failShot).
+      events.push('denteShot');
       const m = muzzleOf(dente);
       fireBullet(s, 'dente', m.x, m.y, prata.x, prata.feetY - 86, -4);
     }
@@ -6653,6 +6705,13 @@ function updateDente(s: Fase3State, input: Fase3Input, dtRaw: number, events: Fa
         : sc.hitT < 0.5 ? 2
         : sc.hitT < 0.8 ? 3
         : sc.hitT < 1.1 ? 4 : 5;
+      if (sc.hitT >= 1.1 && !sc.prataFallSoundDone) {
+        // corpo assentou (quadro 5): baque uma vez só, depois do
+        // grito do impacto — mesma ordem da queda do Dente
+        sc.prataFallSoundDone = true;
+        dust(s, prata.x, prata.feetY - 4, 8);
+        events.push('prataFall');
+      }
       if (sc.hitT >= 2.1) {
         // morreu no duelo: consome 1 vida do grupo e, ao
         // confirmar, volta ao checkpoint do duelo (Cris,
@@ -7208,7 +7267,14 @@ function resolveBullet(s: Fase3State, b: Bullet, events: Fase3Event[]): void {
     // impacto no peito e a queda começa (folha aprovada)
     s.prata.flash = 160;
     s.prata.hitFrame = 1;
-    if (s.denteScene && s.denteScene.hitT < 0) s.denteScene.hitT = 0;
+    if (s.denteScene && s.denteScene.hitT < 0) {
+      s.denteScene.hitT = 0;
+      // Grito do Prata atingido = EXATAMENTE o grito de quando ele
+      // cai no bueiro na Fase 1 (Cris, 2026-12-24): mesmo asset
+      // /sounds/grito_buraco.mp3 via playGritoBuraco, sem Dor 1/4
+      // nem síntese nova. Uma vez só, no impacto.
+      events.push('prataScream');
+    }
     dust(s, s.prata.x, s.prata.feetY - 4, 8);
     events.push('playerHit');
     return;
@@ -7528,6 +7594,26 @@ function drawSilhouette(ctx: CanvasRenderingContext2D, a: Actor, camX: number): 
   ctx.beginPath(); ctx.arc(x, a.feetY - h - 12, 15, 0, Math.PI * 2); ctx.fill();
 }
 
+// Folha de queda do Dente com a escala/afundamento progressivos
+// medidos (denteFallTransform): quadro 0 idêntico ao aprovado,
+// corpo assentado um pouco maior e com a cabeça no chão. Usado
+// caindo e já 'dead' — sem troca/pulo de tamanho ao assentar.
+function drawDenteFall(
+  ctx: CanvasRenderingContext2D, img: HTMLImageElement, frame: number,
+  x: number, feet: number, face: 1 | -1, flash: number,
+): void {
+  const { scale, sink } = denteFallTransform(frame);
+  const dw = 260 * scale;
+  const dh = 158 * scale;
+  ctx.save();
+  if (face > 0) { ctx.translate(x, 0); ctx.scale(-1, 1); ctx.translate(-x, 0); }
+  ctx.imageSmoothingEnabled = false;
+  if (flash > 0) ctx.filter = 'brightness(2.1) saturate(0.35)';
+  ctx.drawImage(img, frame * 260, 0, 260, 158, x - dw / 2, feet - dh + sink, dw, dh);
+  ctx.restore();
+  ctx.imageSmoothingEnabled = true;
+}
+
 function drawActor(
   ctx: CanvasRenderingContext2D, a: Actor, camX: number, assets: Fase3DrawAssets, act: Fase3Act,
   hideMuzzle = false, // clarão desenhado depois, por cima da cobertura
@@ -7634,16 +7720,11 @@ function drawActor(
     }
     if (a.kind === 'dente') {
       // Quadro final da folha de queda é o corpo assentado: sem
-      // troca/pulo p/ outra folha ao virar 'dead' (cabeça gap 0).
+      // troca/pulo p/ outra folha ao virar 'dead' (mesma escala/
+      // afundamento do quadro 5, cabeça encostada no chão).
       if (a.denteFallFrame !== undefined && imgOk(assets.denteFall)) {
         const frame = Math.max(0, Math.min(5, a.denteFallFrame));
-        ctx.save();
-        if (a.face > 0) { ctx.translate(x, 0); ctx.scale(-1, 1); ctx.translate(-x, 0); }
-        ctx.imageSmoothingEnabled = false;
-        if (a.flash > 0) ctx.filter = 'brightness(2.1) saturate(0.35)';
-        ctx.drawImage(assets.denteFall, frame * 260, 0, 260, 158, x - 130, feet - 158, 260, 158);
-        ctx.restore();
-        ctx.imageSmoothingEnabled = true;
+        drawDenteFall(ctx, assets.denteFall, frame, x, feet, a.face, a.flash);
         return;
       }
       if (!imgOk(assets.denteDown)) { drawSilhouette(ctx, a, camX); return; }
@@ -7863,11 +7944,16 @@ function drawActor(
     // corpo inteiro proporcional na linha do chão
     if (a.hitFrame !== undefined && imgOk(assets.prataHit)) {
       const frame = Math.max(0, Math.min(5, a.hitFrame));
+      // um pouco maior e mais afundado ao assentar, sem flutuar
+      // (prataHitTransform; impacto idêntico ao aprovado)
+      const { scale, sink } = prataHitTransform(frame);
+      const dw = 190 * scale;
+      const dh = 158 * scale;
       ctx.save();
       if (a.face < 0) { ctx.translate(x, 0); ctx.scale(-1, 1); ctx.translate(-x, 0); }
       ctx.imageSmoothingEnabled = false;
       if (a.flash > 0) ctx.filter = 'brightness(2.1) saturate(0.35)';
-      ctx.drawImage(assets.prataHit, frame * 190, 0, 190, 158, x - 95, feet - 158, 190, 158);
+      ctx.drawImage(assets.prataHit, frame * 190, 0, 190, 158, x - dw / 2, feet - dh + sink, dw, dh);
       ctx.restore();
       ctx.imageSmoothingEnabled = true;
       return;
@@ -8258,13 +8344,7 @@ function drawActor(
     // na base, bbox 112px), nasce virada p/ a esquerda.
     if (a.denteFallFrame !== undefined && imgOk(assets.denteFall)) {
       const frame = Math.max(0, Math.min(5, a.denteFallFrame));
-      ctx.save();
-      if (a.face > 0) { ctx.translate(x, 0); ctx.scale(-1, 1); ctx.translate(-x, 0); }
-      ctx.imageSmoothingEnabled = false;
-      if (a.flash > 0) ctx.filter = 'brightness(2.1) saturate(0.35)';
-      ctx.drawImage(assets.denteFall, frame * 260, 0, 260, 158, x - 130, feet - 158, 260, 158);
-      ctx.restore();
-      ctx.imageSmoothingEnabled = true;
+      drawDenteFall(ctx, assets.denteFall, frame, x, feet, a.face, a.flash);
       return;
     }
     if (a.denteHitFrame !== undefined && imgOk(assets.denteHit)) {

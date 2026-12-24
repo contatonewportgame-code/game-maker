@@ -2559,6 +2559,9 @@ export default function Game() {
         case 'enemyPain': playEnemyPain(0.18); break; // Dor 1, vozes limitadas
         case 'dentePain': playDentePain(0.26); break; // Dor 4
         case 'denteFall': playDenteFall(0.30); break; // Corpo caindo 1
+        case 'denteShot': playPistolShot(0.62); break; // pistola do Dente de perto, no clarão
+        case 'prataScream': playGritoBuraco(0.42); break; // mesmo grito do bueiro da Fase 1, mesmo volume
+        case 'prataFall': playDenteFall(0.30); break; // baque do corpo do Prata ao assentar
         case 'knife': playKnifeThrow(0.30); break; // facada do capanga ao atravessar
         case 'knifeThrow': playKnifeThrow(0.42); break; // lançamento 1 seco/curto
         case 'knifeBodyHit': playKnifeBodyHit(0.34); break; // cravar no corpo 2
