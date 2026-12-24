@@ -251,6 +251,11 @@ interface Enemy extends Actor {
   recoilT?: number;    // sniper: segundos restantes do quadro de recuo
   burstLeft?: number;  // submetralhadora: tiros restantes da rajada em curso
   burstT?: number;     // submetralhadora: tempo até o próximo tiro da rajada
+  scrap?: boolean;     // capanga do ferro-velho: espera o herói chegar e
+                       // pula/atirando por cima da própria caixa, sem
+                       // quebrar a proteção dele (Cris, 2026-12-24)
+  scrapHomeY?: number; // nível de pouso do pulo sobre a caixa (chão ou topo)
+  scrapAirShot?: boolean; // já atirou neste pulo sobre a caixa
 }
 
 interface Bullet {
@@ -538,15 +543,24 @@ export const SCRAP_CAR_W = 474;
 // 55px (665/730 e 1115/1180), coluna de 3 isolada por um vão de
 // 190px p/ o pulo da Jay não pousar nela vindo da escada, e
 // caixas baixas fechando o trecho
+// Pilhas MAIS ALTAS (Cris, 2026-12-24: 'é melhor que as caixas
+// volte com pilhas mais altas... ouvi barulhos como se elas
+// estivessem sendo quebradas. talvez os npcs que ja estavam a
+// frente a quebraram mas, eles devem nos esperar chegar'): as
+// escadas sobem p/ 2+3 (110/165px), as colunas p/ 4 (220px) e as
+// caixas baixas p/ 2+2 — e chegam INTACTAS ao jogador, porque o
+// capanga do ferro-velho espera o herói chegar e nunca quebra a
+// própria proteção (pula e atira por cima; quem quebra é o
+// jogador). Mesmas posições/arte da Fase 1, só a altura volta.
 export const SCRAP_STACKS: Array<[number, number]> = [
-  [665, 1], [730, 2],   // ilha 2: escada de caixas (submetralhadora no vão)
-  [985, 3],             // ilha 3: coluna de 3 (escopeta atrás) — só no tiro
-  [1115, 1], [1180, 2], // ilha 4: escada de caixas (pistola no vão)
-  [1300, 1], [1365, 1], // ilha 5: caixas baixas (submetralhadora em cima)
+  [665, 2], [730, 3],   // ilha 2: escada alta de caixas (submetralhadora no vão)
+  [985, 4],             // ilha 3: coluna de 4 (escopeta atrás) — só no tiro
+  [1115, 2], [1180, 3], // ilha 4: escada alta de caixas (pistola no vão)
+  [1300, 2], [1365, 2], // ilha 5: caixas de 2 (submetralhadora em cima)
   // segunda metade da arena 2x: variação, não cópia da primeira
-  [1700, 1], [1765, 2], // escada de caixas (submetralhadora no vão)
-  [2320, 3],            // segunda coluna de 3 (pistola atrás) — só no tiro
-  [2520, 1], [2585, 2], // escada final antes da última pilha de pneus
+  [1700, 2], [1765, 3], // escada alta de caixas (submetralhadora no vão)
+  [2320, 4],            // segunda coluna de 4 (pistola atrás) — só no tiro
+  [2520, 2], [2585, 3], // escada final antes da última pilha de pneus
 ];
 // Pilhas de pneus DA FASE 1 (tireHideout 90×113, topo a 104px):
 // esconderijo em primeiro plano, sem colisão (passa por trás);
@@ -1322,7 +1336,7 @@ function spawnGenerated(s: Fase3State, seg: number): void {
       [838, 2, GROUND_Y],        // vão entre a escada e a coluna
       [1082, 0, GROUND_Y],       // atrás da coluna de 3
       [1272, 1, GROUND_Y],       // vão atrás da segunda escada
-      [1397, 2, GROUND_Y - 55],  // em cima da caixa baixa
+      [1397, 2, GROUND_Y - 110], // em cima da pilha de 2
       // segunda metade (arena 2x): pneus e ilhas novas
       [1585, 1, GROUND_Y],       // atrás da pilha de pneus
       [1905, 2, GROUND_Y],       // vão depois da escada de caixas
@@ -1333,6 +1347,8 @@ function spawnGenerated(s: Fase3State, seg: number): void {
     s.enemies = spots.map(([lx, weapon, feetY], i) => {
       const e = makeEnemy(seg * 10 + i, B + lx, 2, false, 'static', B + lx, feetY);
       e.weapon = weapon;
+      e.scrap = true; // espera chegar + pula por cima da caixa (2026-12-24)
+      e.scrapHomeY = feetY;
       return e;
     });
     return;
@@ -4508,7 +4524,12 @@ function updateTiroteio(s: Fase3State, input: Fase3Input, dt: number, events: Fa
             .sort((a, b) => (busyThrowers.has(a.id) ? 1 : 0) - (busyThrowers.has(b.id) ? 1 : 0)
               || Math.abs(a.x - p.x) - Math.abs(b.x - p.x))[0]
         : undefined)
-      : s.enemies.find((e) => e.phase !== 'dead' && !e.roof && Math.abs(e.x - p.x) < 1350);
+      : s.enemies.find((e) => e.phase !== 'dead' && !e.roof
+          // ferro-velho: só joga granada quem já está no combate
+          // (espera o herói chegar — nada de explosão/caixa
+          // quebrando à frente, fora da tela)
+          && Math.abs(e.x - p.x) < (e.scrap ? SCRAP_ACTIVATE_DIST : 1350)
+          && !(e.scrap && e.pose === 'jump')); // no pulo sobre a caixa, não arremessa
     let targetX = s.segment === SNIPER_SEG
       ? Math.max(BRIDGE_X0 + 70, Math.min(BRIDGE_X1 - 40, p.x)) : p.x;
     const other = s.grenades[0];
@@ -4864,6 +4885,21 @@ function scrapShield(
 // dano 4 e leve espalhamento no ponto de mira — a sequência de
 // 6 é que assusta, não cada bala. Escopeta/pistola: tiro único
 // exatamente como aprovado (chance/dano de sempre).
+// x0 da cobertura do PRÓPRIO atirador no ferro-velho: a mais
+// perto dele entre ele e o herói. Tiro dele nunca a quebra
+// (Cris, 2026-12-24); as demais — do lado do herói — seguem
+// quebrando no tiro inimigo, como aprovado.
+function ownCoverX0(s: Fase3State, fromX: number, targetX: number): number | null {
+  let best: ScrapSolid | null = null;
+  for (const sol of scrapSolids(s)) {
+    const between = (fromX < sol.x0 && targetX > sol.x1)
+      || (fromX > sol.x1 && targetX < sol.x0);
+    if (!between) continue;
+    if (!best || Math.abs((sol.x0 + sol.x1) / 2 - fromX)
+      < Math.abs((best.x0 + best.x1) / 2 - fromX)) best = sol;
+  }
+  return best ? best.x0 : null;
+}
 function enemyShootOnce(
   s: Fase3State, e: Enemy, target: Actor, events: Fase3Event[], burst = false,
 ): void {
@@ -4903,7 +4939,16 @@ function enemyShootOnce(
   // 'nem todos os inimigos respeitam o tiro quebrar primeiro a
   // caixa') — vale p/ pistola, escopeta e cada bala da rajada
   const shield = scrapShield(s, { x: e.x, y: m.y }, aimPoint, target);
-  const exposed = !shield && !coverProtects(s, e.x, target, e.feetY);
+  // proteção do PRÓPRIO capanga do ferro-velho (caixa do lado
+  // dele, entre ele e o herói): ele pula e atira POR CIMA, nunca
+  // quebra a própria caixa (Cris, 2026-12-24). No pulo, a linha
+  // passa do topo e o tiro vale; no chão, a bala bate na caixa
+  // sem danificá-la. Caixa do lado do HERÓI segue quebrando no
+  // tiro inimigo, como aprovado.
+  const ownShield = !!e.scrap && !!shield && shield.sol.kind === 'caixa'
+    && shield.sol.x0 === ownCoverX0(s, e.x, target.x);
+  const exposed = (!shield || (ownShield && e.pose === 'jump'))
+    && !coverProtects(s, e.x, target, e.feetY);
   const hitChance = !exposed ? 0
     : burst
       ? target.pose === 'roll' ? 0.08
@@ -4927,8 +4972,9 @@ function enemyShootOnce(
     // caixa racha/quebra, pneu desmonta, carro faísca — quem está
     // atrás só toma depois que o caminho abrir
     fireBullet(s, 'enemy', m.x, m.y, shield.x, shield.y, -1, false, {
+      fromX: e.x,
       ...(burst ? { burst: true, damage: SMG_BULLET_DAMAGE } : {}),
-      ...(shield.sol.crateId !== undefined ? { crateId: shield.sol.crateId } : {}),
+      ...(shield.sol.crateId !== undefined && !ownShield ? { crateId: shield.sol.crateId } : {}),
       ...(shield.sol.tireId !== undefined ? { tireId: shield.sol.tireId } : {}),
       ...(shield.sol.kind === 'carro' ? { carHit: true } : {}),
     });
@@ -4950,10 +4996,19 @@ function enemyShootOnce(
       Math.abs(c.x + c.w / 2 - target.x) < Math.abs(best.x + best.w / 2 - target.x) ? c : best);
     fireBullet(s, 'enemy', m.x, m.y, cover.x + cover.w / 2, (cover.y ?? GROUND_Y) - cover.h + 8,
       -1, false, {
+        fromX: e.x,
         ...(burst ? { burst: true, damage: SMG_BULLET_DAMAGE } : {}),
         // ferro-velho: o erro bate no caixa e erode a cobertura
-        // do herói — a pilha vai quebrando dos dois lados
-        ...(cover.crateId !== undefined ? { crateId: cover.crateId } : {}),
+        // do HERÓI — a do próprio capanga, não (ele mantém a
+        // proteção dele; quem quebra é o jogador)
+        ...(cover.crateId !== undefined
+          && !(e.scrap && (() => {
+            const own = ownCoverX0(s, e.x, target.x);
+            // a cobertura do erro pode ser a escada mesclada
+            // (duas colunas): própria se a coluna dele está nela
+            return own !== null && own >= cover.x && own <= cover.x + cover.w;
+          })())
+          ? { crateId: cover.crateId } : {}),
         ...(cover.tireId !== undefined ? { tireId: cover.tireId } : {}),
         ...(cover.kind === 'carro' ? { carHit: true } : {}),
       });
@@ -5427,6 +5482,160 @@ function updateRoofChase(
   }
 }
 
+// ── Capanga do FERRO-VELHO (Cris, 2026-12-24) ────────────────────
+// 'os npcs que ja estavam a frente a quebraram mas, eles devem
+// nos esperar chegar... os inimigos que ficam nessa área atrás
+// das caixas não devem quebra-las com tiro pra depois me acertar
+// como eu faço com eles mas sim, eles devem pular e atirar por
+// cima pois querem manter suas proteções. eu é que atiro pra
+// quebrar.'
+// Regras: (1) ESPERA — fora do alcance (herói a >640px ou ainda
+// antes da arena) fica agachado parado atrás da proteção, sem
+// atirar, sem granada, sem quebrar caixa: as pilhas chegam
+// intactas e altas ao jogador. (2) Atrás de caixa/carro/pneus,
+// o ciclo é esconder agachado → PULAR vertical atrás da própria
+// proteção (folha de pulo da arma dele, mesma da ponte) até a
+// arma passar do topo → atirar por cima no ápice → pousar atrás
+// da mesma proteção. Tiro dele nunca danifica a própria caixa
+// (enemyShootOnce/resolveBullet distinguem o dono da caixa);
+// caixa que protege o HERÓI segue quebrando no tiro inimigo,
+// como aprovado. (3) Sem proteção na frente (jogador quebrou),
+// volta ao ciclo esconde/mira no chão. Quem quebra caixa do
+// ferro-velho é só o herói CONTROLADO: automático e granada
+// inimiga não danificam caixa ali.
+export const SCRAP_ACTIVATE_DIST = 640;
+function scrapOwnCover(
+  s: Fase3State, e: Enemy, target: Actor,
+): ScrapSolid | null {
+  let best: ScrapSolid | null = null;
+  for (const sol of scrapSolids(s)) {
+    const between = (e.x < sol.x0 && target.x > sol.x1)
+      || (e.x > sol.x1 && target.x < sol.x0);
+    if (!between) continue;
+    // proteção de verdade: topo acima da arma agachada dele
+    if (sol.top > e.feetY - 60) continue;
+    const d = Math.abs((sol.x0 + sol.x1) / 2 - e.x);
+    // mesma coluna de caixas: vale o TOPO da pilha inteira, não
+    // a caixa do meio (senão o pulo nasce baixo p/ a coluna de 4)
+    if (best && sol.x0 === best.x0) {
+      if (sol.top < best.top) best = sol;
+      continue;
+    }
+    if (!best || d < Math.abs((best.x0 + best.x1) / 2 - e.x)) best = sol;
+  }
+  return best;
+}
+function updateScrapEnemy(
+  s: Fase3State, e: Enemy, dt: number, events: Fase3Event[], target: Actor,
+): void {
+  const homeY = e.scrapHomeY ?? GROUND_Y;
+  e.face = target.x >= e.x ? 1 : -1;
+  const dist = Math.abs(e.x - target.x);
+  // no ar (pulo sobre a própria caixa): gravidade do elenco, um
+  // tiro por cima no ápice (rajada continua ao pousar), pouso
+  // agachado atrás da mesma proteção — sem andar p/ frente
+  if (e.pose === 'jump' && (e.feetY < homeY - 0.5 || (e.vy ?? 0) < 0)) {
+    e.vy = Math.min(18 * 60, (e.vy ?? 0) + JAY_GRAVITY * dt);
+    e.feetY += (e.vy ?? 0) * dt;
+    if (!e.scrapAirShot && (e.vy ?? 0) > -170 && dist < 720) {
+      e.scrapAirShot = true;
+      e.phase = 'aim';
+      if (e.weapon === 2) {
+        enemyShootOnce(s, e, target, events, true);
+        e.burstLeft = SMG_BURST_SHOTS - 1;
+        e.burstT = SMG_BURST_INTERVAL;
+      } else enemyShootOnce(s, e, target, events);
+    }
+    if (e.feetY >= homeY) {
+      e.feetY = homeY;
+      e.vy = 0;
+      e.landT = 0.24; // quadro de pouso da folha de pulo
+      dust(s, e.x, homeY, 3);
+    }
+    return;
+  }
+  if ((e.landT ?? 0) > 0) {
+    e.landT = Math.max(0, (e.landT ?? 0) - dt);
+    e.pose = 'jump';
+    if ((e.landT ?? 0) <= 0) {
+      e.phase = 'hide'; e.pose = 'crouch';
+      e.timer = (e.burstLeft ?? 0) > 0 ? 0 : 1.1 + rng(s) * 0.8;
+    }
+    return;
+  }
+  // caixa embaixo dele quebrou (jogador quebrou): cai com
+  // gravidade até o apoio real, nunca flutua
+  const sup = supportY(s, e.x, e.feetY);
+  if (e.feetY < sup - 0.5) {
+    e.vy = Math.min(18 * 60, (e.vy ?? 0) + JAY_GRAVITY * dt);
+    e.feetY = Math.min(sup, e.feetY + (e.vy ?? 0) * dt);
+    e.pose = 'jump';
+    if (e.feetY >= sup - 0.5) {
+      e.feetY = sup; e.vy = 0; e.scrapHomeY = sup;
+      e.phase = 'hide'; e.pose = 'crouch'; e.timer = Math.max(e.timer, 0.6);
+    }
+    return;
+  }
+  e.feetY = sup;
+  e.scrapHomeY = sup;
+  // ESPERA o herói chegar: longe ou antes da arena, agachado
+  // parado — sem tiro, sem reação, sem quebrar nada
+  if (dist > SCRAP_ACTIVATE_DIST || target.x < SCRAP_X0 - 120) {
+    e.phase = 'hide';
+    e.pose = 'crouch';
+    e.burstLeft = 0;
+    e.timer = Math.max(e.timer, 0.8);
+    return;
+  }
+  // rajada em curso no chão (continuação do tiro do pulo)
+  if ((e.burstLeft ?? 0) > 0) {
+    e.phase = 'aim'; e.pose = 'aim';
+    e.burstT = (e.burstT ?? 0) - dt;
+    if ((e.burstT ?? 0) <= 0) {
+      e.burstLeft = (e.burstLeft ?? 0) - 1;
+      enemyShootOnce(s, e, target, events, true);
+      if ((e.burstLeft ?? 0) > 0) e.burstT = SMG_BURST_INTERVAL;
+      else { e.phase = 'hide'; e.pose = 'crouch'; e.timer = SMG_BURST_PAUSE + rng(s) * 0.7; }
+    }
+    return;
+  }
+  e.timer -= dt;
+  if (e.phase === 'hide') {
+    e.pose = 'crouch';
+    if (e.timer > 0) return;
+    const cover = scrapOwnCover(s, e, target);
+    if (cover && dist > 150) {
+      // PULA por cima da própria proteção: ápice p/ a arma
+      // (feetY-90) passar do topo com folga, sem voar alto
+      // demais — coluna de 4 (220px) pede ápice ~150, pilha
+      // de 2 (110px) pede ~70
+      const coverH = e.feetY - cover.top;
+      const apex = Math.max(70, Math.min(152, coverH - 58));
+      e.vy = -Math.sqrt(2 * JAY_GRAVITY * apex);
+      e.scrapAirShot = false;
+      e.phase = 'aim';
+      e.pose = 'jump';
+      return;
+    }
+    // sem proteção na frente: mira no chão, ciclo de sempre
+    e.phase = 'aim'; e.pose = 'aim'; e.timer = 0.6;
+    return;
+  }
+  // aim no chão (sem cobertura): atira e volta a esconder
+  e.pose = 'aim';
+  if (e.timer <= 0) {
+    if (e.weapon === 2) {
+      e.burstLeft = SMG_BURST_SHOTS - 1;
+      e.burstT = SMG_BURST_INTERVAL;
+      enemyShootOnce(s, e, target, events, true);
+    } else {
+      e.phase = 'hide';
+      e.timer = 1.4 + rng(s) * 1.0;
+      enemyShootOnce(s, e, target, events);
+    }
+  }
+}
+
 function updateEnemies(
   s: Fase3State, dt: number, events: Fase3Event[], target: Actor = s.prata,
 ): void {
@@ -5459,6 +5668,9 @@ function updateEnemies(
       e.face = target.x >= e.x ? 1 : -1;
       continue;
     }
+    // ferro-velho: IA própria (espera chegar + pula por cima da
+    // própria caixa sem quebrá-la — Cris, 2026-12-24)
+    if (e.scrap) { updateScrapEnemy(s, e, dt, events, target); continue; }
     // ferro-velho: capanga em cima da caixa baixa cai com gravidade
     // quando a caixa quebra embaixo dele — nunca flutua
     if (s.segment === SCRAP_SEG && e.feetY < GROUND_Y - 0.5) {
@@ -5742,9 +5954,12 @@ function updateGrenade(s: Fase3State, dt: number, events: Fase3Event[], hurt: bo
     s.grenades = s.grenades.filter((o) => o !== g);
     s.shake = Math.max(s.shake, 9);
     events.push('explosion');
-    // ferro-velho: a explosão derruba a pilha de caixas perto
-    // dela (dano 2 em cada um no raio; os de cima caem depois)
+    // ferro-velho: a explosão NÃO quebra caixa (Cris, 2026-12-24:
+    // quem quebra é o jogador; o capanga mantém as proteções).
+    // Fora da arena não há caixa destrutível, então o laço só
+    // roda se a explosão cair fora dela.
     for (const c of [...s.crates]) {
+      if (g.tx >= SCRAP_X0 && g.tx <= SCRAP_X1) break;
       if (c.hp > 0 && Math.abs(c.x + CRATE_W / 2 - g.tx) < 130) {
         damageCrate(s, c, 2, events, c.x + CRATE_W / 2, c.y - CRATE_H / 2);
       }
@@ -6531,7 +6746,10 @@ function updateBullets(s: Fase3State, dt: number, events: Fase3Event[]): void {
         // ferro-velho: tiro da Jay no caixa racha/quebra (pistola
         // 1 de dano = 2 tiros; 12 quebra num só; metralhadora erode
         // meia unidade por bala da rajada); na carro, só faísca
-        if (hitCoverObj?.crateId !== undefined) {
+        if (hitCoverObj?.crateId !== undefined && !b.companion) {
+          // só o herói CONTROLADO quebra caixa do ferro-velho
+          // (Cris, 2026-12-24: 'eu é que atiro pra quebrar') — o
+          // tiro do automático bate e para, sem danificar
           const crate = s.crates.find((o) => o.id === hitCoverObj!.crateId);
           if (crate) {
             damageCrate(s, crate,
@@ -6549,7 +6767,7 @@ function updateBullets(s: Fase3State, dt: number, events: Fase3Event[]): void {
         }
         consumed = true;
       }
-      if (piercedCrate) damageCrate(s, piercedCrate, 2, events, nx, ny);
+      if (piercedCrate && !b.companion) damageCrate(s, piercedCrate, 2, events, nx, ny);
       if (piercedTire) breakTireStack(s, piercedTire, b.vx ?? 1, events);
       else if (piercedCar && !bestEnemy) events.push('carHit');
       b.x = nx; b.y = ny;
@@ -6625,7 +6843,12 @@ function resolveBullet(s: Fase3State, b: Bullet, events: Fase3Event[]): void {
     if (arrivalShield) {
       if (arrivalShield.sol.crateId !== undefined) {
         const crate = s.crates.find((o) => o.id === arrivalShield.sol.crateId);
-        if (crate) damageCrate(s, crate, b.sniperShot ? 2 : b.burst ? 0.5 : 1,
+        // caixa do lado do ATIRADOR no ferro-velho é a proteção
+        // dele: a bala dele não a quebra (Cris, 2026-12-24)
+        const ownCrate = !!crate && b.fromX !== undefined
+          && crate.x >= SCRAP_X0 && crate.x <= SCRAP_X1
+          && crate.x === ownCoverX0(s, b.fromX, hero.x);
+        if (crate && !ownCrate) damageCrate(s, crate, b.sniperShot ? 2 : b.burst ? 0.5 : 1,
           events, arrivalShield.x, arrivalShield.y);
       } else if (arrivalShield.sol.tireId !== undefined) {
         const stack = s.tires.find((o) => o.id === arrivalShield.sol.tireId);
@@ -6657,7 +6880,10 @@ function resolveBullet(s: Fase3State, b: Bullet, events: Fase3Event[]): void {
         : null;
       if (shield?.sol.crateId !== undefined) {
         const crate = s.crates.find((o) => o.id === shield.sol.crateId);
-        if (crate) damageCrate(s, crate, b.burst ? 0.5 : 1, events, b.tx, b.ty);
+        const ownCrate = !!crate && b.fromX !== undefined
+          && crate.x >= SCRAP_X0 && crate.x <= SCRAP_X1
+          && crate.x === ownCoverX0(s, b.fromX, hero.x);
+        if (crate && !ownCrate) damageCrate(s, crate, b.burst ? 0.5 : 1, events, b.tx, b.ty);
       } else if (shield?.sol.tireId !== undefined) {
         const stack = s.tires.find((o) => o.id === shield.sol.tireId);
         if (stack) breakTireStack(s, stack, hero.x - (b.fromX ?? hero.x), events);
@@ -6971,12 +7197,18 @@ function drawActor(
     if (a.kind === 'inimigo' || a.kind === 'capanga') {
       const img = capangaSet(assets, a.weapon).down;
       if (!imgOk(img)) { drawSilhouette(ctx, a, camX); return; }
-      // capanga1_down 520x316 exibido a 260x158, corpo inteiro no chão
+      // capanga1_down 520x316 exibido a 260x158, corpo inteiro no
+      // chão: o fundo do corpo na folha é y=314/316, então a
+      // âncora é feet-156 p/ o corpo ASSENTAR na base (feet+1).
+      // A âncora antiga (feet-136) enterrava o cadáver 21px sob
+      // a laje/chão — só cabeça/braço/arma apareciam e a faixa
+      // escura do corpo enterrado lia como sombra sob o morto
+      // (print do Cris, 2026-12-24).
       ctx.save();
       if (a.face < 0) { ctx.translate(x, 0); ctx.scale(-1, 1); ctx.translate(-x, 0); }
       ctx.imageSmoothingEnabled = false;
       if (a.flash > 0) ctx.filter = 'brightness(2.1) saturate(0.35)';
-      ctx.drawImage(img, 0, 0, 520, 316, x - 130, feet - 136, 260, 158);
+      ctx.drawImage(img, 0, 0, 520, 316, x - 130, feet - 156, 260, 158);
       ctx.restore();
       ctx.imageSmoothingEnabled = true;
       return;
@@ -7751,7 +7983,13 @@ function drawBackdrop3(ctx: CanvasRenderingContext2D, s: Fase3State): void {
   ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
 
   // Sol baixo e sujo, quase encostando nos telhados (parallax lento).
-  const sunX = CANVAS_W * 0.72 - (s.camera.x * 0.04) % 120;
+  // Sol FIXO na tela (Cris, 2026-12-24: 'o parallax do sol muda
+  // de posição como um vídeo que chega ao fim e repete em loop...
+  // deve se manter sem esse corte do início ao fim da fase, como
+  // o sol da vida real que tá sempre lá'): o % 120 fazia o disco
+  // saltar 120px a cada 3000px de câmera. Sem parallax de loop:
+  // mesma posição do início ao fim, fumaça cortando igual.
+  const sunX = CANVAS_W * 0.72;
   const sunY = GROUND_Y - 178;
   const halo = ctx.createRadialGradient(sunX, sunY, 4, sunX, sunY, 150);
   halo.addColorStop(0, 'rgba(255,186,110,0.42)');
@@ -7789,7 +8027,9 @@ function drawBackdrop3(ctx: CanvasRenderingContext2D, s: Fase3State): void {
   for (let rep = -960; rep < CANVAS_W + 960; rep += 960) {
     for (const c of [{ x: 110, y: 34, w: 360, h: 44 }, { x: 470, y: 20, w: 280, h: 32 }, { x: 760, y: 58, w: 320, h: 38 }, { x: 300, y: 84, w: 240, h: 26 }]) {
       // aglomerado de massas sobrepostas, nao um disco so
-      const ox = rep + c.x - (s.camera.x * 0.03) % 50;
+      // deslocamento contínuo no período do desenho (960): a
+      // nuvem anda devagar sem saltar (o % 50 antigo cortava 50px)
+      const ox = rep + c.x - (s.camera.x * 0.03) % 960;
       for (const m of [{ dx: -0.3, dy: 0.08, rw: 0.3, rh: 0.42 }, { dx: -0.05, dy: -0.12, rw: 0.36, rh: 0.55 }, { dx: 0.24, dy: 0.05, rw: 0.28, rh: 0.4 }, { dx: 0.05, dy: 0.18, rw: 0.42, rh: 0.34 }]) {
         ctx.fillStyle = 'rgba(56,50,54,0.42)';
         ctx.beginPath();
@@ -7946,7 +8186,9 @@ function drawBackdrop3(ctx: CanvasRenderingContext2D, s: Fase3State): void {
 
 // Sombra da cobertura: desenhada no mundo, ATRÁS dos atores (a
 // cobertura em si vai sempre na frente deles — ver drawFase3).
-function drawCoverShadow(ctx: CanvasRenderingContext2D, c: Cover, camX: number): void {
+function drawCoverShadow(
+  ctx: CanvasRenderingContext2D, c: Cover, camX: number, s?: Fase3State,
+): void {
   // Caixa d'água da laje SEM sombra (Cris, 2026-12-23): a elipse
   // sob ela ficava flutuando/bugada sobre a laje no print dele.
   // Só a sombra dela sai — arte, tamanho, hitbox e cobertura da
@@ -7956,6 +8198,14 @@ function drawCoverShadow(ctx: CanvasRenderingContext2D, c: Cover, camX: number):
   if (c.kind === 'caixa') return;
   const cx = c.x - camX;
   if (cx + c.w < -30 || cx > CANVAS_W + 30) return;
+  // morto inimigo encostado nesta cobertura: a elipse dela não
+  // desenha sob o cadáver (Cris, 2026-12-24: 'ainda tem sombra
+  // em cima dos inimigos que morrem na laje' — era esta elipse
+  // da cobertura somada ao corpo enterrado). Cobertura sem
+  // cadáver encostado mantém a sombra aprovada.
+  if (s && s.enemies.some((e) => e.phase === 'dead'
+    && Math.abs(e.feetY - (c.y ?? GROUND_Y)) < 3
+    && e.x + 70 > c.x - 30 && e.x - 70 < c.x + c.w + 46)) return;
   // sombra longa do entardecer no chão (como na Fase 2, mais quente)
   ctx.fillStyle = 'rgba(24,12,8,0.5)';
   ctx.beginPath();
@@ -8138,7 +8388,7 @@ function drawRuinWall3(ctx: CanvasRenderingContext2D, x: number, w: number, h: n
 // em sprite, desenhada em drawFase3 NA FRENTE do sniper que
 // fica atrás dela. Sem corrimão e sem cobertura no deck:
 // atravessou, está exposto.
-function drawBridgeTower3(ctx: CanvasRenderingContext2D, camX: number, assets: Fase3DrawAssets): void {
+function drawBridgeTower3(ctx: CanvasRenderingContext2D, camX: number, assets: Fase3DrawAssets, s?: Fase3State): void {
   const bx0 = BRIDGE_X0 - camX;
   const bx1 = BRIDGE_X1 - camX;
   if (bx1 > -40 && bx0 < CANVAS_W + 40) {
@@ -8244,11 +8494,18 @@ function drawBridgeTower3(ctx: CanvasRenderingContext2D, camX: number, assets: F
 
   const tcx = TOWER_CX - camX;
   if (tcx > -220 && tcx < CANVAS_W + 220) {
-    // sombra longa da torre no chão
-    ctx.fillStyle = 'rgba(24,12,8,0.5)';
-    ctx.beginPath();
-    ctx.ellipse(tcx + 26, GROUND_Y + 5, 168, 8, 0, 0, Math.PI * 2);
-    ctx.fill();
+    // sombra longa da torre no chão — some se houver inimigo
+    // morto encostado na base (nenhuma sombra sob cadáver
+    // inimigo, Cris 2026-12-24; a estrutura em si não muda)
+    const corpseAtBase = !!s && s.enemies.some((e) => e.phase === 'dead'
+      && Math.abs(e.feetY - GROUND_Y) < 14
+      && Math.abs(e.x - (TOWER_CX + 26)) < 190);
+    if (!corpseAtBase) {
+      ctx.fillStyle = 'rgba(24,12,8,0.5)';
+      ctx.beginPath();
+      ctx.ellipse(tcx + 26, GROUND_Y + 5, 168, 8, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
     const tankBottom = TOWER_TOP_Y + TOWER_TANK_H;
     if (imgOk(assets.torreEstrutura)) {
       // estrutura pixel art da torre maior (260×280 exibida):
@@ -8661,11 +8918,11 @@ function drawWorld3(ctx: CanvasRenderingContext2D, s: Fase3State, assets: Fase3D
 
   // Ponte de madeira + torre da caixa d'água do trecho 11, sobre
   // o chão (o vão corta a terra) e atrás dos atores
-  drawBridgeTower3(ctx, camX, assets);
+  drawBridgeTower3(ctx, camX, assets, s);
 
   // Só as sombras aqui: o corpo das coberturas é desenhado depois
   // dos atores, sempre na frente deles (drawFase3).
-  for (const c of activeCovers(s)) drawCoverShadow(ctx, c, camX);
+  for (const c of activeCovers(s)) drawCoverShadow(ctx, c, camX, s);
 
 }
 
