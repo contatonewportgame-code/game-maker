@@ -151,7 +151,11 @@ import {
   spawnRollingTiresFromHideout,
 } from './physics';
 import {
-  initAudio, playShot, playHit, playJump, playDoubleJump,
+  initAudio, playDroneShot, playPistolShot, playPistolReload,
+  playShotgunShot, playSmgShot, playSmgReload, playSniperShot, playSniperReload,
+  playRifleShot, playKnifeThrow, playGrenadeExplosion, playBombExplosion,
+  playDryClick, preloadWeaponSounds, stopLongWeaponSounds,
+  playHit, playJump, playDoubleJump,
   playLand, playDeath, playCheckpoint, playDogBite, playVictory, playPlim, playBrilho, preloadBrilho,
   playNpcScream, playRealScream, preloadScreams, playBystanderScream, preloadBystanderScreams,
   playTireHit, preloadTireHit,
@@ -1562,7 +1566,7 @@ export default function Game() {
   }, []);
 
   // Pré-carrega o beat no mount — fetch HTTP não precisa de user gesture
-  useEffect(() => { preloadBeat(); preloadScreams(); preloadBystanderScreams(); preloadTireHit(); preloadBoxHit(); preloadMetalHit(); preloadCarHit(); preloadGritoBuraco(); preloadBrilho(); }, []);
+  useEffect(() => { preloadBeat(); preloadWeaponSounds(); preloadScreams(); preloadBystanderScreams(); preloadTireHit(); preloadBoxHit(); preloadMetalHit(); preloadCarHit(); preloadGritoBuraco(); preloadBrilho(); }, []);
 
   // Música do menu já ao abrir/atualizar a página (se não estiver mudo).
   // O navegador pode bloquear o áudio antes de qualquer interação; nesse
@@ -2445,15 +2449,17 @@ export default function Game() {
         case 'detected': playHit(0.5); break;
         case 'collect': playBrilho(0.6); break;
         case 'checkpoint': playCheckpoint(0.4); break;
-        case 'shot': playShot(0.45); break;
+        case 'shot': playDroneShot(0.45); break; // só o drone é laser
         case 'hit': playHit(); break;
         case 'death': playDeath(); break;
-        case 'execShot': stopBeat(); playShot(0.8); break; // silêncio no beco
+        case 'execShot': stopBeat(); playDroneShot(0.8); break; // execução do drone + silêncio no beco
         case 'execEnd':
           if (!menuMutedRef.current) { setMusicType('suspense'); startBeat(); }
           break;
-        case 'guardShot': playShot(0.7); break;
-        case 'knife': playHit(0.7); break;
+        case 'guardShot': playPistolShot(0.68); break; // pistola da Jay na cena do guarda
+        case 'guardRifleShot': playRifleShot(0.58); break; // fuzil do guarda
+        case 'knifeThrow': playKnifeThrow(0.4); break;
+        case 'knife': playMetalHit(0.55); break; // faca na lente do drone
         case 'countdownZero': playPlim(0.5); break;
         case 'door': playCheckpoint(0.5); break;
         case 'finish': stopBeat(); break; // sem clima de vitória
@@ -2514,32 +2520,39 @@ export default function Game() {
   const handleFase3Events = (events: Fase3Event[]) => {
     for (const ev of events) {
       switch (ev) {
-        case 'shot': playShot(0.75); break;
-        case 'enemyShot': playShot(0.4); break;
-        case 'jayShot': playShot(0.6); break;
+        case 'jayShot': playPistolShot(0.58); break; // pistola D da Jay
+        case 'palitoShot': playSniperShot(0.72); break;
+        case 'prataShot': playPistolShot(0.62); break; // duelo com o Dente
+        case 'enemyPistolShot': playPistolShot(0.34, true); break;
+        case 'enemyShotgunShot': playShotgunShot(0.52, true); break;
+        case 'enemySmgShot': playSmgShot(0.30, true); break;
+        case 'enemySniperShot': playSniperShot(0.48, true); break;
         case 'hit': playHit(0.5); break;
         case 'playerHit': playHit(); break;
-        case 'grenade': playPlim(0.35); break;
-        case 'explosion': playHit(0.9); break;
+        case 'grenade': playDryClick(0.20); break; // pino/arremesso, sem som de queda
+        case 'explosion': playGrenadeExplosion(0.78); break;
+        case 'bombExplosion': playBombExplosion(0.86); break; // ponte: só explosão
         case 'estalo': playPlim(0.5); break;
         case 'silence': stopBeat(); break; // silêncio depois do tiro no Dente
-        case 'reload': playPlim(0.3); break;
-        case 'empty': playPlim(0.45); break;
-        case 'swap': playPlim(0.4); break;
-        case 'ammo': playBrilho(0.5); break; // clique seco do brilho: Jay pegou munição
-        case 'knifeThrow': playPlim(0.22); break; // faca saindo da mão
+        case 'jayReload': playPistolReload(0.48); break;
+        case 'palitoReload': playSniperReload(0.46); break;
+        case 'empty': playDryClick(0.5); break;
+        case 'swap': stopLongWeaponSounds(); playPlim(0.4); break;
+        case 'ammo': playBrilho(0.5); break; // Jay pegou munição
+        case 'knife': playKnifeThrow(0.30); break; // facada do capanga ao atravessar
+        case 'knifeThrow': playKnifeThrow(0.42); break;
         case 'knifeHit': playMetalHit(0.5); break; // cravou (corpo/superfície)
         case 'knifePickup': playBrilho(0.5); break; // recolheu a faca
-        case 'shotgunShot': playShot(0.95); break; // tiro pesado da 12
-        case 'shotgunPickup': playMetalHit(0.45); break; // pegou a 12 do chão
-        case 'smgShot': playShot(0.5); break; // cada bala da rajada da metralhadora
-        case 'smgPickup': playMetalHit(0.45); break; // pegou a metralhadora do chão
-        case 'crateHit': playBoxHit(0.45); break; // caixote do ferro-velho rachou/pousou
-        case 'crateBreak': playBoxHit(0.85); break; // caixote quebrou (madeira)
-        case 'carHit': playCarHit(0.5); break; // faísca na carcaça (indestrutível)
-        case 'tireBreak': playTireHit(0.7 * (sfxCategoryVolumesRef.current['tire'] ?? 1)); break; // pilha de pneus desmontou (Fase 1)
-        case 'death': stopBeat(); playDeath(); break;
-        case 'finish': stopBeat(); break;
+        case 'shotgunShot': playShotgunShot(0.78); break; // 12 + pump
+        case 'shotgunPickup': stopLongWeaponSounds(); playMetalHit(0.35); break;
+        case 'smgShot': playSmgShot(0.38); break; // uma fatia por bala da rajada
+        case 'smgPickup': stopLongWeaponSounds(); playSmgReload(0.42); break;
+        case 'crateHit': playBoxHit(0.45); break;
+        case 'crateBreak': playBoxHit(0.85); break;
+        case 'carHit': playCarHit(0.5); break;
+        case 'tireBreak': playTireHit(0.7 * (sfxCategoryVolumesRef.current['tire'] ?? 1)); break;
+        case 'death': stopLongWeaponSounds(); stopBeat(); playDeath(); break;
+        case 'finish': stopLongWeaponSounds(); stopBeat(); break;
       }
     }
   };
@@ -6920,7 +6933,7 @@ export default function Game() {
             spaceJustPressed.current = false;
             enterJustPressed.current = false;
             pausedFromRef.current = 'playing';
-            gs.gamePhase = 'paused';
+            stopLongWeaponSounds(); gs.gamePhase = 'paused';
           }
         }
         gs.time += dt;
@@ -7509,7 +7522,7 @@ export default function Game() {
             // fora do viewport = silêncio total (realismo espacial)
             const _droneScreenX = gs.drone.x - gs.camera.x;
             if (_droneScreenX > -DRONE_W && _droneScreenX < CANVAS_W + DRONE_W) {
-              playShot();
+              playDroneShot();
             }
           }
 
@@ -7918,7 +7931,7 @@ export default function Game() {
           spaceJustPressed.current = false;
           enterJustPressed.current = false;
           pausedFromRef.current = 'fase3';
-          gs.gamePhase = 'paused';
+          stopLongWeaponSounds(); gs.gamePhase = 'paused';
         } else if (f3) {
           // dt do passo fixo vem em MILISSEGUNDOS (STEP_MS); a Fase 3
           // integra em SEGUNDOS — converter aqui. Sem isto ela rodava

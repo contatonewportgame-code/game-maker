@@ -5685,6 +5685,7 @@ export function drawMenuScreen(
   ctx.textAlign = 'right';
   ctx.fillStyle = 'rgba(100,95,130,0.5)';
   ctx.font = '8px monospace';
+  ctx.fillText(tr('Sons da 12/fuzil: Vincent Sevedge (Tabasco) — CC BY 3.0 · OpenGameArt'), CANVAS_W - 10, CANVAS_H - 28);
   ctx.fillText(tr('Música: "Aggressor" Kevin MacLeod (incompetech.com)'), CANVAS_W - 10, CANVAS_H - 18);
   ctx.fillText(tr('Licensed under Creative Commons: By Attribution 4.0 — creativecommons.org/licenses/by/4.0/'), CANVAS_W - 10, CANVAS_H - 8);
 

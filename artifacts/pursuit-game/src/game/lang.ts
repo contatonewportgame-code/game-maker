@@ -26,6 +26,7 @@ const EN: Record<string, string> = {
   'ESPAÇO': 'SPACE',
   'O PREÇO DA ORDEM': 'THE PRICE OF ORDER',
   'de Cristiano Mariano — Newportgame': 'by Cristiano Mariano — Newportgame',
+  'Sons da 12/fuzil: Vincent Sevedge (Tabasco) — CC BY 3.0 · OpenGameArt': 'Shotgun/rifle sounds: Vincent Sevedge (Tabasco) — CC BY 3.0 · OpenGameArt',
   '↑ ↓  ESCOLHER   |   ← →  ALTERAR   |   ESPAÇO / ENTER  INICIAR': '↑ ↓  CHOOSE   |   ← →  CHANGE   |   SPACE / ENTER  START',
   // HUD / gameplay
   'VIDAS': 'LIVES',

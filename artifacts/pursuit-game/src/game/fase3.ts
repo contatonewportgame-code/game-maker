@@ -104,8 +104,10 @@ export type Fase3Act =
   | 'gameover';     // só quando as 4 vidas acabam (Cris, 2026-12-23)
 
 export type Fase3Event =
-  | 'shot' | 'enemyShot' | 'jayShot' | 'hit' | 'playerHit' | 'knife' | 'grenade'
-  | 'explosion' | 'estalo' | 'silence' | 'reload' | 'empty' | 'swap' | 'ammo'
+  | 'jayShot' | 'palitoShot' | 'prataShot'
+  | 'enemyPistolShot' | 'enemyShotgunShot' | 'enemySmgShot' | 'enemySniperShot'
+  | 'hit' | 'playerHit' | 'knife' | 'grenade' | 'explosion' | 'bombExplosion'
+  | 'estalo' | 'silence' | 'jayReload' | 'palitoReload' | 'empty' | 'swap' | 'ammo'
   | 'knifeThrow' | 'knifeHit' | 'knifePickup' | 'shotgunShot' | 'shotgunPickup'
   | 'smgShot' | 'smgPickup' | 'crateHit' | 'crateBreak' | 'carHit' | 'tireBreak'
   | 'death' | 'finish';
@@ -745,7 +747,7 @@ export interface Fase3State {
   shotCooldown: number;
   shotsFired: number;
   tiroteioT: number;
-  grenades: { x: number; y: number; tx: number; ty: number; t: number; dur: number; sx: number; sy: number; throwerId?: number }[];
+  grenades: { x: number; y: number; tx: number; ty: number; t: number; dur: number; sx: number; sy: number; throwerId?: number; bomb?: boolean }[];
   grenadeTimer: number;
   segment: number; // trecho atual do tiroteio (1–15)
   heroPrevX: number; heroVelX: number; // velocidade do herói ativo (IA reativa)
@@ -2840,7 +2842,7 @@ function updateReload(
   } else if (input.reload && p.mag < prof.magSize && p.reserve > 0
     && !((p.shotgun ?? 0) > 0) && !((p.smg ?? 0) > 0)) { // com a 12/metralhadora, recarga da pistola não se aplica
     s.reloading = prof.reloadTime;
-    events.push('reload');
+    events.push(p.kind === 'palito' ? 'palitoReload' : 'jayReload');
   }
 }
 
@@ -2862,7 +2864,7 @@ function tryFire(
       return;
     }
     s.reloading = prof.reloadTime;
-    events.push('reload');
+    events.push(p.kind === 'palito' ? 'palitoReload' : 'jayReload');
     return;
   }
   shoot();
@@ -3836,7 +3838,7 @@ function palitoShoot(s: Fase3State, events: Fase3Event[], p: Actor): void {
   s.shotCooldown = prof.cooldown; // ferrolho: cadência lenta
   s.aimSettle = 0; // o recuo desfirma a mira
   p.muzzle = 110;
-  events.push('shot');
+  events.push('palitoShot');
   const m = muzzleOf(p);
   const dx = aim.x - m.x;
   const dy = aim.y - m.y;
@@ -4024,7 +4026,7 @@ function updatePalitoCombat(
         // gatilho no vazio recarrega o cartucho (celular não tem
         // botão de recarregar: ATIRAR no vazio é a recarga dele)
         s.reloading = prof.reloadTime;
-        events.push('reload');
+        events.push('palitoReload');
       } else {
         events.push('empty'); // 0/0: clique seco, ele segue andando/trocável
         s.shotCooldown = 0.3;
@@ -4144,7 +4146,7 @@ function companionRearShot(s: Fase3State, c: Actor, dt: number, events: Fase3Eve
   if (s.companionShotT > 0) return true; // mirando, ainda não atirou
   s.companionShotT = c.kind === 'jay' ? 0.5 : 0.85;
   c.muzzle = 90;
-  events.push(c.kind === 'jay' ? 'jayShot' : 'shot');
+  events.push(c.kind === 'jay' ? 'jayShot' : 'palitoShot');
   const m = muzzleOf(c);
   const tx = target.x;
   const ty = target.feetY - (target.roof ? 100 : target.pose === 'crouch' ? 58 : 84);
@@ -4682,6 +4684,9 @@ function updateTiroteio(s: Fase3State, input: Fase3Input, dt: number, events: Fa
         dur: Math.max(1.55, Math.min(2.2, Math.abs(thrower.x - p.x) / 650)),
         sx: thrower.x, sy: thrower.feetY - 100,
         throwerId: thrower.id,
+        // Na ponte é a BOMBA (explosão pesada, sem som de queda);
+        // fora dela, granada comum. A marca viaja com o projétil.
+        bomb: s.segment === SNIPER_SEG,
       });
       s.grenadeTimer = s.segment === SNIPER_SEG ? BRIDGE_GRENADE_CADENCE : 13;
       events.push('grenade');
@@ -5046,7 +5051,8 @@ function enemyShootOnce(
   s: Fase3State, e: Enemy, target: Actor, events: Fase3Event[], burst = false,
 ): void {
   e.muzzle = 90;
-  events.push('enemyShot');
+  events.push(e.weapon === 0 ? 'enemyShotgunShot'
+    : e.weapon === 2 ? 'enemySmgShot' : 'enemyPistolShot');
   const m = muzzleOf(e);
   // Mira na altura REAL do herói (Cris, 2026-12-21): abaixado
   // FORA de cobertura não desvia de tudo só por estar baixo —
@@ -5919,7 +5925,7 @@ function updateEnemies(
             e.timer = SNIPER_CYCLE;
             e.recoilT = 0.38;
             e.muzzle = 120;
-            events.push('shot');
+            events.push('enemySniperShot');
             const m = muzzleOf(e);
             const lowPose = target.pose === 'crouch' || target.pose === 'crouchShoot'
               || target.pose === 'aimCrouch' || target.pose === 'prone';
@@ -6125,7 +6131,7 @@ function updateGrenade(s: Fase3State, dt: number, events: Fase3Event[], hurt: bo
   if (k >= 1) {
     s.grenades = s.grenades.filter((o) => o !== g);
     s.shake = Math.max(s.shake, 9);
-    events.push('explosion');
+    events.push(g.bomb ? 'bombExplosion' : 'explosion');
     // ferro-velho: a explosão NÃO quebra caixa (Cris, 2026-12-24:
     // quem quebra é o jogador; o capanga mantém as proteções).
     // Fora da arena não há caixa destrutível, então o laço só
@@ -6219,7 +6225,7 @@ function updateDente(s: Fase3State, input: Fase3Input, dtRaw: number, events: Fa
     sc.rearT -= dt;
     if (sc.rearT <= 0) {
       sc.rearT = 0.38 + rng(s) * 0.35;
-      events.push('enemyShot');
+      events.push('enemyPistolShot');
       fireBullet(s, 'enemy',
         Math.min(s.camera.x - 30, sc.palitoMark - 430), GROUND_Y - 92 + rng(s) * 26,
         sc.palitoMark - 62, GROUND_Y - 46 + rng(s) * 18);
@@ -6296,7 +6302,7 @@ function updateDente(s: Fase3State, input: Fase3Input, dtRaw: number, events: Fa
     if (sc.palitoShotT <= 0) {
       sc.palitoShotT = 0.95;
       palito.muzzle = 90;
-      events.push('shot');
+      events.push('palitoShot');
       const m = muzzleOf(palito);
       fireBullet(s, 'palito', m.x, m.y, palito.x - 780, GROUND_Y - 112);
     }
@@ -6407,7 +6413,7 @@ function updateDente(s: Fase3State, input: Fase3Input, dtRaw: number, events: Fa
       s.prataShots += 1;
       prata.pose = 'aim'; prata.face = 1; prata.muzzle = 110;
       prata.aimFrame = 4; // recuo
-      events.push('shot');
+      events.push('prataShot');
       const m = muzzleOf(prata);
       if (Math.abs(sc.barPos) <= sc.barHalf) {
         // ponto dentro do alvo: o único tiro dele acerta o Dente
@@ -6443,7 +6449,7 @@ function updateDente(s: Fase3State, input: Fase3Input, dtRaw: number, events: Fa
     if (!sc.failShot && sc.t >= raiseT) {
       sc.failShot = true;
       dente.muzzle = 110;
-      events.push('enemyShot');
+      events.push('enemyPistolShot');
       const m = muzzleOf(dente);
       fireBullet(s, 'dente', m.x, m.y, prata.x, prata.feetY - 86, -4);
     }

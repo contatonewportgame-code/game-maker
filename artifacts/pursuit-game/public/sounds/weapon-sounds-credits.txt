@@ -1,0 +1,21 @@
+Game-Maker — weapon sound credits
+
+Shotgun and guard rifle:
+"Gunshot Sounds" by Vincent Sevedge (Tabasco), via OpenGameArt.
+Licensed under Creative Commons Attribution 3.0 (CC BY 3.0):
+https://creativecommons.org/licenses/by/3.0/
+Source: https://opengameart.org/content/gunshot-sounds
+Changes: isolated single shots, trimmed, volume-normalized and encoded as MP3.
+
+CC0 / public-domain sounds (credit not required, listed for provenance):
+- Pistol D (.22 Magnum): michorvath, Freesound 427594.
+- Pistol reload: zer0_sol, OpenGameArt "Handgun Reload Sound Effect".
+- Shotgun pump, SMG reload and sniper reload: SpringySpringo, OpenGameArt "Gun Reload Sounds".
+- SMG burst: Franki-01234, Freesound 201667.
+- Sniper shot: qubodup, Freesound 816113.
+- Knife throw: artisticdude, OpenGameArt "Swishes Sound Pack".
+- Grenade explosion: qubodup, OpenGameArt "Synthesized Explosion".
+- Bridge bomb explosion: ReadeOnly, Freesound 186925.
+- Dry click: BMacZero (Brian MacIntosh), OpenGameArt "Gun Reload Sound Effects".
+Changes: trimmed, volume-normalized, time-adjusted where needed to match reload
+animation, and encoded as MP3. The bridge bomb has no falling/whistle sound.

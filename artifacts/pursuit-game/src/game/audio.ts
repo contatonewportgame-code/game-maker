@@ -26,7 +26,7 @@ function gain(node: AudioNode, vol: number, attack: number, decay: number, now: 
 }
 
 export function initAudio() {
-  try { ac(); } catch (_) { /* ignore */ }
+  try { ac(); preloadWeaponSounds(); } catch (_) { /* ignore */ }
 }
 
 // Tenta retomar o contexto (autoplay): retorna true se está rodando.
@@ -38,66 +38,202 @@ export function resumeAudio(): boolean {
   } catch (_) { return false; }
 }
 
-// ── Som de tiro laser (MP3) ───────────────────────────────────────────────────
-const LASER_SHOT_URL = '/sounds/laser2.mp3';
-let _laserBuf: AudioBuffer | null = null;
-let _laserLoading = false;
+// ── Sons de armas aprovados (Cris, 2026-12-24) ──────────────────────────────
+// Pistola D; bomba da ponte só com explosão, sem assobio de queda.
+// O laser2 fica exclusivamente no drone. Créditos/licenças em
+// /sounds/weapon-sounds-credits.txt (escopeta/fuzil: Vincent Sevedge, CC BY 3.0).
+export type WeaponSound =
+  | 'pistol' | 'pistolReload' | 'shotgun' | 'shotgunPump'
+  | 'smg' | 'smgReload' | 'sniper' | 'sniperReload' | 'rifle'
+  | 'knifeThrow' | 'grenadeExplosion' | 'bombExplosion'
+  | 'dryClick' | 'drone';
 
-async function _ensureLaserBuf(): Promise<AudioBuffer | null> {
-  if (_laserBuf) return _laserBuf;
-  if (_laserLoading) {
-    return new Promise(resolve => {
-      const check = setInterval(() => {
-        if (_laserBuf || !_laserLoading) { clearInterval(check); resolve(_laserBuf); }
-      }, 50);
-    });
+const WEAPON_SOUND_URLS: Record<WeaponSound, string> = {
+  pistol: '/sounds/weapon-pistol-d-v1.mp3',
+  pistolReload: '/sounds/weapon-pistol-reload-v1.mp3',
+  shotgun: '/sounds/weapon-shotgun-v1.mp3',
+  shotgunPump: '/sounds/weapon-shotgun-pump-v1.mp3',
+  smg: '/sounds/weapon-smg-v1.mp3',
+  smgReload: '/sounds/weapon-smg-reload-v1.mp3',
+  sniper: '/sounds/weapon-sniper-v1.mp3',
+  sniperReload: '/sounds/weapon-sniper-reload-v1.mp3',
+  rifle: '/sounds/weapon-rifle-v1.mp3',
+  knifeThrow: '/sounds/weapon-knife-throw-v1.mp3',
+  grenadeExplosion: '/sounds/weapon-grenade-explosion-v1.mp3',
+  bombExplosion: '/sounds/weapon-bomb-explosion-v1.mp3',
+  dryClick: '/sounds/weapon-dry-click-v1.mp3',
+  drone: '/sounds/laser2.mp3',
+};
+
+const _weaponBufs = new Map<WeaponSound, AudioBuffer>();
+const _weaponLoading = new Map<WeaponSound, Promise<AudioBuffer | null>>();
+let _weaponBus: GainNode | null = null;
+const _longWeaponSources = new Set<AudioBufferSourceNode>();
+
+function weaponBus(): GainNode {
+  if (!_weaponBus) {
+    const a = ac();
+    const comp = a.createDynamicsCompressor();
+    comp.threshold.value = -14;
+    comp.knee.value = 18;
+    comp.ratio.value = 8;
+    comp.attack.value = 0.002;
+    comp.release.value = 0.16;
+    comp.connect(a.destination);
+    _weaponBus = a.createGain();
+    _weaponBus.gain.value = 0.92;
+    _weaponBus.connect(comp);
   }
-  _laserLoading = true;
-  try {
-    const res = await fetch(LASER_SHOT_URL);
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    _laserBuf = await ac().decodeAudioData(await res.arrayBuffer());
-    return _laserBuf;
-  } catch (_) { return null; } finally { _laserLoading = false; }
+  return _weaponBus;
 }
 
-export function playShot(vol = 0.55) {
-  const _play = (buf: AudioBuffer | null) => {
+function ensureWeaponBuf(kind: WeaponSound): Promise<AudioBuffer | null> {
+  const ready = _weaponBufs.get(kind);
+  if (ready) return Promise.resolve(ready);
+  const loading = _weaponLoading.get(kind);
+  if (loading) return loading;
+  const promise = (async () => {
+    try {
+      const res = await fetch(WEAPON_SOUND_URLS[kind]);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const buf = await ac().decodeAudioData(await res.arrayBuffer());
+      _weaponBufs.set(kind, buf);
+      return buf;
+    } catch (_) {
+      return null;
+    } finally {
+      _weaponLoading.delete(kind);
+    }
+  })();
+  _weaponLoading.set(kind, promise);
+  return promise;
+}
+
+export function preloadWeaponSounds(): void {
+  try {
+    ac();
+    (Object.keys(WEAPON_SOUND_URLS) as WeaponSound[]).forEach(kind => {
+      void ensureWeaponBuf(kind);
+    });
+  } catch (_) { /* ignore */ }
+}
+
+export interface WeaponSoundOptions {
+  rate?: number;
+  delay?: number;
+  lowpass?: number;
+  offset?: number;
+  duration?: number;
+  long?: boolean; // recarga/pump: pode ser cortado em pausa/troca/morte
+}
+
+export function playWeaponSound(
+  kind: WeaponSound,
+  vol = 0.55,
+  opts: WeaponSoundOptions = {},
+): void {
+  if (vol <= 0) return;
+  const play = (buf: AudioBuffer | null) => {
     if (!buf) return;
     try {
       const a = ac();
+      const startAt = a.currentTime + Math.max(0, opts.delay ?? 0);
       const g = a.createGain();
-      g.gain.setValueAtTime(vol, a.currentTime);
-      g.connect(a.destination);
+      const duration = opts.duration;
+      g.gain.setValueAtTime(vol, startAt);
+      if (duration !== undefined) {
+        // Fatia da rajada da submetralhadora: fade curto p/ não clicar
+        // nem embolar a cauda de uma bala na próxima (cadência de 0,09s).
+        const fade = Math.min(0.045, duration * 0.35);
+        g.gain.setValueAtTime(vol, startAt + Math.max(0, duration - fade));
+        g.gain.linearRampToValueAtTime(0.0001, startAt + duration);
+      }
+      let tail: AudioNode = g;
+      if (opts.lowpass) {
+        const flt = a.createBiquadFilter();
+        flt.type = 'lowpass';
+        flt.frequency.value = opts.lowpass;
+        g.connect(flt);
+        tail = flt;
+      }
+      tail.connect(weaponBus());
       const src = a.createBufferSource();
       src.buffer = buf;
+      src.playbackRate.value = opts.rate ?? 1;
       src.connect(g);
-      src.start();
+      if (opts.long) {
+        _longWeaponSources.add(src);
+        src.onended = () => { _longWeaponSources.delete(src); };
+      }
+      if (duration !== undefined) src.start(startAt, opts.offset ?? 0, duration);
+      else if (opts.offset) src.start(startAt, opts.offset);
+      else src.start(startAt);
     } catch (_) { /* ignore */ }
   };
-  if (_laserBuf) { _play(_laserBuf); return; }
-  _ensureLaserBuf().then(_play);
+  const ready = _weaponBufs.get(kind);
+  if (ready) play(ready);
+  else void ensureWeaponBuf(kind).then(play);
 }
 
-// ── Som de tiro (sintetizado — oscilador) — backup ───────────────────────────
-// Para usar: substituir playShot acima por esta função (e renomear o export).
-export function playShotSynth(vol = 0.22) {
-  try {
-    const a = ac();
-    const now = a.currentTime;
-    const osc = a.createOscillator();
-    const g = a.createGain();
-    osc.type = 'sawtooth';
-    osc.frequency.setValueAtTime(880, now);
-    osc.frequency.exponentialRampToValueAtTime(110, now + 0.18);
-    g.gain.setValueAtTime(vol, now);
-    g.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
-    osc.connect(g);
-    g.connect(a.destination);
-    osc.start(now);
-    osc.stop(now + 0.18);
-  } catch (_) { /* ignore */ }
+// Corta recarga/pump em curso ou agendado (pausa, troca de herói,
+// morte/respawn, pegar outra arma). Tiros curtos já disparados terminam.
+export function stopLongWeaponSounds(): void {
+  _longWeaponSources.forEach(src => {
+    try { src.stop(); } catch (_) { /* já terminou */ }
+  });
+  _longWeaponSources.clear();
 }
+
+export function playPistolShot(vol = 0.62, enemy = false): void {
+  playWeaponSound('pistol', vol, enemy ? { rate: 0.92, lowpass: 5200 } : undefined);
+}
+export function playPistolReload(vol = 0.5): void {
+  playWeaponSound('pistolReload', vol, { long: true });
+}
+export function playShotgunShot(vol = 0.8, enemy = false): void {
+  const opts: WeaponSoundOptions = enemy ? { rate: 0.94, lowpass: 4200 } : {};
+  playWeaponSound('shotgun', vol, opts);
+  // Pump no ciclo tiro+pump (Jay: 0,85s; capanga: mesmo gesto).
+  playWeaponSound('shotgunPump', vol * 0.42, { ...opts, delay: 0.30, long: true });
+}
+export function playSmgShot(vol = 0.42, enemy = false): void {
+  // O arquivo aprovado é a rajada pronta; cada bala do jogo toca uma
+  // fatia de um tiro dela, na cadência real de 0,09s dos dois lados.
+  playWeaponSound('smg', vol, {
+    offset: 0.018,
+    duration: 0.16,
+    ...(enemy ? { rate: 0.94, lowpass: 4600 } : {}),
+  });
+}
+export function playSmgReload(vol = 0.42): void {
+  playWeaponSound('smgReload', vol, { long: true });
+}
+export function playSniperShot(vol = 0.78, enemy = false): void {
+  playWeaponSound('sniper', vol, enemy ? { rate: 0.94, lowpass: 3000 } : undefined);
+}
+export function playSniperReload(vol = 0.48): void {
+  playWeaponSound('sniperReload', vol, { long: true });
+}
+export function playRifleShot(vol = 0.62): void {
+  playWeaponSound('rifle', vol, { rate: 0.97, lowpass: 5600 });
+}
+export function playKnifeThrow(vol = 0.42): void {
+  playWeaponSound('knifeThrow', vol);
+}
+export function playGrenadeExplosion(vol = 0.78): void {
+  playWeaponSound('grenadeExplosion', vol);
+}
+export function playBombExplosion(vol = 0.86): void {
+  // Só a explosão: nenhum som da bomba caindo (Cris, 2026-12-24).
+  playWeaponSound('bombExplosion', vol);
+}
+export function playDryClick(vol = 0.5): void {
+  playWeaponSound('dryClick', vol);
+}
+export function playDroneShot(vol = 0.55): void {
+  playWeaponSound('drone', vol);
+}
+
 
 export function playHit(vol = 0.85) {
   try {

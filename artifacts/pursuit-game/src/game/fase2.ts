@@ -37,7 +37,9 @@ export type Fase2Event =
   | 'death'
   | 'execShot'       // tiro da execução no beco (+ silêncio)
   | 'execEnd'        // fim do beco — música volta
-  | 'guardShot'      // Jay atira no guarda
+  | 'guardShot'      // Jay atira no guarda (pistola dela)
+  | 'guardRifleShot' // guarda atira de fuzil (não é laser)
+  | 'knifeThrow'     // faca sai da mão da Jay
   | 'knife'          // faca na lente do drone
   | 'countdownZero'  // os cinco minutos zeraram — patrulha agressiva
   | 'door'           // saída dos fundos liberada (5/5)
@@ -54,7 +56,6 @@ export interface Fase2Input {
 }
 
 export interface Fase2Deps {
-  playShot?: () => void;
   updatePlayer: (p: Player, keys: Keys, platforms: Platform[], dt: number,
     spawnParticle: (x: number, y: number, color: string) => void) => void;
   updateDrone: (drone: Drone, player: Player, bullets: Bullet[], dt: number,
@@ -986,7 +987,7 @@ export function updateFase2(
           g.shootMs = 850;
           const sx = g.x + g.dir * 26, sy = GY - 62;
           s.bullets.push({ x: sx, y: sy, vx: g.dir * 15, vy: 0, age: 0 });
-          events.push('shot');
+          events.push('guardRifleShot');
         }
       }
     }
@@ -1250,6 +1251,7 @@ function updateScripted(
     }
   } else if (sc.kind === 'faca') {
     if (prev < FACA_T.release && sc.t >= FACA_T.release) {
+      events.push('knifeThrow');
       s.knife = { x: s.jay.body.x + PLAYER_W / 2 + (s.drone.x + DRONE_W / 2 >= s.jay.body.x + PLAYER_W / 2 ? 52 : -52), y: GY - 72, tx: s.drone.x + DRONE_W / 2, ty: s.drone.y + DRONE_H / 2, t: 0 };
     }
     if (s.knife && sc.t < FACA_T.impact) {
