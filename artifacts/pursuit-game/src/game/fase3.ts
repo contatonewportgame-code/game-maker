@@ -11,18 +11,18 @@
 // cartão final. Sem negociação animada, sem ato jogável do Kadu e sem
 // a chegada ao galpão/libertação (decisão do Cris em 2026-12-19: isso
 // fica só no livro). Em troca, o tiroteio é MAIOR: mundo de
-// 28800px (4x os 8400px, pedido do Cris em 2026-12-21, +800 da
-// ponte dobrada em 2026-12-23; reduzida em 4 trechos a pedido
-// dele na mesma noite) em 20
+// 21800px (4x os 8400px, pedido do Cris em 2026-12-21, +800 da
+// ponte dobrada em 2026-12-23; reduzida em 9 trechos a pedido
+// dele na mesma noite) em 15
 // trechos, sem esticar as posições (checkpoints do grupo: início,
 // entrada do ferro-velho do trecho 9, entrada da ponte do trecho
-// 12 e duelo final — Cris, 2026-12-23):
+// 11 e duelo final — Cris, 2026-12-23):
 // 1) coberturas iniciais; 2) ruínas — atirador no telhado,
 // granada telegrafada; 3) flanco; 4) ruínas profundas; 5) só
-// dois desprotegidos na laje das ruínas; 6–19) becos, granadas,
+// dois desprotegidos na laje das ruínas; 6–14) becos, granadas,
 // flancos e trechos de TELHADO (escada de ferro p/ subir numa
 // casa e ir pulando de telhado em telhado, com rota pelo chão
-// embaixo); 20) último
+// embaixo); 15) último
 // Palito SNIPER (Cris, 2026-12-21): 5 tiros de mira MANUAL (mouse
 // no PC, cursor arrastável no celular, analógico direito no
 // controle, ↑/↓ no teclado), cada tiro mata na hora; ao gastar o
@@ -239,7 +239,7 @@ interface Enemy extends Actor {
   roofVx?: number;     // velocidade horizontal durante o pulo lateral
   roofBaseY?: number;  // y da laje de onde pulou (pouso nela, nunca na rua)
   roofAirShot?: boolean; // já atirou p/ baixo neste pulo lateral
-  sniper?: boolean;    // sniper inimigo da metade da fase (trecho 12)
+  sniper?: boolean;    // sniper inimigo da metade da fase (trecho 11)
   bridge?: boolean;    // capanga da ponte: IA agressiva própria (corre/abaixa/pula/bomba), sem sair do deck
   bridgeState?: 'wait' | 'run' | 'aim' | 'burst' | 'crouch' | 'land';
   bridgeT?: number;    // tempo restante do estado atual da IA da ponte
@@ -340,18 +340,18 @@ export interface Fase3Segment {
   objetivo: string; balao?: string; balaoQuem?: string;
 }
 
-// Trechos 6–19 (mundo 4x, Cris 2026-12-21; reduzido de 24 p/ 20
-// trechos em 2026-12-23 removendo os antigos 11, 17, 19 e 21): gerados
+// Trechos 6–14 (mundo 4x, Cris 2026-12-21; reduzido de 24 p/ 15
+// trechos em 2026-12-23 removendo repetições de laje e de chão): gerados
 // por padrão autorado com variação determinística (ordem das
 // coberturas, composição/arma dos capangas, desenho dos
 // telhados), na mesma densidade dos trechos 1–5. `legacySeg`
 // guarda a identidade antiga de cada trecho mantido p/ variante,
 // IDs/armas e coberturas não mudarem só pela renumeração. O
-// trecho 20 é o último beco aprovado,
+// trecho 15 é o último beco aprovado,
 // deslocado p/ o fim do mundo maior; a arena do Dente é no chão.
 const SEG6_BASE = 6500;
 const SEG_LEN = 1400;
-const FINAL_OFF = 20400; // deslocamento do último beco (+800 da ponte; −5600 das reduções)
+const FINAL_OFF = 13400; // deslocamento do último beco (+800 da ponte; −12600 das reduções)
 // Pilar de escombro do Dente ainda mais p/ a direita (Cris,
 // 2026-12-22: 'a pilastra pode ser ainda mais pra direita'): 8085 →
 // 8165. Ele sai de trás dela, dá uns 3 passos e já fala as frases
@@ -359,7 +359,7 @@ const FINAL_OFF = 20400; // deslocamento do último beco (+800 da ponte; −5600
 // aproximação inteira é ~420px. Enquadramento centrado no vão
 // Palito↔pilar: trio e pilar seguem na tela (900px lógicos)
 const DENTE_PILAR_X = 8165 + FINAL_OFF;
-const ROOF_SEGS = [7, 9, 12, 14]; // atalhos telhado1..4 (antigos 7/9/13/15; telhado2 cai no ferro-velho do trecho 9)
+const ROOF_SEGS = [7, 9, 11, 12]; // atalhos telhado1..4 (antigos 7/9/13/15; telhado2 cai no ferro-velho do trecho 9)
 // Ponte de madeira + torre da caixa d'água (rascunho do Cris em
 // folha de caderno, 2026-12-23; v1 aprovada no mesmo dia e logo
 // alterada a pedido dele: ponte 2x mais comprida com mais NPCs
@@ -376,15 +376,15 @@ const ROOF_SEGS = [7, 9, 12, 14]; // atalhos telhado1..4 (antigos 7/9/13/15; tel
 // parte do desenho da torre, como ele aprovou). A ponte dobrada
 // empurra os trechos seguintes e o beco final +800px, sem mudar o
 // conteúdo aprovado deles.
-export const BRIDGE_X0 = 15100; // entrada da ponte (checkpoint)
+export const BRIDGE_X0 = 13700; // entrada da ponte (checkpoint)
 // Kit de primeiros socorros (Cris, 2026-12-23): no chão logo
 // ANTES do deck, junto aos pneus da entrada — chegando no
 // checkpoint, antes de pisar na ponte sob fogo. Cruz vermelha
 // como o da Fase 2; encostar enche Jay e Palito.
 export const MEDKIT_X = BRIDGE_X0 - 25;
-export const BRIDGE_X1 = 16700; // fim do deck (1600px de ponte, 2x a v1)
-export const TOWER_CX = 16920;  // centro da torre/caixa
-export const TOWER_TANK_X = 16815;
+export const BRIDGE_X1 = 15300; // fim do deck (1600px de ponte, 2x a v1)
+export const TOWER_CX = 15520;  // centro da torre/caixa
+export const TOWER_TANK_X = 15415;
 export const TOWER_TANK_W = 210; // caixa menor que a da v1 (260 de plataforma, sprite 232)
 export const TOWER_TANK_H = 96;  // altura desenhada da caixa (v1: 134)
 export const TOWER_TOP_Y = GROUND_Y - 360; // topo da caixa: torre de 360px (v1: 252)
@@ -392,25 +392,23 @@ export const TOWER_TOP_Y = GROUND_Y - 360; // topo da caixa: torre de 360px (v1:
 // atrás dela (corpo inteiro coberto pelo sprite da caixa, que
 // desenha na frente dele) e aparecendo deitado p/ mirar/atirar,
 // com cabeça/rifle p/ fora da borda esquerda e acima do topo.
-export const SNIPER_X = 16865;        // posição de mira (exposto)
+export const SNIPER_X = 15465;        // posição de mira (exposto)
 export const SNIPER_HIDE_X = TOWER_CX; // posição escondido, atrás da caixa
 export const SNIPER_AIM_Y = GROUND_Y - 346;  // pés deitado mirando (cabeça a 16px do topo da tela)
 export const SNIPER_HIDE_Y = GROUND_Y - 264; // pés ajoelhado escondido (cabeça abaixo da tampa)
 export const FASE3_SEGMENTS: Fase3Segment[] = (() => {
   // [trecho novo, trecho antigo, tipo] — reduções aprovadas pelo
-  // Cris em 2026-12-23: saem os antigos 11 e 17 (dois dos quatro
-  // blocos 2 protegidos na laje + 2 embaixo; ficam os antigos 7
-  // e 15, agora 7 e 14) e depois também os antigos 19 e 21, as
-  // variantes tardias 3+2 ('Tirar também os dois 3+2'). Telhado
-  // protegido + rua só nos trechos 7 e 14, ambos 2+2. O trecho
-  // 10 segue substituído pela segunda metade do ferro-velho.
+  // Cris em 2026-12-23: telhado protegido + rua só nos trechos
+  // 7 e 12, ambos 2+2; no chão, beco com 3 só nos trechos 6 e
+  // 14, granada com 3 só nos trechos 8 e 13 e 2 iniciais + 2
+  // flanqueadores só nos trechos 3 e 15. O trecho 10 segue
+  // substituído pela segunda metade do ferro-velho.
   const layout: Array<[number, number, Fase3SegType]> = [
     [6, 6, 'beco'], [7, 7, 'telhado'], [8, 8, 'granada'],
     [9, 9, 'ferrovelho'], [10, 10, 'ferrovelho'],
-    [11, 12, 'granada'], [12, 13, 'ponte'], [13, 14, 'beco'],
-    [14, 15, 'telhado'], [15, 16, 'flanco'], [16, 18, 'beco'],
-    [17, 20, 'granada'], [18, 22, 'beco'], [19, 23, 'beco'],
-    [20, 24, 'final'],
+    [11, 13, 'ponte'], [12, 15, 'telhado'],
+    [13, 20, 'granada'], [14, 22, 'beco'],
+    [15, 24, 'final'],
   ];
   const objetivos: Record<Fase3SegType, string> = {
     beco: 'Beco das ruínas: avance de cobertura em cobertura',
@@ -424,13 +422,13 @@ export const FASE3_SEGMENTS: Fase3Segment[] = (() => {
   return layout.map(([seg, legacySeg, type]) => ({
     seg,
     legacySeg,
-    // bases: a ponte (novo 12) é mais longa e desloca os seguintes
-    // em +800; as reduções tiram 1400 antes dela e 4200 depois.
-    base: seg === 20 ? 26900 : SEG6_BASE + (seg - 6) * SEG_LEN
-      + (seg >= 13 ? 800 : 0),
+    // bases: a ponte (novo 11) é mais longa e desloca os seguintes
+    // em +800; as reduções tiram 2800 antes dela e 9800 depois.
+    base: seg === 15 ? 19900 : SEG6_BASE + (seg - 6) * SEG_LEN
+      + (seg >= 12 ? 800 : 0),
     type,
     variant: (legacySeg * 7) % 4,
-    objetivo: seg === 12
+    objetivo: seg === 11
       ? 'Metade da fase: ponte sem cobertura e SNIPER na torre — derrube ele e o Palito pega a caixa na base'
       : objetivos[type],
     balao: legacySeg === 9 ? 'Ferro-velho! Não dá pra passar por dentro — por cima ou no tiro!'
@@ -465,9 +463,9 @@ export const FASE3_PLATFORMS: Fase3Platform[] = (() => {
       out.push({ x: d.base + lx, w, y: GROUND_Y - h, seg: d.seg });
     }
   }
-  // topo da caixa d'água da torre (trecho 12): apoio do sniper e
+  // topo da caixa d'água da torre (trecho 11): apoio do sniper e
   // do corpo dele; o caminho do grupo passa pela base, no chão
-  out.push({ x: TOWER_TANK_X, w: TOWER_TANK_W, y: TOWER_TOP_Y, seg: 12 });
+  out.push({ x: TOWER_TANK_X, w: TOWER_TANK_W, y: TOWER_TOP_Y, seg: 11 });
   return out;
 })();
 export const FASE3_LADDERS: Fase3Ladder[] = (() => {
@@ -608,7 +606,7 @@ export const FASE3_COVERS: Cover[] = [
   { x: 5760, w: 190, h: 72, kind: 'pneus' },
   { x: 5980, w: 190, h: 72, kind: 'pneus' },
   { x: 6200, w: 120, h: 72, kind: 'bloco' },
-  // trechos 6–19 + último beco entram gerados logo abaixo
+  // trechos 6–14 + último beco entram gerados logo abaixo
   ...generatedCovers(),
 ];
 
@@ -623,7 +621,7 @@ function generatedCovers(): Cover[] {
   };
   const out: Cover[] = [];
   for (const d of FASE3_SEGMENTS) {
-    if (d.seg === 20) continue;
+    if (d.seg === 15) continue;
     if (d.seg === SCRAP_SEG + 1) continue; // 2ª metade da arena: sem escombro genérico
     if (d.seg === SCRAP_SEG) {
       // ferro-velho: o carro da Fase 1 como cobertura indestrutível
@@ -634,11 +632,11 @@ function generatedCovers(): Cover[] {
       out.push({ x: SCRAP_CAR_X + 151, w: 250, h: 38, kind: 'carro', y: GROUND_Y - 78 });
       continue;
     }
-    if (d.seg === 12) {
+    if (d.seg === 11) {
       // ponte SEM cobertura (Cris, 2026-12-23): só os pneus da
       // entrada, antes do deck — na ponte e na base da torre não
       // há escombro nem pneu p/ se esconder, p/ nenhum dos lados
-      out.push({ x: 14900, w: 190, h: 72, kind: 'pneus' }); // termina antes do deck
+      out.push({ x: BRIDGE_X0 - 200, w: 190, h: 72, kind: 'pneus' }); // termina antes do deck
       continue;
     }
     for (let i = 0; i < 6; i++) {
@@ -663,7 +661,7 @@ function generatedCovers(): Cover[] {
       });
     }
   }
-  // último beco (trecho 20) = layout aprovado deslocado; arena
+  // último beco (trecho 15) = layout aprovado deslocado; arena
   // final LIMPA na marca do Prata (7580+25200), sem obstáculo na
   // frente dele, e o escombro de onde o Dente emerge à direita
   out.push(
@@ -681,7 +679,7 @@ function generatedCovers(): Cover[] {
 }
 
 const WORLD_MIN = 90;
-const WORLD_MAX = 28800; // mundo reduzido em 5600px (24→20 trechos)
+const WORLD_MAX = 21800; // mundo reduzido em 12600px (24→15 trechos)
 const ROOF_Y = GROUND_Y - 148;
 // Prédios desmoronados dos atiradores de telhado desprotegidos:
 // só trechos 2 e 5 (redução aprovada em 2026-12-23; o do trecho
@@ -727,7 +725,7 @@ export interface Fase3State {
   tiroteioT: number;
   grenades: { x: number; y: number; tx: number; ty: number; t: number; dur: number; sx: number; sy: number; throwerId?: number }[];
   grenadeTimer: number;
-  segment: number; // trecho atual do tiroteio (1–20)
+  segment: number; // trecho atual do tiroteio (1–15)
   heroPrevX: number; heroVelX: number; // velocidade do herói ativo (IA reativa)
   flankWarned: boolean;  // balão de aviso do flanco já dado
   flankTimer: number;    // contagem entre o aviso e a entrada do flanco
@@ -763,11 +761,11 @@ export interface Fase3State {
   } | null;
   prataShots: number;    // tiros do Prata na fase (só o do Dente: deve ser 1)
   silenceT: number;
-  checkpoint: string; // 'trecho<n>' (1–20) | 'dente' | 'dente-falha'
+  checkpoint: string; // 'trecho<n>' (1–15) | 'dente' | 'dente-falha'
   // Vidas e checkpoints do grupo (Cris, 2026-12-23): 4 vidas
   // compartilhadas p/ a fase inteira. Morrer consome 1 e volta ao
   // último checkpoint alcançado — início da fase, entrada do
-  // ferro-velho (trecho 9), entrada da ponte (trecho 12) ou cena
+  // ferro-velho (trecho 9), entrada da ponte (trecho 11) ou cena
   // final do duelo com o Dente.
   // Tentativas no duelo = vidas com que o grupo chegou ali.
   // Zerou: game over e a fase recomeça do início com 4 vidas.
@@ -891,7 +889,7 @@ function makeEnemy(
 }
 
 // Sniper inimigo da metade da fase (Cris, 2026-12-22): UM só, atrás
-// da caixa d'água da torre do trecho 12 (depois da ponte de
+// da caixa d'água da torre do trecho 11 (depois da ponte de
 // madeira; atrás da caixa a pedido do Cris em 2026-12-23), sprite próprio
 // aprovado (balaclava vermelha, rifle longo com luneta — lê diferente
 // do Palito de longe). Matando ele, cai a CAIXA DE MUNIÇÃO dele
@@ -906,7 +904,7 @@ function makeEnemy(
 // da Jay, e o rifle do Palito atravessa a caixa como atravessa
 // cobertura (regra aprovada). HP como os outros
 // capangas: 2 tiros da Jay, 1 do Palito, faca como nos outros.
-export const SNIPER_SEG = 12;
+export const SNIPER_SEG = 11;
 export const SNIPER_AIM_TIME = 1.1;   // aviso de mira antes do tiro
 export const SNIPER_CYCLE = 1.5;      // vigia ajoelhado entre tiros
 export const SNIPER_DAMAGE = 2; // Cris, 2026-12-23: 'o tiro do sniper inimigo deve tirar 2 de dano' = 2 BLOCOS
@@ -1230,8 +1228,8 @@ function spawnTrecho(s: Fase3State, seg: Seg): void {
   // atalho direto ao trecho 10 cai na segunda metade da arena do
   // ferro-velho (no fluxo normal o 9 avança direto p/ o 11)
   if (seg === SCRAP_SEG + 1) { spawnGenerated(s, SCRAP_SEG); return; }
-  if (seg >= 6 && seg <= 19) { spawnGenerated(s, seg); return; }
-  if (seg === 20) {
+  if (seg >= 6 && seg <= 14) { spawnGenerated(s, seg); return; }
+  if (seg === 15) {
     // último beco aprovado, deslocado p/ o fim do mundo 4x
     s.enemies = [
       makeEnemy(241, 7355 + FINAL_OFF, 3, false, 'advance', 7035 + FINAL_OFF),
@@ -1301,7 +1299,8 @@ function spawnGenerated(s: Fase3State, seg: number): void {
     // caixa d'água da torre maior, depois da ponte. Já derrubado,
     // não ressuscita (a caixa dele persiste).
     const list: Enemy[] = [];
-    [15380, 15660, 15940, 16220, 16500, 16660].forEach((x, i) => {
+    [280, 560, 840, 1120, 1400, 1560].forEach((off, i) => {
+      const x = BRIDGE_X0 + off;
       const e = makeEnemy(d.legacySeg * 10 + i, x, 2, false, 'static', x);
       e.bridge = true;
       e.bridgeState = 'wait';
@@ -1452,7 +1451,7 @@ function setupTrecho(s: Fase3State, seg: Seg): void {
     s.prata.x = 4960; s.prata.feetY = GROUND_Y; s.prata.pose = 'crouch'; s.prata.face = 1;
     s.palito.x = 5255; s.palito.feetY = GROUND_Y; s.palito.pose = 'prone'; s.palito.face = 1;
     s.camera.x = 4980;
-  } else if (seg === 20) {
+  } else if (seg === 15) {
     s.jay.x = 6735 + FINAL_OFF; s.jay.feetY = GROUND_Y; s.jay.pose = 'aimCrouch'; s.jay.face = 1;
     s.prata.x = 6295 + FINAL_OFF; s.prata.feetY = GROUND_Y; s.prata.pose = 'crouch'; s.prata.face = 1;
     s.palito.x = 6515 + FINAL_OFF; s.palito.feetY = GROUND_Y; s.palito.pose = 'prone'; s.palito.face = 1;
@@ -1514,10 +1513,10 @@ function setupTiroteio(s: Fase3State, fromCheckpoint = false): void {
 // novo, inimigos do trecho seguinte já nas ruínas à frente, fôlego
 // parcial de HP para a fase maior não punir demais.
 function isFlankSeg(seg: number): boolean {
-  return seg === 3 || seg === 20 || segmentDef(seg)?.type === 'flanco';
+  return seg === 3 || seg === 15 || segmentDef(seg)?.type === 'flanco';
 }
 // Checkpoint alcançado (Cris, 2026-12-23): entrada do
-// ferro-velho (trecho 9), entrada da ponte (trecho 12) e duelo
+// ferro-velho (trecho 9), entrada da ponte (trecho 11) e duelo
 // final gravam respawn novo — avançar de trecho, por si só, não
 // é checkpoint. Aviso discreto na tela. A ordem é monotônica:
 // alcançar um ponto anterior nunca rebaixa o checkpoint atual.
@@ -1545,7 +1544,7 @@ function advanceTrecho(s: Fase3State, seg: number): void {
   s.segment = seg;
   s.checkpoint = `trecho${seg}`;
   // Chegar ao ferro-velho grava checkpoint na entrada da arena
-  // do carro/caixas (Cris, 2026-12-23). Entrar no trecho 12
+  // do carro/caixas (Cris, 2026-12-23). Entrar no trecho 11
   // ainda NÃO é checkpoint: ele grava ao CHEGAR na ponte
   // (updateTiroteio, x >= BRIDGE_X0).
   if (seg === SCRAP_SEG) reachCheckpoint(s, 'ferrovelho');
@@ -1631,9 +1630,9 @@ function setupDente(s: Fase3State): void {
   s.objective = '';
 }
 
-// Atalhos de teste: ?fase3=1&act=tiroteio|trecho2..trecho20|
+// Atalhos de teste: ?fase3=1&act=tiroteio|trecho2..trecho15|
 // telhado1..telhado4|ponte|dente (&act=chegada|libertacao|kadu, dos
-// atos removidos, caem no último beco, trecho 20)
+// atos removidos, caem no último beco, trecho 15)
 export function debugWarpFase3(s: Fase3State, act: string): void {
   // atalho de teste entra com as 4 vidas e o checkpoint
   // correspondente ao ponto (antes do ferro-velho = início;
@@ -1647,10 +1646,10 @@ export function debugWarpFase3(s: Fase3State, act: string): void {
     setupTrecho(s, seg);
   };
   if (act === 'tiroteio') { warpTo(1); return; }
-  if (act === 'ponte') { warpTo(SNIPER_SEG); return; } // ponte + torre do trecho 12
+  if (act === 'ponte') { warpTo(SNIPER_SEG); return; } // ponte + torre do trecho 11
   const trecho = /^trecho(\d+)$/.exec(act);
   if (trecho) {
-    const n = Math.max(1, Math.min(20, Number(trecho[1])));
+    const n = Math.max(1, Math.min(15, Number(trecho[1])));
     warpTo(n);
     return;
   }
@@ -1661,11 +1660,11 @@ export function debugWarpFase3(s: Fase3State, act: string): void {
     return;
   }
   if (act === 'kadu' || act === 'chegada' || act === 'libertacao') {
-    warpTo(20); return;
+    warpTo(15); return;
   }
   if (act === 'dente') {
     s.lives = 4; s.checkpointNoticeT = 0;
-    setupTrecho(s, 20);
+    setupTrecho(s, 15);
     s.enemies = [];
     s.flankSpawned = true;
     // posições naturais do fim do tiroteio: Jay na frente, Prata
@@ -4329,7 +4328,7 @@ function updateSniperAmmoBox(s: Fase3State, events: Fase3Event[]): void {
 // enche os blocos da Jay E do Palito — renovados p/ continuar
 // da metade. Com os dois já cheios, NÃO consome: fica lá p/
 // depois. Usado, some naquela passagem e só volta no respawn
-// no meio (setupTrecho do trecho 12).
+// no meio (setupTrecho do trecho 11).
 function updateMedkit(s: Fase3State, events: Fase3Event[]): void {
   if (!s.medkitAvailable) return;
   const p = activeActor(s);
@@ -4404,9 +4403,9 @@ function updateTiroteio(s: Fase3State, input: Fase3Input, dt: number, events: Fa
   // passa sob fogo; o Palito (X) é opção, nunca obrigação.
   const maxX = s.segment <= 5
     ? [1680, 2770, 3980, 5300, 6620][s.segment - 1]
-    : s.segment === 20 ? 7880 + FINAL_OFF
-    // trecho 12 é mais longo (ponte de 1600px + torre): o limite
-    // passa da base da torre até a entrada do trecho 13
+    : s.segment === 15 ? 7880 + FINAL_OFF
+    // trecho 11 é mais longo (ponte de 1600px + torre): o limite
+    // passa da base da torre até a entrada do trecho 12
     : s.segment === SNIPER_SEG ? TOWER_CX + 380
     : s.segment === SCRAP_SEG ? SCRAP_X1 + 180 // arena 2x
     : segmentDef(s.segment)!.base + SEG_LEN + 180;
@@ -4538,7 +4537,7 @@ function updateTiroteio(s: Fase3State, input: Fase3Input, dt: number, events: Fa
   // inativo nem do Prata) e eles só miram no herói ATIVO — quem ficou
   // protegido atrás não morre sem o jogador poder reagir.
   const flankAt = s.segment === 3 ? 2900
-    : s.segment === 20 ? 6920 + FINAL_OFF
+    : s.segment === 15 ? 6920 + FINAL_OFF
     : isFlankSeg(s.segment) ? segmentDef(s.segment)!.base + 500
     : Infinity;
   if (!s.flankWarned && p.x >= flankAt) {
@@ -4554,7 +4553,7 @@ function updateTiroteio(s: Fase3State, input: Fase3Input, dt: number, events: Fa
       // a quilômetros atrás não puxa o nascimento p/ o início da fase
       const inactiveNear = inactive.x > p.x - 1500 ? inactive.x - 300 : Infinity;
       const segFloor = s.segment === 3 ? 2100
-        : s.segment === 20 ? 26900 - 700
+        : s.segment === 15 ? segmentDef(15)!.base - 700
         : segmentDef(s.segment)!.base - 700;
       const spawnX = Math.max(segFloor, Math.min(p.x - 820, inactiveNear, s.prata.x - 300));
       const baseId = (segmentDef(s.segment)?.legacySeg ?? s.segment) * 10 + 7; // arma varia pelo id antigo
@@ -4572,7 +4571,7 @@ function updateTiroteio(s: Fase3State, input: Fase3Input, dt: number, events: Fa
   // O flanco dos trechos 3 e 6 precisa ter entrado antes de avançar
   // p/ o aviso/entrada não serem pulados correndo.
   const alive = s.enemies.some((e) => e.phase !== 'dead');
-  if (!alive && s.segment < 20) {
+  if (!alive && s.segment < 15) {
     s.objective = 'Trecho limpo. Avance →, com o Prata atrás';
   }
   if (s.segment === 1) {
@@ -4585,14 +4584,14 @@ function updateTiroteio(s: Fase3State, input: Fase3Input, dt: number, events: Fa
     if (p.x >= 5180) advanceTrecho(s, 5);
   } else if (s.segment === 5) {
     if (p.x >= SEG6_BASE) advanceTrecho(s, 6);
-  } else if (s.segment >= 6 && s.segment <= 19) {
+  } else if (s.segment >= 6 && s.segment <= 14) {
     // ferro-velho estendido ocupa 9+10: limpar a arena avança
-    // direto p/ o trecho 11, sem remontar nada no meio dela
+    // direto p/ a ponte do trecho 11, sem remontar nada no meio dela
     const nextSeg = s.segment === SCRAP_SEG ? SCRAP_SEG + 2 : s.segment + 1;
-    const nextBase = s.segment === 19 ? 26900 : segmentDef(nextSeg)!.base;
+    const nextBase = segmentDef(nextSeg)!.base;
     const flankOk = !isFlankSeg(s.segment) || s.flankSpawned;
     if (flankOk && p.x >= nextBase) advanceTrecho(s, nextSeg);
-  } else if (s.segment === 20 && s.flankSpawned) {
+  } else if (s.segment === 15 && s.flankSpawned) {
     if (!alive) s.objective = 'Beco limpo. Avance → até o fim, com o Prata atrás';
     // cena só abre com o Prata já na arena limpa e 100% visível
     if (p.x >= 7760 + FINAL_OFF && s.prata.x >= 7530 + FINAL_OFF) {
@@ -4624,7 +4623,7 @@ function updatePrataFollow(s: Fase3State, dt: number): void {
   // ordem legível na retaguarda: não senta na mesma cobertura do
   // companheiro inativo — recua p/ a cobertura anterior se colidir
   const companion = s.activeHero === 'jay' ? s.palito : s.jay;
-  if (Math.abs(target - companion.x) < 84 && s.segment !== 20) {
+  if (Math.abs(target - companion.x) < 84 && s.segment !== 15) {
     let alt = target;
     for (const c of activeCovers(s)) {
       if ((c.y ?? GROUND_Y) !== GROUND_Y) continue;
@@ -4638,7 +4637,7 @@ function updatePrataFollow(s: Fase3State, dt: number): void {
   // última cobertura é a mureta (7400) e o Prata avança até o ponto
   // limpo da cena (7580) conforme a frente avança — visível, sem
   // obstáculo na frente dele quando a cena abrir
-  if (s.segment === 20 && limit > 7400 + FINAL_OFF) target = Math.min(limit, 7580 + FINAL_OFF);
+  if (s.segment === 15 && limit > 7400 + FINAL_OFF) target = Math.min(limit, 7580 + FINAL_OFF);
   // Ponte (Cris, 2026-12-23): sem cobertura no deck, o Prata
   // espera agachado na cobertura da entrada enquanto os capangas
   // da ponte estão vivos; ponte limpa, ele atravessa pelo chão
@@ -5799,7 +5798,7 @@ function updateGrenade(s: Fase3State, dt: number, events: Fase3Event[], hurt: bo
 //     antes da queda, fogo da retaguarda para. Fora do alvo ele
 //     atira e ERRA; não apertar até o Dente chegar perto idem:
 //     'falha' — o Dente levanta a pistola, atira, o Prata cai
-//     atingido e volta pro MEIO da fase (trecho 12).
+//     atingido e volta pro MEIO da fase (trecho 11).
 // Chegadas gateadas por posição, não só por relógio: quem foi
 // deixado atrás alcança a marca a pé, sem teleporte nem corte.
 function updateDente(s: Fase3State, input: Fase3Input, dtRaw: number, events: Fase3Event[]): void {
@@ -8162,7 +8161,7 @@ function drawBridgeTower3(ctx: CanvasRenderingContext2D, camX: number, assets: F
       ctx.fillRect(gx, CANVAS_H - 10 + rand3(i, 713) * 5, 18 + rand3(i, 717) * 30, 2);
     }
     // apoios de madeira descendo p/ o vão + travessas em X
-    const posts = [15380, 15660, 15940, 16220, 16500];
+    const posts = [280, 560, 840, 1120, 1400].map((off) => BRIDGE_X0 + off);
     ctx.strokeStyle = '#4a3018';
     ctx.lineWidth = 15;
     ctx.beginPath();
@@ -8349,7 +8348,7 @@ function drawWorld3(ctx: CanvasRenderingContext2D, s: Fase3State, assets: Fase3D
   // atores), geradas ao longo do mundo 4x com variação determinística
   for (let wx = 90; wx < WORLD_MAX - 300; wx += 620) {
     const w = 300 + Math.floor(rand3(wx, 401) * 90);
-    // trecho 12: nada de parede de fundo atravessando a ponte/torre
+    // trecho 11: nada de parede de fundo atravessando a ponte/torre
     if (wx + w > BRIDGE_X0 - 30 && wx < TOWER_TANK_X + TOWER_TANK_W + 20) continue;
     // trecho 9 (ferro-velho): nada de parede de casa no fundo
     if (wx + w > SCRAP_X0 - 30 && wx < SCRAP_X1 + 30) continue;
@@ -8654,7 +8653,7 @@ function drawWorld3(ctx: CanvasRenderingContext2D, s: Fase3State, assets: Fase3D
     ctx.fill();
   }
 
-  // Ponte de madeira + torre da caixa d'água do trecho 12, sobre
+  // Ponte de madeira + torre da caixa d'água do trecho 11, sobre
   // o chão (o vão corta a terra) e atrás dos atores
   drawBridgeTower3(ctx, camX, assets);
 
