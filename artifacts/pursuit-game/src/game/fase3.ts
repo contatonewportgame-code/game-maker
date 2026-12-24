@@ -15,7 +15,8 @@
 // ponte dobrada em 2026-12-23; reduzida em 2 trechos a pedido
 // dele na mesma noite) em 22
 // trechos, sem esticar as posições (checkpoints do grupo: início,
-// entrada da ponte do trecho 12 e duelo final — Cris, 2026-12-23):
+// entrada do ferro-velho do trecho 9, entrada da ponte do trecho
+// 12 e duelo final — Cris, 2026-12-23):
 // 1) coberturas iniciais; 2) ruínas — atirador no telhado,
 // granada telegrafada; 3) flanco; 4) ruínas profundas; 5) só
 // dois desprotegidos na laje das ruínas; 6–21) becos, granadas,
@@ -765,12 +766,13 @@ export interface Fase3State {
   checkpoint: string; // 'trecho<n>' (1–22) | 'dente' | 'dente-falha'
   // Vidas e checkpoints do grupo (Cris, 2026-12-23): 4 vidas
   // compartilhadas p/ a fase inteira. Morrer consome 1 e volta ao
-  // último checkpoint alcançado — início da fase, entrada da
-  // ponte (trecho 12) ou cena final do duelo com o Dente.
+  // último checkpoint alcançado — início da fase, entrada do
+  // ferro-velho (trecho 9), entrada da ponte (trecho 12) ou cena
+  // final do duelo com o Dente.
   // Tentativas no duelo = vidas com que o grupo chegou ali.
   // Zerou: game over e a fase recomeça do início com 4 vidas.
   lives: number;        // vidas restantes do grupo (começa 4)
-  respawnPoint: 'inicio' | 'meio' | 'dente'; // último checkpoint
+  respawnPoint: 'inicio' | 'ferrovelho' | 'meio' | 'dente'; // último checkpoint
   checkpointNoticeT: number; // aviso discreto 'CHECKPOINT' (s restantes)
   introPage: number;     // página atual das caixas de contexto
   rngState: number;
@@ -782,6 +784,7 @@ export interface Fase3State {
   // nem roubo de capanga: administrar até o fim. O ciclo 5/12 e a
   // troca automática ao zerar deixaram de existir — troca livre.
   companionWatchT?: number; // relógio do automático: 0,5s segue / 0,5s vigia
+  companionJayMoving?: boolean; // histerese da Jay automática (passos/vigia sem frenesi)
   aim: { x: number; y: number }; // mira do Palito (mundo)
   aimPrevPoint: { x: number; y: number } | null; // cursor na tela (p/ medir firmeza)
   aimSettle: number;     // tempo parado mirando (tremida firma)
@@ -1386,7 +1389,8 @@ function setupTrecho(s: Fase3State, seg: Seg): void {
   setAct(s, 'tiroteio');
   s.segment = seg;
   // checkpoint aqui é só o trecho montado; quem manda no respawn
-  // é respawnPoint (início/meio/duelo — Cris, 2026-12-23), que o
+  // é respawnPoint (início/ferro-velho/meio/duelo — Cris,
+  // 2026-12-23), que o
   // setup NÃO apaga: renascer no meio não perde o checkpoint
   s.checkpoint = `trecho${seg}` as Fase3State['checkpoint'];
   s.activeHero = 'jay';
@@ -1470,6 +1474,7 @@ function setupTrecho(s: Fase3State, seg: Seg): void {
   }
   s.jay.climbing = false; s.palito.climbing = false;
   s.companionWatchT = 0;
+  s.companionJayMoving = false;
   s.aimSettle = 0; s.advanceDir = 1;
   s.aimManual = false; s.aimWalkT = 0;
   s.aim = { x: s.palito.x + 520, y: s.palito.feetY - 86 };
@@ -1508,11 +1513,16 @@ function setupTiroteio(s: Fase3State, fromCheckpoint = false): void {
 function isFlankSeg(seg: number): boolean {
   return seg === 3 || seg === 22 || segmentDef(seg)?.type === 'flanco';
 }
-// Checkpoint alcançado (Cris, 2026-12-23): só a entrada da ponte
-// (trecho 12) e o duelo final gravam respawn novo — avançar de
-// trecho não é mais checkpoint. Aviso discreto na tela.
-function reachCheckpoint(s: Fase3State, point: 'meio' | 'dente'): void {
-  if (s.respawnPoint === point) return;
+// Checkpoint alcançado (Cris, 2026-12-23): entrada do
+// ferro-velho (trecho 9), entrada da ponte (trecho 12) e duelo
+// final gravam respawn novo — avançar de trecho, por si só, não
+// é checkpoint. Aviso discreto na tela. A ordem é monotônica:
+// alcançar um ponto anterior nunca rebaixa o checkpoint atual.
+function reachCheckpoint(
+  s: Fase3State, point: 'ferrovelho' | 'meio' | 'dente',
+): void {
+  const rank = { inicio: 0, ferrovelho: 1, meio: 2, dente: 3 } as const;
+  if (rank[point] <= rank[s.respawnPoint]) return;
   s.respawnPoint = point;
   s.checkpointNoticeT = 2.6;
 }
@@ -1531,8 +1541,11 @@ function advanceTrecho(s: Fase3State, seg: number): void {
     e.roofBorn && !e.sniper && e.phase !== 'dead');
   s.segment = seg;
   s.checkpoint = `trecho${seg}`;
-  // entrar no trecho 12 ainda NÃO é checkpoint: ele grava ao
-  // CHEGAR na ponte (updateTiroteio, x >= BRIDGE_X0)
+  // Chegar ao ferro-velho grava checkpoint na entrada da arena
+  // do carro/caixas (Cris, 2026-12-23). Entrar no trecho 12
+  // ainda NÃO é checkpoint: ele grava ao CHEGAR na ponte
+  // (updateTiroteio, x >= BRIDGE_X0).
+  if (seg === SCRAP_SEG) reachCheckpoint(s, 'ferrovelho');
   // fôlego a cada trecho p/ os DOIS, sem curar quem estava bem
   s.jay.hp = Math.max(s.jay.hp ?? HERO_MAX_HP, HERO_SEGMENT_FLOOR);
   s.palito.hp = Math.max(s.palito.hp ?? HERO_MAX_HP, HERO_SEGMENT_FLOOR);
@@ -1620,11 +1633,13 @@ function setupDente(s: Fase3State): void {
 // atos removidos, caem no último beco, trecho 22)
 export function debugWarpFase3(s: Fase3State, act: string): void {
   // atalho de teste entra com as 4 vidas e o checkpoint
-  // correspondente ao ponto (antes do meio = início; do meio em
-  // diante = meio; duelo = duelo), sem gravar checkpoint escondido
+  // correspondente ao ponto (antes do ferro-velho = início;
+  // ferro-velho até antes da ponte = ferro-velho; da ponte em
+  // diante = meio; duelo = duelo), sem aviso escondido
   const warpTo = (seg: Seg) => {
     s.lives = 4;
-    s.respawnPoint = seg >= SNIPER_SEG ? 'meio' : 'inicio';
+    s.respawnPoint = seg >= SNIPER_SEG ? 'meio'
+      : seg >= SCRAP_SEG ? 'ferrovelho' : 'inicio';
     s.checkpointNoticeT = 0;
     setupTrecho(s, seg);
   };
@@ -2277,7 +2292,8 @@ function respawnAtCheckpoint(s: Fase3State): void {
     s.jay.hp = HERO_MAX_HP; s.palito.hp = HERO_MAX_HP; s.hp = HERO_MAX_HP;
     setupDente(s);
   } else {
-    setupTrecho(s, s.respawnPoint === 'meio' ? SNIPER_SEG : 1);
+    setupTrecho(s, s.respawnPoint === 'meio' ? SNIPER_SEG
+      : s.respawnPoint === 'ferrovelho' ? SCRAP_SEG : 1);
   }
 }
 // Geometria dos botões do game over (desenho e clique/toque leem
@@ -4126,7 +4142,9 @@ function updateCompanionFollow(s: Fase3State, dt: number, events: Fase3Event[]):
   // Ameaça atrás: para, vira e mata o flanqueador (depois retoma
   // a retaguarda na velocidade real, sem teleporte) — reação
   // imediata, o ciclo de vigilância não atrasa
-  if (companionRearShot(s, c, dt, events)) { s.companionWatchT = 0; return; }
+  if (companionRearShot(s, c, dt, events)) {
+    s.companionWatchT = 0; s.companionJayMoving = false; return;
+  }
 
   // ABRIGO SOB FOGO (Cris, 2026-12-21: 'quando palito estiver
   // automatico e na linha de fogo, ele nao deve ficar viajando.
@@ -4163,6 +4181,7 @@ function updateCompanionFollow(s: Fase3State, dt: number, events: Fase3Event[]):
         && Math.abs(cv.x + cv.w / 2 - c.x) <= 360)
       .sort((a, b) => Math.abs(a.x + a.w / 2 - c.x) - Math.abs(b.x + b.w / 2 - c.x))[0];
     const shelterX = shelter ? shelter.x + shelter.w / 2 : c.x;
+    s.companionJayMoving = false; // abrigo manda na hora, sem latch
     if (Math.abs(shelterX - c.x) > 14) {
       runToward(shelterX);
       if (c.x > active.x - 58) c.x = active.x - 58;
@@ -4180,16 +4199,47 @@ function updateCompanionFollow(s: Fase3State, dt: number, events: Fase3Event[]):
   // o ativo é mais rápido (Jay correndo, Palito atrás), o vão
   // cresce — sem aceleração escondida p/ alcançar. Seguindo,
   // alterna 0,5s virado p/ o movimento / 0,5s p/ a retaguarda.
-  if (Math.abs(targetX - c.x) > 16) {
-    runToward(targetX, true);
-    return;
+  //
+  // Jay automática atrás do Palito (Cris, 2026-12-23): ela corre
+  // a 245px/s atrás de um ativo de 150px/s; com a faixa morta
+  // comum de 16px ela alcançava o ponto em 1 quadro, parava
+  // virada p/ trás e arrancava de novo poucos quadros depois —
+  // frenética p/ lá e p/ cá. A correção é histerese SÓ dela,
+  // no mesmo comportamento aprovado do Palito automático: com
+  // o ativo andando, ela só arranca quando o erro p/ o ponto de
+  // retaguarda chega a 64px, dá os passos até ficar a 8px e
+  // então para vigiando a retaguarda enquanto o vão reabre.
+  // Velocidade real, distância de retaguarda (245px) e Palito
+  // automático intactos. Ativo parado: ela assenta no ponto
+  // exato como antes, sem ficar 64px aquém.
+  const followDx = targetX - c.x;
+  if (c.kind === 'jay' && Math.abs(s.heroVelX) > 40) {
+    if (!s.companionJayMoving && Math.abs(followDx) >= 64) {
+      s.companionJayMoving = true;
+      s.companionWatchT = 0; // os passos começam virados p/ a frente
+    }
+    if (s.companionJayMoving && Math.abs(followDx) <= 8) {
+      s.companionJayMoving = false;
+    }
+    if (s.companionJayMoving) {
+      runToward(targetX, true);
+      return;
+    }
+    // entre os passos: parada vigiando a retaguarda, como o
+    // Palito automático assentado (pose abaixo)
+  } else {
+    s.companionJayMoving = false;
+    if (Math.abs(followDx) > 16) {
+      runToward(targetX, true);
+      return;
+    }
   }
   s.companionWatchT = 0; // assentado: próximo seguir começa virado p/ a frente
 
   // Assentado na retaguarda — igual p/ Jay e Palito: vigiando o
   // lado oposto ao avanço, mirando p/ trás (agachado mirando
   // quando há cobertura no ponto, em pé mirando quando não há)
-  c.face = -1;
+  c.face = c.kind === 'jay' ? (-s.advanceDir) as 1 | -1 : -1;
   const inCover = activeCovers(s).some((cv) =>
     cv.kind !== 'caixaMadeira' && cv.kind !== 'carro' && cv.kind !== 'pneuFerro'
     && Math.abs((cv.y ?? GROUND_Y) - c.feetY) < 3 && c.x >= cv.x && c.x <= cv.x + cv.w)
@@ -4343,9 +4393,14 @@ function updateTiroteio(s: Fase3State, input: Fase3Input, dt: number, events: Fa
   resolveEnemyBlock(s, p, heroPrevX, events);
   // ferro-velho sólido: nem rolando passa por dentro do carro/caixa
   resolveScrapSolid(s, p, heroPrevX, heroPrevFeet);
-  // CHEGAR na ponte é o primeiro checkpoint (Cris, 2026-12-23):
-  // grava uma vez, com o aviso no padrão, ao pisar na entrada do
-  // deck — morrer na ponte ou no sniper volta p/ cá
+  // CHEGAR ao ferro-velho grava checkpoint na entrada da arena
+  // do carro/caixas (Cris, 2026-12-23): morrer nela ou no trecho
+  // seguinte, antes da ponte, volta p/ a entrada do trecho 9.
+  if ((s.segment === SCRAP_SEG - 1 || s.segment === SCRAP_SEG)
+    && p.x >= SCRAP_X0) reachCheckpoint(s, 'ferrovelho');
+  // CHEGAR na ponte substitui pelo checkpoint do meio: grava uma
+  // vez, com o aviso no padrão, ao pisar na entrada do deck —
+  // morrer na ponte ou no sniper volta p/ cá
   if (s.segment === SNIPER_SEG && p.x >= BRIDGE_X0) reachCheckpoint(s, 'meio');
   // Jay (ativa ou automática) passando pelo corpo coleta a munição
   updateAmmoDrops(s, events);
@@ -7837,6 +7892,13 @@ function drawBackdrop3(ctx: CanvasRenderingContext2D, s: Fase3State): void {
 // Sombra da cobertura: desenhada no mundo, ATRÁS dos atores (a
 // cobertura em si vai sempre na frente deles — ver drawFase3).
 function drawCoverShadow(ctx: CanvasRenderingContext2D, c: Cover, camX: number): void {
+  // Caixa d'água da laje SEM sombra (Cris, 2026-12-23): a elipse
+  // sob ela ficava flutuando/bugada sobre a laje no print dele.
+  // Só a sombra dela sai — arte, tamanho, hitbox e cobertura da
+  // caixa intactos, e as sombras das outras coberturas também.
+  // A caixa da torre não tem elipse própria sob ela (a sombra no
+  // chão é da estrutura da torre) e segue como aprovada.
+  if (c.kind === 'caixa') return;
   const cx = c.x - camX;
   if (cx + c.w < -30 || cx > CANVAS_W + 30) return;
   // sombra longa do entardecer no chão (como na Fase 2, mais quente)
@@ -9387,7 +9449,7 @@ function drawHUD3(ctx: CanvasRenderingContext2D, s: Fase3State): void {
   drawCheckpointNotice(ctx, s);
 }
 
-// Aviso discreto de checkpoint alcançado (meio/duelo), some sozinho
+// Aviso discreto de checkpoint alcançado, some sozinho
 function drawCheckpointNotice(ctx: CanvasRenderingContext2D, s: Fase3State): void {
   if (s.checkpointNoticeT <= 0) return;
   const alpha = Math.min(1, s.checkpointNoticeT / 0.5);
