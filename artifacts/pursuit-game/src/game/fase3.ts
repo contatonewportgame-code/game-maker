@@ -202,6 +202,14 @@ interface Actor {
   aimFrame?: number; // Prata na cena do Dente: quadro da folha de mira (0 saca … 5 abaixa)
   shootFrame?: number; // Dente atirando na falha da barra (0 baixa … 4 abaixa, aprovada 2026-12-22)
   hitFrame?: number; // Prata atingido na falha da barra (0 aponta … 5 caído, aprovada 2026-12-22)
+  // Escalada/pulo de automático sobre sólido do ferro-velho
+  // (Cris, 2026-12-24): Prata pula com a folha das Fases 1/2,
+  // Palito escala pesado com folha própria, Jay automática pula
+  // com a folha dela — ninguém fica preso correndo no lugar.
+  scrapClimb?: {
+    t: number; dur: number; fromX: number; fromY: number;
+    toX: number; toY: number; dir: 1 | -1; stages: number;
+  };
 }
 
 interface Enemy extends Actor {
@@ -849,7 +857,8 @@ export interface Fase3State {
     kind: 'shotgun' | 'smg'; x: number; feetY: number;
     ammo: number; face: 1 | -1; id: number; needRelease?: boolean;
   }[];
-  sniperKilled: boolean; // sniper inimigo já derrubado (não ressuscita)
+  sniperKilled: boolean; // sniper da torre derrubado NESTA tentativa (respawn na ponte restaura)
+  sniperAmmoCollected?: boolean; // caixa do sniper já coletada: uma vez só, sem farm no respawn
   // caixa de munição do sniper morto (Cris, 2026-12-22): fica
   // piscando onde ele caiu, com mensagem que é munição p/ o
   // Palito; ele passando por cima pega e recarrega os 3
@@ -1072,7 +1081,7 @@ export function createFase3State(skipIntro = false): Fase3State {
     knifeAim: { x: 0, y: 0, show: false, alpha: 0 },
     knifeMouseIdle: Infinity,
     knifeThrowDir: null, knifeHintShown: false, knifeFloat: null, shotgunHintShown: false, smgHintShown: false, jayWeaponDrops: [],
-    sniperKilled: false, sniperHintShown: false, sniperAmmoBox: null,
+    sniperKilled: false, sniperAmmoCollected: false, sniperHintShown: false, sniperAmmoBox: null,
     medkitAvailable: true, jaySmgBurstSeq: 0, jaySmgBursts: {},
     heroTrail: [],
   };
@@ -1412,6 +1421,7 @@ function setupTrecho(s: Fase3State, seg: Seg): void {
   s.jay.hp = HERO_MAX_HP; s.palito.hp = HERO_MAX_HP; // respawn/início: blocos cheios
   s.jay.invulnT = 1; s.palito.invulnT = 1;
   s.jay.knockT = 0; s.palito.knockT = 0;
+  s.jay.scrapClimb = undefined; s.palito.scrapClimb = undefined; s.prata.scrapClimb = undefined;
   s.hp = HERO_MAX_HP; // espelho do HP do ativo p/ compatibilidade
   if (seg === SNIPER_SEG || seg === SCRAP_SEG) s.medkitAvailable = true; // tentativa nova: kit de volta (inclusive consumido antes do checkpoint da ponte)
   // início/respawn: pente cheio e reserva de pelo menos 12 (sem
@@ -1556,6 +1566,12 @@ function advanceTrecho(s: Fase3State, seg: number): void {
   // aprovado. Respawn/setupTrecho monta do zero, sem carregar.
   const carryRoof = s.enemies.filter((e) =>
     e.roofBorn && !e.sniper && e.phase !== 'dead');
+  // Cadáver CONTINUA ao avançar e voltar (Cris, 2026-12-24:
+  // 'quando volto, fica a sombra deles eliptica mas não eles.
+  // deve ser ao contrario. deve continuar o cadaver deles'):
+  // morto de qualquer trecho é carregado p/ o seguinte (com o
+  // drop dele, sem duplicar) — só respawn/setup monta do zero.
+  const carryDead = s.enemies.filter((e) => e.phase === 'dead');
   s.segment = seg;
   s.checkpoint = `trecho${seg}`;
   // Chegar ao ferro-velho grava checkpoint na entrada da arena
@@ -1576,8 +1592,8 @@ function advanceTrecho(s: Fase3State, seg: number): void {
     s.flankWarned = false; s.flankTimer = 0; s.flankSpawned = false;
   }
   spawnTrecho(s, seg);
-  for (const e of carryRoof) {
-    if (!s.enemies.some((o) => o.id === e.id)) s.enemies.push(e);
+  for (const e of [...carryRoof, ...carryDead]) {
+    if (!s.enemies.some((o) => o.id === e.id && o.phase === e.phase)) s.enemies.push(e);
   }
   s.objective = s.activeHero === 'palito' ? PALITO_OBJETIVO : trechoObjetivo(seg);
   const d = segmentDef(seg);
@@ -2199,6 +2215,109 @@ function resolveScrapSolid(
   return blocked;
 }
 
+
+// ── Automático/Prata sobre o sólido do ferro-velho ─────────────
+// Cris, 2026-12-24: 'prata e palito no automatico ficam presos
+// nas caixas pois não pulam. prata pode pular pois ele tem
+// movimento/sprite pra isso da primeira e segunda fase. palito,
+// pode criar folhas de sprites que ele pode dar um pulo mínimo e
+// escalar, já que ele carrega mais peso.' Jay automática pula
+// com a folha dela. Ninguém corre no lugar contra a pilha:
+// sobe degrau a degrau (55px por caixa) animado, atravessa o
+// topo e desce do outro lado com a gravidade de sempre — sem
+// teleporte, sem quebrar caixa, sem tomar a frente. Pneu é
+// esconderijo em primeiro plano: passa por trás, como aprovado.
+function scrapObstacleAhead(
+  s: Fase3State, a: Actor, targetX: number,
+): { topY: number; toX: number; dir: 1 | -1 } | null {
+  if (a.x < SCRAP_X0 - 120 || a.x > SCRAP_X1 + 120) return null;
+  const dir = (targetX >= a.x ? 1 : -1) as 1 | -1;
+  if (Math.abs(targetX - a.x) < 34) return null;
+  for (const probe of [26, 34, 42]) {
+    const px = a.x + dir * probe;
+    const surf = scrapSurfaceY(s, px);
+    if (surf === null) continue;
+    if (a.feetY - surf <= 58) continue; // degrau: resolveScrapSolid sobe andando
+    // parede de verdade entre ele e o alvo (alvo além do sólido)
+    const sol = scrapSolids(s, false).find((o) =>
+      px >= o.x0 - 4 && px <= o.x1 + 4 && Math.abs(o.top - surf) <= 3);
+    if (!sol) continue;
+    // alvo além da parede OU dentro dela (ponto de retaguarda
+    // caindo na pilha): sobe p/ o topo e continua de lá
+    const beyond = dir > 0 ? targetX > sol.x0 + 10 : targetX < sol.x1 - 10;
+    if (!beyond) continue;
+    const toX = sol.kind === 'carro'
+      ? a.x + dir * 78 // capô/teto: pousa sobre o perfil do carro
+      : (sol.x0 + sol.x1) / 2; // centro do topo da pilha
+    return { topY: surf, toX, dir };
+  }
+  return null;
+}
+
+function startScrapClimb(
+  s: Fase3State, a: Actor, targetX: number,
+): boolean {
+  if (a.scrapClimb) return true;
+  const ob = scrapObstacleAhead(s, a, targetX);
+  if (!ob) return false;
+  const height = a.feetY - ob.topY;
+  const stages = Math.max(1, Math.ceil(height / CRATE_H));
+  // Palito pesado: ~0,5s por caixa escalando; Prata/Jay pulam
+  // degrau a degrau, mais rápido, sem virar voo.
+  const perStage = a.kind === 'palito' ? 0.5 : a.kind === 'prata' ? 0.34 : 0.3;
+  a.scrapClimb = {
+    t: 0, dur: stages * perStage, fromX: a.x, fromY: a.feetY,
+    toX: ob.toX, toY: ob.topY, dir: ob.dir, stages,
+  };
+  a.face = ob.dir;
+  a.vy = 0;
+  return true;
+}
+
+// Avança a escalada/pulo em curso; true = ele está nela (quem
+// chama não aplica o seguir normal neste quadro).
+function updateScrapClimb(s: Fase3State, a: Actor, dt: number): boolean {
+  const cl = a.scrapClimb;
+  if (!cl) return false;
+  // a pilha quebrou embaixo dele no meio da subida: solta e cai
+  // com gravidade no apoio real, sem flutuar nem teleportar
+  const destSurf = scrapSurfaceY(s, cl.toX);
+  if (destSurf === null || destSurf > cl.toY + 12) {
+    a.scrapClimb = undefined;
+    a.vy = 0;
+    return false;
+  }
+  cl.t += dt;
+  const p = Math.min(1, cl.t / cl.dur);
+  const ease = p * p * (3 - 2 * p);
+  a.face = cl.dir;
+  a.x = cl.fromX + (cl.toX - cl.fromX) * ease;
+  if (a.kind === 'palito') {
+    // escalada pesada: sobe contínuo degrau a degrau, corpo
+    // colado na face, folha própria de pulo mínimo/escalada
+    a.feetY = cl.fromY + (cl.toY - cl.fromY) * ease;
+    a.pose = 'climb';
+    a.anim += dt * 10;
+  } else {
+    // Prata/Jay: um pulinho por degrau (parábola curta por caixa)
+    const stageFloat = p * cl.stages;
+    const frac = stageFloat - Math.floor(stageFloat);
+    const baseY = cl.fromY + (cl.toY - cl.fromY) * p;
+    a.feetY = baseY - Math.sin(Math.PI * Math.min(1, frac)) * 16;
+    a.vy = frac < 0.5 ? -1 : 1; // quadro subida/descida da folha
+    a.pose = 'jump';
+    a.anim += dt * 12;
+  }
+  if (p >= 1) {
+    a.x = cl.toX;
+    a.feetY = cl.toY;
+    a.vy = 0;
+    a.scrapClimb = undefined;
+    a.pose = 'stand';
+  }
+  return true;
+}
+
 // ── Telhados e escadas ─────────────────────────────────────────────
 // Apoio sob os pés: a laje mais alta que está no nível dos pés ou
 // abaixo deles; sem laje, o chão da rua (sempre jogável embaixo).
@@ -2309,6 +2428,11 @@ function respawnAtCheckpoint(s: Fase3State): void {
     s.jay.hp = HERO_MAX_HP; s.palito.hp = HERO_MAX_HP; s.hp = HERO_MAX_HP;
     setupDente(s);
   } else {
+    // Checkpoint da ponte é respawn (Cris, 2026-12-24): assim
+    // como os inimigos comuns reaparecem, o sniper da torre
+    // também volta vivo. A caixa de munição dele continua uma
+    // vez só: já coletada não duplica; ainda no chão, fica lá.
+    if (s.respawnPoint === 'meio') s.sniperKilled = false;
     setupTrecho(s, s.respawnPoint === 'meio' ? SNIPER_SEG
       : s.respawnPoint === 'ferrovelho' ? SCRAP_SEG : 1);
   }
@@ -3932,6 +4056,7 @@ function updateHeroCombat(
 // telhado inclusos), então a troca nunca volta lá atrás.
 function doSwap(s: Fase3State, input: Fase3Input, events: Fase3Event[], auto = false): void {
   const out = activeActor(s);
+  out.scrapClimb = undefined; // trocar no meio da escalada: ele desce pelo apoio normal
   out.crawling = false; // automático não se arrasta; volta na pose aprovada
   out.face = s.advanceDir;
   if (out.kind === 'jay') {
@@ -4075,6 +4200,9 @@ function updateCompanionFollow(s: Fase3State, dt: number, events: Fase3Event[]):
   const runToward = (tx: number, watch = false): void => {
     const dx = tx - c.x;
     if (Math.abs(dx) <= 2) return;
+    // parede de caixas/carro no caminho: escala/pula em vez de
+    // correr no lugar contra o sólido (Cris, 2026-12-24)
+    if (startScrapClimb(s, c, tx)) { updateScrapClimb(s, c, dt); return; }
     const dirX = (Math.sign(dx) || 1) as 1 | -1;
     c.face = watch ? watchFace() : dirX;
     c.pose = 'run';
@@ -4098,6 +4226,10 @@ function updateCompanionFollow(s: Fase3State, dt: number, events: Fase3Event[]):
       return;
     }
   }
+
+  // escalando/pulando a pilha do ferro-velho: a animação manda
+  // até pousar no topo (sem ciclo de vigia/abrigo no meio)
+  if (updateScrapClimb(s, c, dt)) return;
 
   const support = supportY(s, c.x, c.feetY);
   const grounded = c.feetY >= support - 0.5 && (c.vy ?? 0) >= 0;
@@ -4335,6 +4467,7 @@ function updateSniperAmmoBox(s: Fase3State, events: Fase3Event[]): void {
   if (Math.abs(s.palito.x - box.x) > 72) return;
   if (Math.abs(s.palito.feetY - box.y) > 36) return;
   s.sniperAmmoBox = null;
+  s.sniperAmmoCollected = true;
   s.palito.mag = 5;
   s.palito.reserve = 3;
   events.push('ammo');
@@ -4680,19 +4813,21 @@ function updatePrataFollow(s: Fase3State, dt: number): void {
   }
   // Ferro-velho sólido (Cris, 2026-12-23): o Prata agacha nos VÃOS
   // entre as ilhas (nunca dentro do carro/caixa), sobe os degraus e
-  // o capô andando atrás do grupo e espera agachado antes da coluna
-  // de 3 enquanto ela não abrir no tiro — sem teleporte, sem
-  // enroscar e sem tomar a frente.
+  // o capô atrás do grupo e PULA a coluna de caixas degrau a
+  // degrau (Cris, 2026-12-24) — sem teleporte, sem enroscar e
+  // sem tomar a frente.
   if (s.segment === SCRAP_SEG
     || (prata.x >= SCRAP_X0 - 400 && prata.x < SCRAP_X1 && limit < SCRAP_X1 + 200)) {
     const B = SCRAP_X0;
-    const columnTop = crateStackTop(s, B + 985 + CRATE_W / 2);
-    const column2Top = crateStackTop(s, B + 2320 + CRATE_W / 2);
-    const points = [85, 632, 850, 945, 1090, 1275, 1340,
-      1420, 1620, 1905, 2195, 2280, 2475, 2660, 2740]
-      .map((lx) => B + lx)
-      .filter((x) => (columnTop < 165 || x <= B + 945)
-        && (column2Top < 165 || x <= B + 2280));
+    // sem trava nas colunas: o Prata pula/escala a pilha atrás
+    // do grupo (Cris, 2026-12-24), então os vãos além dela são
+    // alvo normal dele
+    // vãos reais entre as ilhas (nenhum ponto dentro de pilha:
+    // 1340/1420 caíam nas caixas de 1300/1365 e o Prata corria
+    // no lugar contra o sólido — medido no harness 2026-12-24)
+    const points = [85, 632, 850, 945, 1090, 1275, 1460,
+      1620, 1905, 2195, 2280, 2475, 2700, 2740]
+      .map((lx) => B + lx);
     let scrapTarget = B + 85;
     for (const x of points) if (x <= limit) scrapTarget = x;
     target = Math.max(180, Math.min(limit, scrapTarget));
@@ -4709,6 +4844,13 @@ function updatePrataFollow(s: Fase3State, dt: number): void {
     target = Math.max(180, Math.min(limit, away));
   }
   const dist = Math.abs(target - prata.x);
+  // preso nas caixas não (Cris, 2026-12-24): o Prata PULA degrau
+  // a degrau com a folha das Fases 1/2 e atravessa a pilha
+  if (updateScrapClimb(s, prata, dt)) return;
+  if (dist > 14 && startScrapClimb(s, prata, target)) {
+    updateScrapClimb(s, prata, dt);
+    return;
+  }
   if (dist > 14) {
     // longe demais (jogador disparou): corre mais para alcançar,
     // mas sempre a pé, visível, sem teleporte
@@ -5636,6 +5778,32 @@ function updateScrapEnemy(
   }
 }
 
+// Apoio do CADÁVER: só a superfície sob o CENTRO do corpo
+// (Cris, 2026-12-24: mortos flutuando na altura das caixas).
+// O supportY comum olha centro ±20px p/ o pé vivo encostar no
+// degrau — no cadáver isso pousava o corpo no topo da pilha
+// VIZINHA mesmo com o centro no vão, flutuando ao lado dela.
+// Centro sobre a pilha/carro/laje: descansa ali; centro no
+// vão: cai até o chão.
+function corpseSupportY(s: Fase3State, e: Enemy): number {
+  let best = GROUND_Y;
+  for (const pl of FASE3_PLATFORMS) {
+    if (e.x >= pl.x && e.x <= pl.x + pl.w && pl.y >= e.feetY - 2 && pl.y < best) {
+      best = pl.y;
+    }
+  }
+  for (const c of s.crates) {
+    if (c.hp <= 0) continue;
+    const top = c.y - CRATE_H;
+    if (e.x >= c.x && e.x <= c.x + CRATE_W && top >= e.feetY - 2 && top < best) {
+      best = top;
+    }
+  }
+  const carTop = carSurfaceY(e.x);
+  if (carTop !== null && carTop >= e.feetY - 2 && carTop < best) best = carTop;
+  return best;
+}
+
 function updateEnemies(
   s: Fase3State, dt: number, events: Fase3Event[], target: Actor = s.prata,
 ): void {
@@ -5644,7 +5812,7 @@ function updateEnemies(
       // corpo encostado na base (Cris, 2026-12-21: mortos
       // flutuando): quem morre fora da laje — ou é empurrado p/
       // fora dela — cai com gravidade até pousar no chão/laje
-      const sup = supportY(s, e.x, e.feetY);
+      const sup = corpseSupportY(s, e);
       if (e.feetY < sup - 0.5) {
         e.vy = Math.min(18 * 60, (e.vy ?? 0) + JAY_GRAVITY * dt);
         e.feetY = Math.min(sup, e.feetY + (e.vy ?? 0) * dt);
@@ -6465,17 +6633,20 @@ function hitEnemy(s: Fase3State, e: Enemy, events: Fase3Event[], from: Bullet['f
     e.pose = 'dead';
     dust(s, e.x, e.feetY - 4, 8);
     if (e.sniper && !s.sniperKilled) {
+      s.sniperKilled = true;
       // caixa de munição do sniper morto (Cris, 2026-12-22):
       // aparece piscando com mensagem que é munição p/ o Palito
       // — NÃO recarrega na hora; o Palito passando por cima pega
       // e recarrega os 3 cartuchos de 5. Com o sniper no topo da
       // torre (2026-12-23), a caixa CAI NA BASE da torre, no
       // chão do caminho do grupo — nunca presa lá em cima.
-      // Uma vez só: respawn não ressuscita o sniper nem duplica
-      // a caixa, e morrer antes de coletar mantém a caixa lá.
-      s.sniperKilled = true;
-      s.sniperAmmoBox = { x: TOWER_CX, y: GROUND_Y };
-      say(s, 'Palito', 'A caixa dele caiu na base da torre! É pra mim — passo por cima pra pegar!', 3.2);
+      // Respawn na ponte restaura o sniper (Cris, 2026-12-24),
+      // mas a caixa é uma vez só: já coletada, matar de novo não
+      // dropa outra; ainda no chão, não duplica.
+      if (!s.sniperAmmoCollected && !s.sniperAmmoBox) {
+        s.sniperAmmoBox = { x: TOWER_CX, y: GROUND_Y };
+        say(s, 'Palito', 'A caixa dele caiu na base da torre! É pra mim — passo por cima pra pegar!', 3.2);
+      }
     }
     // capanga de PISTOLA pode deixar a munição dele no chão p/ a
     // Jay (+8, sorteio de 65% como aprovado); arma PEGÁVEL (12/
@@ -6969,6 +7140,8 @@ export interface Fase3DrawAssets {
   jaySmgClimb?: HTMLImageElement | null; // metralhadora nas costas na escada (4 quadros, aprovada)
   jayClimbLadder?: HTMLImageElement | null; // escada da Jay (4 quadros 190×158, aprovada 2026-12-22)
   palitoClimbLadder?: HTMLImageElement | null; // escada do Palito (idem)
+  palitoCrateClimb?: HTMLImageElement | null; // Palito escalando caixas (6 quadros 190×158, folha nova 2026-12-24)
+  prataJump?: HTMLImageElement | HTMLCanvasElement | null; // pulo do Prata das Fases 1/2 (jump_sheet, 2 quadros 212×150)
   palitoIdle?: HTMLImageElement | null;
   palitoRun?: HTMLImageElement | null;
   palitoCrouch?: HTMLImageElement | null;
@@ -7113,7 +7286,9 @@ function drawSilhouette(ctx: CanvasRenderingContext2D, a: Actor, camX: number): 
   const x = a.x - camX;
   ctx.fillStyle = 'rgba(24,22,28,0.95)';
   if (a.pose === 'dead' || a.pose === 'prone') {
-    ctx.beginPath(); ctx.ellipse(x, a.feetY - 8, 62, 13, 0, 0, Math.PI * 2); ctx.fill();
+    // corpo caído (nunca elipse: sombra elíptica sob cadáver
+    // inimigo não existe — Cris, 2026-12-24)
+    ctx.beginPath(); ctx.roundRect(x - 62, a.feetY - 26, 124, 28, 12); ctx.fill();
     return;
   }
   const h = a.pose === 'crouch' || a.pose === 'aimCrouch' ? 92 : 122;
@@ -7177,7 +7352,7 @@ function drawActor(
       if (a.face < 0) { ctx.translate(x, 0); ctx.scale(-1, 1); ctx.translate(-x, 0); }
       ctx.imageSmoothingEnabled = false;
       if (a.flash > 0) ctx.filter = 'brightness(2.1) saturate(0.35)';
-      ctx.drawImage(assets.palitoDown, 0, 0, 520, 316, x - 130, feet - 136, 260, 158);
+      ctx.drawImage(assets.palitoDown, 0, 0, 520, 316, x - 130, feet - 155, 260, 158);
       ctx.restore();
       ctx.imageSmoothingEnabled = true;
       return;
@@ -7189,7 +7364,7 @@ function drawActor(
       if (a.face < 0) { ctx.translate(x, 0); ctx.scale(-1, 1); ctx.translate(-x, 0); }
       ctx.imageSmoothingEnabled = false;
       if (a.flash > 0) ctx.filter = 'brightness(2.1) saturate(0.35)';
-      ctx.drawImage(assets.sniperInimigo, 3 * 260, 0, 260, 158, x - 130, feet - 158, 260, 158);
+      ctx.drawImage(assets.sniperInimigo, 3 * 260, 0, 260, 158, x - 130, feet - 156, 260, 158);
       ctx.restore();
       ctx.imageSmoothingEnabled = true;
       return;
@@ -7197,18 +7372,18 @@ function drawActor(
     if (a.kind === 'inimigo' || a.kind === 'capanga') {
       const img = capangaSet(assets, a.weapon).down;
       if (!imgOk(img)) { drawSilhouette(ctx, a, camX); return; }
-      // capanga1_down 520x316 exibido a 260x158, corpo inteiro no
-      // chão: o fundo do corpo na folha é y=314/316, então a
-      // âncora é feet-156 p/ o corpo ASSENTAR na base (feet+1).
-      // A âncora antiga (feet-136) enterrava o cadáver 21px sob
-      // a laje/chão — só cabeça/braço/arma apareciam e a faixa
-      // escura do corpo enterrado lia como sombra sob o morto
-      // (print do Cris, 2026-12-24).
+      // capanga*_down 520x316 exibido a 260x158: bbox alfa do
+      // corpo y220–314, fundo exibido a 157px do topo do quadro.
+      // Âncora feet-155 põe o fundo do corpo em feet+2, a MESMA
+      // base visual dos pés vivos — encostado no chão/laje/topo
+      // onde morreu, sem flutuar nem enterrar (prints do Cris,
+      // 2026-12-24: flutuava na altura das caixas porque o apoio
+      // do cadáver pousava na pilha vizinha; ver corpseSupportY).
       ctx.save();
       if (a.face < 0) { ctx.translate(x, 0); ctx.scale(-1, 1); ctx.translate(-x, 0); }
       ctx.imageSmoothingEnabled = false;
       if (a.flash > 0) ctx.filter = 'brightness(2.1) saturate(0.35)';
-      ctx.drawImage(img, 0, 0, 520, 316, x - 130, feet - 156, 260, 158);
+      ctx.drawImage(img, 0, 0, 520, 316, x - 130, feet - 155, 260, 158);
       ctx.restore();
       ctx.imageSmoothingEnabled = true;
       return;
@@ -7221,7 +7396,7 @@ function drawActor(
       if (a.face < 0) { ctx.translate(x, 0); ctx.scale(-1, 1); ctx.translate(-x, 0); }
       ctx.imageSmoothingEnabled = false;
       if (a.flash > 0) ctx.filter = 'brightness(2.1) saturate(0.35)';
-      ctx.drawImage(assets.denteDown, 0, 0, 520, 316, x - 130, feet - 136, 260, 158);
+      ctx.drawImage(assets.denteDown, 0, 0, 520, 316, x - 130, feet - 155, 260, 158);
       ctx.restore();
       ctx.imageSmoothingEnabled = true;
       return;
@@ -7313,6 +7488,23 @@ function drawActor(
     const smgClimb = a.kind === 'jay' && !shotgunClimb
       && ((a.smg ?? 0) > 0 || (a.smgT ?? 0) > 0)
       && imgOk(assets.jaySmgClimb);
+    // Palito escalando caixa do ferro-velho: folha própria de
+    // pulo mínimo/escalada pesada (prepara → alcança → puxa com
+    // joelho → sobe → passa a perna → pousa), quadro pelo
+    // progresso da subida; rifle nas costas como na escada.
+    if (a.kind === 'palito' && a.scrapClimb && imgOk(assets.palitoCrateClimb)) {
+      const prog = Math.min(1, a.scrapClimb.t / a.scrapClimb.dur);
+      const frame = Math.min(5, Math.floor(prog * 6));
+      ctx.save();
+      if (a.face < 0) { ctx.translate(x, 0); ctx.scale(-1, 1); ctx.translate(-x, 0); }
+      ctx.imageSmoothingEnabled = false;
+      if (a.flash > 0) ctx.filter = 'brightness(2.1) saturate(0.35)';
+      ctx.drawImage(assets.palitoCrateClimb, frame * 190, 0, 190, 158,
+        x - 95, feet - 156, 190, 158);
+      ctx.restore();
+      ctx.imageSmoothingEnabled = true;
+      return;
+    }
     const ladderImg = shotgunClimb ? assets.jayShotgunClimb
       : smgClimb ? assets.jaySmgClimb
       : a.kind === 'jay' ? assets.jayClimbLadder
@@ -7420,6 +7612,16 @@ function drawActor(
       ctx.drawImage(assets.prataHit, frame * 190, 0, 190, 158, x - 95, feet - 158, 190, 158);
       ctx.restore();
       ctx.imageSmoothingEnabled = true;
+      return;
+    }
+    if (a.pose === 'jump' && assets.prataJump) {
+      // pulo do Prata das Fases 1/2 (folha jump_sheet: subida e
+      // descida, 212×150 por quadro) — usado pulando as caixas
+      // do ferro-velho atrás do grupo (Cris, 2026-12-24)
+      const frame = (a.vy ?? 0) < 0 ? 0 : 1;
+      const anchor = frame === 0 ? 3 : 20;
+      drawFrame(ctx, assets.prataJump, frame * 212, 212, 150,
+        x + a.face * anchor, feet, 160, a.face, 0, a.flash);
       return;
     }
     if (a.pose === 'run') {
