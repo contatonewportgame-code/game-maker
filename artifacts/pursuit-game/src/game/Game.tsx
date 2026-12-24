@@ -2527,13 +2527,13 @@ export default function Game() {
       switch (ev) {
         case 'jayShot': playPistolShot(0.58); break; // pistola D da Jay
         case 'palitoShot': playSniperShot(0.72); break;
-        // automático: fundo pausado, bem abaixo do tiro do jogador
-        case 'companionJayShot': playPistolShot(0.34, true); break;
-        case 'companionPalitoShot': playSniperShot(0.42, true); break;
-        case 'companionShotgunShot': playShotgunShot(0.48, true); break;
-        case 'companionSmgShot': playSmgShot(0.22, true); break;
-        case 'companionJayReload': playPistolReload(0.30); break;
-        case 'companionPalitoReload': playSniperReload(0.30); break;
+        // cena final: fundo pausado, bem abaixo do tiro do Prata
+        case 'finalJayShot': playPistolShot(0.34, true); break;
+        case 'finalPalitoShot': playSniperShot(0.42, true); break;
+        case 'finalShotgunShot': playShotgunShot(0.48, true); break;
+        case 'finalSmgShot': playSmgShot(0.22, true); break;
+        case 'finalJayReload': playPistolReload(0.30); break;
+        case 'finalPalitoReload': playSniperReload(0.30); break;
         case 'prataShot': playPistolShot(0.62); break; // duelo com o Dente
         case 'enemyPistolShot': playPistolShot(0.34, true); break;
         case 'enemyShotgunShot': playShotgunShot(0.52, true); break;

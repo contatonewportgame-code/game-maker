@@ -112,9 +112,9 @@ export type Fase3Event =
   | 'enemyPain' | 'dentePain' | 'denteFall'
   | 'knifeThrow' | 'knifeHit' | 'knifeBodyHit' | 'knifePickup' | 'shotgunShot'
   | 'smgShot' | 'crateHit' | 'crateBreak' | 'carHit' | 'tireBreak'
-  // automático em volume de fundo, separado do tiro do jogador
-  | 'companionJayShot' | 'companionPalitoShot' | 'companionShotgunShot'
-  | 'companionSmgShot' | 'companionJayReload' | 'companionPalitoReload'
+  // fogo de cobertura da cena final, em volume de fundo
+  | 'finalJayShot' | 'finalPalitoShot' | 'finalShotgunShot'
+  | 'finalSmgShot' | 'finalJayReload' | 'finalPalitoReload'
   | 'death' | 'finish';
 
 export interface Fase3Input {
@@ -179,7 +179,7 @@ interface Actor {
   knockDir?: 1 | -1;
   weapon?: 0 | 1 | 2; // capanga: 0 escopeta, 1 pistola, 2 submetralhadora (mesmo corpo largo)
   reserve?: number;
-  reloadT?: number; // recarga própria (ativo ou automático); s.reloading espelha só o ativo
+  reloadT?: number; // recarga própria (ativo ou cena final); s.reloading espelha só o ativo
   // Jay Metal Slug: física vertical, mira e rolamento próprios
   vy?: number;
   aim?: 'front' | 'up' | 'diag' | 'down';
@@ -207,12 +207,10 @@ interface Actor {
   smgBurstUp?: boolean; smgBurstAir?: boolean;
   smgBurstId?: number;   // Jay: id da rajada em curso (dano dividido 3+3)
   smgBurstIndex?: number; // Jay: próxima bala da rajada (0..5)
-  smgBurstCompanion?: boolean; // rajada disparada pela Jay automática
-  pickupReloadPending?: boolean; // Jay: arma pegável acabou; recarregar pistola ao assentar o ciclo
+  smgBurstFinal?: boolean; // rajada da Jay no fogo de cobertura da cena final
   aimFrame?: number; // Prata na cena do Dente: quadro da folha de mira (0 saca … 5 abaixa)
   shootFrame?: number; // Dente atirando na falha da barra (0 baixa … 4 abaixa, aprovada 2026-12-22)
   denteHitFrame?: number; // Dente acertado no duelo (0 recuo, 1 dobra, 2 pose congelada)
-  reserveShots?: number; // Palito: tiros reais guardados nos cartuchos (reserve = cartuchos p/ HUD)
   hitFrame?: number; // Prata atingido na falha da barra (0 aponta … 5 caído, aprovada 2026-12-22)
   // Escalada/pulo de automático sobre sólido do ferro-velho
   // (Cris, 2026-12-24): Prata pula com a folha das Fases 1/2,
@@ -289,7 +287,7 @@ interface Bullet {
   manual?: boolean;
   kill?: boolean; // tiro do rifle do Palito: mata na hora (Cris, 2026-12-21)
   shotgun?: boolean; // tiro da 12 da Jay: mata com 1 tiro só (Cris, 2026-12-22)
-  companion?: boolean; // tiro automático de retaguarda: gasta a munição real, mas não conta como acerto do jogador
+  companion?: boolean; // tiro automático de retaguarda: não gasta munição nem conta como acerto do jogador
   airShot?: boolean; // Jay atirou pulando: pode acertar capanga de telhado
   lowShot?: boolean; // Jay atirou ABAIXADA: é o tiro que acerta capanga abaixado
   diagShot?: boolean; // Jay atirou na DIAGONAL p/ cima: acerta capanga desprotegido no telhado
@@ -388,12 +386,12 @@ const DENTE_PILAR_X = 8165 + FINAL_OFF;
 // Duelo dramático (Cris, 2026-12-24): vinheta radial forte só
 // na hora do duelo/barra e no impacto — bordas a 40% de preto,
 // centro legível. O tiro acerta, a cena CONGELA de verdade por
-// 1s na folha do Dente acertado, com piscadas óbvias e o grito
+// 2s na folha do Dente acertado, com piscadas óbvias e o grito
 // Dor 4 inteiro; só depois o corpo cai e o baque assenta.
 export const DUEL_DARK_ALPHA = 0.40;
-export const DENTE_IMPACT_FREEZE = 1.0;
-export const COMPANION_JAY_SHOT_INTERVAL = 0.75;
-export const COMPANION_PALITO_SHOT_INTERVAL = 1.5;
+export const DENTE_IMPACT_FREEZE = 2.0;
+export const FINAL_JAY_SHOT_INTERVAL = 0.75;
+export const FINAL_PALITO_SHOT_INTERVAL = 1.5;
 export const DENTE_FALL_SETTLE = 0.40; // corpo caído legível antes da fuga
 // dente_down.webp 520×316 exibido a 260×158: fundo da cabeça/
 // cabelo medido em y=281 da folha. Âncora antiga feet-155 deixava
@@ -418,6 +416,7 @@ export function denteImpactFlashAlpha(s: Fase3State): number {
   if (t >= 0.24 && t < 0.40) return 0.62 * (1 - (t - 0.24) / 0.16);
   if (t >= 0.48 && t < 0.64) return 0.48 * (1 - (t - 0.48) / 0.16);
   if (t >= 0.72 && t < 0.88) return 0.34 * (1 - (t - 0.72) / 0.16);
+  // a pose segue congelada até 2s; o flash não precisa durar tudo
   return 0;
 }
 const ROOF_SEGS = [7, 12]; // atalhos telhado1..2: os dois telhados 2+2 da fase de 15 trechos
@@ -830,6 +829,7 @@ export interface Fase3State {
     hitT: number;         // segundos desde o impacto no Prata (-1 = ainda não)
     impactT: number;      // segundos desde o tiro acertar o Dente (-1 = ainda não)
     fallSoundDone: boolean; // baque do corpo uma vez só, ao assentar
+    jayDryDone: boolean; palitoDryDone: boolean; // clique seco final: uma vez cada
   } | null;
   prataShots: number;    // tiros do Prata na fase (só o do Dente: deve ser 1)
   silenceT: number;
@@ -930,9 +930,6 @@ export interface Fase3State {
   sniperHintShown: boolean; // aviso da primeira mira do sniper já dado
   knifeFloat: { x: number; y: number; t: number } | null; // 'FACA ✓' na coleta
   companionShotT?: number; // cadência do tiro de retaguarda do companheiro
-  companionEngaged?: boolean; // engajou flanqueador: ao limpar, recarga tática visível
-  companionTacticalReload?: boolean; // recarga pós-engajamento plantada/em tela
-  companionDryThreatId?: number; // clique seco automático: uma vez por ameaça sem munição
   companionShelterT?: number; // tempo sem fogo perto do companheiro (abrigo)
   heroTrail: { x: number; y: number; climb: boolean }[]; // trilha do ativo p/ o companheiro
 }
@@ -1142,7 +1139,7 @@ export function createFase3State(skipIntro = false): Fase3State {
   s.dente.face = -1; s.capanga.face = -1;
   s.jay.mag = 12; s.jay.reserve = 24; s.jay.hp = HERO_MAX_HP; s.jay.invulnT = 0; s.jay.reloadT = 0; s.jay.shotgun = 0; s.jay.shotgunT = 0;
   s.jay.smg = 0; s.jay.smgT = 0; s.jay.smgBurstLeft = 0; s.jay.smgBurstT = 0;
-  s.palito.mag = 5; s.palito.reserve = 3; s.palito.reserveShots = 15; // 3 cartuchos × 5
+  s.palito.mag = 5; s.palito.reserve = 3; // 3 cartuchos (Cris, 2026-12-22)
   s.palito.hp = HERO_MAX_HP; s.palito.invulnT = 0; s.palito.reloadT = 0;
   // nasce já montado no tiroteio (posições de cobertura); as caixas de
   // contexto rodam por cima e, ao terminar, o tiroteio começa direto
@@ -1490,7 +1487,7 @@ function setupTrecho(s: Fase3State, seg: Seg): void {
   // restava é o que ele tem p/ administrar até o fim (Cris,
   // 2026-12-22). Só o início da fase nasce 5 + 3 cartuchos.
   s.mag = s.jay.mag; s.reserve = s.jay.reserve;
-  s.reloading = 0; s.jay.reloadT = 0; s.palito.reloadT = 0; s.jay.pickupReloadPending = false; s.companionDryThreatId = undefined; s.companionEngaged = false; s.companionTacticalReload = false; s.shotCooldown = 0; s.grenades = [];
+  s.reloading = 0; s.jay.reloadT = 0; s.palito.reloadT = 0; s.shotCooldown = 0; s.grenades = [];
   s.crates = makeCrates(); // respawn/início: pilhas do ferro-velho restauradas
   s.tires = makeTires(); s.flyingTires = []; // pneus restaurados idem
   s.bullets = []; // respawn/início limpo: nenhuma bala do trecho anterior sobrevive
@@ -1681,7 +1678,6 @@ function setupDente(s: Fase3State): void {
   reachCheckpoint(s, 'dente');
   s.denteShotFired = false;
   s.reloading = 0; s.jay.reloadT = 0; s.palito.reloadT = 0;
-  s.companionEngaged = false; s.companionTacticalReload = false;
   s.prataShots = 0; // nova tentativa do duelo: o tiro que conta é o dela
   resetKnife(s); // cena automática: faca na mão, sem brilho perdido no beco
   s.grenades = []; s.bullets = [];
@@ -1700,6 +1696,7 @@ function setupDente(s: Fase3State): void {
     rearT: 0, jayShotT: 0, palitoShotT: 0, aimT: 0,
     barPos: -1, barDir: 1, barHalf: 0.17, prevFire: true,
     failKind: null, failShot: false, hitT: -1, impactT: -1, fallSoundDone: false,
+    jayDryDone: false, palitoDryDone: false,
   };
   // Dente escondido atrás do PILAR de escombro do fim do beco
   // (centro em DENTE_PILAR_X, 66×128 — cobre o corpo inteiro dele; Cris,
@@ -1774,7 +1771,7 @@ export function updateFase3(
 ): { action: Fase3Action; events: Fase3Event[] } {
   const events: Fase3Event[] = [];
   const dt = Math.min(dtRaw, 0.05);
-  // FREEZE REAL do impacto no Dente (Cris, 2026-12-24): por 1s
+  // FREEZE REAL do impacto no Dente (Cris, 2026-12-24): por 2s
   // só o relógio do impacto anda. Personagens, balas, partículas,
   // câmera, diálogo e tremida ficam parados no quadro do acerto;
   // flash e grito são a única vida da cena. Esc continua saindo.
@@ -2791,7 +2788,7 @@ export function jaySmgDraw(
 // não atira durante, anda/pula/rola/abaixa/joga a faca, trocar p/
 // o Palito cancela. No ar, rolando, na escada e jogando a faca a
 // pose dessas ações manda (a recarga segue por baixo, sem travar
-// movimento nem inventar pose). A Jay automática usa a mesma
+// movimento nem inventar pose). Na cena final, a Jay atrás do Prata usa a mesma
 // folha/som ao recarregar o pente real dela (Cris, 2026-12-24).
 export const JAY_RELOAD_FRAMES = 7;
 export function jayReloadFrame(reloading: number): number {
@@ -2838,8 +2835,8 @@ export function palitoCrawlFrame(crawlDist: number): number {
 // no chat): em pé 7 quadros de 190×158 (abaixa rifle→tira
 // cartucho→busca no colete→cartucho novo→encaixa→ferrolho→mira),
 // deitado 5 quadros de 260×158 (mira→tira→busca→encaixa→mira),
-// distribuídos nos 1,8s aprovados. Automático usa as mesmas
-// folhas/som gastando cartucho real (Cris, 2026-12-24); trocar
+// distribuídos nos 1,8s aprovados. Na cena final, o Palito atrás
+// do Prata usa as mesmas folhas/som gastando cartucho real; trocar
 // do ativo cancela sem gastar. Na escada/queda a pose da ação
 // manda, como na recarga da Jay.
 export const PALITO_RELOAD_FRAMES = 7;
@@ -2879,51 +2876,37 @@ function resetJayMotion(p: Actor): void {
 
 function syncAmmoHud(s: Fase3State, p: Actor): void {
   s.mag = p.mag ?? 0;
-  if (p.kind === 'palito') syncPalitoReserve(p);
   s.reserve = p.reserve ?? 0;
 }
 
 const PALITO_OBJETIVO = 'Palito sniper: mouse/direcional de cima mira · clique/C/Espaço atira (não pula: rifle pesa; 5 tiros + 3 cartuchos, R recarrega, mata na hora, atravessa cobertura) · ↓ deitado · X Jay · capanga vivo bloqueia: facada −2 blocos';
 
-// Recarga própria de cada herói (Cris, 2026-12-24): ativo e
-// automático respeitam a munição real e recarregam com animação/
-// som aprovados — Jay 0,9s do pente/reserva, Palito 1,8s gastando
-// 1 cartucho inteiro p/ voltar aos 5. O gasto só acontece quando
-// a recarga TERMINA: trocar do ativo p/ o automático no meio
-// cancela sem gastar (regra aprovada), respawn idem; trocar PARA
-// quem já estava recarregando no automático continua a mesma
-// recarga na mão do jogador, sem duplicar munição/cartucho.
+// Recarga própria de cada herói: ativo na gameplay e Jay/Palito
+// atrás do Prata SÓ na cena final (Cris, 2026-12-24) respeitam a
+// munição real e recarregam com animação/som aprovados — Jay 0,9s
+// do pente/reserva, Palito 1,8s gastando 1 cartucho inteiro p/
+// voltar aos 5, inclusive em recarga parcial. O gasto só acontece
+// quando a recarga TERMINA: trocar do ativo no meio cancela sem
+// gastar (regra aprovada), respawn idem. O companheiro automático
+// da gameplay geral NÃO usa esta recarga nem gasta munição.
 function heroProfile(p: Actor) {
   return HERO_PROFILE[p.kind as keyof typeof HERO_PROFILE];
 }
 function syncReloadHud(s: Fase3State): void {
   s.reloading = Math.max(0, activeActor(s).reloadT ?? 0);
 }
-// Palito: reserve continua sendo CARTUCHOS p/ HUD/texto, mas a
-// contabilidade real é em tiros (reserveShots). Recarga tática
-// parcial completa o rifle consumindo só os tiros que faltam —
-// nunca queima um cartucho inteiro p/ mostrar a animação, nunca
-// cria tiro: mag + reserveShots só cai quando ele atira.
-export function palitoReserveShots(p: Actor): number {
-  if (p.reserveShots === undefined) p.reserveShots = (p.reserve ?? 3) * 5;
-  return p.reserveShots;
-}
-function syncPalitoReserve(p: Actor): void {
-  p.reserve = Math.ceil(palitoReserveShots(p) / 5);
-}
 function startHeroReload(
-  s: Fase3State, events: Fase3Event[], p: Actor, companion = false,
+  s: Fase3State, events: Fase3Event[], p: Actor, finalCover = false,
 ): boolean {
   const prof = heroProfile(p);
   p.mag = p.mag ?? prof.magSize;
   p.reserve = p.reserve ?? (p.kind === 'palito' ? 3 : 24);
-  const reserveLeft = p.kind === 'palito' ? palitoReserveShots(p) : p.reserve;
-  if ((p.reloadT ?? 0) > 0 || p.mag >= prof.magSize || reserveLeft <= 0) return false;
+  if ((p.reloadT ?? 0) > 0 || p.mag >= prof.magSize || p.reserve <= 0) return false;
   if (p.kind === 'jay' && ((p.shotgun ?? 0) > 0 || (p.smg ?? 0) > 0
     || (p.shotgunT ?? 0) > 0 || (p.smgT ?? 0) > 0 || (p.smgBurstLeft ?? 0) > 0)) return false;
   p.reloadT = prof.reloadTime;
-  events.push(companion
-    ? (p.kind === 'palito' ? 'companionPalitoReload' : 'companionJayReload')
+  events.push(finalCover
+    ? (p.kind === 'palito' ? 'finalPalitoReload' : 'finalJayReload')
     : (p.kind === 'palito' ? 'palitoReload' : 'jayReload'));
   if (activeActor(s) === p) syncReloadHud(s);
   return true;
@@ -2934,11 +2917,10 @@ function tickHeroReload(s: Fase3State, p: Actor, dt: number): void {
   p.reserve = p.reserve ?? (p.kind === 'palito' ? 3 : 24);
   if ((p.reloadT ?? 0) <= 0) return;
   p.reloadT = Math.max(0, (p.reloadT ?? 0) - dt);
+  if (activeActor(s) === p) syncReloadHud(s); // quadro da folha anda com o tempo real
   if (p.reloadT > 0) return;
   if (p.kind === 'palito') {
-    const take = Math.min(prof.magSize - p.mag, palitoReserveShots(p));
-    p.mag += take; p.reserveShots = palitoReserveShots(p) - take;
-    syncPalitoReserve(p);
+    if (p.reserve > 0) { p.reserve -= 1; p.mag = prof.magSize; }
   } else {
     const take = Math.min(prof.magSize - p.mag, p.reserve);
     p.mag += take; p.reserve -= take;
@@ -2994,7 +2976,6 @@ function jayShoot(s: Fase3State, events: Fase3Event[], p: Actor): void {
     s.shotCooldown = JAY_SHOTGUN_COOLDOWN; // cadência lenta da 12
     p.muzzle = 110;
     events.push('shotgunShot');
-    if ((p.shotgun ?? 0) <= 0) p.pickupReloadPending = true;
     if ((p.shotgun ?? 0) <= 0 && !s.dialogue) {
       say(s, 'Jay', 'Acabou a 12! Volto pra pistola!', 1.8);
     }
@@ -3014,7 +2995,7 @@ function jayShoot(s: Fase3State, events: Fase3Event[], p: Actor): void {
     s.jaySmgBurstSeq += 1;
     p.smgBurstId = s.jaySmgBurstSeq;
     p.smgBurstIndex = 1; // a bala 0 sai já abaixo
-    p.smgBurstCompanion = false;
+    p.smgBurstFinal = false;
     s.jaySmgBursts[p.smgBurstId] = { first: -1, second: -1 };
     p.smgBurstVx = vx; p.smgBurstVy = vy;
     p.smgBurstLow = p.pose === 'crouchShoot';
@@ -3023,7 +3004,6 @@ function jayShoot(s: Fase3State, events: Fase3Event[], p: Actor): void {
     p.smgBurstAir = p.feetY < GROUND_Y - 30;
     p.muzzle = 90;
     events.push('smgShot');
-    if ((p.smg ?? 0) <= 0) p.pickupReloadPending = true;
     if ((p.smg ?? 0) <= 0 && !s.dialogue) {
       say(s, 'Jay', 'Acabou a metralhadora! Volto pra pistola!', 1.8);
     }
@@ -3084,12 +3064,12 @@ function updateJaySmgBurst(s: Fase3State, dt: number, events: Fase3Event[], p: A
     p.smgBurstLeft = (p.smgBurstLeft ?? 0) - 1;
     p.smgBurstT = (p.smgBurstT ?? 0) + SMG_BURST_INTERVAL;
     p.muzzle = 90;
-    events.push(p.smgBurstCompanion ? 'companionSmgShot' : 'smgShot');
+    events.push(p.smgBurstFinal ? 'finalSmgShot' : 'smgShot');
     jayBullet(s, p, p.smgBurstVx ?? p.face, p.smgBurstVy ?? 0, false, false, true, {
       low: !!p.smgBurstLow, diag: !!p.smgBurstDiag,
       up: !!p.smgBurstUp, air: !!p.smgBurstAir,
     }, { burstId: p.smgBurstId ?? 0, index: p.smgBurstIndex ?? 0 },
-    !!p.smgBurstCompanion);
+    !!p.smgBurstFinal);
     p.smgBurstIndex = (p.smgBurstIndex ?? 0) + 1;
   }
 }
@@ -3679,7 +3659,7 @@ function updateJayCombat(
           p.smg = ammo;
         }
         p.smgT = 0; p.smgBurstLeft = 0; p.smgBurstT = 0;
-        p.reloadT = 0; p.pickupReloadPending = false; s.reloading = 0; // largou a pistola: recarga dela cancela
+        p.reloadT = 0; s.reloading = 0; // largou a pistola: recarga dela cancela
         events.push('weaponPickup');
         if (!s.dialogue) {
           say(s, 'Jay', `Peguei a metralhadora! ${p.smg} disparo${p.smg > 1 ? 's' : ''} de 6 tiros — mata na hora!`, 2.2);
@@ -3693,7 +3673,7 @@ function updateJayCombat(
           p.shotgun = ammo;
         }
         p.shotgunT = 0;
-        p.reloadT = 0; p.pickupReloadPending = false; s.reloading = 0; // largou a pistola: recarga dela cancela
+        p.reloadT = 0; s.reloading = 0; // largou a pistola: recarga dela cancela
         events.push('weaponPickup');
         if (!s.dialogue) {
           say(s, 'Jay', `Peguei a 12! ${p.shotgun} bala${p.shotgun > 1 ? 's' : ''} — mata com um tiro!`, 2.2);
@@ -4209,7 +4189,7 @@ function doSwap(s: Fase3State, input: Fase3Input, events: Fase3Event[], auto = f
   // do Palito e trocar, ou a troca automática do 5º tiro com o
   // Espaço segurado, fazia ela pular sozinha ao entrar).
   inc.prevSpace = input.keys.space;
-  syncReloadHud(s); // recarga do automático continua na mão do jogador
+  inc.reloadT = 0; s.reloading = 0; // troca cancela recarga, como aprovado
   s.shotCooldown = Math.max(s.shotCooldown, 0.18);
   s.triggerHeld = true; // o toque da troca não vira tiro
   s.heroTrail = [{ x: inc.x, y: inc.feetY, climb: !!inc.climbing }];
@@ -4223,20 +4203,20 @@ function doSwap(s: Fase3State, input: Fase3Input, events: Fase3Event[], auto = f
   }
 }
 
-// Companheiro atira em quem vem de surpresa atrás (Cris,
-// 2026-12-21; munição real e recarga a pedido dele em
-// 2026-12-24): capanga vivo atrás do ativo, a até 880px, vira
-// alvo — vira, mira e atira gastando a MESMA munição do
-// personagem. Jay automática usa 12/metralhadora pegável se
-// estiver com ela (sem gastar pistola), senão o pente/reserva
-// da pistola e recarrega em 0,9s ao zerar; Palito automático
-// gasta os tiros/cartuchos reais e recarrega em 1,8s. Sem
-// munição total: um clique seco por ameaça, nenhum tiro
-// fantasma — ele volta a procurar abrigo/seguir a retaguarda.
+// Companheiro MATA quem vem de surpresa atrás (Cris, 2026-12-21):
+// capanga vivo atrás do ativo (flanco pela retaguarda), a até
+// 880px do companheiro, vira alvo dele — vira, mira e atira até
+// derrubar, sem gastar a munição do jogador, e sem atirar nos capangas da frente (esses são do
+// jogador). Números: primeiro tiro após 0,35s de mira legível;
+// Jay automática a cada 0,50s, dano 1 (flanqueador de 2 HP cai
+// em ~1,2s); Palito automático a cada 0,85s, dano 1 com o rifle
+// atravessando cobertura, sem consumir os 5 tiros do jogador.
 // Só a retaguarda: não vira torre que limpa a fase.
-function companionRearTarget(s: Fase3State, c: Actor): Enemy | undefined {
+function companionRearShot(s: Fase3State, c: Actor, dt: number, events: Fase3Event[]): boolean {
   const active = activeActor(s);
-  return s.enemies
+  s.companionShotT = Math.max(0, (s.companionShotT ?? 0) - dt);
+  if (c.climbing || (c.vy ?? 0) !== 0) return false;
+  const target = s.enemies
     .filter((e) => e.phase !== 'dead'
       && e.x < active.x - 50 // só atrás do ativo
       && Math.abs(e.x - c.x) <= 880
@@ -4248,127 +4228,34 @@ function companionRearTarget(s: Fase3State, c: Actor): Enemy | undefined {
       // cobertura; o rifle do Palito atravessa
       && !(c.kind === 'jay' && e.pose === 'crouch' && coverProtects(s, c.x, e, c.feetY - 84)))
     .sort((a, b) => Math.abs(a.x - c.x) - Math.abs(b.x - c.x))[0];
-}
-function companionRearShot(s: Fase3State, c: Actor, dt: number, events: Fase3Event[]): boolean {
-  const active = activeActor(s);
-  s.companionShotT = Math.max(0, (s.companionShotT ?? 0) - dt);
-  if (c.climbing || (c.vy ?? 0) !== 0) return false;
-  const target = companionRearTarget(s, c);
   if (!target) {
-    // sem ameaça atrás: próximo alvo espera a mira de 0,35s e um
-    // clique seco futuro volta a ser uma ameaça nova
+    // sem ameaça atrás: próximo alvo espera a mira de 0,35s
     s.companionShotT = Math.max(s.companionShotT, 0.35);
-    s.companionDryThreatId = undefined;
     return false;
   }
-  s.companionEngaged = true; // engajou: ao limpar, recarga tática visível
   c.face = target.x >= c.x ? 1 : -1;
   const inCover = activeCovers(s).some((cv) =>
     cv.kind !== 'caixaMadeira' && cv.kind !== 'carro' && cv.kind !== 'pneuFerro'
     && Math.abs((cv.y ?? GROUND_Y) - c.feetY) < 3 && c.x >= cv.x && c.x <= cv.x + cv.w)
     || coverProtects(s, active.x + 400, c);
-  const withShotgun = c.kind === 'jay' && (c.shotgun ?? 0) > 0;
-  const withSmg = c.kind === 'jay' && !withShotgun && (c.smg ?? 0) > 0;
-  // Pente/rifle vazio com reserva: recarrega já ao encarar a
-  // ameaça, com folha/som aprovados, e só atira depois.
-  if (!withShotgun && !withSmg && (c.mag ?? 0) <= 0) {
-    if (startHeroReload(s, events, c, true)) s.companionTacticalReload = true;
-  }
-  c.pose = c.kind === 'palito' && (c.reloadT ?? 0) > 0 && inCover
-    ? 'prone' // folha de recarga deitado atrás da cobertura
-    : inCover ? 'aimCrouch' : 'aim';
-  if ((c.reloadT ?? 0) > 0) return true; // recarregando virado p/ ameaça
-  if (c.kind === 'jay' && ((c.smgBurstLeft ?? 0) > 0 || (c.smgT ?? 0) > 0)) {
-    return true; // rajada/ciclo da metralhadora em curso
-  }
-  if (withShotgun && (c.shotgunT ?? 0) > 0) return true; // pump da 12
+  c.pose = inCover ? 'aimCrouch' : 'aim';
   if (s.companionShotT > 0) return true; // mirando, ainda não atirou
-
+  s.companionShotT = c.kind === 'jay' ? 0.5 : 0.85;
+  c.muzzle = 90;
+  events.push(c.kind === 'jay' ? 'jayShot' : 'palitoShot');
   const m = muzzleOf(c);
   const tx = target.x;
   const ty = target.feetY - (target.roof ? 100 : target.pose === 'crouch' ? 58 : 84);
   const dx = tx - m.x;
   const dy = ty - m.y;
   const len = Math.max(1, Math.hypot(dx, dy));
-  const ux = dx / len;
-  const uy = dy / len;
-
-  if (withShotgun) {
-    c.shotgun = (c.shotgun ?? 0) - 1;
-    c.shotgunT = JAY_SHOTGUN_COOLDOWN;
-    s.companionShotT = 0.95; // tiro, pausa clara, tiro
-    c.muzzle = 110;
-    events.push('companionShotgunShot');
-    s.bullets.push({
-      x: m.x, y: m.y, tx: m.x + ux * 10000, ty: m.y + uy * 10000,
-      speed: 950, from: 'jay', enemyId: -1, hitPlayer: false,
-      manual: true, companion: true, kill: true, shotgun: true,
-      vx: ux * 950, vy: uy * 950, ox: c.x, oy: m.y,
-      lowShot: inCover, diagShot: uy < -0.35, upShot: uy < -0.85,
-    });
-    if ((c.shotgun ?? 0) <= 0) c.pickupReloadPending = true;
-    if ((c.shotgun ?? 0) <= 0 && !s.dialogue) {
-      say(s, 'Jay', 'Acabou a 12! Volto pra pistola!', 1.8);
-    }
-    return true;
-  }
-  if (withSmg) {
-    c.smg = (c.smg ?? 0) - 1;
-    c.smgT = JAY_SMG_COOLDOWN;
-    s.companionShotT = 0.95; // rajada curta + respiro, sem fundo frenético
-    c.smgBurstLeft = SMG_BURST_SHOTS - 1;
-    c.smgBurstT = SMG_BURST_INTERVAL;
-    s.jaySmgBurstSeq += 1;
-    c.smgBurstId = s.jaySmgBurstSeq;
-    c.smgBurstIndex = 1;
-    c.smgBurstCompanion = true;
-    c.smgBurstVx = ux; c.smgBurstVy = uy;
-    c.smgBurstLow = inCover;
-    c.smgBurstDiag = uy < -0.35;
-    c.smgBurstUp = uy < -0.85;
-    c.smgBurstAir = false;
-    s.jaySmgBursts[c.smgBurstId] = { first: -1, second: -1 };
-    c.muzzle = 90;
-    events.push('companionSmgShot');
-    jayBullet(s, c, ux, uy, false, false, true, {
-      low: inCover, diag: uy < -0.35, up: uy < -0.85, air: false,
-    }, { burstId: c.smgBurstId, index: 0 }, true);
-    if ((c.smg ?? 0) <= 0) c.pickupReloadPending = true;
-    if ((c.smg ?? 0) <= 0 && !s.dialogue) {
-      say(s, 'Jay', 'Acabou a metralhadora! Volto pra pistola!', 1.8);
-    }
-    return true;
-  }
-  if ((c.mag ?? 0) <= 0) {
-    // Sem munição total (recarga acima já cuidou de quem tem
-    // reserva/cartucho): clique seco uma vez por ameaça e
-    // devolve o controle p/ abrigo/retaguarda, sem matar ninguém.
-    if (s.companionDryThreatId !== target.id) {
-      s.companionDryThreatId = target.id;
-      events.push('empty');
-    }
-    s.companionShotT = c.kind === 'jay'
-      ? COMPANION_JAY_SHOT_INTERVAL : COMPANION_PALITO_SHOT_INTERVAL;
-    return false;
-  }
-  c.mag = (c.mag ?? 0) - 1;
-  s.companionDryThreatId = undefined;
-  s.companionShotT = c.kind === 'jay'
-    ? COMPANION_JAY_SHOT_INTERVAL : COMPANION_PALITO_SHOT_INTERVAL;
-  c.muzzle = c.kind === 'jay' ? 90 : 110;
-  events.push(c.kind === 'jay' ? 'companionJayShot' : 'companionPalitoShot');
   const speed = c.kind === 'jay' ? 950 : 1650;
   s.bullets.push({
-    x: m.x, y: m.y, tx: m.x + ux * 10000, ty: m.y + uy * 10000,
+    x: m.x, y: m.y, tx: m.x + (dx / len) * 10000, ty: m.y + (dy / len) * 10000,
     speed, from: c.kind === 'jay' ? 'jay' : 'palito', enemyId: -1, hitPlayer: false,
-    manual: true, companion: true, kill: c.kind === 'palito',
-    vx: ux * speed, vy: uy * speed, ox: c.x, oy: m.y,
-    lowShot: inCover, diagShot: uy < -0.35, upShot: uy < -0.85,
+    manual: true, companion: true, vx: (dx / len) * speed, vy: (dy / len) * speed,
+    ox: c.x,
   });
-  // Zerou no tiro: recarrega já, sem esperar outro clique.
-  if ((c.mag ?? 0) <= 0 && startHeroReload(s, events, c, true)) {
-    s.companionTacticalReload = true;
-  }
   return true;
 }
 
@@ -4385,8 +4272,8 @@ function companionRearShot(s: Fase3State, c: Actor, dt: number, events: Fase3Eve
 // 3) Rolamento também não imita o do ativo.
 // Assentado, fica na retaguarda mirando p/ trás vigiando o lado
 // oposto — Jay e Palito iguais no automático. Só atira sozinho na
-// ameaça da retaguarda, gastando a munição real e recarregando, e
-// procura abrigo sob fogo — tudo na velocidade real dele.
+// ameaça da retaguarda, sem gastar o pente do jogador, e procura
+// abrigo sob fogo — tudo na velocidade real dele.
 function updateCompanionFollow(s: Fase3State, dt: number, events: Fase3Event[]): void {
   const active = activeActor(s);
   const c = s.activeHero === 'jay' ? s.palito : s.jay;
@@ -4395,27 +4282,6 @@ function updateCompanionFollow(s: Fase3State, dt: number, events: Fase3Event[]):
   const speed = c.kind === 'jay' ? jayMoveSpeed(c) // com a 12, automática também anda mais lenta
     : HERO_PROFILE[c.kind as keyof typeof HERO_PROFILE].speed;
   c.rollT = 0; // automático não rola imitando o ativo
-  // Recarga e ciclos da arma pegável avançam no automático igual
-  // ao ativo: seguindo, abrigado, escalando ou caindo, o tempo
-  // não congela nem duplica munição.
-  tickHeroReload(s, c, dt);
-  if (c.kind === 'jay') {
-    c.shotgunT = Math.max(0, (c.shotgunT ?? 0) - dt);
-    updateJaySmgBurst(s, dt, events, c);
-    // Acabou a 12/metralhadora e o ciclo assentou: volta à
-    // pistola e recarrega VISÍVEL se o pente não estiver cheio
-    // (não espera zerar — era por isso que nunca se via).
-    if (c.pickupReloadPending && (c.shotgun ?? 0) <= 0 && (c.smg ?? 0) <= 0
-      && (c.shotgunT ?? 0) <= 0 && (c.smgT ?? 0) <= 0
-      && (c.smgBurstLeft ?? 0) <= 0) {
-      c.pickupReloadPending = false;
-      if ((c.mag ?? 0) < HERO_PROFILE.jay.magSize
-        && startHeroReload(s, events, c, true)) {
-        s.companionTacticalReload = true;
-        s.companionEngaged = false;
-      }
-    }
-  }
 
   // Tempo de cada vez (Cris, 2026-12-22): seguindo o player, o
   // automático alterna em ciclos legíveis — ~0,5s virado p/ o
@@ -4526,54 +4392,6 @@ function updateCompanionFollow(s: Fase3State, dt: number, events: Fase3Event[]):
     return;
   }
 
-  // RECARGA TÁTICA VISÍVEL (Cris, 2026-12-24, teste real: 'nao
-  // vi jay e palito automatico recarregando'): a recarga antiga
-  // só existia ao ZERAR — Jay 12→10 e Palito 5→4 num flanco
-  // normal, nunca aparecia. Agora, engajou flanqueador e limpou
-  // a ameaça, recarrega na hora com folha/som aprovados, plantado
-  // em tela (Jay pente<12 com reserva; Palito rifle<5 consumindo
-  // só os tiros que faltam da reserva). Ameaça nova no meio não
-  // atira durante a recarga: companionRearShot segura a pose.
-  // ameaça limpa = nenhum inimigo VIVO atrás, não só nenhum alvo
-  // atirável agora: ferido abaixado atrás de cobertura continua
-  // ameaça e não dispara recarga tática cedo demais
-  const rearThreat = s.enemies.some((e) => e.phase !== 'dead'
-    && e.x < active.x - 50 && Math.abs(e.x - c.x) <= 880
-    && Math.abs(e.feetY - c.feetY) <= 170);
-  if (!rearThreat && s.companionEngaged && (c.reloadT ?? 0) <= 0) {
-    const prof = heroProfile(c);
-    const withPickup = c.kind === 'jay'
-      && ((c.shotgun ?? 0) > 0 || (c.smg ?? 0) > 0);
-    const reserveLeft = c.kind === 'palito'
-      ? palitoReserveShots(c) : (c.reserve ?? 0);
-    if (!withPickup && (c.mag ?? prof.magSize) < prof.magSize && reserveLeft > 0) {
-      if (startHeroReload(s, events, c, true)) {
-        s.companionTacticalReload = true;
-      }
-    }
-    s.companionEngaged = false;
-  }
-  if (!rearThreat && s.companionTacticalReload && (c.reloadT ?? 0) > 0) {
-    const followDx0 = targetX - c.x;
-    if (Math.abs(followDx0) <= 360) {
-      // plantado recarregando em tela, vigiando a retaguarda
-      c.face = (-s.advanceDir) as 1 | -1;
-      const inCover0 = activeCovers(s).some((cv) =>
-        cv.kind !== 'caixaMadeira' && cv.kind !== 'carro' && cv.kind !== 'pneuFerro'
-        && Math.abs((cv.y ?? GROUND_Y) - c.feetY) < 3 && c.x >= cv.x && c.x <= cv.x + cv.w)
-        || coverProtects(s, active.x + 400, c);
-      c.pose = c.kind === 'palito' && inCover0 ? 'prone'
-        : inCover0 ? 'aimCrouch' : 'aim';
-      c.anim += dt * 8;
-      s.companionWatchT = 0; s.companionJayMoving = false;
-      s.companionPalitoMoving = true; s.companionPalitoCycleT = 0;
-      return;
-    }
-    // ativo fugiu longe: segue recarregando a folha em tela,
-    // sem ficar perdido atrás (o tempo da recarga não congela)
-  }
-  if ((c.reloadT ?? 0) <= 0) s.companionTacticalReload = false;
-
   // Ameaça atrás: para, vira e mata o flanqueador (depois retoma
   // a retaguarda na velocidade real, sem teleporte) — reação
   // imediata, o ciclo de vigilância não atrasa
@@ -4627,7 +4445,7 @@ function updateCompanionFollow(s: Fase3State, dt: number, events: Fase3Event[]):
       // abrigado (ou sem cobertura perto): abaixado vigiando a
       // retaguarda, igual ao assentado de sempre
       c.face = c.kind === 'palito' ? (-s.advanceDir) as 1 | -1 : -1;
-      c.pose = c.kind === 'palito' && (c.reloadT ?? 0) > 0 ? 'prone' : 'aimCrouch';
+      c.pose = 'aimCrouch';
       c.anim += dt * 8;
     }
     return;
@@ -4718,8 +4536,7 @@ function updateCompanionFollow(s: Fase3State, dt: number, events: Fase3Event[]):
     cv.kind !== 'caixaMadeira' && cv.kind !== 'carro' && cv.kind !== 'pneuFerro'
     && Math.abs((cv.y ?? GROUND_Y) - c.feetY) < 3 && c.x >= cv.x && c.x <= cv.x + cv.w)
     || coverProtects(s, active.x + 400, c);
-  c.pose = c.kind === 'palito' && (c.reloadT ?? 0) > 0 && inCover
-    ? 'prone' : inCover ? 'aimCrouch' : 'aim';
+  c.pose = inCover ? 'aimCrouch' : 'aim';
   c.anim += dt * 8;
 }
 
@@ -4751,8 +4568,6 @@ function updateSniperAmmoBox(s: Fase3State, events: Fase3Event[]): void {
   s.sniperAmmoCollected = true;
   s.palito.mag = 5;
   s.palito.reserve = 3;
-  s.palito.reserveShots = 15;
-  s.palito.reloadT = 0; // caixa repõe na hora: recarga em curso não gasta cartucho depois
   events.push('palitoAmmoBoxPickup');
   if (s.activeHero === 'palito') syncAmmoHud(s, s.palito);
   say(s, 'Palito', 'Peguei a munição dele! 3 cartuchos de 5 — rifle cheio de novo!', 3);
@@ -6450,6 +6265,118 @@ function updateGrenade(s: Fase3State, dt: number, events: Fase3Event[], hurt: bo
   }
 }
 
+
+// Fogo de cobertura SÓ da cena final (Cris, 2026-12-24): Jay e
+// Palito atrás do Prata atiram p/ a retaguarda enquanto o Dente
+// surge, fala e se aproxima. Aqui — e só aqui — os tiros são
+// pausados, gastam a munição real com que chegaram e a recarga
+// aparece com folha/som aprovados ao esvaziar. Na gameplay geral
+// o companheiro automático segue como aprovado: mata o
+// flanqueador sem gastar munição e sem recarregar.
+function updateFinalCoverFire(
+  s: Fase3State, dt: number, events: Fase3Event[],
+  firing: boolean, jayArrived: boolean, palitoArrived: boolean,
+): void {
+  const sc = s.denteScene;
+  if (!sc) return;
+  const jay = s.jay;
+  const palito = s.palito;
+
+  // Ciclos da arma pegável e recargas avançam na cena; ao terminar
+  // uma recarga, um respiro curto antes do próximo tiro.
+  jay.shotgunT = Math.max(0, (jay.shotgunT ?? 0) - dt);
+  if ((jay.smgBurstLeft ?? 0) > 0) updateJaySmgBurst(s, dt, events, jay);
+  else jay.smgT = Math.max(0, (jay.smgT ?? 0) - dt);
+  const jayWasReloading = (jay.reloadT ?? 0) > 0;
+  const palitoWasReloading = (palito.reloadT ?? 0) > 0;
+  tickHeroReload(s, jay, dt);
+  tickHeroReload(s, palito, dt);
+  if (jayWasReloading && (jay.reloadT ?? 0) <= 0) sc.jayShotT = Math.max(sc.jayShotT, 0.25);
+  if (palitoWasReloading && (palito.reloadT ?? 0) <= 0) sc.palitoShotT = Math.max(sc.palitoShotT, 0.4);
+  if (!firing) return;
+
+  if (jayArrived) {
+    jay.pose = 'aim'; jay.face = -1;
+    if ((jay.reloadT ?? 0) <= 0) {
+      const withShotgun = (jay.shotgun ?? 0) > 0;
+      const withSmg = !withShotgun && (jay.smg ?? 0) > 0;
+      const pickupCycle = (jay.shotgunT ?? 0) > 0 || (jay.smgT ?? 0) > 0
+        || (jay.smgBurstLeft ?? 0) > 0;
+      if (!withShotgun && !withSmg && !pickupCycle && (jay.mag ?? 0) <= 0) {
+        if (!startHeroReload(s, events, jay, true) && !sc.jayDryDone) {
+          sc.jayDryDone = true;
+          events.push('empty'); // sem munição total: um clique seco e para
+        }
+      } else {
+        sc.jayShotT -= dt;
+        if (sc.jayShotT <= 0 && !pickupCycle) {
+          const m = muzzleOf(jay);
+          if (withShotgun) {
+            jay.shotgun = (jay.shotgun ?? 0) - 1;
+            jay.shotgunT = JAY_SHOTGUN_COOLDOWN;
+            sc.jayShotT = FINAL_JAY_SHOT_INTERVAL;
+            jay.muzzle = 110;
+            events.push('finalShotgunShot');
+            jayBullet(s, jay, -1, 0.06, true, true, false, undefined, undefined, true);
+          } else if (withSmg) {
+            jay.smg = (jay.smg ?? 0) - 1;
+            jay.smgT = JAY_SMG_COOLDOWN;
+            sc.jayShotT = FINAL_JAY_SHOT_INTERVAL;
+            jay.smgBurstLeft = SMG_BURST_SHOTS - 1;
+            jay.smgBurstT = SMG_BURST_INTERVAL;
+            s.jaySmgBurstSeq += 1;
+            jay.smgBurstId = s.jaySmgBurstSeq;
+            jay.smgBurstIndex = 1;
+            jay.smgBurstFinal = true;
+            s.jaySmgBursts[jay.smgBurstId] = { first: -1, second: -1 };
+            jay.smgBurstVx = -1; jay.smgBurstVy = 0.06;
+            jay.smgBurstLow = false; jay.smgBurstDiag = false;
+            jay.smgBurstUp = false; jay.smgBurstAir = false;
+            jay.muzzle = 90;
+            events.push('finalSmgShot');
+            jayBullet(s, jay, -1, 0.06, false, false, true,
+              { low: false, diag: false, up: false, air: false },
+              { burstId: jay.smgBurstId, index: 0 }, true);
+          } else if ((jay.mag ?? 0) > 0) {
+            jay.mag = (jay.mag ?? 0) - 1;
+            sc.jayShotT = FINAL_JAY_SHOT_INTERVAL;
+            jay.muzzle = 90;
+            events.push('finalJayShot');
+            s.bullets.push({
+              x: m.x, y: m.y, tx: m.x - 10000, ty: m.y, speed: 950,
+              from: 'jay', enemyId: -1, hitPlayer: false,
+              manual: true, companion: true, vx: -950, vy: 55, ox: jay.x,
+            });
+          }
+        }
+      }
+    }
+  }
+
+  if (palitoArrived) {
+    palito.pose = 'prone'; palito.face = -1;
+    if ((palito.reloadT ?? 0) <= 0) {
+      if ((palito.mag ?? 0) <= 0) {
+        if (!startHeroReload(s, events, palito, true) && !sc.palitoDryDone) {
+          sc.palitoDryDone = true;
+          events.push('empty'); // sem cartucho: um clique seco e para
+        }
+      } else {
+        sc.palitoShotT -= dt;
+        if (sc.palitoShotT <= 0) {
+          palito.mag = (palito.mag ?? 0) - 1;
+          sc.palitoShotT = FINAL_PALITO_SHOT_INTERVAL;
+          palito.muzzle = 90;
+          events.push('finalPalitoShot');
+          const m = muzzleOf(palito);
+          fireBullet(s, 'palito', m.x, m.y, palito.x - 780, GROUND_Y - 112,
+            -1, false, { companion: true });
+        }
+      }
+    }
+  }
+}
+
 // Cena automática do Dente (coreografia do Cris, 2026-12-21): sai o
 // controle do jogador e a cena tem dono único até a fuga. Linha do
 // tempo nomeada, ordem causal legível:
@@ -6562,33 +6489,9 @@ function updateDente(s: Fase3State, input: Fase3Input, dtRaw: number, events: Fa
   }
   palitoArrived = Math.abs(palito.x - sc.palitoMark) < 4 && palito.face === -1 && palito.pose === 'prone';
 
-  // Fogo de cobertura p/ a esquerda: clarão único por tiro, bala
-  // saindo da ponta do cano, cadência natural — sem contar nas
-  // estatísticas nem gastar o carregador do jogador.
-  if (firing && jayArrived) {
-    sc.jayShotT -= dt;
-    if (sc.jayShotT <= 0) {
-      sc.jayShotT = 0.3;
-      jay.muzzle = 90;
-      events.push('jayShot');
-      const m = muzzleOf(jay);
-      s.bullets.push({
-        x: m.x, y: m.y, tx: m.x - 10000, ty: m.y, speed: 950,
-        from: 'jay', enemyId: -1, hitPlayer: false,
-        manual: true, vx: -950, vy: 55, ox: jay.x, // cai na mureta ao fundo
-      });
-    }
-  }
-  if (firing && palitoArrived) {
-    sc.palitoShotT -= dt;
-    if (sc.palitoShotT <= 0) {
-      sc.palitoShotT = 0.95;
-      palito.muzzle = 90;
-      events.push('palitoShot');
-      const m = muzzleOf(palito);
-      fireBullet(s, 'palito', m.x, m.y, palito.x - 780, GROUND_Y - 112);
-    }
-  }
+  // Fogo de cobertura p/ a esquerda, atrás do Prata: pausado,
+  // contando munição real e recarregando visível só nesta cena.
+  updateFinalCoverFire(s, dt, events, firing, jayArrived, palitoArrived);
 
   // Prata: agachado tremendo na arena limpa, visível a cena inteira.
   // Só se ajeita p/ a marca depois que a Jay já recuou p/ trás dele —
@@ -6697,6 +6600,7 @@ function updateDente(s: Fase3State, input: Fase3Input, dtRaw: number, events: Fa
       prata.aimFrame = 4; // recuo
       events.push('prataShot');
       const m = muzzleOf(prata);
+      jay.reloadT = 0; palito.reloadT = 0; // fogo de cobertura cala sem gastar recarga
       if (Math.abs(sc.barPos) <= sc.barHalf) {
         // ponto dentro do alvo: o único tiro dele acerta o Dente
         sc.phase = 'tiro'; sc.t = 0;
@@ -6712,6 +6616,7 @@ function updateDente(s: Fase3State, input: Fase3Input, dtRaw: number, events: Fa
       }
     } else if (arrived) {
       // não apertou a tempo: chegou perto, ele atira primeiro
+      jay.reloadT = 0; palito.reloadT = 0;
       s.denteShotFired = true;
       sc.phase = 'falha'; sc.t = 0; sc.failKind = 'timeout';
       dente.pose = 'stand'; dente.face = -1;
