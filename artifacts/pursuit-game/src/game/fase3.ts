@@ -785,6 +785,8 @@ export interface Fase3State {
   // troca automática ao zerar deixaram de existir — troca livre.
   companionWatchT?: number; // relógio do automático: 0,5s segue / 0,5s vigia
   companionJayMoving?: boolean; // histerese da Jay automática (passos/vigia sem frenesi)
+  companionPalitoMoving?: boolean; // ciclo do Palito automático: passos / mira p/ trás
+  companionPalitoCycleT?: number; // tempo na metade atual do ciclo do Palito
   aim: { x: number; y: number }; // mira do Palito (mundo)
   aimPrevPoint: { x: number; y: number } | null; // cursor na tela (p/ medir firmeza)
   aimSettle: number;     // tempo parado mirando (tremida firma)
@@ -1474,6 +1476,8 @@ function setupTrecho(s: Fase3State, seg: Seg): void {
   s.jay.climbing = false; s.palito.climbing = false;
   s.companionWatchT = 0;
   s.companionJayMoving = false;
+  s.companionPalitoMoving = true;
+  s.companionPalitoCycleT = 0;
   s.aimSettle = 0; s.advanceDir = 1;
   s.aimManual = false; s.aimWalkT = 0;
   s.aim = { x: s.palito.x + 520, y: s.palito.feetY - 86 };
@@ -3924,6 +3928,8 @@ function doSwap(s: Fase3State, input: Fase3Input, events: Fase3Event[], auto = f
     out.smgBurstLeft = 0; out.smgT = 0; // trocar corta a rajada; a arma fica com ela
   }
   s.activeHero = s.activeHero === 'jay' ? 'palito' : 'jay';
+  s.companionPalitoMoving = true;
+  s.companionPalitoCycleT = 0;
   const inc = activeActor(s);
   inc.crawling = false;
   inc.face = s.advanceDir; // entra virado p/ o avanço, não p/ a retaguarda
@@ -4142,7 +4148,9 @@ function updateCompanionFollow(s: Fase3State, dt: number, events: Fase3Event[]):
   // a retaguarda na velocidade real, sem teleporte) — reação
   // imediata, o ciclo de vigilância não atrasa
   if (companionRearShot(s, c, dt, events)) {
-    s.companionWatchT = 0; s.companionJayMoving = false; return;
+    s.companionWatchT = 0; s.companionJayMoving = false;
+    s.companionPalitoMoving = true; s.companionPalitoCycleT = 0;
+    return;
   }
 
   // ABRIGO SOB FOGO (Cris, 2026-12-21: 'quando palito estiver
@@ -4181,13 +4189,14 @@ function updateCompanionFollow(s: Fase3State, dt: number, events: Fase3Event[]):
       .sort((a, b) => Math.abs(a.x + a.w / 2 - c.x) - Math.abs(b.x + b.w / 2 - c.x))[0];
     const shelterX = shelter ? shelter.x + shelter.w / 2 : c.x;
     s.companionJayMoving = false; // abrigo manda na hora, sem latch
+    s.companionPalitoMoving = true; s.companionPalitoCycleT = 0;
     if (Math.abs(shelterX - c.x) > 14) {
       runToward(shelterX);
       if (c.x > active.x - 58) c.x = active.x - 58;
     } else {
       // abrigado (ou sem cobertura perto): abaixado vigiando a
       // retaguarda, igual ao assentado de sempre
-      c.face = -1;
+      c.face = c.kind === 'palito' ? (-s.advanceDir) as 1 | -1 : -1;
       c.pose = 'aimCrouch';
       c.anim += dt * 8;
     }
@@ -4208,11 +4217,45 @@ function updateCompanionFollow(s: Fase3State, dt: number, events: Fase3Event[]):
   // o ativo andando, ela só arranca quando o erro p/ o ponto de
   // retaguarda chega a 64px, dá os passos até ficar a 8px e
   // então para vigiando a retaguarda enquanto o vão reabre.
-  // Velocidade real, distância de retaguarda (245px) e Palito
-  // automático intactos. Ativo parado: ela assenta no ponto
-  // exato como antes, sem ficar 64px aquém.
+  // Velocidade real e distância de retaguarda (245px) intactas.
+  // Ativo parado: ela assenta no ponto exato como antes, sem
+  // ficar 64px aquém.
+  //
+  // Palito automático atrás da Jay (Cris, 2026-12-23): a forma
+  // nova da Jay — passos, para mirando p/ trás, passos de novo —
+  // ficou melhor que a dele, que só corria atrás virando o
+  // rosto com o rifle nas costas, sem entrar na pose de mira.
+  // Agora ele faz o mesmo ciclo legível: ~0,55s de passos na
+  // velocidade real (150px/s), ~0,45s assentado mirando p/ a
+  // retaguarda com o rifle, repetindo enquanto a Jay avança.
+  // Como ele é mais lento que ela, parar p/ vigiar abre o vão;
+  // se o erro p/ o ponto passar de 320px ele prioriza alcançar
+  // correndo sem parar, p/ não ficar perdido atrás — quando a
+  // Jay para ou diminui, ele volta ao ciclo e assenta mirando.
   const followDx = targetX - c.x;
-  if (c.kind === 'jay' && Math.abs(s.heroVelX) > 40) {
+  if (c.kind === 'palito' && Math.abs(s.heroVelX) > 40 && followDx > 16) {
+    if (followDx > 320) {
+      s.companionPalitoMoving = true;
+      s.companionPalitoCycleT = 0;
+      runToward(targetX);
+      return;
+    }
+    s.companionPalitoCycleT = (s.companionPalitoCycleT ?? 0) + dt;
+    if (s.companionPalitoMoving !== false
+      && (s.companionPalitoCycleT ?? 0) >= 0.55) {
+      s.companionPalitoMoving = false;
+      s.companionPalitoCycleT = 0;
+    } else if (s.companionPalitoMoving === false
+      && (s.companionPalitoCycleT ?? 0) >= 0.45) {
+      s.companionPalitoMoving = true;
+      s.companionPalitoCycleT = 0;
+    }
+    if (s.companionPalitoMoving !== false) {
+      runToward(targetX);
+      return;
+    }
+    // entre os passos: assentado mirando p/ trás (pose abaixo)
+  } else if (c.kind === 'jay' && Math.abs(s.heroVelX) > 40) {
     if (!s.companionJayMoving && Math.abs(followDx) >= 64) {
       s.companionJayMoving = true;
       s.companionWatchT = 0; // os passos começam virados p/ a frente
@@ -4228,6 +4271,8 @@ function updateCompanionFollow(s: Fase3State, dt: number, events: Fase3Event[]):
     // Palito automático assentado (pose abaixo)
   } else {
     s.companionJayMoving = false;
+    s.companionPalitoMoving = true;
+    s.companionPalitoCycleT = 0;
     if (Math.abs(followDx) > 16) {
       runToward(targetX, true);
       return;
@@ -4238,7 +4283,7 @@ function updateCompanionFollow(s: Fase3State, dt: number, events: Fase3Event[]):
   // Assentado na retaguarda — igual p/ Jay e Palito: vigiando o
   // lado oposto ao avanço, mirando p/ trás (agachado mirando
   // quando há cobertura no ponto, em pé mirando quando não há)
-  c.face = c.kind === 'jay' ? (-s.advanceDir) as 1 | -1 : -1;
+  c.face = (-s.advanceDir) as 1 | -1;
   const inCover = activeCovers(s).some((cv) =>
     cv.kind !== 'caixaMadeira' && cv.kind !== 'carro' && cv.kind !== 'pneuFerro'
     && Math.abs((cv.y ?? GROUND_Y) - c.feetY) < 3 && c.x >= cv.x && c.x <= cv.x + cv.w)
@@ -6862,13 +6907,19 @@ function drawActor(
   // quando morrem. devem ficar mais colados no chão/laje') —
   // corpo afundado +7px sobre a rodada anterior: massa do
   // sprite (alfa até 314/316, exibido a 158px) assentada a
-  // feet+21 com a sombra de contato colada embaixo dela, vão
-  // zero entre corpo e chão/laje, sem enterrar metade do corpo
+  // feet+21, vão zero entre corpo e chão/laje, sem enterrar
+  // metade do corpo. Inimigo morto SEM sombra embaixo (Cris,
+  // 2026-12-23): a elipse preta rígida parecia um tapete sob o
+  // cadáver, estranha principalmente na laje. Só a sombra do
+  // cadáver inimigo sai — corpo, queda, drops e sombras dos
+  // vivos/heróis/Dente ficam como aprovados.
   if (a.pose === 'dead') {
-    ctx.fillStyle = 'rgba(20,12,8,0.5)';
-    ctx.beginPath();
-    ctx.ellipse(x, feet + 17, 78, 7, 0, 0, Math.PI * 2);
-    ctx.fill();
+    if (a.kind !== 'inimigo' && a.kind !== 'capanga') {
+      ctx.fillStyle = 'rgba(20,12,8,0.5)';
+      ctx.beginPath();
+      ctx.ellipse(x, feet + 17, 78, 7, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
     if (a.kind === 'prata' || a.kind === 'jay') {
       const img = a.kind === 'prata' ? assets.prataIdle : assets.jayCrouch;
       if (!imgOk(img)) { drawSilhouette(ctx, a, camX); return; }
