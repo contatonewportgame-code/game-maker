@@ -269,9 +269,9 @@ export function playDentePain(vol = 0.26): void {
   playWeaponSound('dentePain', vol);
 }
 export function playDenteFall(vol = 0.30): void {
-  // O corpo tomba no impacto; o baque entra logo depois da voz,
-  // casando com o corpo assentando no chão da cena aprovada.
-  playWeaponSound('denteFall', vol, { delay: 0.30 });
+  // O evento nasce quando o corpo assenta, depois do grito inteiro
+  // e da paralizada do impacto: baque sem atraso artificial.
+  playWeaponSound('denteFall', vol);
 }
 export function playWeaponPickup(vol = 0.23): void {
   // Único p/ 12, submetralhadora, troca e soma direta: confirmação
