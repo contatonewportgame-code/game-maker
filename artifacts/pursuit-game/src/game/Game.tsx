@@ -93,6 +93,7 @@ import pilarEscombroDenteUrl from '/pilar_escombro_dente.webp';
 import prataAimSheetUrl from '/prata_aim_sheet.webp';
 import prataHitSheetUrl from '/prata_hit_sheet.webp';
 import denteShootSheetUrl from '/dente_shoot_sheet.webp';
+import denteHitSheetUrl from '/dente_hit_sheet.webp';
 import jayThrowSheetUrl from '/jay_throw_sheet_v2.webp';
 import jayReloadSheetUrl from '/jay_reload_sheet_v2.webp';
 import jayReloadCrouchSheetUrl from '/jay_reload_crouch_sheet_v2.webp';
@@ -1504,6 +1505,7 @@ export default function Game() {
   const prataAimSheetImgRef = useRef<HTMLImageElement | null>(null);
   const prataHitSheetImgRef = useRef<HTMLImageElement | null>(null);
   const denteShootSheetImgRef = useRef<HTMLImageElement | null>(null);
+  const denteHitSheetImgRef = useRef<HTMLImageElement | null>(null);
   const jayThrowSheetImgRef = useRef<HTMLImageElement | null>(null);
   const jayReloadSheetImgRef = useRef<HTMLImageElement | null>(null);
   const jayReloadCrouchSheetImgRef = useRef<HTMLImageElement | null>(null);
@@ -2525,6 +2527,13 @@ export default function Game() {
       switch (ev) {
         case 'jayShot': playPistolShot(0.58); break; // pistola D da Jay
         case 'palitoShot': playSniperShot(0.72); break;
+        // automático: fundo pausado, bem abaixo do tiro do jogador
+        case 'companionJayShot': playPistolShot(0.34, true); break;
+        case 'companionPalitoShot': playSniperShot(0.42, true); break;
+        case 'companionShotgunShot': playShotgunShot(0.48, true); break;
+        case 'companionSmgShot': playSmgShot(0.22, true); break;
+        case 'companionJayReload': playPistolReload(0.30); break;
+        case 'companionPalitoReload': playSniperReload(0.30); break;
         case 'prataShot': playPistolShot(0.62); break; // duelo com o Dente
         case 'enemyPistolShot': playPistolShot(0.34, true); break;
         case 'enemyShotgunShot': playShotgunShot(0.52, true); break;
@@ -3563,6 +3572,7 @@ export default function Game() {
     loadImageWithRetry(prataAimSheetUrl, (img) => { prataAimSheetImgRef.current = img; });
     loadImageWithRetry(prataHitSheetUrl, (img) => { prataHitSheetImgRef.current = img; });
     loadImageWithRetry(denteShootSheetUrl, (img) => { denteShootSheetImgRef.current = img; });
+    loadImageWithRetry(denteHitSheetUrl, (img) => { denteHitSheetImgRef.current = img; });
     loadImageWithRetry(jayThrowSheetUrl, (img) => { jayThrowSheetImgRef.current = img; });
     loadImageWithRetry(jayReloadSheetUrl, (img) => { jayReloadSheetImgRef.current = img; });
     loadImageWithRetry(jayReloadCrouchSheetUrl, (img) => { jayReloadCrouchSheetImgRef.current = img; });
@@ -8528,6 +8538,7 @@ export default function Game() {
           denteWalkV2: denteWalkSheetV2ImgRef.current,
           pilarDente: pilarEscombroDenteImgRef.current,
           denteShoot: denteShootSheetImgRef.current,
+          denteHit: denteHitSheetImgRef.current,
           coverPneus: coverPneusImgRef.current,
           coverMureta: coverMuretaImgRef.current,
           coverMuretaLarga: coverMuretaLargaImgRef.current,
