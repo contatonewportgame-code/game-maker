@@ -211,6 +211,7 @@ interface Actor {
   aimFrame?: number; // Prata na cena do Dente: quadro da folha de mira (0 saca … 5 abaixa)
   shootFrame?: number; // Dente atirando na falha da barra (0 baixa … 4 abaixa, aprovada 2026-12-22)
   denteHitFrame?: number; // Dente acertado no duelo (0 recuo, 1 dobra, 2 pose congelada)
+  denteFallFrame?: number; // Dente caindo após o freeze (0 joelhos cedem … 5 estirado)
   hitFrame?: number; // Prata atingido na falha da barra (0 aponta … 5 caído, aprovada 2026-12-22)
   // Escalada/pulo de automático sobre sólido do ferro-velho
   // (Cris, 2026-12-24): Prata pula com a folha das Fases 1/2,
@@ -392,7 +393,12 @@ export const DUEL_DARK_ALPHA = 0.40;
 export const DENTE_IMPACT_FREEZE = 2.0;
 export const FINAL_JAY_SHOT_INTERVAL = 0.75;
 export const FINAL_PALITO_SHOT_INTERVAL = 1.5;
-export const DENTE_FALL_SETTLE = 0.40; // corpo caído legível antes da fuga
+export const DENTE_FALL_DURATION = 0.84; // 6 quadros × 0,14s até estirar no chão
+export const DENTE_FALL_CONTACT = 0.70; // quadro 5: cabeça/corpo assentam, entra o baque
+export const DENTE_FALL_SETTLE = 0.25; // corpo assentado legível antes da fuga
+export function denteFallFrameAt(fallT: number): number {
+  return Math.max(0, Math.min(5, Math.floor(Math.max(0, fallT) / 0.14)));
+}
 // dente_down.webp 520×316 exibido a 260×158: fundo da cabeça/
 // cabelo medido em y=281 da folha. Âncora antiga feet-155 deixava
 // a cabeça 14,5px acima do chão (print do Cris); feet-140,5 põe
@@ -1707,7 +1713,7 @@ function setupDente(s: Fase3State): void {
   // depois que a Jay já virou de costas (Cris, 2026-12-21/22)
   s.dente.x = DENTE_PILAR_X;
   s.dente.anim = 0;
-  s.prata.aimFrame = undefined; s.prata.hitFrame = undefined; s.dente.shootFrame = undefined; s.dente.denteHitFrame = undefined;
+  s.prata.aimFrame = undefined; s.prata.hitFrame = undefined; s.dente.shootFrame = undefined; s.dente.denteHitFrame = undefined; s.dente.denteFallFrame = undefined; s.dente.denteHitFrame = undefined; s.dente.denteFallFrame = undefined;
   s.dente.feetY = GROUND_Y;
   s.dente.pose = 'stand';
   s.dente.face = -1;
@@ -2483,7 +2489,7 @@ function onGroupDeath(s: Fase3State): void {
 function respawnAtCheckpoint(s: Fase3State): void {
   if (s.checkpoint === 'dente-falha') {
     s.denteScene = null;
-    s.prata.hitFrame = undefined; s.dente.shootFrame = undefined;
+    s.prata.hitFrame = undefined; s.dente.shootFrame = undefined; s.dente.denteHitFrame = undefined; s.dente.denteFallFrame = undefined;
     s.jay.hp = HERO_MAX_HP; s.palito.hp = HERO_MAX_HP; s.hp = HERO_MAX_HP;
     s.jay.x = 7760 + FINAL_OFF; s.jay.pose = 'aimCrouch'; s.jay.face = 1;
     s.prata.x = 7580 + FINAL_OFF; s.prata.pose = 'crouch'; s.prata.face = 1;
@@ -6662,17 +6668,24 @@ function updateDente(s: Fase3State, input: Fase3Input, dtRaw: number, events: Fa
     // Impacto: Dente ainda de pé/atingido, tela piscando e grito
     // Dor 4 inteiro por DENTE_IMPACT_FREEZE; só então ele cai, o
     // baque entra ao assentar e a fuga começa depois da queda.
-    if (sc.impactT >= DENTE_IMPACT_FREEZE && dente.pose !== 'dead') {
-      dente.pose = 'dead';
+    if (sc.impactT >= DENTE_IMPACT_FREEZE) {
+      // Acabou a paralizada: ele CAI quadro a quadro (folha
+      // dedicada, Cris 2026-12-24) — joelhos cedem, tronco tomba,
+      // corpo desce e só então estira no chão. Nada de aparecer
+      // já estirado ao fim do freeze.
+      const fallT = sc.impactT - DENTE_IMPACT_FREEZE;
       dente.denteHitFrame = undefined;
+      dente.denteFallFrame = denteFallFrameAt(fallT);
+      dente.face = -1;
       dente.flash = 0;
-      dust(s, dente.x, dente.feetY - 4, 8);
-      if (!sc.fallSoundDone) {
+      if (fallT >= DENTE_FALL_CONTACT && !sc.fallSoundDone) {
         sc.fallSoundDone = true;
-        events.push('denteFall'); // Corpo caindo 1 ao assentar
+        dust(s, dente.x, dente.feetY - 4, 8);
+        events.push('denteFall'); // Corpo caindo 1 só no contato/assentamento
       }
+      if (fallT >= DENTE_FALL_DURATION) dente.pose = 'dead';
     }
-    if (sc.impactT >= DENTE_IMPACT_FREEZE + DENTE_FALL_SETTLE) {
+    if (sc.impactT >= DENTE_IMPACT_FREEZE + DENTE_FALL_DURATION + DENTE_FALL_SETTLE) {
       s.objective = '';
       setAct(s, 'fuga');
       s.silenceT = 0;
@@ -7407,6 +7420,7 @@ export interface Fase3DrawAssets {
   pilarDente?: HTMLImageElement | null; // pilar de escombro onde o Dente se esconde (66×128 em jogo, aprovado 2026-12-22)
   denteShoot?: HTMLImageElement | null; // Dente atirando (5 quadros 190×158, nasce virada p/ esquerda, aprovada 2026-12-22)
   denteHit?: HTMLImageElement | null; // Dente acertado (3 quadros 190×158, nasce virada p/ esquerda)
+  denteFall?: HTMLImageElement | null; // Dente caindo (6 quadros 260×158, nasce virada p/ esquerda)
   denteCrouch?: HTMLImageElement | null;
   denteAim?: HTMLImageElement | null;
   denteDown?: HTMLImageElement | null;
@@ -7619,6 +7633,19 @@ function drawActor(
       return;
     }
     if (a.kind === 'dente') {
+      // Quadro final da folha de queda é o corpo assentado: sem
+      // troca/pulo p/ outra folha ao virar 'dead' (cabeça gap 0).
+      if (a.denteFallFrame !== undefined && imgOk(assets.denteFall)) {
+        const frame = Math.max(0, Math.min(5, a.denteFallFrame));
+        ctx.save();
+        if (a.face > 0) { ctx.translate(x, 0); ctx.scale(-1, 1); ctx.translate(-x, 0); }
+        ctx.imageSmoothingEnabled = false;
+        if (a.flash > 0) ctx.filter = 'brightness(2.1) saturate(0.35)';
+        ctx.drawImage(assets.denteFall, frame * 260, 0, 260, 158, x - 130, feet - 158, 260, 158);
+        ctx.restore();
+        ctx.imageSmoothingEnabled = true;
+        return;
+      }
       if (!imgOk(assets.denteDown)) { drawSilhouette(ctx, a, camX); return; }
       // dente_down 520x316 exibido a 260x158, corpo inteiro no chão,
       // meio sorriso congelado com o canino dourado na própria folha
@@ -8229,6 +8256,17 @@ function drawActor(
     // recuo → dobra com a mão no peito → pose congelada por 1s.
     // Mesma âncora/tamanho da caminhada aprovada (190×158, pés
     // na base, bbox 112px), nasce virada p/ a esquerda.
+    if (a.denteFallFrame !== undefined && imgOk(assets.denteFall)) {
+      const frame = Math.max(0, Math.min(5, a.denteFallFrame));
+      ctx.save();
+      if (a.face > 0) { ctx.translate(x, 0); ctx.scale(-1, 1); ctx.translate(-x, 0); }
+      ctx.imageSmoothingEnabled = false;
+      if (a.flash > 0) ctx.filter = 'brightness(2.1) saturate(0.35)';
+      ctx.drawImage(assets.denteFall, frame * 260, 0, 260, 158, x - 130, feet - 158, 260, 158);
+      ctx.restore();
+      ctx.imageSmoothingEnabled = true;
+      return;
+    }
     if (a.denteHitFrame !== undefined && imgOk(assets.denteHit)) {
       const frame = Math.max(0, Math.min(2, a.denteHitFrame));
       ctx.save();

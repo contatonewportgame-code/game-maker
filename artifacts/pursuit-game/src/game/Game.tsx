@@ -94,6 +94,7 @@ import prataAimSheetUrl from '/prata_aim_sheet.webp';
 import prataHitSheetUrl from '/prata_hit_sheet.webp';
 import denteShootSheetUrl from '/dente_shoot_sheet.webp';
 import denteHitSheetUrl from '/dente_hit_sheet.webp';
+import denteFallSheetUrl from '/dente_fall_sheet.webp';
 import jayThrowSheetUrl from '/jay_throw_sheet_v2.webp';
 import jayReloadSheetUrl from '/jay_reload_sheet_v2.webp';
 import jayReloadCrouchSheetUrl from '/jay_reload_crouch_sheet_v2.webp';
@@ -1506,6 +1507,7 @@ export default function Game() {
   const prataHitSheetImgRef = useRef<HTMLImageElement | null>(null);
   const denteShootSheetImgRef = useRef<HTMLImageElement | null>(null);
   const denteHitSheetImgRef = useRef<HTMLImageElement | null>(null);
+  const denteFallSheetImgRef = useRef<HTMLImageElement | null>(null);
   const jayThrowSheetImgRef = useRef<HTMLImageElement | null>(null);
   const jayReloadSheetImgRef = useRef<HTMLImageElement | null>(null);
   const jayReloadCrouchSheetImgRef = useRef<HTMLImageElement | null>(null);
@@ -3573,6 +3575,7 @@ export default function Game() {
     loadImageWithRetry(prataHitSheetUrl, (img) => { prataHitSheetImgRef.current = img; });
     loadImageWithRetry(denteShootSheetUrl, (img) => { denteShootSheetImgRef.current = img; });
     loadImageWithRetry(denteHitSheetUrl, (img) => { denteHitSheetImgRef.current = img; });
+    loadImageWithRetry(denteFallSheetUrl, (img) => { denteFallSheetImgRef.current = img; });
     loadImageWithRetry(jayThrowSheetUrl, (img) => { jayThrowSheetImgRef.current = img; });
     loadImageWithRetry(jayReloadSheetUrl, (img) => { jayReloadSheetImgRef.current = img; });
     loadImageWithRetry(jayReloadCrouchSheetUrl, (img) => { jayReloadCrouchSheetImgRef.current = img; });
@@ -8539,6 +8542,7 @@ export default function Game() {
           pilarDente: pilarEscombroDenteImgRef.current,
           denteShoot: denteShootSheetImgRef.current,
           denteHit: denteHitSheetImgRef.current,
+          denteFall: denteFallSheetImgRef.current,
           coverPneus: coverPneusImgRef.current,
           coverMureta: coverMuretaImgRef.current,
           coverMuretaLarga: coverMuretaLargaImgRef.current,
