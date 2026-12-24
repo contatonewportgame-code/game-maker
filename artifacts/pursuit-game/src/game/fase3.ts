@@ -7832,10 +7832,11 @@ function drawActor(
     const smgClimb = a.kind === 'jay' && !shotgunClimb
       && ((a.smg ?? 0) > 0 || (a.smgT ?? 0) > 0)
       && imgOk(assets.jaySmgClimb);
-    // Palito escalando caixa do ferro-velho: folha própria de
-    // pulo mínimo/escalada pesada (prepara → alcança → puxa com
-    // joelho → sobe → passa a perna → pousa), quadro pelo
-    // progresso da subida; rifle nas costas como na escada.
+    // Palito escalando caixa do ferro-velho: folha v3 só de lado
+    // (prepara → alcança → puxa → alcança → passa a perna →
+    // pousa), sem alternar costas/lado — a alternância da folha
+    // anterior lia como fantasma/reflexo em movimento (Cris,
+    // 2026-12-24). Quadro pelo progresso; rifle nas costas.
     if (a.kind === 'palito' && a.scrapClimb && imgOk(assets.palitoCrateClimb)) {
       const prog = Math.min(1, a.scrapClimb.t / a.scrapClimb.dur);
       const frame = Math.min(5, Math.floor(prog * 6));
@@ -7843,8 +7844,10 @@ function drawActor(
       if (a.face < 0) { ctx.translate(x, 0); ctx.scale(-1, 1); ctx.translate(-x, 0); }
       ctx.imageSmoothingEnabled = false;
       if (a.flash > 0) ctx.filter = 'brightness(2.1) saturate(0.35)';
+      // posição inteira: x/feet fracionários com smoothing desligado
+      // faziam o contorno cintilar como reflexo/fantasma na subida
       ctx.drawImage(assets.palitoCrateClimb, frame * 190, 0, 190, 158,
-        x - 95, feet - 156, 190, 158);
+        Math.round(x - 95), Math.round(feet - 156), 190, 158);
       ctx.restore();
       ctx.imageSmoothingEnabled = true;
       return;

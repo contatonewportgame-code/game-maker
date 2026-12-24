@@ -118,7 +118,7 @@ import palitoReloadProneSheetUrl from '/palito_reload_prone_sheet_v3.webp';
 import sniperInimigoSheetUrl from '/sniper_inimigo_sheet_v3.webp';
 import jayClimbLadderSheetUrl from '/jay_climb_ladder_sheet_v2.webp';
 import palitoClimbLadderSheetUrl from '/palito_climb_ladder_sheet_v2.webp';
-import palitoCrateClimbSheetUrl from '/palito_crate_climb_sheet_v2.webp';
+import palitoCrateClimbSheetUrl from '/palito_crate_climb_sheet_v3.webp';
 import rollSheetUrl from '/roll_sheet_v2.webp';
 import jumpSheetUrl from '/jump_sheet_v2.webp';
 import diveJumpSheetUrl from '/dive_jump_sheet_v2.webp';
