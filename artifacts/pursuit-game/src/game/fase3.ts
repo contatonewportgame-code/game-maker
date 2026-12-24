@@ -418,65 +418,35 @@ export function denteFallFrameAt(fallT: number): number {
 // aprovados intactos; sem sombra/tapete novo.
 export const DENTE_FALL_FINAL_SCALE = 1.15;
 export const DENTE_FALL_FINAL_SINK = 8;
-// Correção do Cris (2026-12-24): 'eu disse pra ele ficar maior so
-// quando ja estiver caido no chão' — durante TODOS os quadros da
-// queda o tamanho é o aprovado (escala 1, afundamento 0); o corpo
-// só cresce/afunda já caído/assentado (quadro 5, do contato em
-// diante), com rampa suave de 0,3s a partir do baque p/ não haver
-// salto perceptível de escala/posição na transição queda→assentado.
-export const DENTE_FALL_PREFINAL_SCALE = 1.08;
-export const DENTE_FALL_PREFINAL_SINK = 4;
+// Correção do Cris (2026-12-24): 'os dois ultimos sprites de
+// dentes ja tem que ta do tamanho normal dele' — nada de crescer
+// aos poucos por keyframe/rampa. Quadros 0–3 no tamanho aprovado;
+// quadros 4 e 5 já nascem e permanecem na escala final constante
+// de 1,15×, com o mesmo afundamento constante de 8px durante toda
+// a exibição de cada um. O parâmetro settledT fica só por
+// compatibilidade da chamada e não altera escala nem âncora.
 export function denteFallTransform(
-  frame: number, settledT = Infinity,
+  frame: number, _settledT = Infinity,
 ): { scale: number; sink: number } {
-  // Cris (2026-12-24): o quadro 4, quase deitado mas ainda não
-  // totalmente no chão, também estava pequeno. Ele cresce de
-  // 1,00×/0 para 1,08×/+4 durante os 0,14s do quadro (settledT
-  // negativo = tempo até o contato) e o quadro 5 continua daí
-  // até 1,15×/+8 assentado — sem encolher nem salto na troca.
   if (frame < 4) return { scale: 1, sink: 0 };
-  if (frame === 4) {
-    const t = Math.max(0, Math.min(1, (settledT + 0.14) / 0.14));
-    const e = t * t * (3 - 2 * t);
-    return {
-      scale: 1 + (DENTE_FALL_PREFINAL_SCALE - 1) * e,
-      sink: DENTE_FALL_PREFINAL_SINK * e,
-    };
-  }
-  const t = Math.max(0, Math.min(1, settledT / 0.3));
-  const e = t * t * (3 - 2 * t); // smoothstep: entra e para sem tranco
-  return {
-    scale: DENTE_FALL_PREFINAL_SCALE
-      + (DENTE_FALL_FINAL_SCALE - DENTE_FALL_PREFINAL_SCALE) * e,
-    sink: DENTE_FALL_PREFINAL_SINK
-      + (DENTE_FALL_FINAL_SINK - DENTE_FALL_PREFINAL_SINK) * e,
-  };
+  return { scale: DENTE_FALL_FINAL_SCALE, sink: DENTE_FALL_FINAL_SINK };
 }
 // Mesmo tratamento p/ o Prata morrendo no duelo (Cris, 2026-12-24:
 // 'o mesmo pra prata se ele morrer, que se ele perde e morre, ele
 // fica flutuando'). Medido: quadro 5 caído 134×52px, mas só o
 // capuz/mão (y155–156) encostavam — tronco e pernas terminavam em
 // y142–146, 12–16px acima da linha do chão, corpo inteiro
-// flutuando na diagonal. Queda no tamanho aprovado; assentado a
-// 1,08× (134→145px, um pouco
-// maior como ele pediu) e afundado 10px — tronco/pernas a
-// feet-5…feet-2 e cabeça/capuz bem encostados no chão. Folha,
-// tempos, vidas/respawn e barra aprovados intactos.
+// flutuando na diagonal. Os dois últimos quadros (4 e 5) já nascem
+// e permanecem a 1,08× (quadro 5: 134→145px) e afundados 10px,
+// constantes, sem rampa — tronco/pernas e cabeça/capuz encostados
+// no chão. Folha, tempos, vidas/respawn e barra aprovados intactos.
 export const PRATA_HIT_FINAL_SCALE = 1.08;
 export const PRATA_HIT_FINAL_SINK = 10;
-// Mesma lógica do Dente: queda (quadros 1–4) no tamanho aprovado;
-// maior/afundado só já caído/assentado (quadro 5), rampa suave de
-// 0,35s a partir do baque, sem salto na transição.
 export function prataHitTransform(
-  frame: number, settledT = Infinity,
+  frame: number, _settledT = Infinity,
 ): { scale: number; sink: number } {
-  if (frame < 5) return { scale: 1, sink: 0 };
-  const t = Math.max(0, Math.min(1, settledT / 0.35));
-  const e = t * t * (3 - 2 * t);
-  return {
-    scale: 1 + (PRATA_HIT_FINAL_SCALE - 1) * e,
-    sink: PRATA_HIT_FINAL_SINK * e,
-  };
+  if (frame < 4) return { scale: 1, sink: 0 };
+  return { scale: PRATA_HIT_FINAL_SCALE, sink: PRATA_HIT_FINAL_SINK };
 }
 // dente_down.webp 520×316 exibido a 260×158: fundo da cabeça/
 // cabelo medido em y=281 da folha. Âncora antiga feet-155 deixava
@@ -6769,7 +6739,7 @@ function updateDente(s: Fase3State, input: Fase3Input, dtRaw: number, events: Fa
       const fallT = sc.impactT - DENTE_IMPACT_FREEZE;
       dente.denteHitFrame = undefined;
       dente.denteFallFrame = denteFallFrameAt(fallT);
-      dente.settledT = fallT - DENTE_FALL_CONTACT; // negativo no quadro 4: rampa pré-final
+      dente.settledT = fallT - DENTE_FALL_CONTACT; // só tempo desde o contato; escala constante
       dente.face = -1;
       dente.flash = 0;
       if (fallT >= DENTE_FALL_CONTACT && !sc.fallSoundDone) {
@@ -7629,8 +7599,8 @@ function drawSilhouette(ctx: CanvasRenderingContext2D, a: Actor, camX: number): 
   ctx.beginPath(); ctx.arc(x, a.feetY - h - 12, 15, 0, Math.PI * 2); ctx.fill();
 }
 
-// Folha de queda do Dente: queda no tamanho aprovado; só o corpo
-// já assentado fica um pouco maior e com a cabeça no chão
+// Folha de queda do Dente: quadros 0–3 no tamanho aprovado;
+// os dois últimos já no tamanho final, cabeça no chão
 // (denteFallTransform). Usado
 // caindo e já 'dead' — sem troca/pulo de tamanho ao assentar.
 function drawDenteFall(
@@ -7979,8 +7949,8 @@ function drawActor(
     // corpo inteiro proporcional na linha do chão
     if (a.hitFrame !== undefined && imgOk(assets.prataHit)) {
       const frame = Math.max(0, Math.min(5, a.hitFrame));
-      // queda no tamanho aprovado; um pouco maior e mais afundado
-      // só já assentado, sem flutuar (prataHitTransform)
+      // dois últimos quadros já no tamanho final constante,
+      // sem crescer aos poucos nem flutuar (prataHitTransform)
       const { scale, sink } = prataHitTransform(frame, a.settledT);
       const dw = 190 * scale;
       const dh = 158 * scale;
