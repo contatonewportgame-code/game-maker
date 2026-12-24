@@ -5786,6 +5786,10 @@ function updateScrapEnemy(
 // Centro sobre a pilha/carro/laje: descansa ali; centro no
 // vão: cai até o chão.
 function corpseSupportY(s: Fase3State, e: Enemy): number {
+  // sniper da torre: o corpo fica onde morreu (mirando deitado
+  // ou escondido atrás da caixa) — sem isso o apoio comum não
+  // reconhecia a torre e o cadáver caía até a rua
+  if (e.sniper) return Math.min(e.feetY, SNIPER_HIDE_Y);
   let best = GROUND_Y;
   for (const pl of FASE3_PLATFORMS) {
     if (e.x >= pl.x && e.x <= pl.x + pl.w && pl.y >= e.feetY - 2 && pl.y < best) {
@@ -7372,18 +7376,20 @@ function drawActor(
     if (a.kind === 'inimigo' || a.kind === 'capanga') {
       const img = capangaSet(assets, a.weapon).down;
       if (!imgOk(img)) { drawSilhouette(ctx, a, camX); return; }
-      // capanga*_down 520x316 exibido a 260x158: bbox alfa do
-      // corpo y220–314, fundo exibido a 157px do topo do quadro.
-      // Âncora feet-155 põe o fundo do corpo em feet+2, a MESMA
-      // base visual dos pés vivos — encostado no chão/laje/topo
-      // onde morreu, sem flutuar nem enterrar (prints do Cris,
-      // 2026-12-24: flutuava na altura das caixas porque o apoio
-      // do cadáver pousava na pilha vizinha; ver corpseSupportY).
+      // capanga*_down 520x316 exibido a 260x158: o bbox alfa
+      // total vai até y314, mas esse fundo é a ARMA caída; o
+      // fundo do tronco/pernas termina em ~y286 (medido nas 3
+      // folhas). Ancorar pelo bbox (feet-155) deixava o corpo
+      // ~12,5px acima da superfície, só a arma encostando —
+      // os mortos "flutuando" dos prints do Cris (2026-12-24).
+      // Âncora feet-143 desce o desenho 12px e põe o fundo do
+      // tronco/pernas em feet+0, encostado no chão/laje/topo
+      // onde morreu (apoio lógico: corpseSupportY).
       ctx.save();
       if (a.face < 0) { ctx.translate(x, 0); ctx.scale(-1, 1); ctx.translate(-x, 0); }
       ctx.imageSmoothingEnabled = false;
       if (a.flash > 0) ctx.filter = 'brightness(2.1) saturate(0.35)';
-      ctx.drawImage(img, 0, 0, 520, 316, x - 130, feet - 155, 260, 158);
+      ctx.drawImage(img, 0, 0, 520, 316, x - 130, feet - 143, 260, 158);
       ctx.restore();
       ctx.imageSmoothingEnabled = true;
       return;
