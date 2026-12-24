@@ -107,9 +107,11 @@ export type Fase3Event =
   | 'jayShot' | 'palitoShot' | 'prataShot'
   | 'enemyPistolShot' | 'enemyShotgunShot' | 'enemySmgShot' | 'enemySniperShot'
   | 'hit' | 'playerHit' | 'knife' | 'grenade' | 'explosion' | 'bombExplosion'
-  | 'estalo' | 'silence' | 'jayReload' | 'palitoReload' | 'empty' | 'swap' | 'ammo'
-  | 'knifeThrow' | 'knifeHit' | 'knifePickup' | 'shotgunShot' | 'shotgunPickup'
-  | 'smgShot' | 'smgPickup' | 'crateHit' | 'crateBreak' | 'carHit' | 'tireBreak'
+  | 'estalo' | 'silence' | 'jayReload' | 'palitoReload' | 'empty' | 'swap'
+  | 'pistolAmmoPickup' | 'palitoAmmoBoxPickup' | 'medkitPickup' | 'weaponPickup'
+  | 'enemyPain' | 'dentePain' | 'denteFall'
+  | 'knifeThrow' | 'knifeHit' | 'knifeBodyHit' | 'knifePickup' | 'shotgunShot'
+  | 'smgShot' | 'crateHit' | 'crateBreak' | 'carHit' | 'tireBreak'
   | 'death' | 'finish';
 
 export interface Fase3Input {
@@ -838,6 +840,7 @@ export interface Fase3State {
     enemyId: number;             // corpo onde cravou (-1 = superfície)
     arc?: boolean;               // jogada p/ cima/diagonal: volta em parábola
     ignoreEnemy?: number;        // corpo ferido que a faca ignora caindo (não reacerta)
+    silentSurfaceHit?: boolean;  // já soou no corpo; pouso seguinte não repete impacto
     aimDist?: number;            // distância mão→retícula no arremesso (ponto de força máxima)
     elev?: number;               // elevação inicial do arremesso (graus acima da horizontal)
     relX: number; relY: number;  // posição relativa ao corpo (acompanha a queda)
@@ -3068,6 +3071,7 @@ function launchKnife(s: Fase3State, events: Fase3Event[], p: Actor): void {
   kn.vx = d.x * KNIFE_SPEED; kn.vy = d.y * KNIFE_SPEED;
   kn.angle = Math.atan2(d.y, d.x);
   kn.dist = 0; kn.ox = p.x; kn.oy = hand.y; kn.enemyId = -1; kn.ignoreEnemy = -1;
+  kn.silentSurfaceHit = false;
   kn.arc = d.y < -0.6; // p/ cima/diagonal íngreme: volta em parábola
   // (diagonal rasa segue reta como aprovada, ex.: telhado)
   // Força da faca (Cris, 2026-12-22): o ponto da mira (retícula) é
@@ -3125,7 +3129,11 @@ function stickKnife(
       ? Math.max(y - enemy.feetY, -24) : y - enemy.feetY;
     kn.y = enemy.feetY + kn.relY;
   }
-  events.push('knifeHit');
+  // Corpo e superfície têm sons distintos (Cris, 2026-12-24):
+  // corpo = cravar seco escolhido; superfície mantém o metal atual.
+  if (enemy) events.push('knifeBodyHit');
+  else if (!kn.silentSurfaceHit) events.push('knifeHit');
+  kn.silentSurfaceHit = false;
   dust(s, x, y, 3, '#c9b896');
   if (!s.knifeHintShown && !s.dialogue) {
     s.knifeHintShown = true;
@@ -3146,7 +3154,8 @@ function dropKnifeAfterWound(
   kn.x = x; kn.y = y; kn.vx = 0; kn.vy = 0;
   kn.enemyId = -1;
   kn.ignoreEnemy = enemy.id;
-  events.push('knifeHit');
+  kn.silentSurfaceHit = true; // impacto já foi no corpo
+  events.push('knifeBodyHit');
   dust(s, x, y, 3, '#c9b896');
   if (!s.knifeHintShown && !s.dialogue) {
     s.knifeHintShown = true;
@@ -3564,7 +3573,7 @@ function updateJayCombat(
         }
         p.smgT = 0; p.smgBurstLeft = 0; p.smgBurstT = 0;
         s.reloading = 0; // largou a pistola: recarga dela cancela
-        events.push('smgPickup');
+        events.push('weaponPickup');
         if (!s.dialogue) {
           say(s, 'Jay', `Peguei a metralhadora! ${p.smg} disparo${p.smg > 1 ? 's' : ''} de 6 tiros — mata na hora!`, 2.2);
         }
@@ -3578,7 +3587,7 @@ function updateJayCombat(
         }
         p.shotgunT = 0;
         s.reloading = 0; // largou a pistola: recarga dela cancela
-        events.push('shotgunPickup');
+        events.push('weaponPickup');
         if (!s.dialogue) {
           say(s, 'Jay', `Peguei a 12! ${p.shotgun} bala${p.shotgun > 1 ? 's' : ''} — mata com um tiro!`, 2.2);
         }
@@ -4472,7 +4481,7 @@ function updateSniperAmmoBox(s: Fase3State, events: Fase3Event[]): void {
   s.sniperAmmoCollected = true;
   s.palito.mag = 5;
   s.palito.reserve = 3;
-  events.push('ammo');
+  events.push('palitoAmmoBoxPickup');
   if (s.activeHero === 'palito') syncAmmoHud(s, s.palito);
   say(s, 'Palito', 'Peguei a munição dele! 3 cartuchos de 5 — rifle cheio de novo!', 3);
 }
@@ -4495,7 +4504,7 @@ function updateMedkit(s: Fase3State, events: Fase3Event[]): void {
   s.hp = HERO_MAX_HP;
   s.ammoFloats.push({ x: MEDKIT_X, y: GROUND_Y - 64, t: 0,
     label: 'HP CHEIO ✓', color: '#7dff9a' });
-  events.push('ammo');
+  events.push('medkitPickup');
   say(s, p.kind === 'jay' ? 'Jay' : 'Palito',
     'Kit de primeiros socorros! HP cheio pra continuar!', 2.6);
 }
@@ -4512,7 +4521,7 @@ function updateAmmoDrops(s: Fase3State, events: Fase3Event[]): void {
     e.ammoDrop = false;
     s.jay.reserve = Math.min(JAY_RESERVE_CAP, reserve + JAY_AMMO_DROP);
     s.ammoFloats.push({ x: e.x, y: e.feetY - 64, t: 0 });
-    events.push('ammo');
+    events.push('pistolAmmoPickup');
     if (s.activeHero === 'jay') syncAmmoHud(s, s.jay);
   }
 }
@@ -6637,6 +6646,7 @@ function hitEnemy(s: Fase3State, e: Enemy, events: Fase3Event[], from: Bullet['f
   e.hp = kill ? 0 : e.hp - dmg; // rifle do Palito/12 matam na hora; resto tira `dmg`
   e.flash = 150;
   events.push('hit');
+  events.push('enemyPain'); // Dor 1: atingido ou morto; mix limita vozes
   if (!companion && (from === 'jay' || from === 'palito')) s.hits += 1;
   if (e.hp <= 0) {
     e.phase = 'dead';
@@ -6677,7 +6687,7 @@ function hitEnemy(s: Fase3State, e: Enemy, events: Fase3Event[], from: Bullet['f
       const gain = 1 + Math.floor(rng(s) * 3);
       s.jay.shotgun = (s.jay.shotgun ?? 0) + gain;
       s.ammoFloats.push({ x: e.x, y: e.feetY - 64, t: 0, label: `+${gain} balas da 12` });
-      events.push('ammo');
+      events.push('weaponPickup');
     } else if (e.weapon === 0 && weaponDropRoll) {
       // capanga de escopeta deixa a 12 piscando p/ a Jay pegar
       // com ↓ em cima dela (Cris, 2026-12-22)
@@ -6698,7 +6708,7 @@ function hitEnemy(s: Fase3State, e: Enemy, events: Fase3Event[], from: Bullet['f
       const gain = 1 + Math.floor(rng(s) * 3);
       s.jay.smg = (s.jay.smg ?? 0) + gain;
       s.ammoFloats.push({ x: e.x, y: e.feetY - 64, t: 0, label: `+${gain} disparos da metralhadora` });
-      events.push('ammo');
+      events.push('weaponPickup');
     } else if (e.weapon === 2 && !e.sniper && weaponDropRoll) {
       // capanga de submetralhadora deixa a arma piscando p/ a Jay
       // pegar com ↓ em cima dela (Cris, 2026-12-22)
@@ -6981,6 +6991,8 @@ function resolveBullet(s: Fase3State, b: Bullet, events: Fase3Event[]): void {
     s.dente.pose = 'dead';
     s.dente.flash = 160;
     dust(s, s.dente.x, s.dente.feetY - 4, 8);
+    events.push('dentePain'); // Dor 4 só na morte dele
+    events.push('denteFall'); // Corpo caindo 1 só na queda dele
     return;
   }
   if (b.enemyId === -4) {

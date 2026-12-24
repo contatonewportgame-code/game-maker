@@ -45,8 +45,10 @@ export function resumeAudio(): boolean {
 export type WeaponSound =
   | 'pistol' | 'pistolReload' | 'shotgun' | 'shotgunPump'
   | 'smg' | 'smgReload' | 'sniper' | 'sniperReload' | 'rifle'
-  | 'knifeThrow' | 'grenadeExplosion' | 'bombExplosion'
-  | 'dryClick' | 'drone';
+  | 'knifeThrow' | 'knifeBody' | 'grenadeExplosion' | 'bombExplosion'
+  | 'dryClick' | 'drone' | 'enemyPain' | 'dentePain' | 'denteFall'
+  | 'weaponPickup' | 'pistolAmmoPickup' | 'palitoAmmoBoxPickup'
+  | 'medkitPickup' | 'knifePickup' | 'medicinePackagePickup';
 
 const WEAPON_SOUND_URLS: Record<WeaponSound, string> = {
   pistol: '/sounds/weapon-pistol-d-v1.mp3',
@@ -58,11 +60,21 @@ const WEAPON_SOUND_URLS: Record<WeaponSound, string> = {
   sniper: '/sounds/weapon-sniper-v1.mp3',
   sniperReload: '/sounds/weapon-sniper-reload-v1.mp3',
   rifle: '/sounds/weapon-rifle-v1.mp3',
-  knifeThrow: '/sounds/weapon-knife-throw-v1.mp3',
+  knifeThrow: '/sounds/weapon-knife-throw-v2.mp3',
+  knifeBody: '/sounds/weapon-knife-body-v1.mp3',
   grenadeExplosion: '/sounds/weapon-grenade-explosion-v1.mp3',
   bombExplosion: '/sounds/weapon-bomb-explosion-v1.mp3',
   dryClick: '/sounds/weapon-dry-click-v1.mp3',
   drone: '/sounds/laser2.mp3',
+  enemyPain: '/sounds/enemy-pain-1-v1.mp3',
+  dentePain: '/sounds/dente-pain-4-v1.mp3',
+  denteFall: '/sounds/dente-fall-1-v1.mp3',
+  weaponPickup: '/sounds/pickup-weapon-generic-v1.mp3',
+  pistolAmmoPickup: '/sounds/pickup-pistol-ammo-v1.mp3',
+  palitoAmmoBoxPickup: '/sounds/pickup-palito-ammo-box-v1.mp3',
+  medkitPickup: '/sounds/pickup-medkit-v1.mp3',
+  knifePickup: '/sounds/pickup-knife-v1.mp3',
+  medicinePackagePickup: '/sounds/pickup-medicine-package-v1.mp3',
 };
 
 const _weaponBufs = new Map<WeaponSound, AudioBuffer>();
@@ -218,7 +230,68 @@ export function playRifleShot(vol = 0.62): void {
   playWeaponSound('rifle', vol, { rate: 0.97, lowpass: 5600 });
 }
 export function playKnifeThrow(vol = 0.42): void {
+  // Lançamento 1 seco/curto escolhido pelo Cris (2026-12-24).
   playWeaponSound('knifeThrow', vol);
+}
+export function playKnifeBodyHit(vol = 0.34): void {
+  // Cravar no corpo 2 seco (Aris621, CC BY 4.0; crédito guardado
+  // em CREDITOS-PENDENTES.md e weapon-sounds-credits.txt).
+  playWeaponSound('knifeBody', vol);
+}
+
+// Dor 1 dos capangas: no máximo 2 vozes soando e respiro de 180ms
+// entre inícios, p/ rajada/explosão não virar coro nem estourar o mix.
+const _enemyPainStarts: number[] = [];
+let _enemyPainVariant = 0;
+export function playEnemyPain(vol = 0.18): void {
+  try {
+    // Sem buffer pronto, carrega p/ próxima e pula esta: enfileirar
+    // vozes atrasadas faria várias soarem juntas quando carregasse.
+    if (!_weaponBufs.has('enemyPain')) {
+      void ensureWeaponBuf('enemyPain');
+      return;
+    }
+    const now = ac().currentTime;
+    while (_enemyPainStarts.length && now - _enemyPainStarts[0] > 0.36) {
+      _enemyPainStarts.shift();
+    }
+    if (_enemyPainStarts.length >= 2) return;
+    if (_enemyPainStarts.length
+      && now - _enemyPainStarts[_enemyPainStarts.length - 1] < 0.18) return;
+    _enemyPainStarts.push(now);
+    const rates = [0.97, 1, 1.03];
+    playWeaponSound('enemyPain', vol, {
+      rate: rates[_enemyPainVariant++ % rates.length],
+    });
+  } catch (_) { /* ignore */ }
+}
+export function playDentePain(vol = 0.26): void {
+  playWeaponSound('dentePain', vol);
+}
+export function playDenteFall(vol = 0.30): void {
+  // O corpo tomba no impacto; o baque entra logo depois da voz,
+  // casando com o corpo assentando no chão da cena aprovada.
+  playWeaponSound('denteFall', vol, { delay: 0.30 });
+}
+export function playWeaponPickup(vol = 0.23): void {
+  // Único p/ 12, submetralhadora, troca e soma direta: confirmação
+  // com brilho discreto, ~8dB abaixo do tiro da Jay.
+  playWeaponSound('weaponPickup', vol);
+}
+export function playPistolAmmoPickup(vol = 0.18): void {
+  playWeaponSound('pistolAmmoPickup', vol);
+}
+export function playPalitoAmmoBoxPickup(vol = 0.20): void {
+  playWeaponSound('palitoAmmoBoxPickup', vol);
+}
+export function playMedkitPickup(vol = 0.16): void {
+  playWeaponSound('medkitPickup', vol);
+}
+export function playKnifePickup(vol = 0.18): void {
+  playWeaponSound('knifePickup', vol);
+}
+export function playMedicinePackagePickup(vol = 0.16): void {
+  playWeaponSound('medicinePackagePickup', vol);
 }
 export function playGrenadeExplosion(vol = 0.78): void {
   playWeaponSound('grenadeExplosion', vol);

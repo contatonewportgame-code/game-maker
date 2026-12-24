@@ -19,3 +19,29 @@ CC0 / public-domain sounds (credit not required, listed for provenance):
 - Dry click: BMacZero (Brian MacIntosh), OpenGameArt "Gun Reload Sound Effects".
 Changes: trimmed, volume-normalized, time-adjusted where needed to match reload
 animation, and encoded as MP3. The bridge bomb has no falling/whistle sound.
+
+Knife body impact:
+"Nasty Knife Stab" by Aris621, via Freesound.
+Licensed under Creative Commons Attribution 4.0 (CC BY 4.0):
+https://creativecommons.org/licenses/by/4.0/
+Source: https://freesound.org/people/Aris621/sounds/435238/
+Changes: trimmed, volume-normalized and encoded as MP3.
+Pending for the game's final credits screen; also recorded in
+CREDITOS-PENDENTES.md at the repository root.
+
+Additional CC0 / public-domain sounds (credit not required):
+- Knife throw 1: artisticdude, OpenGameArt "Swishes Sound Pack".
+- Enemy pain 1 and Dente pain 4: HaelDB, OpenGameArt
+  "Male Grunt/Yelling sounds" (CC0 option of the dual license).
+- Dente body fall 1: Breviceps, Freesound 447922.
+- Generic weapon pickup: BMacZero (Brian MacIntosh), OpenGameArt
+  "Gun Reload Sound Effects", with Kenney "Interface Sounds".
+- Pistol ammo pickup: BMacZero with Kenney "RPG Audio".
+- Palito ammo box pickup: BMacZero with Kenney "Impact Sounds".
+- Medkit pickup: Rudmer_Rotteveel, Freesound 536236, with Kenney
+  "Interface Sounds".
+- Knife pickup: Streety, Freesound 30245.
+- Phase 2 medicine package pickup: Kenney "RPG Audio" and
+  "Interface Sounds".
+Changes: trimmed, layered where noted, volume-normalized and encoded
+as MP3.

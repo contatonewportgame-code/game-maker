@@ -1,0 +1,102 @@
+# Créditos pendentes — Game-Maker
+
+Arquivo durável para montar os **créditos finais do jogo** no futuro.
+Pedido do Cris em 2026-12-24: guardar os créditos em lugar seguro para
+colocar depois nos créditos finais, sem adicionar nova linha visível na
+tela inicial nesta rodada.
+
+Não remover os créditos visíveis atuais de Cristiano Mariano, Kevin
+MacLeod e Vincent Sevedge/Tabasco. Ao criar a tela de créditos finais,
+transferir daqui pelo menos os itens CC BY, com autor, obra, fonte e
+licença. Os itens CC0 não exigem crédito, mas ficam registrados por
+proveniência.
+
+## Crédito obrigatório — CC BY
+
+### Vincent Sevedge (Tabasco) — CC BY 3.0
+
+- Obra: “Gunshot Sounds”.
+- Fonte: https://opengameart.org/content/gunshot-sounds
+- Licença: Creative Commons Attribution 3.0 —
+  https://creativecommons.org/licenses/by/3.0/
+- Uso no jogo: tiro da escopeta 12 e tiro do fuzil dos guardas da
+  Fase 2.
+- Alterações: tiros isolados, recorte, normalização de volume e
+  codificação em MP3.
+- Estado: já creditado visivelmente na tela inicial; manter também nos
+  créditos finais.
+
+### Aris621 — CC BY 4.0
+
+- Obra: “Nasty Knife Stab”.
+- Fonte: https://freesound.org/people/Aris621/sounds/435238/
+- Licença: Creative Commons Attribution 4.0 —
+  https://creativecommons.org/licenses/by/4.0/
+- Uso no jogo: faca da Jay cravando no corpo do capanga na Fase 3
+  (`weapon-knife-body-v1.mp3`).
+- Alterações: recorte do trecho ativo, remoção de silêncio inicial,
+  normalização de volume e codificação em MP3.
+- Estado: **pendente para os créditos finais**; nenhuma nova linha foi
+  adicionada à tela inicial em 2026-12-24, a pedido do Cris.
+
+## CC0 / domínio público — proveniência resumida
+
+Crédito não obrigatório. Registrar nos créditos finais se houver uma
+seção de sons de terceiros.
+
+### Armas já publicadas
+
+- Pistola D (.22 Magnum): michorvath, Freesound 427594, CC0.
+- Recarga da pistola: zer0_sol, OpenGameArt “Handgun Reload Sound
+  Effect”, CC0.
+- Pump da 12, recarga da submetralhadora e recarga do sniper:
+  SpringySpringo, OpenGameArt “Gun Reload Sounds”, CC0.
+- Rajada da submetralhadora: Franki-01234, Freesound 201667, CC0.
+- Tiro do sniper: qubodup, Freesound 816113, CC0.
+- Explosão da granada: qubodup, OpenGameArt “Synthesized Explosion”,
+  CC0.
+- Explosão da bomba da ponte: ReadeOnly, Freesound 186925, CC0.
+  A bomba não tem som de queda, por decisão do Cris.
+- Clique seco sem munição: BMacZero (Brian MacIntosh), OpenGameArt
+  “Gun Reload Sound Effects”, CC0.
+
+### Faca, dor e queda do Dente
+
+- Faca lançamento 1 seco/curto: artisticdude, `swish-1.wav`,
+  OpenGameArt “Swishes Sound Pack”
+  (https://opengameart.org/content/swishes-sound-pack), CC0.
+- Dor 1 dos capangas e Dor 4 da morte do Dente: HaelDB, pacote
+  “Male Grunt/Yelling sounds”
+  (https://opengameart.org/content/male-gruntyelling-sounds), usando a
+  opção CC0 da licença dupla OGA-BY 3.0/CC0.
+- Corpo caindo 1 da queda do Dente: Breviceps, “Thud / Falling on
+  wooden floor” (https://freesound.org/people/Breviceps/sounds/447922/),
+  CC0.
+
+### Pegar itens
+
+- Pegar qualquer arma, confirmação com brilho discreto: BMacZero
+  (Brian MacIntosh), `clipload1.wav`, OpenGameArt “Gun Reload Sound
+  Effects” (https://opengameart.org/content/gun-reload-sound-effects),
+  com `confirmation_001.ogg` bem baixo, Kenney “Interface Sounds”
+  (https://kenney.nl/assets/interface-sounds), CC0.
+- Munição de pistola, cartuchos tilintando: BMacZero,
+  `singlebullet1.wav`, com tilintar `handleCoins2.ogg`, Kenney
+  “RPG Audio” (https://kenney.nl/assets/rpg-audio), CC0.
+- Caixa do Palito, fecho metálico: BMacZero, `clipload1.wav` grave,
+  com `impactMetal_light_000.ogg`, Kenney “Impact Sounds”
+  (https://kenney.nl/assets/impact-sounds), CC0.
+- Kit médico, zíper e alívio curto: Rudmer_Rotteveel, “Zipper Short
+  Pull Deep 02” (https://freesound.org/people/Rudmer_Rotteveel/sounds/536236/),
+  com confirmação curta bem baixa de Kenney “Interface Sounds”, CC0.
+- Recolher a faca, lâmina raspando: Streety, `sword2.flac`
+  (https://freesound.org/people/Streety/sounds/30245/), CC0.
+- Pacote de remédios da Fase 2, couro e tecido: Kenney “RPG Audio” e
+  “Interface Sounds”, CC0.
+
+## Observação de implementação
+
+A proveniência pública resumida também fica em
+`artifacts/pursuit-game/public/sounds/weapon-sounds-credits.txt`,
+acessível em `/sounds/weapon-sounds-credits.txt`. Este arquivo na raiz
+do repositório é a fonte durável para a futura tela de créditos finais.

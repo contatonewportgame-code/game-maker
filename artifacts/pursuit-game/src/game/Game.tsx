@@ -153,8 +153,11 @@ import {
 import {
   initAudio, playDroneShot, playPistolShot, playPistolReload,
   playShotgunShot, playSmgShot, playSmgReload, playSniperShot, playSniperReload,
-  playRifleShot, playKnifeThrow, playGrenadeExplosion, playBombExplosion,
-  playDryClick, preloadWeaponSounds, stopLongWeaponSounds,
+  playRifleShot, playKnifeThrow, playKnifeBodyHit, playGrenadeExplosion, playBombExplosion,
+  playDryClick, playEnemyPain, playDentePain, playDenteFall, playWeaponPickup,
+  playPistolAmmoPickup, playPalitoAmmoBoxPickup, playMedkitPickup,
+  playKnifePickup, playMedicinePackagePickup,
+  preloadWeaponSounds, stopLongWeaponSounds,
   playHit, playJump, playDoubleJump,
   playLand, playDeath, playCheckpoint, playDogBite, playVictory, playPlim, playBrilho, preloadBrilho,
   playNpcScream, playRealScream, preloadScreams, playBystanderScream, preloadBystanderScreams,
@@ -2447,7 +2450,7 @@ export default function Game() {
       switch (ev) {
         case 'alert': playPlim(0.3); break;
         case 'detected': playHit(0.5); break;
-        case 'collect': playBrilho(0.6); break;
+        case 'collect': playMedicinePackagePickup(0.16); break; // pacote couro/tecido
         case 'checkpoint': playCheckpoint(0.4); break;
         case 'shot': playDroneShot(0.45); break; // só o drone é laser
         case 'hit': playHit(); break;
@@ -2538,15 +2541,20 @@ export default function Game() {
         case 'palitoReload': playSniperReload(0.46); break;
         case 'empty': playDryClick(0.5); break;
         case 'swap': stopLongWeaponSounds(); playPlim(0.4); break;
-        case 'ammo': playBrilho(0.5); break; // Jay pegou munição
+        case 'pistolAmmoPickup': playPistolAmmoPickup(0.18); break;
+        case 'palitoAmmoBoxPickup': playPalitoAmmoBoxPickup(0.20); break;
+        case 'medkitPickup': playMedkitPickup(0.16); break;
+        case 'weaponPickup': stopLongWeaponSounds(); playWeaponPickup(0.23); break;
+        case 'enemyPain': playEnemyPain(0.18); break; // Dor 1, vozes limitadas
+        case 'dentePain': playDentePain(0.26); break; // Dor 4
+        case 'denteFall': playDenteFall(0.30); break; // Corpo caindo 1
         case 'knife': playKnifeThrow(0.30); break; // facada do capanga ao atravessar
-        case 'knifeThrow': playKnifeThrow(0.42); break;
-        case 'knifeHit': playMetalHit(0.5); break; // cravou (corpo/superfície)
-        case 'knifePickup': playBrilho(0.5); break; // recolheu a faca
+        case 'knifeThrow': playKnifeThrow(0.42); break; // lançamento 1 seco/curto
+        case 'knifeBodyHit': playKnifeBodyHit(0.34); break; // cravar no corpo 2
+        case 'knifeHit': playMetalHit(0.5); break; // superfície: metal atual
+        case 'knifePickup': playKnifePickup(0.18); break; // lâmina raspando
         case 'shotgunShot': playShotgunShot(0.78); break; // 12 + pump
-        case 'shotgunPickup': stopLongWeaponSounds(); playMetalHit(0.35); break;
         case 'smgShot': playSmgShot(0.38); break; // uma fatia por bala da rajada
-        case 'smgPickup': stopLongWeaponSounds(); playSmgReload(0.42); break;
         case 'crateHit': playBoxHit(0.45); break;
         case 'crateBreak': playBoxHit(0.85); break;
         case 'carHit': playCarHit(0.5); break;
