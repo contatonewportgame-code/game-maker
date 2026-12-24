@@ -424,15 +424,32 @@ export const DENTE_FALL_FINAL_SINK = 8;
 // só cresce/afunda já caído/assentado (quadro 5, do contato em
 // diante), com rampa suave de 0,3s a partir do baque p/ não haver
 // salto perceptível de escala/posição na transição queda→assentado.
+export const DENTE_FALL_PREFINAL_SCALE = 1.08;
+export const DENTE_FALL_PREFINAL_SINK = 4;
 export function denteFallTransform(
   frame: number, settledT = Infinity,
 ): { scale: number; sink: number } {
-  if (frame < 5) return { scale: 1, sink: 0 };
+  // Cris (2026-12-24): o quadro 4, quase deitado mas ainda não
+  // totalmente no chão, também estava pequeno. Ele cresce de
+  // 1,00×/0 para 1,08×/+4 durante os 0,14s do quadro (settledT
+  // negativo = tempo até o contato) e o quadro 5 continua daí
+  // até 1,15×/+8 assentado — sem encolher nem salto na troca.
+  if (frame < 4) return { scale: 1, sink: 0 };
+  if (frame === 4) {
+    const t = Math.max(0, Math.min(1, (settledT + 0.14) / 0.14));
+    const e = t * t * (3 - 2 * t);
+    return {
+      scale: 1 + (DENTE_FALL_PREFINAL_SCALE - 1) * e,
+      sink: DENTE_FALL_PREFINAL_SINK * e,
+    };
+  }
   const t = Math.max(0, Math.min(1, settledT / 0.3));
   const e = t * t * (3 - 2 * t); // smoothstep: entra e para sem tranco
   return {
-    scale: 1 + (DENTE_FALL_FINAL_SCALE - 1) * e,
-    sink: DENTE_FALL_FINAL_SINK * e,
+    scale: DENTE_FALL_PREFINAL_SCALE
+      + (DENTE_FALL_FINAL_SCALE - DENTE_FALL_PREFINAL_SCALE) * e,
+    sink: DENTE_FALL_PREFINAL_SINK
+      + (DENTE_FALL_FINAL_SINK - DENTE_FALL_PREFINAL_SINK) * e,
   };
 }
 // Mesmo tratamento p/ o Prata morrendo no duelo (Cris, 2026-12-24:
@@ -6752,7 +6769,7 @@ function updateDente(s: Fase3State, input: Fase3Input, dtRaw: number, events: Fa
       const fallT = sc.impactT - DENTE_IMPACT_FREEZE;
       dente.denteHitFrame = undefined;
       dente.denteFallFrame = denteFallFrameAt(fallT);
-      dente.settledT = fallT >= DENTE_FALL_CONTACT ? fallT - DENTE_FALL_CONTACT : undefined;
+      dente.settledT = fallT - DENTE_FALL_CONTACT; // negativo no quadro 4: rampa pré-final
       dente.face = -1;
       dente.flash = 0;
       if (fallT >= DENTE_FALL_CONTACT && !sc.fallSoundDone) {
