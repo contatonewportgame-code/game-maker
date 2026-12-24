@@ -5985,7 +5985,7 @@ export function drawOptionsScreen(
     // Jay/Palito é individual — Cris 2026-12-21.
     ctx.font = '11px monospace';
     ctx.fillText(tr('FASE 3: JAY C ATIRA, ESPAÇO PULA  |  PALITO NÃO PULA: ESPAÇO/C/CLIQUE ATIRA'), cx, panelY + 168);
-    ctx.fillText(tr('FASE 3: CAPANGA VIVO BLOQUEIA — ATRAVESSAR = FACADA −50% HP · HP SEPARADO'), cx, panelY + 184);
+    ctx.fillText(tr('FASE 3: CAPANGA VIVO BLOQUEIA — ATRAVESSAR = FACADA −2 BLOCOS · HP SEPARADO'), cx, panelY + 184);
     // Controle USB (estilo PlayStation): mesmos comandos, nos símbolos dele
     ctx.fillStyle = 'rgba(232,200,122,0.95)';
     ctx.font = 'bold 11px monospace';

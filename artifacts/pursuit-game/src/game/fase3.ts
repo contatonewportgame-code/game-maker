@@ -359,7 +359,7 @@ const FINAL_OFF = 13400; // deslocamento do último beco (+800 da ponte; −1260
 // aproximação inteira é ~420px. Enquadramento centrado no vão
 // Palito↔pilar: trio e pilar seguem na tela (900px lógicos)
 const DENTE_PILAR_X = 8165 + FINAL_OFF;
-const ROOF_SEGS = [7, 9, 11, 12]; // atalhos telhado1..4 (antigos 7/9/13/15; telhado2 cai no ferro-velho do trecho 9)
+const ROOF_SEGS = [7, 12]; // atalhos telhado1..2: os dois telhados 2+2 da fase de 15 trechos
 // Ponte de madeira + torre da caixa d'água (rascunho do Cris em
 // folha de caderno, 2026-12-23; v1 aprovada no mesmo dia e logo
 // alterada a pedido dele: ponte 2x mais comprida com mais NPCs
@@ -429,7 +429,7 @@ export const FASE3_SEGMENTS: Fase3Segment[] = (() => {
     type,
     variant: (legacySeg * 7) % 4,
     objetivo: seg === 11
-      ? 'Metade da fase: ponte sem cobertura e SNIPER na torre — derrube ele e o Palito pega a caixa na base'
+      ? 'Ponte sem cobertura e SNIPER na torre — derrube ele e o Palito pega a caixa na base'
       : objetivos[type],
     balao: legacySeg === 9 ? 'Ferro-velho! Não dá pra passar por dentro — por cima ou no tiro!'
       : legacySeg === 7 ? 'Escada! Sobe, Jay — telhado a telhado!'
@@ -1000,13 +1000,12 @@ export const JAY_AMMO_DROP = 8;
 // sistema); a munição do capanga de pistola cai em 65% — taxa
 // maior que a da arma porque ela é a reposição da munição
 // finita aprovada. Com o drop de volta a +8 (2026-12-23): a
-// fase reduzida tem 31 capangas de pistola (~20,2 drops
-// esperados = +161 balas potenciais se matar todos) e a economia
-// fica apertada de propósito — Jay matando metade dos 84 capangas
-// só de pistola a 2,3 tiros/morte fica sem bala em ~50% das
-// fases sorteadas se NÃO usar Palito (20 tiros que matam na
-// hora), faca, 12/metralhadora dos telhados e companheiro de
-// retaguarda; usando as opções, o caminho normal fecha.
+// fase de 15 trechos tem 21 capangas de pistola em 56 capangas
+// (~13,7 drops esperados = +109 balas potenciais se matar todos).
+// Auditoria 2026-12-24: Jay sozinha perfeita (2 tiros/capanga)
+// precisa de 10/21 drops (P insuficiente ~3,1%); com Palito,
+// faca, 12/metralhadora dos telhados e companheiro de retaguarda
+// a economia fecha folgada, sem softlock mesmo com zero drop.
 // Teto de reserva 36 e respawn 12/12 seguem.
 // A caixa de munição do sniper p/ o
 // Palito segue GARANTIDA: é a reposição única dele, aprovada.
@@ -1398,7 +1397,7 @@ function setupTrecho(s: Fase3State, seg: Seg): void {
   s.jay.invulnT = 1; s.palito.invulnT = 1;
   s.jay.knockT = 0; s.palito.knockT = 0;
   s.hp = HERO_MAX_HP; // espelho do HP do ativo p/ compatibilidade
-  if (seg === SNIPER_SEG) s.medkitAvailable = true; // tentativa nova no meio: kit de volta
+  if (seg === SNIPER_SEG || seg === SCRAP_SEG) s.medkitAvailable = true; // tentativa nova: kit de volta (inclusive consumido antes do checkpoint da ponte)
   // início/respawn: pente cheio e reserva de pelo menos 12 (sem
   // reduzir quem tinha mais, teto 36) — no início da fase ela
   // nasce 12/24 e o setup preserva os 24; renascer sem bala não
@@ -1819,9 +1818,9 @@ const INTRO_TEXT: { title: string; lines: string[] }[] = [
       '',
       'Sobreviva ao beco. Jay anda atirando (C); X chama',
       'o Palito já no início: rifle que atravessa cobertura,',
-      '5 tiros + 3 cartuchos na fase toda — sem reposição.',
+      '5 tiros + 3 cartuchos — só a caixa do sniper repõe.',
       'Capanga vivo bloqueia a passagem: tentar atravessar',
-      'rende facada de metade do HP. Jay e Palito têm HP próprio.',
+      'rende facada de 2 blocos. Jay e Palito têm HP próprio.',
     ],
   },
 ];
@@ -3930,6 +3929,10 @@ function doSwap(s: Fase3State, input: Fase3Input, events: Fase3Event[], auto = f
   s.companionPalitoMoving = true;
   s.companionPalitoCycleT = 0;
   const inc = activeActor(s);
+  // trocar p/ parceiro longe: a camera desliza a ate 1050px/s e ele
+  // nao pode tomar tiro antes de aparecer na tela (auditoria 2026-12-24)
+  const swapGap = Math.abs(inc.x - out.x);
+  if (swapGap > 420) inc.invulnT = Math.max(inc.invulnT ?? 0, Math.min(1.2, swapGap / 1050));
   inc.crawling = false;
   inc.face = s.advanceDir; // entra virado p/ o avanço, não p/ a retaguarda
   if (inc.kind === 'jay') {
@@ -4434,6 +4437,7 @@ function updateTiroteio(s: Fase3State, input: Fase3Input, dt: number, events: Fa
   updateKnockback(s, p, dt);
   // capanga vivo bloqueia o corpo: resolve ANTES da IA dele agir
   resolveEnemyBlock(s, p, heroPrevX, events);
+  if (s.act !== 'tiroteio') return; // facada letal: respawn/game over nao e sobrescrito neste frame
   // ferro-velho sólido: nem rolando passa por dentro do carro/caixa
   resolveScrapSolid(s, p, heroPrevX, heroPrevFeet);
   // CHEGAR ao ferro-velho grava checkpoint na entrada da arena
@@ -4477,6 +4481,7 @@ function updateTiroteio(s: Fase3State, input: Fase3Input, dt: number, events: Fa
   // capanga avançando/recuando/flanqueando também não atravessa o
   // herói: a barreira vale dos dois lados, sem facada em quem parou
   resolveEnemyBlock(s, p, heroBeforeEnemies, events, enemyPrevX);
+  if (s.act !== 'tiroteio') return; // idem: morte nao avanca trecho nem abre o duelo
 
   // granada telegrafada (trecho 2 em diante) obriga o herói ativo a
   // trocar de cobertura: balão + marcador vermelho no chão + 1,55s
@@ -4531,6 +4536,7 @@ function updateTiroteio(s: Fase3State, input: Fase3Input, dt: number, events: Fa
     } else s.grenadeTimer = s.segment === SNIPER_SEG ? 0.8 : 3;
   }
   updateGrenade(s, dt, events, true);
+  if (s.act !== 'tiroteio') return; // granada letal: idem
 
   // Trechos 3 e 6: reforço pelo flanco. Aviso em balão ANTES, entrada
   // por trás bem longe do trio (nunca na cara de ninguém, nem do herói
