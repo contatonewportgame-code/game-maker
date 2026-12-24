@@ -7363,12 +7363,15 @@ function drawActor(
     }
     if ((a as Enemy).sniper && imgOk(assets.sniperInimigo)) {
       // morto da folha aprovada (quadro 3): corpo diagonal com o
-      // rifle caído ao lado, base na linha da laje
+      // rifle caído ao lado. Fundo da cabeça vermelha em y152 do
+      // quadro: feet-156 deixava a cabeça 4px acima da superfície
+      // (Cris, 2026-12-24: afundar até a cabeça não flutuar);
+      // feet-152 põe a cabeça em feet+0, corpo assentado na torre.
       ctx.save();
       if (a.face < 0) { ctx.translate(x, 0); ctx.scale(-1, 1); ctx.translate(-x, 0); }
       ctx.imageSmoothingEnabled = false;
       if (a.flash > 0) ctx.filter = 'brightness(2.1) saturate(0.35)';
-      ctx.drawImage(assets.sniperInimigo, 3 * 260, 0, 260, 158, x - 130, feet - 156, 260, 158);
+      ctx.drawImage(assets.sniperInimigo, 3 * 260, 0, 260, 158, x - 130, feet - 152, 260, 158);
       ctx.restore();
       ctx.imageSmoothingEnabled = true;
       return;
@@ -7382,14 +7385,21 @@ function drawActor(
       // folhas). Ancorar pelo bbox (feet-155) deixava o corpo
       // ~12,5px acima da superfície, só a arma encostando —
       // os mortos "flutuando" dos prints do Cris (2026-12-24).
-      // Âncora feet-143 desce o desenho 12px e põe o fundo do
-      // tronco/pernas em feet+0, encostado no chão/laje/topo
-      // onde morreu (apoio lógico: corpseSupportY).
+      // Âncora feet-143 punha o fundo do tronco/pernas em feet+0,
+      // mas a CABEÇA vermelha ainda ficava levantada no recorte
+      // do Cris (2026-12-24: 'afundar ainda mais os sprites até
+      // a cabeça não flutuar'). Fundo da cabeça medido por folha:
+      // escopeta y272, pistola y278, submetralhadora y265 — cada
+      // uma afunda o mínimo p/ a cabeça assentar em feet+0
+      // (âncora = fundo/2), tronco 4–10px dentro da superfície,
+      // corpo ainda inteiro/legível sobre chão/laje/topo onde
+      // morreu (apoio lógico: corpseSupportY).
+      const deadAnchor = a.weapon === 1 ? 139 : a.weapon === 2 ? 133 : 136;
       ctx.save();
       if (a.face < 0) { ctx.translate(x, 0); ctx.scale(-1, 1); ctx.translate(-x, 0); }
       ctx.imageSmoothingEnabled = false;
       if (a.flash > 0) ctx.filter = 'brightness(2.1) saturate(0.35)';
-      ctx.drawImage(img, 0, 0, 520, 316, x - 130, feet - 143, 260, 158);
+      ctx.drawImage(img, 0, 0, 520, 316, x - 130, feet - deadAnchor, 260, 158);
       ctx.restore();
       ctx.imageSmoothingEnabled = true;
       return;
