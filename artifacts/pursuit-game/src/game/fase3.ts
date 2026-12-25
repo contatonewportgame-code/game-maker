@@ -93,6 +93,7 @@
 import type { Keys } from './types';
 import { t } from './lang';
 import { CANVAS_H, CANVAS_W, GROUND_Y } from './constants';
+import { capangaVoiceClip, heroVoiceClip } from './fase3-voices';
 
 export type Fase3Act =
   | 'intro'         // caixas de texto de contexto (padrão da Fase 2)
@@ -845,6 +846,19 @@ function actor(kind: Kind, x: number, feetY = GROUND_Y): Actor {
   return { kind, x, feetY, face: 1, pose: 'stand', anim: 0, muzzle: 0, flash: 0, mag: 6, reserve: 24 };
 }
 
+export interface Fase3VoiceCue {
+  id: number; src: string; duration: number; volume: number; rate: number;
+  channel: 'hero' | 'enemy';
+}
+export interface Fase3Dialogue {
+  kind: Fase3TextKind; who: string; text: string; until: number;
+  speakerId?: number; protectedOpening?: boolean; voice?: Fase3VoiceCue;
+}
+interface QueuedDialogue {
+  kind: Fase3TextKind; who: string; text: string; dur: number;
+  speakerId?: number; protectedOpening?: boolean; expiresAt: number;
+}
+
 export interface Fase3State {
   act: Fase3Act;
   actT: number;          // segundos no ato atual
@@ -880,8 +894,13 @@ export interface Fase3State {
   flankTimer: number;    // contagem entre o aviso e a entrada do flanco
   flankSpawned: boolean;
   invuln: number;
-  dialogue: { kind: Fase3TextKind; who: string; text: string; until: number; speakerId?: number; protectedOpening?: boolean } | null;
-  dialogueQueue: { kind: Fase3TextKind; who: string; text: string; dur: number; speakerId?: number; protectedOpening?: boolean }[];
+  dialogue: Fase3Dialogue | null;
+  dialogueQueue: QueuedDialogue[];
+  enemyDialogues: Fase3Dialogue[]; // gritos simultâneos, no máximo 2
+  characterVoices: boolean;
+  pendingVoiceCues: Fase3VoiceCue[];
+  voiceCueSeq: number;
+  voiceStopSeq: number; // Game para herói/capanga ao mudar (respawn/cena)
   openingSpeechShown: boolean; // fala do pastel: só no início real, nunca no respawn
   objective: string;
   beatsFired: Set<string>;
@@ -1192,7 +1211,7 @@ export function knifeMouseAlpha(idle: number): number {
   return (KNIFE_MOUSE_IDLE - idle) / KNIFE_MOUSE_FADE;
 }
 
-export function createFase3State(skipIntro = false): Fase3State {
+export function createFase3State(skipIntro = false, characterVoices = true): Fase3State {
   const s: Fase3State = {
     act: 'intro', actT: 0, time: 0,
     camera: { x: 150 }, shake: 0,
@@ -1203,7 +1222,8 @@ export function createFase3State(skipIntro = false): Fase3State {
     shotsFired: 0, tiroteioT: 0,
     grenades: [], grenadeTimer: 10,
     segment: 1, flankWarned: false, flankTimer: 0, flankSpawned: false,
-    invuln: 0, dialogue: null, dialogueQueue: [], openingSpeechShown: false,
+    invuln: 0, dialogue: null, dialogueQueue: [], enemyDialogues: [], characterVoices: true,
+    pendingVoiceCues: [], voiceCueSeq: 0, voiceStopSeq: 0, openingSpeechShown: false,
     objective: '', beatsFired: new Set(),
     triggerHeld: false, denteShotFired: false, denteScene: null, prataShots: 0,
     silenceT: 0, checkpoint: 'trecho1', lives: 4, respawnPoint: 'inicio', checkpointNoticeT: 0,
@@ -1230,6 +1250,7 @@ export function createFase3State(skipIntro = false): Fase3State {
   s.palito.hp = HERO_MAX_HP; s.palito.invulnT = 0; s.palito.reloadT = 0;
   // nasce já montado no tiroteio (posições de cobertura); as caixas de
   // contexto rodam por cima e, ao terminar, o tiroteio começa direto
+  s.characterVoices = characterVoices;
   setupTiroteio(s, true);
   snapshotCheckpointAmmo(s); // foto do início da fase
   if (!skipIntro) { setAct(s, 'intro'); s.introPage = 0; }
@@ -1237,22 +1258,74 @@ export function createFase3State(skipIntro = false): Fase3State {
   return s;
 }
 
+function clearDialogues(s: Fase3State, stopVoices = true): void {
+  s.dialogue = null;
+  s.dialogueQueue = [];
+  s.enemyDialogues = [];
+  s.pendingVoiceCues = [];
+  if (stopVoices) s.voiceStopSeq += 1;
+}
+
+function startDialogue(
+  s: Fase3State, who: string, text: string, dur: number,
+  kind: Fase3TextKind, speakerId?: number, protectedOpening = false,
+): void {
+  const clip = kind !== 'fala' || who === 'Dente' ? undefined
+    : who === 'Capanga' && speakerId !== undefined
+      ? capangaVoiceClip(text, speakerId)
+      : heroVoiceClip(who, text);
+  const voices = s.characterVoices && !!clip;
+  const shownDur = voices ? Math.max(dur, clip.duration + 0.3) : dur;
+  let voice: Fase3VoiceCue | undefined;
+  if (voices && clip) {
+    const enemy = who === 'Capanga'
+      ? s.enemies.find((e) => e.id === speakerId) : undefined;
+    const dist = enemy ? Math.abs(enemy.x - activeActor(s).x) : 0;
+    voice = {
+      id: ++s.voiceCueSeq, src: clip.src, duration: clip.duration,
+      channel: who === 'Capanga' ? 'enemy' : 'hero',
+      volume: who === 'Capanga'
+        ? Math.max(0.30, Math.min(0.88, 0.88 - dist / 1400))
+        : 0.95,
+      rate: who === 'Capanga' && speakerId !== undefined
+        ? 0.97 + (Math.abs(speakerId) % 3) * 0.03 : 1,
+    };
+    s.pendingVoiceCues.push(voice);
+  }
+  const dialogue: Fase3Dialogue = {
+    kind, who, text, until: s.time + shownDur, speakerId, protectedOpening, voice,
+  };
+  if (who === 'Capanga') s.enemyDialogues.push(dialogue);
+  else s.dialogue = dialogue;
+}
+
 function say(s: Fase3State, who: string, text: string, dur = 3.2,
   kind: Fase3TextKind = 'fala', speakerId?: number,
   protectedOpening = false): void {
-  // A sequência de abertura (pastel -> Jay) não é apagada por um
-  // balão de gameplay/trecho: o outro entra na fila e aparece
-  // depois, sem sobrepor nem roubar o tempo das duas falas.
-  if (s.dialogue?.protectedOpening && !protectedOpening) {
-    // Grito de capanga durante a abertura não entra atrasado na
-    // fila (viraria eco fora de hora); fala de trecho/herói espera.
-    if (who.startsWith('Capanga')) return;
-    if (!s.dialogueQueue.some((q) => q.who === who && q.text === text)) {
-      s.dialogueQueue.push({ kind, who, text, dur, speakerId });
-    }
+  // Capanga tem canal próprio: até 2 gritos simultâneos, sem fila
+  // atrasada virando eco e sem apagar a fala dos heróis.
+  if (who === 'Capanga') {
+    if (s.dialogue?.protectedOpening) return;
+    if (s.enemyDialogues.length >= 2) return;
+    if (s.enemyDialogues.some((d) => d.speakerId === speakerId)) return;
+    startDialogue(s, who, text, dur, kind, speakerId, protectedOpening);
     return;
   }
-  s.dialogue = { kind, who, text, until: s.time + dur, speakerId, protectedOpening };
+  // Heróis/comentário/Dente: uma voz por vez. Fala nova espera na
+  // fila (sem sobrepor nem cortar a atual); item velho expira p/
+  // não virar eco fora de hora. Dente é dono da cena e entra direto.
+  if (s.dialogue && who !== 'Dente' && !protectedOpening) {
+    if (s.dialogue.who === who && s.dialogue.text === text) return;
+    if (s.dialogueQueue.some((q) => q.who === who && q.text === text)) return;
+    if (s.dialogueQueue.length >= 3) return;
+    const urgent = text.startsWith('GRANADA!');
+    s.dialogueQueue.push({
+      kind, who, text, dur, speakerId, protectedOpening,
+      expiresAt: s.time + (urgent ? 2.2 : 7),
+    });
+    return;
+  }
+  startDialogue(s, who, text, dur, kind, speakerId, protectedOpening);
 }
 
 // Abertura do capítulo 5 no livro (Cris, 2026-12-25): Palito
@@ -1271,6 +1344,7 @@ function startOpeningSpeech(s: Fase3State): void {
   s.dialogueQueue = [{
     kind: 'fala', who: 'Jay', text: OPENING_JAY_LINE,
     dur: OPENING_JAY_DURATION, protectedOpening: true,
+    expiresAt: s.time + 30,
   }];
   say(s, 'Palito', PALITO_PASTEL_LINE, PALITO_PASTEL_DURATION, 'fala', undefined, true);
 }
@@ -1623,7 +1697,7 @@ function setupTrecho(s: Fase3State, seg: Seg): void {
   s.jay.reloadAuto = false; s.palito.reloadAuto = false;
   s.jay.autoDryAnnounced = false; s.palito.autoDryAnnounced = false;
   s.shotCooldown = 0; s.grenades = [];
-  s.dialogue = null; s.dialogueQueue = []; // respawn/atalho: nenhum balão velho sobrevive
+  clearDialogues(s); // respawn/atalho: nenhum balão/voz velha sobrevive
   s.crates = makeCrates(); // respawn/início: pilhas do ferro-velho restauradas
   s.tires = makeTires(); s.flyingTires = []; // pneus restaurados idem
   s.bullets = []; // respawn/início limpo: nenhuma bala do trecho anterior sobrevive
@@ -1845,6 +1919,7 @@ function setupDente(s: Fase3State): void {
   s.prataShots = 0; // nova tentativa do duelo: o tiro que conta é o dela
   resetKnife(s); // cena automática: faca na mão, sem brilho perdido no beco
   s.grenades = []; s.bullets = [];
+  clearDialogues(s); // cena final começa limpa; Palito fala na batida dela
   // quem restou do trecho vira a ameaça invisível da retaguarda:
   // tiros entrando pela esquerda, sem sprite nenhum em cena
   s.enemies = [];
@@ -1936,6 +2011,7 @@ export function updateFase3(
 ): { action: Fase3Action; events: Fase3Event[] } {
   const events: Fase3Event[] = [];
   const dt = Math.min(dtRaw, 0.05);
+  s.characterVoices = input.characterVoices !== false;
   // FREEZE REAL do impacto no Dente (Cris, 2026-12-24): por 2s
   // só o relógio do impacto anda. Personagens, balas, partículas,
   // câmera, diálogo e tremida ficam parados no quadro do acerto;
@@ -1971,10 +2047,15 @@ export function updateFase3(
     a.muzzle = Math.max(0, a.muzzle - dt * 1000);
     a.flash = Math.max(0, a.flash - dt * 1000);
   }
+  s.enemyDialogues = s.enemyDialogues.filter((d) => s.time <= d.until);
   if (s.dialogue && s.time > s.dialogue.until) {
     s.dialogue = null;
-    const next = s.dialogueQueue.shift();
-    if (next) say(s, next.who, next.text, next.dur, next.kind, next.speakerId, next.protectedOpening);
+    let next = s.dialogueQueue.shift();
+    while (next && s.time > next.expiresAt) next = s.dialogueQueue.shift();
+    if (next) {
+      startDialogue(s, next.who, next.text, next.dur, next.kind,
+        next.speakerId, next.protectedOpening);
+    }
   }
   s.checkpointNoticeT = Math.max(0, s.checkpointNoticeT - dt);
 
@@ -10662,8 +10743,13 @@ function drawCheckpointNotice(ctx: CanvasRenderingContext2D, s: Fase3State): voi
 // sem cauda e longe de qualquer personagem. AVISO não usa este
 // canal (objetivo/checkpoint/placas têm desenho próprio).
 function drawDialogue3(ctx: CanvasRenderingContext2D, s: Fase3State): void {
-  if (!s.dialogue) return;
-  const { kind, who, text, speakerId } = s.dialogue;
+  if (s.dialogue) drawOneDialogue3(ctx, s, s.dialogue);
+  for (const d of s.enemyDialogues) drawOneDialogue3(ctx, s, d);
+}
+function drawOneDialogue3(
+  ctx: CanvasRenderingContext2D, s: Fase3State, dialogue: Fase3Dialogue,
+): void {
+  const { kind, who, text, speakerId } = dialogue;
   ctx.font = kind === 'comentario' ? 'italic bold 12px monospace' : 'bold 12px monospace';
   const lines = wrapText(ctx, t(text), 400);
   const w = Math.min(CANVAS_W - 40, Math.max(...lines.map((l) => ctx.measureText(l).width)) + 30);

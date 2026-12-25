@@ -208,6 +208,8 @@ import {
   DENTE_VOICE1_DURATION, DENTE_VOICE2_DURATION,
   type Fase3State, type Fase3Event,
 } from './fase3';
+import { FASE3_VOICE_SRCS } from './fase3-voices';
+import type { Fase3VoiceCue } from './fase3';
 import { GamepadInput, applyPadKeys, emptyPadKeys, type PadKeys } from './gamepad';
 
 function makePlayer(): Player {
@@ -1200,6 +1202,60 @@ export default function Game() {
   const denteVoiceRefs = useRef<Array<HTMLAudioElement | null>>([null, null]);
   const denteVoicePausedByGameRef = useRef(false);
   const denteVoiceActiveRef = useRef<0 | 1 | null>(null);
+  const heroVoiceRef = useRef<HTMLAudioElement | null>(null);
+  const enemyVoiceRefs = useRef<Array<HTMLAudioElement | null>>([null, null]);
+  const fase3VoicesPausedRef = useRef(false);
+  const fase3VoiceStopSeqRef = useRef(0);
+  const fase3VoicePreloadedRef = useRef(false);
+  const preloadFase3Voices = () => {
+    if (!characterVoicesRef.current || fase3VoicePreloadedRef.current) return;
+    fase3VoicePreloadedRef.current = true;
+    for (const src of FASE3_VOICE_SRCS) {
+      const a = new Audio(src);
+      a.preload = 'auto';
+      a.load();
+    }
+  };
+  const stopAudio = (a: HTMLAudioElement | null) => {
+    if (!a) return;
+    a.pause();
+    try { a.currentTime = 0; } catch { /* ainda carregando */ }
+  };
+  const stopHeroEnemyVoices = () => {
+    fase3VoicesPausedRef.current = false;
+    stopAudio(heroVoiceRef.current); heroVoiceRef.current = null;
+    enemyVoiceRefs.current = enemyVoiceRefs.current.map((a) => { stopAudio(a); return null; });
+  };
+  const playFase3VoiceCue = (cue: Fase3VoiceCue) => {
+    if (!characterVoicesRef.current) return;
+    const a = new Audio(cue.src);
+    a.preload = 'auto';
+    a.volume = cue.volume;
+    a.playbackRate = cue.rate;
+    if (cue.channel === 'hero') {
+      stopAudio(heroVoiceRef.current);
+      heroVoiceRef.current = a;
+      a.onended = () => { if (heroVoiceRef.current === a) heroVoiceRef.current = null; };
+    } else {
+      const slot = enemyVoiceRefs.current.findIndex((x) => !x || x.paused || x.ended);
+      if (slot < 0) return; // máximo 2 capangas falando
+      enemyVoiceRefs.current[slot] = a;
+      a.onended = () => {
+        if (enemyVoiceRefs.current[slot] === a) enemyVoiceRefs.current[slot] = null;
+      };
+    }
+    void a.play().catch(() => { /* balão continua legível sem áudio */ });
+  };
+  const consumeFase3VoiceCues = () => {
+    const f3 = fase3Ref.current;
+    if (!f3) return;
+    if (f3.voiceStopSeq !== fase3VoiceStopSeqRef.current) {
+      fase3VoiceStopSeqRef.current = f3.voiceStopSeq;
+      stopHeroEnemyVoices();
+    }
+    const cues = f3.pendingVoiceCues.splice(0);
+    for (const cue of cues) playFase3VoiceCue(cue);
+  };
   const getDenteVoice = (idx: 0 | 1) => {
     let a = denteVoiceRefs.current[idx];
     if (!a) {
@@ -1213,6 +1269,7 @@ export default function Game() {
     return a;
   };
   const stopDenteVoices = () => {
+    stopHeroEnemyVoices();
     denteVoicePausedByGameRef.current = false;
     denteVoiceActiveRef.current = null;
     for (const a of denteVoiceRefs.current) {
@@ -1237,6 +1294,12 @@ export default function Game() {
     void a.play().catch(() => { /* balão continua legível sem áudio */ });
   };
   const pauseDenteVoices = () => {
+    const actives = [heroVoiceRef.current, ...enemyVoiceRefs.current]
+      .filter((a): a is HTMLAudioElement => !!a && !a.paused && !a.ended);
+    if (actives.length) {
+      fase3VoicesPausedRef.current = true;
+      for (const a of actives) a.pause();
+    }
     const idx = denteVoiceActiveRef.current;
     const a = idx === null ? null : denteVoiceRefs.current[idx];
     if (!a || a.paused || a.ended) return;
@@ -1244,6 +1307,12 @@ export default function Game() {
     a.pause();
   };
   const resumeDenteVoices = () => {
+    if (fase3VoicesPausedRef.current) {
+      fase3VoicesPausedRef.current = false;
+      for (const a of [heroVoiceRef.current, ...enemyVoiceRefs.current]) {
+        if (a && a.paused && !a.ended) void a.play().catch(() => { /* noop */ });
+      }
+    }
     if (!denteVoicePausedByGameRef.current) return;
     denteVoicePausedByGameRef.current = false;
     const idx = denteVoiceActiveRef.current;
@@ -1255,7 +1324,7 @@ export default function Game() {
     try {
       localStorage.setItem('pursuit_character_voices', characterVoicesRef.current ? '1' : '0');
     } catch { /* ignore */ }
-    if (!characterVoicesRef.current) stopDenteVoices();
+    if (!characterVoicesRef.current) stopDenteVoices(); else preloadFase3Voices();
   };
   const previewPlayingRef = useRef<'phase' | 'menu' | null>(null);
   const musicFocusRowRef = useRef<'phase' | 'menu' | 'ok' | 'back'>('phase');
@@ -2608,8 +2677,10 @@ export default function Game() {
   // Fase 1/fase 2/online intocados.
   const startFase3 = useCallback((act: string | null = null) => {
     stopDenteVoices();
-    const f3 = createFase3State();
+    preloadFase3Voices();
+    const f3 = createFase3State(false, characterVoicesRef.current);
     if (act) debugWarpFase3(f3, act);
+    fase3VoiceStopSeqRef.current = f3.voiceStopSeq;
     fase3Ref.current = f3;
     storyMenuOpenRef.current = false;
     editorTestModeRef.current = false;
@@ -2631,6 +2702,7 @@ export default function Game() {
   }, [makeInitialState, clearKeys]);
 
   const handleFase3Events = (events: Fase3Event[]) => {
+    consumeFase3VoiceCues();
     let crateBreakSoundDone = false; // várias caixas num tiro: um baque legível
     // Durante a fala do Dente, o fogo da retaguarda cai p/ ~38%
     // do volume de fundo aprovado; a voz fica em primeiro plano.
