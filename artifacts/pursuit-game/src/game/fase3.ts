@@ -1065,6 +1065,7 @@ export const HERO_MAX_HP = 5;        // blocos de HP de Jay/Palito
 export const HERO_SEGMENT_FLOOR = 4; // fôlego mínimo ao avançar de trecho
 export const COMMON_BULLET_DAMAGE = 1; // tiro comum de capanga: 1 bloco
 export const GRENADE_DAMAGE = 2;       // explosão: 2 blocos
+export const GRENADE_BLAST_RADIUS = 95; // mesmo raio do dano e do marcador (rx≈92)
 export const SNIPER_RANGE = 1180;
 
 // Submetralhadora em RAJADA (Cris, 2026-12-22): 'os inimigos de
@@ -2135,7 +2136,7 @@ function crateStackTop(s: Fase3State, x: number): number {
 }
 
 // Dano num caixa: lascas de madeira, rachou no 1º tiro de pistola,
-// quebrou no 2º (12/rifle do Palito/granada: 1 só). Os de cima da
+// quebrou no 2º (12/rifle do Palito/explosão inimiga: 1 só). Os de cima da
 // pilha caem com gravidade (updateCrates), como na Fase 1.
 function damageCrate(
   s: Fase3State, crate: Fase3Crate, dmg: number,
@@ -6433,15 +6434,23 @@ function updateGrenade(s: Fase3State, dt: number, events: Fase3Event[], hurt: bo
     s.grenades = s.grenades.filter((o) => o !== g);
     s.shake = Math.max(s.shake, 9);
     events.push(g.bomb ? 'bombExplosion' : 'explosion');
-    // ferro-velho: a explosão NÃO quebra caixa (Cris, 2026-12-24:
-    // quem quebra é o jogador; o capanga mantém as proteções).
-    // Fora da arena não há caixa destrutível, então o laço só
-    // roda se a explosão cair fora dela.
-    for (const c of [...s.crates]) {
-      if (g.tx >= SCRAP_X0 && g.tx <= SCRAP_X1) break;
-      if (c.hp > 0 && Math.abs(c.x + CRATE_W / 2 - g.tx) < 130) {
-        damageCrate(s, c, 2, events, c.x + CRATE_W / 2, c.y - CRATE_H / 2);
-      }
+    // Bombas/granadas inimigas destroem de uma vez toda caixa de
+    // madeira cujo CORPO entra no raio real da explosão (Cris,
+    // 2026-12-25). É o mesmo projétil: na ponte ele é a bomba
+    // pesada (bomb=true, sem caixas no deck); no ferro-velho, a
+    // granada dos capangas. Distância do ponto da explosão ao
+    // retângulo da caixa — borda dentro do raio quebra, fora não.
+    // Alvos são fotografados antes do dano p/ a queda das de cima
+    // não mudar quem estava no raio. Carro/pneu/cobertura comum
+    // não entram aqui.
+    const blastCrates = s.crates.filter((c) => {
+      if (c.hp <= 0) return false;
+      const nearestX = Math.max(c.x, Math.min(g.tx, c.x + CRATE_W));
+      const nearestY = Math.max(c.y - CRATE_H, Math.min(g.ty, c.y));
+      return Math.hypot(g.tx - nearestX, g.ty - nearestY) <= GRENADE_BLAST_RADIUS;
+    });
+    for (const c of blastCrates) {
+      damageCrate(s, c, 2, events, c.x + CRATE_W / 2, c.y - CRATE_H / 2);
     }
     for (const t of s.tires) {
       // granada idem: pneu só desmonta com alguém escondido atrás
@@ -6461,7 +6470,7 @@ function updateGrenade(s: Fase3State, dt: number, events: Fase3Event[], hurt: bo
     // através da caixa sem quebrá-la primeiro
     const blastShield = scrapShield(s, { x: g.tx, y: g.ty - 10 },
       { x: hero.x, y: hero.feetY - 46 }, hero);
-    if (hurt && blast < 95 && !blastShield) {
+    if (hurt && blast < GRENADE_BLAST_RADIUS && !blastShield) {
       hero.invulnT = 0; // explosão ignora a invencibilidade curta de tiro
       damagePlayer(s, GRENADE_DAMAGE, events, hero);
       say(s, hero.kind === 'jay' ? 'Palito' : 'Jay', 'Eu falei pra sair daí!', 2);
