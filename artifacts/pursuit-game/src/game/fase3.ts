@@ -373,10 +373,15 @@ export interface Fase3FlyingTire {
 }
 export interface Fase3Platform { x: number; w: number; y: number; seg: number }
 export interface Fase3Ladder { x: number; topY: number; seg: number }
+// Separação pedida por Cris (2026-12-25): FALA é voz alta do
+// personagem (balão junto dele, narrável depois); COMENTÁRIO é
+// narração/contexto/pensamento (faixa neutra, fundo roxo, sem
+// cauda, nunca narrado como fala); AVISO é sistema/tutorial.
+export type Fase3TextKind = 'fala' | 'comentario' | 'aviso';
 export type Fase3SegType = 'beco' | 'granada' | 'flanco' | 'telhado' | 'ponte' | 'final' | 'ferrovelho';
 export interface Fase3Segment {
   seg: number; legacySeg: number; base: number; type: Fase3SegType; variant: number;
-  objetivo: string; balao?: string; balaoQuem?: string;
+  objetivo: string; balao?: string; balaoQuem?: string; balaoTipo?: Fase3TextKind;
 }
 
 // Trechos 6–14 (mundo 4x, Cris 2026-12-21; reduzido de 24 p/ 15
@@ -572,6 +577,7 @@ export const FASE3_SEGMENTS: Fase3Segment[] = (() => {
       : type === 'granada' ? 'Eles não param de vir! Prata, atrás de mim!'
       : undefined,
     balaoQuem: legacySeg === 7 || type === 'flanco' ? 'Palito' : 'Jay',
+    balaoTipo: 'fala',
   }));
 })();
 export function segmentDef(seg: number): Fase3Segment | undefined {
@@ -874,7 +880,7 @@ export interface Fase3State {
   flankTimer: number;    // contagem entre o aviso e a entrada do flanco
   flankSpawned: boolean;
   invuln: number;
-  dialogue: { who: string; text: string; until: number } | null;
+  dialogue: { kind: Fase3TextKind; who: string; text: string; until: number; speakerId?: number } | null;
   objective: string;
   beatsFired: Set<string>;
   // cena automática do Dente (sem controle do jogador)
@@ -1227,8 +1233,12 @@ export function createFase3State(skipIntro = false): Fase3State {
   return s;
 }
 
-function say(s: Fase3State, who: string, text: string, dur = 3.2): void {
-  s.dialogue = { who, text, until: s.time + dur };
+function say(s: Fase3State, who: string, text: string, dur = 3.2,
+  kind: Fase3TextKind = 'fala', speakerId?: number): void {
+  s.dialogue = { kind, who, text, until: s.time + dur, speakerId };
+}
+function comment(s: Fase3State, who: string, text: string, dur = 3.2): void {
+  say(s, who, text, dur, 'comentario');
 }
 
 function dust(s: Fase3State, x: number, y: number, n: number, color = '#9a8f7d'): void {
@@ -1772,7 +1782,7 @@ function advanceTrecho(s: Fase3State, seg: number): void {
   } else if (seg === SNIPER_SEG && s.sniperAmmoBox) {
     say(s, 'Palito', 'A caixa de munição do sniper caiu na base da torre! Preciso passar por cima dela!', 3.4);
   }
-  else if (d?.balao) say(s, d.balaoQuem ?? 'Jay', d.balao, 3.2);
+  else if (d?.balao) say(s, d.balaoQuem ?? 'Jay', d.balao, 3.2, d.balaoTipo ?? 'fala');
 }
 
 // Cena automática do Dente (coreografia refeita a pedido do Cris em
@@ -2004,9 +2014,9 @@ export function updateFase3(
 // avança, Esc pula). A negociação não é animada: o texto dá o mínimo
 // para o tiroteio fazer sentido; os detalhes ficam no livro.
 const INTRO_PAGES = 3;
-const INTRO_TEXT: { title: string; lines: string[] }[] = [
+const INTRO_TEXT: { kind: Fase3TextKind; title: string; lines: string[] }[] = [
   {
-    title: 'TAMARÉ — A TROCA',
+    kind: 'comentario', title: 'TAMARÉ — A TROCA',
     lines: [
       'Ruínas de Tamaré, fim de tarde. Jay, Palito e Prata',
       'vieram trocar remédios pela liberdade dos prisioneiros.',
@@ -2016,7 +2026,7 @@ const INTRO_TEXT: { title: string; lines: string[] }[] = [
     ],
   },
   {
-    title: 'REMÉDIO VENCIDO',
+    kind: 'comentario', title: 'REMÉDIO VENCIDO',
     lines: [
       '— Remédio vencido é que nem promessa de político…',
       'por dentro só tem veneno.',
@@ -2026,7 +2036,7 @@ const INTRO_TEXT: { title: string; lines: string[] }[] = [
     ],
   },
   {
-    title: 'O PESO DO GATILHO',
+    kind: 'comentario', title: 'O PESO DO GATILHO',
     lines: [
       'Jay e Palito atiram. O Prata, atrás da cobertura,',
       'nunca matou ninguém — e a mão dele treme.',
@@ -5214,7 +5224,7 @@ function reactBalloon(s: Fase3State, e: Enemy, text: string): void {
   const key = `react-${s.segment}-${e.id}`;
   if (s.beatsFired.has(key)) return; // um balão por capanga/trecho
   s.beatsFired.add(key);
-  say(s, '', text, 1.7);
+  say(s, 'Capanga', text, 1.7, 'fala', e.id);
 }
 function executeReaction(s: Fase3State, e: Enemy, target: Actor): void {
   e.burstLeft = 0; // reação nova corta a rajada em curso
@@ -6791,7 +6801,7 @@ function updateDente(s: Fase3State, input: Fase3Input, dtRaw: number, events: Fa
     } else if (sc.phase === 'provoca2'
       && sc.t >= (input.characterVoices !== false ? DENTE_VOICE2_HOLD : 3.6)) {
       sc.phase = 'avanca'; sc.t = 0;
-      say(s, 'Prata', '(respira… mira no peito…)', 2.4);
+      comment(s, 'Prata', '(respira… mira no peito…)', 2.4); // pensamento, não fala
     }
   } else if (sc.phase === 'avanca') {
     // Terminou de falar, volta a andar lentamente em direção ao
@@ -10603,34 +10613,42 @@ function drawCheckpointNotice(ctx: CanvasRenderingContext2D, s: Fase3State): voi
   ctx.textAlign = 'left';
 }
 
-// Balão de fala acima da cabeça de quem fala (mesmo desenho da Fase 2)
+// FALA: balão navy/dourado junto de quem fala, com cauda.
+// COMENTÁRIO: faixa neutra no topo central, fundo roxo e itálico,
+// sem cauda e longe de qualquer personagem. AVISO não usa este
+// canal (objetivo/checkpoint/placas têm desenho próprio).
 function drawDialogue3(ctx: CanvasRenderingContext2D, s: Fase3State): void {
   if (!s.dialogue) return;
-  const { who, text } = s.dialogue;
-  const speaker = who.startsWith('Jay') ? s.jay
-    : who.startsWith('Palito') ? s.palito
-    : who.startsWith('Dente') ? s.dente
-    : who === '' ? null // narração: pílula discreta no rodapé
-    : s.prata;
-  ctx.font = 'bold 12px monospace';
+  const { kind, who, text, speakerId } = s.dialogue;
+  ctx.font = kind === 'comentario' ? 'italic bold 12px monospace' : 'bold 12px monospace';
   const lines = wrapText(ctx, t(text), 400);
   const w = Math.min(CANVAS_W - 40, Math.max(...lines.map((l) => ctx.measureText(l).width)) + 30);
   const h = 18 + lines.length * 17;
 
-  if (!speaker) {
-    // Narração: pílula discreta no rodapé, sem balão
+  if (kind === 'comentario') {
     const bx = CANVAS_W / 2 - w / 2;
-    const by = CANVAS_H - h - 44;
-    ctx.fillStyle = 'rgba(10,13,24,0.88)';
-    ctx.beginPath(); ctx.roundRect(bx, by, w, h, 8); ctx.fill();
-    ctx.strokeStyle = 'rgba(200,160,75,0.55)'; ctx.stroke();
-    ctx.fillStyle = '#f0e6d2';
+    const by = 52; // neutro: abaixo do checkpoint, acima da ação
+    ctx.fillStyle = 'rgba(43,27,66,0.94)';
+    ctx.beginPath(); ctx.roundRect(bx, by, w, h + 14, 8); ctx.fill();
+    ctx.strokeStyle = 'rgba(196,164,255,0.75)'; ctx.stroke();
+    ctx.fillStyle = 'rgba(216,196,255,0.9)';
+    ctx.font = 'bold 8px monospace';
     ctx.textAlign = 'center';
-    lines.forEach((ln, i) => ctx.fillText(ln, CANVAS_W / 2, by + 22 + i * 17));
+    ctx.fillText(t(who === 'Prata' ? 'PENSAMENTO' : 'COMENTÁRIO'), CANVAS_W / 2, by + 13);
+    ctx.fillStyle = '#f3edff';
+    ctx.font = 'italic bold 12px monospace';
+    lines.forEach((ln, i) => ctx.fillText(ln, CANVAS_W / 2, by + 32 + i * 17));
     ctx.textAlign = 'left';
     return;
   }
 
+  const speaker = who.startsWith('Jay') ? s.jay
+    : who.startsWith('Palito') ? s.palito
+    : who.startsWith('Dente') ? s.dente
+    : who.startsWith('Capanga')
+      ? s.enemies.find((e) => e.id === speakerId) ?? null
+    : s.prata;
+  if (!speaker) return;
   const sx = speaker.x - s.camera.x;
   let bx = sx - w / 2;
   bx = Math.max(10, Math.min(CANVAS_W - w - 10, bx));
@@ -10759,6 +10777,11 @@ function drawIntro3(ctx: CanvasRenderingContext2D, s: Fase3State): void {
   const page = INTRO_TEXT[Math.min(s.introPage, INTRO_PAGES - 1)];
   const { y } = drawCard3(ctx, 560, 330);
   drawCardTitle3(ctx, t(page.title), y + 74);
+  // Abertura é COMENTÁRIO/contexto: selo roxo, igual à faixa neutra
+  ctx.font = 'bold 9px monospace';
+  ctx.fillStyle = 'rgba(216,196,255,0.92)';
+  ctx.textAlign = 'center';
+  ctx.fillText(t('COMENTÁRIO'), CANVAS_W / 2, y + 94);
   ctx.font = '14px monospace';
   ctx.fillStyle = 'rgba(230,235,245,0.94)';
   ctx.textAlign = 'center';

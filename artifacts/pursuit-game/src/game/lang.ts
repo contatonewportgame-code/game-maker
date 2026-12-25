@@ -183,6 +183,8 @@ const EN: Record<string, string> = {
   'Você tem o cheiro da dúvida. Vai, então… me mostra que é igual a nós.':
     'You smell of doubt. Go on then… show me you are one of us.',
   '(respira… mira no peito…)': '(breathe… aim for the chest…)',
+  'PENSAMENTO': 'THOUGHT',
+  'COMENTÁRIO': 'COMMENTARY',
   'O tiroteio parou. Passos lentos do outro lado da parede…':
     'The shooting stopped. Slow steps on the other side of the wall…',
   'TIROS JAY+PALITO': 'JAY+PALITO SHOTS',
