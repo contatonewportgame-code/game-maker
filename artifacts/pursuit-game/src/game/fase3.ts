@@ -880,7 +880,9 @@ export interface Fase3State {
   flankTimer: number;    // contagem entre o aviso e a entrada do flanco
   flankSpawned: boolean;
   invuln: number;
-  dialogue: { kind: Fase3TextKind; who: string; text: string; until: number; speakerId?: number } | null;
+  dialogue: { kind: Fase3TextKind; who: string; text: string; until: number; speakerId?: number; protectedOpening?: boolean } | null;
+  dialogueQueue: { kind: Fase3TextKind; who: string; text: string; dur: number; speakerId?: number; protectedOpening?: boolean }[];
+  openingSpeechShown: boolean; // fala do pastel: só no início real, nunca no respawn
   objective: string;
   beatsFired: Set<string>;
   // cena automática do Dente (sem controle do jogador)
@@ -1201,7 +1203,8 @@ export function createFase3State(skipIntro = false): Fase3State {
     shotsFired: 0, tiroteioT: 0,
     grenades: [], grenadeTimer: 10,
     segment: 1, flankWarned: false, flankTimer: 0, flankSpawned: false,
-    invuln: 0, dialogue: null, objective: '', beatsFired: new Set(),
+    invuln: 0, dialogue: null, dialogueQueue: [], openingSpeechShown: false,
+    objective: '', beatsFired: new Set(),
     triggerHeld: false, denteShotFired: false, denteScene: null, prataShots: 0,
     silenceT: 0, checkpoint: 'trecho1', lives: 4, respawnPoint: 'inicio', checkpointNoticeT: 0,
     rngState: 1234567, heroPrevX: 445, heroVelX: 0,
@@ -1230,12 +1233,46 @@ export function createFase3State(skipIntro = false): Fase3State {
   setupTiroteio(s, true);
   snapshotCheckpointAmmo(s); // foto do início da fase
   if (!skipIntro) { setAct(s, 'intro'); s.introPage = 0; }
+  else startOpeningSpeech(s);
   return s;
 }
 
 function say(s: Fase3State, who: string, text: string, dur = 3.2,
-  kind: Fase3TextKind = 'fala', speakerId?: number): void {
-  s.dialogue = { kind, who, text, until: s.time + dur, speakerId };
+  kind: Fase3TextKind = 'fala', speakerId?: number,
+  protectedOpening = false): void {
+  // A sequência de abertura (pastel -> Jay) não é apagada por um
+  // balão de gameplay/trecho: o outro entra na fila e aparece
+  // depois, sem sobrepor nem roubar o tempo das duas falas.
+  if (s.dialogue?.protectedOpening && !protectedOpening) {
+    // Grito de capanga durante a abertura não entra atrasado na
+    // fila (viraria eco fora de hora); fala de trecho/herói espera.
+    if (who.startsWith('Capanga')) return;
+    if (!s.dialogueQueue.some((q) => q.who === who && q.text === text)) {
+      s.dialogueQueue.push({ kind, who, text, dur, speakerId });
+    }
+    return;
+  }
+  s.dialogue = { kind, who, text, until: s.time + dur, speakerId, protectedOpening };
+}
+
+// Abertura do capítulo 5 no livro (Cris, 2026-12-25): Palito
+// deitado com o rifle solta a fala do pastel logo que o tiroteio
+// começa; a Jay responde em seguida com a ordem já aprovada.
+// FALA narrável depois, balão junto de quem fala. Só no início
+// real da fase (fim/pulo da abertura ou atalho ao trecho 1):
+// respawn/checkpoint monta o trecho sem chamar isto.
+export const PALITO_PASTEL_LINE = 'Alguém me lembra por que eu não virei vendedor de pastel?!';
+export const PALITO_PASTEL_DURATION = 3.8;
+export const OPENING_JAY_LINE = 'Prata, fica atrás de mim e não levanta! Palito, retaguarda!';
+export const OPENING_JAY_DURATION = 3.4;
+function startOpeningSpeech(s: Fase3State): void {
+  if (s.openingSpeechShown) return;
+  s.openingSpeechShown = true;
+  s.dialogueQueue = [{
+    kind: 'fala', who: 'Jay', text: OPENING_JAY_LINE,
+    dur: OPENING_JAY_DURATION, protectedOpening: true,
+  }];
+  say(s, 'Palito', PALITO_PASTEL_LINE, PALITO_PASTEL_DURATION, 'fala', undefined, true);
 }
 function comment(s: Fase3State, who: string, text: string, dur = 3.2): void {
   say(s, who, text, dur, 'comentario');
@@ -1586,6 +1623,7 @@ function setupTrecho(s: Fase3State, seg: Seg): void {
   s.jay.reloadAuto = false; s.palito.reloadAuto = false;
   s.jay.autoDryAnnounced = false; s.palito.autoDryAnnounced = false;
   s.shotCooldown = 0; s.grenades = [];
+  s.dialogue = null; s.dialogueQueue = []; // respawn/atalho: nenhum balão velho sobrevive
   s.crates = makeCrates(); // respawn/início: pilhas do ferro-velho restauradas
   s.tires = makeTires(); s.flyingTires = []; // pneus restaurados idem
   s.bullets = []; // respawn/início limpo: nenhuma bala do trecho anterior sobrevive
@@ -1854,6 +1892,7 @@ export function debugWarpFase3(s: Fase3State, act: string): void {
       : seg >= SCRAP_SEG ? 'ferrovelho' : 'inicio';
     s.checkpointNoticeT = 0;
     setupTrecho(s, seg);
+    if (seg === 1) startOpeningSpeech(s); // atalho ao início mostra a abertura
   };
   if (act === 'tiroteio') { warpTo(1); return; }
   if (act === 'ponte') { warpTo(SNIPER_SEG); return; } // ponte + torre do trecho 11
@@ -1932,7 +1971,11 @@ export function updateFase3(
     a.muzzle = Math.max(0, a.muzzle - dt * 1000);
     a.flash = Math.max(0, a.flash - dt * 1000);
   }
-  if (s.dialogue && s.time > s.dialogue.until) s.dialogue = null;
+  if (s.dialogue && s.time > s.dialogue.until) {
+    s.dialogue = null;
+    const next = s.dialogueQueue.shift();
+    if (next) say(s, next.who, next.text, next.dur, next.kind, next.speakerId, next.protectedOpening);
+  }
   s.checkpointNoticeT = Math.max(0, s.checkpointNoticeT - dt);
 
   // Esc nas caixas de contexto pula direto p/ o tiroteio (como na Fase 2);
@@ -2054,6 +2097,7 @@ function updateIntro(s: Fase3State, input: Fase3Input): void {
   if (input.esc) {
     setAct(s, 'tiroteio');
     s.triggerHeld = true; // o toque que pula não vira tiro
+    startOpeningSpeech(s);
     return;
   }
   if (input.confirm || input.click) {
@@ -2061,7 +2105,7 @@ function updateIntro(s: Fase3State, input: Fase3Input): void {
     if (s.introPage >= INTRO_PAGES) {
       setAct(s, 'tiroteio');
       s.triggerHeld = true;
-      say(s, 'Jay', 'Prata, fica atrás de mim e não levanta! Palito, retaguarda!', 3.4);
+      startOpeningSpeech(s);
     }
   }
 }

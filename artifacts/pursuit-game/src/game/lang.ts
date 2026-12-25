@@ -167,6 +167,8 @@ const EN: Record<string, string> = {
     'Jay: ←→ run & gun (C) · ↑ up/diagonal · ↓ crouch · Space jumps · X Palito · live henchman blocks: knife −2 blocks',
   'Beco limpo. Avance → até o fim, com o Prata atrás':
     'Alley clear. Advance → to the end, Prata behind you',
+  'Alguém me lembra por que eu não virei vendedor de pastel?!':
+    'Someone remind me why I did not become a pastel vendor?!',
   'Prata, fica atrás de mim e não levanta! Palito, retaguarda!':
     'Prata, stay behind me and keep down! Palito, rear guard!',
   'Comigo! Perto e rápido!': 'On me! Close and fast!',
