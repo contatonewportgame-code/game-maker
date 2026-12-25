@@ -7856,8 +7856,15 @@ function drawActor(
       if (a.flash > 0) ctx.filter = 'brightness(2.1) saturate(0.35)';
       // posição inteira: x/feet fracionários com smoothing desligado
       // faziam o contorno cintilar como reflexo/fantasma na subida
+      // Tamanho igual ao Palito em pé/correndo (Cris, 2026-12-25):
+      // a arte da folha é ~18% menor que a corrida (cabeça 42–44px
+      // contra ~54px correndo; corpo 56–60px de largura contra
+      // 72–100px). Exibida a 1,22× (232×193), a cabeça volta a
+      // 51–54px e o corpo a 68–89px, sem achatar/alongar. Âncora
+      // pelo fundo desenhado (y=155 da folha): pés em feet-1, como
+      // antes, e centro do corpo (x≈95 da folha) no x dele.
       ctx.drawImage(assets.palitoCrateClimb, frame * 190, 0, 190, 158,
-        Math.round(x - 95), Math.round(feet - 156), 190, 158);
+        Math.round(x - 116), Math.round(feet - 190), 232, 193);
       ctx.restore();
       ctx.imageSmoothingEnabled = true;
       return;
