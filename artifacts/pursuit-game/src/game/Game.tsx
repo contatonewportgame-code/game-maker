@@ -2562,10 +2562,23 @@ export default function Game() {
   }, [makeInitialState, clearKeys]);
 
   const handleFase3Events = (events: Fase3Event[]) => {
+    let crateBreakSoundDone = false; // várias caixas num tiro: um baque legível
     for (const ev of events) {
       switch (ev) {
         case 'jayShot': playPistolShot(0.58); break; // pistola D da Jay
         case 'palitoShot': playSniperShot(0.72); break;
+        // automático gastando munição real: na tela volume normal,
+        // fora dela atenuado p/ ler como retaguarda (Cris, 2026-12-25)
+        case 'autoJayShot': playPistolShot(0.50, true); break;
+        case 'autoJayShotFar': playPistolShot(0.26, true); break;
+        case 'autoPalitoShot': playSniperShot(0.62, true); break;
+        case 'autoPalitoShotFar': playSniperShot(0.34, true); break;
+        case 'autoJayReload': playPistolReload(0.42); break;
+        case 'autoJayReloadFar': playPistolReload(0.22); break;
+        case 'autoPalitoReload': playSniperReload(0.40); break;
+        case 'autoPalitoReloadFar': playSniperReload(0.22); break;
+        case 'autoEmpty': playDryClick(0.45); break;
+        case 'autoEmptyFar': playDryClick(0.24); break;
         // cena final: fundo pausado, bem abaixo do tiro do Prata
         case 'finalJayShot': playPistolShot(0.34, true); break;
         case 'finalPalitoShot': playSniperShot(0.42, true); break;
@@ -2607,7 +2620,9 @@ export default function Game() {
         case 'shotgunShot': playShotgunShot(0.78); break; // 12 + pump
         case 'smgShot': playSmgShot(0.38); break; // uma fatia por bala da rajada
         case 'crateHit': playBoxHit(0.45); break;
-        case 'crateBreak': playBoxHit(0.85); break;
+        case 'crateBreak':
+          if (!crateBreakSoundDone) { crateBreakSoundDone = true; playBoxHit(0.85); }
+          break;
         case 'carHit': playCarHit(0.5); break;
         case 'tireBreak': playTireHit(0.7 * (sfxCategoryVolumesRef.current['tire'] ?? 1)); break;
         case 'death': stopLongWeaponSounds(); stopBeat(); playDeath(); break;
