@@ -10091,20 +10091,41 @@ export default function Game() {
                 <button
                   onClick={toggleChapterAudio}
                   title={t('Ouvir a narração do capítulo (em português)')}
+                  aria-label={t('Ouvir a narração do capítulo (em português)')}
                   style={{
-                    background: chapterAudioPlaying ? 'rgba(200,160,75,0.28)' : 'rgba(200,160,75,0.12)',
-                    border: '1px solid rgba(200,160,75,0.6)',
-                    borderRadius: 4,
-                    color: '#e8c87a',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 10,
+                    background: chapterAudioPlaying ? 'rgba(34,197,94,0.30)' : 'rgba(34,197,94,0.16)',
+                    border: '2px solid #22c55e',
+                    borderRadius: 999,
+                    boxShadow: '0 0 14px rgba(34,197,94,0.45)',
+                    color: '#bbf7d0',
                     cursor: 'pointer',
                     fontFamily: 'monospace',
-                    fontSize: 12,
+                    fontSize: 15,
                     fontWeight: 'bold',
                     letterSpacing: 1,
-                    padding: '5px 12px',
+                    padding: '5px 16px 5px 6px',
                     lineHeight: 1,
+                    flexShrink: 0,
                   }}
-                >{chapterAudioPlaying ? t('❚❚ PAUSAR') : t('▶ OUVIR')}</button>
+                >
+                  <span style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    width: 42,
+                    height: 42,
+                    borderRadius: '50%',
+                    background: '#22c55e',
+                    color: '#052e12',
+                    fontSize: chapterAudioPlaying ? 15 : 19,
+                    lineHeight: 1,
+                    flexShrink: 0,
+                  }}>{chapterAudioPlaying ? '❚❚' : '▶'}</span>
+                  {chapterAudioPlaying ? t('❚❚ PAUSAR').replace('❚❚ ', '') : t('▶ OUVIR').replace('▶ ', '')}
+                </button>
                 {(chapterAudioPlaying || chapterAudioTime > 0) && (
                   <span style={{ color: '#9a917e', fontSize: 11, fontFamily: 'monospace' }}>
                     {Math.floor(chapterAudioTime / 60)}:{String(Math.floor(chapterAudioTime % 60)).padStart(2, '0')} / 6:21

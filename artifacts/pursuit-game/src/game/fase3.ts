@@ -2263,6 +2263,16 @@ const SCRAP_HALF = 22; // meia-largura do corpo
 function resolveScrapSolid(
   s: Fase3State, a: Actor, prevX: number, prevFeetY: number,
 ): boolean {
+  // Escalando/pulando a pilha (Palito automático, Prata, Jay
+  // automática): a interpolação da subida é dona da posição.
+  // Resolver o sólido no meio dela empurrava o corpo de volta
+  // p/ a face da caixa a cada quadro e a subida recompunha a
+  // posição no quadro seguinte — o Palito oscilava entre dois
+  // lugares e lia como duplicidade transparente/fantasma
+  // (Cris, 2026-12-25: 'o problema não é os sprites mas a forma
+  // que ele segue'). Sem o resolver no meio, um corpo só, opaco,
+  // subindo contínuo até o topo.
+  if (a.scrapClimb) return false;
   if (a.x < SCRAP_X0 - 90 || a.x > SCRAP_X1 + 90) return false;
   let blocked = false;
   const height = bodyHeight(a);
@@ -7971,9 +7981,13 @@ function drawActor(
       // descida, 212×150 por quadro) — usado pulando as caixas
       // do ferro-velho atrás do grupo (Cris, 2026-12-24)
       const frame = (a.vy ?? 0) < 0 ? 0 : 1;
-      const anchor = frame === 0 ? 3 : 20;
+      const anchor = frame === 0 ? 2 : 16;
+      // Tamanho ORIGINAL do pulo das Fases 1/2 (JUMP_DISPLAY_H =
+      // 125 no render.ts). A 160 ele ficava ~28% gigante pulando
+      // as caixas (Cris, 2026-12-25); a 125 o corpo mede
+      // ~98/107px, casando com a corrida (~112px) dele.
       drawFrame(ctx, assets.prataJump, frame * 212, 212, 150,
-        x + a.face * anchor, feet, 160, a.face, 0, a.flash);
+        x + a.face * anchor, feet, 125, a.face, 0, a.flash);
       return;
     }
     if (a.pose === 'run') {
