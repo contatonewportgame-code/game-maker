@@ -1727,6 +1727,43 @@ export default function Game() {
   const [chapterOpen, setChapterOpen] = useState(false);
   const [langUi, setLangUi] = useState(getLang());
   const chapterScrollRef = useRef<HTMLDivElement | null>(null);
+  // Narração do Capítulo 1 (botão ▶ OUVIR no leitor): toca/pausa e retoma
+  // de onde parou; a música do menu abaixa enquanto narra (duckMusic).
+  const chapterOpenRef = useRef(false);
+  const chapterAudioRef = useRef<HTMLAudioElement | null>(null);
+  const [chapterAudioPlaying, setChapterAudioPlaying] = useState(false);
+  const [chapterAudioTime, setChapterAudioTime] = useState(0);
+  const stopChapterAudio = () => {
+    const a = chapterAudioRef.current;
+    if (a && !a.paused) a.pause();
+    setChapterAudioPlaying(false);
+    duckMusic(false);
+  };
+  const toggleChapterAudio = () => {
+    let a = chapterAudioRef.current;
+    if (!a) {
+      a = new Audio('/music/capitulo1_narrado.mp3');
+      a.preload = 'auto';
+      a.addEventListener('timeupdate', () => setChapterAudioTime(a!.currentTime));
+      a.addEventListener('ended', () => { setChapterAudioPlaying(false); setChapterAudioTime(0); duckMusic(false); });
+      chapterAudioRef.current = a;
+    }
+    if (a.paused) {
+      if (a.ended) a.currentTime = 0;
+      void a.play()
+        .then(() => { setChapterAudioPlaying(true); duckMusic(true); })
+        .catch(() => setChapterAudioPlaying(false));
+    } else {
+      a.pause();
+      setChapterAudioPlaying(false);
+      duckMusic(false);
+    }
+  };
+  // Fechar o leitor pausa a narração (ao reabrir, retoma de onde parou).
+  useEffect(() => {
+    chapterOpenRef.current = chapterOpen;
+    if (!chapterOpen) stopChapterAudio();
+  }, [chapterOpen]);
   // Rolar o capítulo segurando ↑/↓ (ou W/S)
   useEffect(() => {
     if (!chapterOpen) return;
@@ -6312,6 +6349,20 @@ export default function Game() {
           optionsJustPressed.current = false;
           trainingJustPressed.current = false;
           editorJustPressed.current = false;
+        } else if (chapterOpenRef.current) {
+          // Leitor do Capítulo 1 aberto sobre o menu: nenhuma tecla do menu
+          // age por trás dele. ESC/○ fecha; Espaço/Enter/✕ toca ou pausa a
+          // narração (↑/↓ rolam o texto no efeito do leitor).
+          if (escJustPressed.current) setChapterOpen(false);
+          if (spaceJustPressed.current || enterJustPressed.current) toggleChapterAudio();
+          spaceJustPressed.current = false;
+          enterJustPressed.current = false;
+          escJustPressed.current = false;
+          pauseUpJustPressed.current = false;
+          pauseDownJustPressed.current = false;
+          optionsJustPressed.current = false;
+          trainingJustPressed.current = false;
+          editorJustPressed.current = false;
         } else if (showOptionsRef.current) {
           // Painel de opções aberto
           if (optionsViewRef.current === 'drones') {
@@ -10036,10 +10087,34 @@ export default function Game() {
               <span style={{ color: '#f0ead8', fontSize: 13, letterSpacing: 0.5, fontFamily: 'monospace' }}>
                 {t('O PREÇO DA ORDEM — CAPÍTULO 1')}
               </span>
-              <button
-                onClick={() => setChapterOpen(false)}
-                style={{ background: 'none', border: 'none', color: '#f0ead8', cursor: 'pointer', fontSize: 16, lineHeight: 1 }}
-              >✕</button>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                <button
+                  onClick={toggleChapterAudio}
+                  title={t('Ouvir a narração do capítulo (em português)')}
+                  style={{
+                    background: chapterAudioPlaying ? 'rgba(200,160,75,0.28)' : 'rgba(200,160,75,0.12)',
+                    border: '1px solid rgba(200,160,75,0.6)',
+                    borderRadius: 4,
+                    color: '#e8c87a',
+                    cursor: 'pointer',
+                    fontFamily: 'monospace',
+                    fontSize: 12,
+                    fontWeight: 'bold',
+                    letterSpacing: 1,
+                    padding: '5px 12px',
+                    lineHeight: 1,
+                  }}
+                >{chapterAudioPlaying ? t('❚❚ PAUSAR') : t('▶ OUVIR')}</button>
+                {(chapterAudioPlaying || chapterAudioTime > 0) && (
+                  <span style={{ color: '#9a917e', fontSize: 11, fontFamily: 'monospace' }}>
+                    {Math.floor(chapterAudioTime / 60)}:{String(Math.floor(chapterAudioTime % 60)).padStart(2, '0')} / 6:21
+                  </span>
+                )}
+                <button
+                  onClick={() => setChapterOpen(false)}
+                  style={{ background: 'none', border: 'none', color: '#f0ead8', cursor: 'pointer', fontSize: 16, lineHeight: 1 }}
+                >✕</button>
+              </div>
             </div>
             <div ref={chapterScrollRef} style={{ overflowY: 'auto', background: '#000' }}>
               <div style={{ background: '#232323', border: '1px solid rgba(200,160,75,0.3)', borderRadius: 2, width: '680px', maxWidth: 'calc(100% - 24px)', margin: '20px auto', padding: '36px 48px 28px', color: '#ece7db' }}>

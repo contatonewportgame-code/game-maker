@@ -19,6 +19,9 @@ const EN: Record<string, string> = {
   // Menu principal
   'MODO HISTÓRIA': 'STORY MODE',
   'LER CAPÍTULO 1': 'READ CHAPTER 1',
+  '▶ OUVIR': '▶ LISTEN (PT)',
+  '❚❚ PAUSAR': '❚❚ PAUSE',
+  'Ouvir a narração do capítulo (em português)': 'Listen to the chapter narration (in Portuguese)',
   'CORRIDA ONLINE 1X1': 'ONLINE RACE 1V1',
   'CORRIDA CONTRA CPU': 'RACE VS CPU',
   'SALA DE TREINO': 'TRAINING ROOM',
