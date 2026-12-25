@@ -397,6 +397,7 @@ export interface Fase3Segment {
 const SEG6_BASE = 6500;
 const SEG_LEN = 1400;
 const FINAL_OFF = 13400; // deslocamento do último beco (+800 da ponte; −12600 das reduções)
+export const MIXED_AMMO_X = 7480 + FINAL_OFF; // caixa mista no caminho, antes do trigger do Dente (7760+FINAL_OFF)
 // Pilar de escombro do Dente ainda mais p/ a direita (Cris,
 // 2026-12-22: 'a pilastra pode ser ainda mais pra direita'): 8085 →
 // 8165. Ele sai de trás dela, dá uns 3 passos e já fala as frases
@@ -903,6 +904,10 @@ export interface Fase3State {
   voiceStopSeq: number; // Game para herói/capanga ao mudar (respawn/cena)
   openingSpeechShown: boolean; // fala do pastel: só no início real, nunca no respawn
   palitoGrenadeVoiceWarned: boolean; // voz do aviso de granada: 1x por entrada na fase
+  swapLineBags: { jay: number[]; palito: number[] }; // sorteio sem reposição (5 frases cada)
+  swapLineLast: { jay: number; palito: number };
+  jayPickupVoiceHeard: { shotgun: boolean; smg: boolean }; // voz do Peguei... 1x por arma/entrada
+  mixedAmmoBoxAvailable: boolean; // caixa mista antes da cena do Dente
   objective: string;
   beatsFired: Set<string>;
   // cena automática do Dente (sem controle do jogador)
@@ -1225,6 +1230,8 @@ export function createFase3State(skipIntro = false, characterVoices = true): Fas
     segment: 1, flankWarned: false, flankTimer: 0, flankSpawned: false,
     invuln: 0, dialogue: null, dialogueQueue: [], enemyDialogues: [], characterVoices: true,
     pendingVoiceCues: [], voiceCueSeq: 0, voiceStopSeq: 0, openingSpeechShown: false, palitoGrenadeVoiceWarned: false,
+    swapLineBags: { jay: [], palito: [] }, swapLineLast: { jay: -1, palito: -1 },
+    jayPickupVoiceHeard: { shotgun: false, smg: false }, mixedAmmoBoxAvailable: false,
     objective: '', beatsFired: new Set(),
     triggerHeld: false, denteShotFired: false, denteScene: null, prataShots: 0,
     silenceT: 0, checkpoint: 'trecho1', lives: 4, respawnPoint: 'inicio', checkpointNoticeT: 0,
@@ -1278,13 +1285,17 @@ function startDialogue(
   // na fase cria estado novo e rearma. Com vozes desligadas não
   // consome: ligar depois ainda ouve o primeiro aviso falado.
   const palitoGrenadeWarning = who === 'Palito' && text === 'GRANADA! Sai daí, Jay!';
+  const jayPickupKind = who === 'Jay' && text.startsWith('Peguei a 12!') ? 'shotgun'
+    : who === 'Jay' && text.startsWith('Peguei a metralhadora!') ? 'smg' : null;
   const clip = kind !== 'fala' || who === 'Dente'
-      || (palitoGrenadeWarning && s.palitoGrenadeVoiceWarned) ? undefined
+      || (palitoGrenadeWarning && s.palitoGrenadeVoiceWarned)
+      || (jayPickupKind !== null && s.jayPickupVoiceHeard[jayPickupKind]) ? undefined
     : who === 'Capanga' && speakerId !== undefined
       ? capangaVoiceClip(text, speakerId)
       : heroVoiceClip(who, text);
   const voices = s.characterVoices && !!clip;
   if (palitoGrenadeWarning && voices) s.palitoGrenadeVoiceWarned = true;
+  if (jayPickupKind !== null && voices) s.jayPickupVoiceHeard[jayPickupKind] = true;
   const shownDur = voices ? Math.max(dur, clip.duration + 0.3) : dur;
   let voice: Fase3VoiceCue | undefined;
   if (voices && clip) {
@@ -1748,6 +1759,7 @@ function setupTrecho(s: Fase3State, seg: Seg): void {
     s.palito.x = 5255; s.palito.feetY = GROUND_Y; s.palito.pose = 'prone'; s.palito.face = 1;
     s.camera.x = 4980;
   } else if (seg === 15) {
+    s.mixedAmmoBoxAvailable = true;
     s.jay.x = 6735 + FINAL_OFF; s.jay.feetY = GROUND_Y; s.jay.pose = 'aimCrouch'; s.jay.face = 1;
     s.prata.x = 6295 + FINAL_OFF; s.prata.feetY = GROUND_Y; s.prata.pose = 'crouch'; s.prata.face = 1;
     s.palito.x = 6515 + FINAL_OFF; s.palito.feetY = GROUND_Y; s.palito.pose = 'prone'; s.palito.face = 1;
@@ -1889,6 +1901,7 @@ function advanceTrecho(s: Fase3State, seg: number): void {
   if (isFlankSeg(seg)) {
     s.flankWarned = false; s.flankTimer = 0; s.flankSpawned = false;
   }
+  if (seg === 15) s.mixedAmmoBoxAvailable = true;
   spawnTrecho(s, seg);
   for (const e of [...carryRoof, ...carryDead]) {
     if (!s.enemies.some((o) => o.id === e.id && o.phase === e.phase)) s.enemies.push(e);
@@ -1902,7 +1915,7 @@ function advanceTrecho(s: Fase3State, seg: number): void {
   else if (seg === SNIPER_SEG && !s.sniperKilled) {
     say(s, 'Palito', 'Ponte sem cobertura, Jay! E sniper na torre depois dela!', 3.4);
   } else if (seg === SNIPER_SEG && s.sniperAmmoBox) {
-    say(s, 'Palito', 'A caixa de munição do sniper caiu na base da torre! Preciso passar por cima dela!', 3.4);
+    say(s, 'Palito', 'A caixa de munição do sniper caiu na base da torre! É pra mim, preciso dela!', 3.4);
   }
   else if (d?.balao) say(s, d.balaoQuem ?? 'Jay', d.balao, 3.2, d.balaoTipo ?? 'fala');
 }
@@ -1917,7 +1930,31 @@ function advanceTrecho(s: Fase3State, seg: number): void {
 // LIMPA (7580, sem obstáculo na frente — Cris, 2026-12-21): ele fica
 // visível a cena inteira e no máximo se ajeita agachado até a marca,
 // sem avançar para a frente de ninguém.
+// Aproximação final do respawn/atalho do duelo: trio antes da
+// caixa mista, trecho limpo, jogador anda, pega (ou pula) e o
+// trigger aprovado abre a cena. Uma caixa por tentativa final.
+function setupFinalApproach(s: Fase3State): void {
+  setAct(s, 'tiroteio');
+  s.segment = 15;
+  s.checkpoint = 'dente';
+  s.respawnPoint = 'dente';
+  s.enemies = [];
+  s.flankWarned = true; s.flankSpawned = true; s.flankTimer = 0;
+  s.mixedAmmoBoxAvailable = true;
+  s.activeHero = 'jay';
+  s.jay.hp = HERO_MAX_HP; s.palito.hp = HERO_MAX_HP; s.hp = HERO_MAX_HP;
+  s.jay.x = 7300 + FINAL_OFF; s.jay.pose = 'aimCrouch'; s.jay.face = 1;
+  s.prata.x = 6900 + FINAL_OFF; s.prata.pose = 'crouch'; s.prata.face = 1;
+  s.palito.x = 7100 + FINAL_OFF; s.palito.pose = 'prone'; s.palito.face = 1;
+  for (const a of [s.jay, s.prata, s.palito]) { a.feetY = GROUND_Y; a.invulnT = 1; }
+  s.camera.x = 6950 + FINAL_OFF;
+  s.objective = 'Beco limpo. Avance → até o fim, com o Prata atrás';
+  s.triggerHeld = true; resetKnife(s); s.ammoFloats = [];
+  s.grenades = []; s.bullets = [];
+  clearDialogues(s);
+}
 function setupDente(s: Fase3State): void {
+  s.mixedAmmoBoxAvailable = false; // caixa não consumida some da cena aprovada
   setAct(s, 'dente');
   s.checkpoint = 'dente';
   // checkpoint do duelo (Cris, 2026-12-23): errar a barra volta
@@ -1998,16 +2035,7 @@ export function debugWarpFase3(s: Fase3State, act: string): void {
   }
   if (act === 'dente') {
     s.lives = 4; s.checkpointNoticeT = 0;
-    setupTrecho(s, 15);
-    s.enemies = [];
-    s.flankSpawned = true;
-    // posições naturais do fim do tiroteio: Jay na frente, Prata
-    // agachado atrás dela na arena limpa, Palito deitado na retaguarda
-    s.jay.x = 7760 + FINAL_OFF; s.jay.pose = 'aimCrouch'; s.jay.face = 1;
-    s.prata.x = 7580 + FINAL_OFF; s.prata.pose = 'crouch'; s.prata.face = 1;
-    s.palito.x = 7360 + FINAL_OFF; s.palito.pose = 'prone'; s.palito.face = 1;
-    s.camera.x = 7250 + FINAL_OFF;
-    setupDente(s);
+    setupFinalApproach(s); // caixa mista alcançável antes da animação
   }
 }
 
@@ -2755,17 +2783,10 @@ function respawnAtCheckpoint(s: Fase3State): void {
   if (s.checkpoint === 'dente-falha') {
     s.denteScene = null;
     s.prata.hitFrame = undefined; s.prata.settledT = undefined; s.dente.settledT = undefined; s.dente.shootFrame = undefined; s.dente.denteHitFrame = undefined; s.dente.denteFallFrame = undefined;
-    s.jay.hp = HERO_MAX_HP; s.palito.hp = HERO_MAX_HP; s.hp = HERO_MAX_HP;
-    s.jay.x = 7760 + FINAL_OFF; s.jay.pose = 'aimCrouch'; s.jay.face = 1;
-    s.prata.x = 7580 + FINAL_OFF; s.prata.pose = 'crouch'; s.prata.face = 1;
-    s.palito.x = 7360 + FINAL_OFF; s.palito.pose = 'prone'; s.palito.face = 1;
-    for (const a of [s.jay, s.prata, s.palito]) a.feetY = GROUND_Y;
-    s.camera.x = 7250 + FINAL_OFF;
-    setupDente(s);
+    setupFinalApproach(s);
     restoreCheckpointAmmo(s);
   } else if (s.checkpoint === 'dente') {
-    s.jay.hp = HERO_MAX_HP; s.palito.hp = HERO_MAX_HP; s.hp = HERO_MAX_HP;
-    setupDente(s);
+    setupFinalApproach(s);
     restoreCheckpointAmmo(s);
   } else {
     // Checkpoint da ponte é respawn (Cris, 2026-12-24): assim
@@ -4437,6 +4458,38 @@ function updateHeroCombat(
 // está ativo SEGUE atrás como
 // companheiro de retaguarda — Jay e Palito IGUAIS no automático
 // (Cris, 2026-12-21): um pouco mais distante, mirando p/ trás
+export const JAY_SWAP_LINES = [
+  'Comigo! Perto e rápido!',
+  'Minha vez. Atrás de mim!',
+  'Perto, rápido e sem parar!',
+  'Cobre o Palito, Prata fica comigo!',
+  'Eu abro caminho, vocês vêm atrás!',
+];
+export const PALITO_SWAP_LINES = [
+  'Eco na mira… um tiro, um tombo.',
+  'Mira firme, dedo leve...',
+  'Deixa comigo, um por vez!',
+  'Jay, me dá só um respiro!',
+  'Se mexer, cai. Simples assim!',
+];
+function nextSwapLine(s: Fase3State, who: 'jay' | 'palito'): string {
+  const lines = who === 'jay' ? JAY_SWAP_LINES : PALITO_SWAP_LINES;
+  let bag = s.swapLineBags[who];
+  if (bag.length === 0) {
+    bag = lines.map((_, i) => i);
+    for (let i = bag.length - 1; i > 0; i--) {
+      const j = Math.floor(rng(s) * (i + 1));
+      [bag[i], bag[j]] = [bag[j], bag[i]];
+    }
+    // virada de ciclo: a primeira do novo saco não repete a última ouvida
+    if (bag[0] === s.swapLineLast[who]) [bag[0], bag[1]] = [bag[1], bag[0]];
+    s.swapLineBags[who] = bag;
+  }
+  const idx = bag.shift()!;
+  s.swapLineLast[who] = idx;
+  return lines[idx];
+}
+
 // vigiando o lado oposto — pela TRILHA do ativo (escada e vão de
 // telhado inclusos), então a troca nunca volta lá atrás.
 function doSwap(s: Fase3State, input: Fase3Input, events: Fase3Event[], auto = false): void {
@@ -4488,7 +4541,7 @@ function doSwap(s: Fase3State, input: Fase3Input, events: Fase3Event[], auto = f
   s.heroPrevX = inc.x; s.heroVelX = 0;
   if (!auto) {
     say(s, inc.kind === 'jay' ? 'Jay' : 'Palito',
-      inc.kind === 'jay' ? 'Comigo! Perto e rápido!' : 'Eco na mira… um tiro, um tombo.', 1.8);
+      nextSwapLine(s, inc.kind === 'jay' ? 'jay' : 'palito'), 1.8);
   }
 }
 
@@ -4938,6 +4991,26 @@ function updateSniperAmmoBox(s: Fase3State, events: Fase3Event[]): void {
 // da metade. Com os dois já cheios, NÃO consome: fica lá p/
 // depois. Usado, some naquela passagem e só volta no respawn
 // no meio (setupTrecho do trecho 11).
+function updateMixedAmmoBox(s: Fase3State, events: Fase3Event[]): void {
+  if (!s.mixedAmmoBoxAvailable || s.segment !== 15) return;
+  const near = [s.jay, s.palito].some((a) =>
+    Math.abs(a.x - MIXED_AMMO_X) <= 72 && Math.abs(a.feetY - GROUND_Y) <= 36);
+  if (!near) return;
+  const jayFull = (s.jay.mag ?? 0) >= 12 && (s.jay.reserve ?? 0) >= 12;
+  const palitoFull = (s.palito.mag ?? 0) >= 5 && (s.palito.reserve ?? 0) >= 1;
+  if (jayFull && palitoFull) return; // já acima do mínimo: não consome
+  s.mixedAmmoBoxAvailable = false;
+  s.jay.mag = Math.min(12, Math.max(s.jay.mag ?? 0, 12));
+  s.jay.reserve = Math.min(JAY_RESERVE_CAP, Math.max(s.jay.reserve ?? 0, 12));
+  s.palito.mag = Math.min(5, Math.max(s.palito.mag ?? 0, 5));
+  s.palito.reserve = Math.min(3, Math.max(s.palito.reserve ?? 0, 1));
+  s.jay.autoDryAnnounced = false; s.palito.autoDryAnnounced = false;
+  s.jay.reloadT = 0; s.palito.reloadT = 0; s.jay.reloadAuto = false; s.palito.reloadAuto = false; s.reloading = 0;
+  s.ammoFloats.push({ x: MIXED_AMMO_X, y: GROUND_Y - 72, t: 0,
+    label: 'MUNIÇÃO MISTA ✓', color: '#ffd678' });
+  events.push('palitoAmmoBoxPickup');
+  syncAmmoHud(s, activeActor(s));
+}
 function updateMedkit(s: Fase3State, events: Fase3Event[]): void {
   if (!s.medkitAvailable) return;
   const p = activeActor(s);
@@ -4957,6 +5030,7 @@ function updateMedkit(s: Fase3State, events: Fase3Event[]): void {
 
 function updateAmmoDrops(s: Fase3State, events: Fase3Event[]): void {
   updateSniperAmmoBox(s, events);
+  updateMixedAmmoBox(s, events);
   updateMedkit(s, events);
   for (const e of s.enemies) {
     if (!e.ammoDrop || e.phase !== 'dead') continue;
@@ -5401,7 +5475,7 @@ function executeReaction(s: Fase3State, e: Enemy, target: Actor): void {
   } else {
     e.phase = 'hide'; e.pose = 'crouch';
     e.timer = Math.max(e.timer, 1.15);
-    reactBalloon(s, e, 'Ele tá vindo!');
+    reactBalloon(s, e, 'Eles tão vindo!');
   }
 }
 
@@ -7250,7 +7324,7 @@ function hitEnemy(s: Fase3State, e: Enemy, events: Fase3Event[], from: Bullet['f
       // dropa outra; ainda no chão, não duplica.
       if (!s.sniperAmmoCollected && !s.sniperAmmoBox) {
         s.sniperAmmoBox = { x: TOWER_CX, y: GROUND_Y };
-        say(s, 'Palito', 'A caixa dele caiu na base da torre! É pra mim — passo por cima pra pegar!', 3.2);
+        say(s, 'Palito', 'A caixa dele caiu na base da torre! É pra mim, preciso dela!', 3.2);
       }
     }
     // capanga de PISTOLA pode deixar a munição dele no chão p/ a
@@ -10236,6 +10310,44 @@ export function drawFase3(ctx: CanvasRenderingContext2D, s: Fase3State, assets: 
       ctx.fillStyle = 'rgba(205,238,255,0.85)';
       ctx.fillText(sub, lx, ly + 14);
       ctx.textAlign = 'left';
+    }
+  }
+
+  // Caixa de munição MISTA antes do Dente (Cris, 2026-12-25):
+  // mesma linguagem da caixa do Palito, dourada, plaquinha
+  // Jay+Palito — faz sentido a retaguarda atirar na animação.
+  if (s.mixedAmmoBoxAvailable && s.segment === 15 && s.act === 'tiroteio') {
+    const gx = MIXED_AMMO_X - camX;
+    const gy = GROUND_Y;
+    if (gx > -110 && gx < CANVAS_W + 110) {
+      const pulse = 0.5 + 0.5 * Math.sin(s.time * 7 + 1.4);
+      ctx.fillStyle = `rgba(255,214,120,${(0.12 + pulse * 0.16).toFixed(2)})`;
+      ctx.beginPath(); ctx.ellipse(gx, gy + 3, 34 + pulse * 6, 7, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.save();
+      ctx.globalAlpha = 0.75 + pulse * 0.25;
+      ctx.translate(gx, gy);
+      ctx.strokeStyle = 'rgba(255,233,168,0.95)'; ctx.lineWidth = 1.2;
+      ctx.fillStyle = '#4a3a22';
+      ctx.beginPath(); ctx.rect(-24, -18, 48, 18); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#5c482a';
+      ctx.beginPath(); ctx.rect(-25, -24, 50, 7); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#c8a24a';
+      for (let i = -2; i <= 2; i++) { ctx.beginPath(); ctx.rect(i * 10 - 2.5, -31, 5, 8); ctx.fill(); ctx.stroke(); }
+      ctx.fillStyle = '#8fd8ff'; ctx.fillRect(-14, -13, 10, 7);
+      ctx.fillStyle = '#ffd678'; ctx.fillRect(4, -13, 10, 7);
+      ctx.fillStyle = '#23252c'; ctx.beginPath(); ctx.rect(-4, -16, 8, 7); ctx.fill(); ctx.stroke();
+      ctx.restore(); ctx.globalAlpha = 1;
+      const label = 'MUNIÇÃO MISTA'; const sub = 'Jay + Palito';
+      ctx.font = 'bold 13px monospace';
+      const tw = Math.max(ctx.measureText(label).width, 150);
+      const lx = Math.max(tw / 2 + 4, Math.min(CANVAS_W - tw / 2 - 4, gx));
+      const ly = gy + 24 + Math.sin(s.time * 5) * 1.5;
+      ctx.fillStyle = 'rgba(18,14,8,0.88)';
+      ctx.beginPath(); ctx.roundRect(lx - tw / 2 - 8, ly - 15, tw + 16, 34, 6); ctx.fill();
+      ctx.strokeStyle = `rgba(255,214,120,${(0.55 + pulse * 0.45).toFixed(2)})`; ctx.lineWidth = 1.4; ctx.stroke();
+      ctx.fillStyle = '#ffe9a8'; ctx.textAlign = 'center'; ctx.fillText(label, lx, ly);
+      ctx.font = 'bold 11px monospace'; ctx.fillStyle = 'rgba(255,233,168,0.9)';
+      ctx.fillText(sub, lx, ly + 14); ctx.textAlign = 'left';
     }
   }
 
