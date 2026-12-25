@@ -87,6 +87,8 @@ const EN: Record<string, string> = {
   '←  VOLTAR': '←  BACK',
   'VOLTAR': 'BACK',
   'MÚSICA': 'MUSIC',
+  'VOZES DOS PERSONAGENS: LIGADO': 'CHARACTER VOICES (PT): ON',
+  'VOZES DOS PERSONAGENS: DESLIGADO': 'CHARACTER VOICES (PT): OFF',
   'DRONES': 'DRONES',
   'SOM': 'SOUND',
   'LIGADO': 'ON',

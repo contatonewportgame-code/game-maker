@@ -110,7 +110,7 @@ export type Fase3Event =
   | 'estalo' | 'silence' | 'jayReload' | 'palitoReload' | 'empty' | 'swap'
   | 'pistolAmmoPickup' | 'palitoAmmoBoxPickup' | 'medkitPickup' | 'weaponPickup'
   | 'enemyPain' | 'dentePain' | 'denteFall'
-  | 'denteShot' | 'prataScream' | 'prataFall'
+  | 'denteShot' | 'prataScream' | 'prataFall' | 'denteVoice1' | 'denteVoice2'
   | 'knifeThrow' | 'knifeHit' | 'knifeBodyHit' | 'knifePickup' | 'shotgunShot'
   | 'smgShot' | 'crateHit' | 'crateBreak' | 'carHit' | 'tireBreak'
   // fogo de cobertura da cena final, em volume de fundo
@@ -154,6 +154,9 @@ export interface Fase3Input {
   // escuro. F/FACA/R2 seguem arremessando sem mouse.
   mouseMoved?: boolean;
   knifeClick?: boolean;
+  // Vozes dos personagens (Cris, 2026-12-25): padrão ligado; desligado
+  // mantém os balões e o ritmo original da cena, sem espera da fala.
+  characterVoices?: boolean;
 }
 
 export type Fase3Action = 'none' | 'menu' | 'restart';
@@ -403,6 +406,12 @@ const DENTE_PILAR_X = 8165 + FINAL_OFF;
 // Dor 4 inteiro; só depois o corpo cai e o baque assenta.
 export const DUEL_DARK_ALPHA = 0.40;
 export const DENTE_IMPACT_FREEZE = 2.0;
+// Voz 1 do Dente (grave/ameaçadora, escolhida por Cris em
+// 2026-12-25), um clipe por balão. A 2ª fala tem ~5,2s de voz;
+// a cena segura o Dente parado até ela terminar + respiro.
+export const DENTE_VOICE1_DURATION = 3.45;
+export const DENTE_VOICE2_DURATION = 5.34;
+export const DENTE_VOICE2_HOLD = 5.5; // fala + ~0,3s de respiro
 export const FINAL_JAY_SHOT_INTERVAL = 0.75;
 export const FINAL_PALITO_SHOT_INTERVAL = 1.5;
 export const DENTE_FALL_DURATION = 0.84; // 6 quadros × 0,14s até estirar no chão
@@ -6766,6 +6775,7 @@ function updateDente(s: Fase3State, input: Fase3Input, dtRaw: number, events: Fa
       dente.pose = 'stand'; dente.face = -1; // para p/ falar
       sc.phase = 'provoca1'; sc.t = 0;
       say(s, 'Dente', 'Sabia… Sabia que era só pose, garoto.', 3.2);
+      if (input.characterVoices !== false) events.push('denteVoice1');
     }
   } else if (sc.phase === 'provoca1' || sc.phase === 'provoca2') {
     // PARADO falando (Cris, 2026-12-22: 'ele deve sair da
@@ -6774,8 +6784,12 @@ function updateDente(s: Fase3State, input: Fase3Input, dtRaw: number, events: Fa
     dente.pose = 'stand'; dente.face = -1;
     if (sc.phase === 'provoca1' && sc.t >= 3.4) {
       sc.phase = 'provoca2'; sc.t = 0;
-      say(s, 'Dente', 'Você tem o cheiro da dúvida. Vai, então… me mostra que é igual a nós.', 4.0);
-    } else if (sc.phase === 'provoca2' && sc.t >= 3.6) {
+      const voices = input.characterVoices !== false;
+      say(s, 'Dente', 'Você tem o cheiro da dúvida. Vai, então… me mostra que é igual a nós.',
+        voices ? DENTE_VOICE2_HOLD : 4.0);
+      if (voices) events.push('denteVoice2');
+    } else if (sc.phase === 'provoca2'
+      && sc.t >= (input.characterVoices !== false ? DENTE_VOICE2_HOLD : 3.6)) {
       sc.phase = 'avanca'; sc.t = 0;
       say(s, 'Prata', '(respira… mira no peito…)', 2.4);
     }

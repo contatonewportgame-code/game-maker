@@ -205,6 +205,7 @@ import {
 } from './fase2';
 import {
   createFase3State, updateFase3, drawFase3, debugWarpFase3,
+  DENTE_VOICE1_DURATION, DENTE_VOICE2_DURATION,
   type Fase3State, type Fase3Event,
 } from './fase3';
 import { GamepadInput, applyPadKeys, emptyPadKeys, type PadKeys } from './gamepad';
@@ -1190,6 +1191,72 @@ export default function Game() {
     previewMusic(menuMusicType());
   };
   const optionsFocusRef = useRef(0);
+  // Vozes dos personagens (Cris, 2026-12-25): padrão ligado e
+  // persistente; desligado mantém só os balões escritos.
+  const characterVoicesRef = useRef<boolean>((() => {
+    try { return localStorage.getItem('pursuit_character_voices') !== '0'; }
+    catch { return true; }
+  })());
+  const denteVoiceRefs = useRef<Array<HTMLAudioElement | null>>([null, null]);
+  const denteVoicePausedByGameRef = useRef(false);
+  const denteVoiceActiveRef = useRef<0 | 1 | null>(null);
+  const getDenteVoice = (idx: 0 | 1) => {
+    let a = denteVoiceRefs.current[idx];
+    if (!a) {
+      a = new Audio(idx === 0
+        ? '/sounds/dente_voz1_fala1_v1.mp3'
+        : '/sounds/dente_voz1_fala2_v1.mp3');
+      a.preload = 'auto';
+      a.volume = 0.95;
+      denteVoiceRefs.current[idx] = a;
+    }
+    return a;
+  };
+  const stopDenteVoices = () => {
+    denteVoicePausedByGameRef.current = false;
+    denteVoiceActiveRef.current = null;
+    for (const a of denteVoiceRefs.current) {
+      if (!a) continue;
+      a.pause();
+      try { a.currentTime = 0; } catch { /* ainda carregando */ }
+    }
+  };
+  const playDenteVoice = (idx: 0 | 1) => {
+    if (!characterVoicesRef.current) return;
+    // um clipe por balão, sem sobrepor a fala anterior
+    for (const [i, other] of denteVoiceRefs.current.entries()) {
+      if (other && i !== idx) { other.pause(); try { other.currentTime = 0; } catch { /* noop */ } }
+    }
+    const a = getDenteVoice(idx);
+    denteVoiceActiveRef.current = idx;
+    a.onended = () => {
+      if (denteVoiceActiveRef.current === idx) denteVoiceActiveRef.current = null;
+    };
+    denteVoicePausedByGameRef.current = false;
+    try { a.currentTime = 0; } catch { /* ainda carregando */ }
+    void a.play().catch(() => { /* balão continua legível sem áudio */ });
+  };
+  const pauseDenteVoices = () => {
+    const idx = denteVoiceActiveRef.current;
+    const a = idx === null ? null : denteVoiceRefs.current[idx];
+    if (!a || a.paused || a.ended) return;
+    denteVoicePausedByGameRef.current = true;
+    a.pause();
+  };
+  const resumeDenteVoices = () => {
+    if (!denteVoicePausedByGameRef.current) return;
+    denteVoicePausedByGameRef.current = false;
+    const idx = denteVoiceActiveRef.current;
+    const a = idx === null ? null : denteVoiceRefs.current[idx];
+    if (a && a.paused && !a.ended) void a.play().catch(() => { /* noop */ });
+  };
+  const toggleCharacterVoices = () => {
+    characterVoicesRef.current = !characterVoicesRef.current;
+    try {
+      localStorage.setItem('pursuit_character_voices', characterVoicesRef.current ? '1' : '0');
+    } catch { /* ignore */ }
+    if (!characterVoicesRef.current) stopDenteVoices();
+  };
   const previewPlayingRef = useRef<'phase' | 'menu' | null>(null);
   const musicFocusRowRef = useRef<'phase' | 'menu' | 'ok' | 'back'>('phase');
   const victoryFocusRef = useRef(0);
@@ -1573,7 +1640,7 @@ export default function Game() {
   }, []);
 
   // Pré-carrega o beat no mount — fetch HTTP não precisa de user gesture
-  useEffect(() => { preloadBeat(); preloadWeaponSounds(); preloadScreams(); preloadBystanderScreams(); preloadTireHit(); preloadBoxHit(); preloadMetalHit(); preloadCarHit(); preloadGritoBuraco(); preloadBrilho(); }, []);
+  useEffect(() => { getDenteVoice(0); getDenteVoice(1); preloadBeat(); preloadWeaponSounds(); preloadScreams(); preloadBystanderScreams(); preloadTireHit(); preloadBoxHit(); preloadMetalHit(); preloadCarHit(); preloadGritoBuraco(); preloadBrilho(); }, []);
 
   // Música do menu já ao abrir/atualizar a página (se não estiver mudo).
   // O navegador pode bloquear o áudio antes de qualquer interação; nesse
@@ -1608,7 +1675,8 @@ export default function Game() {
         mx >= b.x && mx <= b.x + b.w && my >= b.y && my <= b.y + b.h;
       if (hit(areas.dronesBtn)) optionsFocusRef.current = 0;
       else if (hit(areas.musicBtn)) optionsFocusRef.current = 1;
-      else if (hit(areas.backBtn)) optionsFocusRef.current = 2;
+      else if (hit(areas.voicesBtn)) optionsFocusRef.current = 2;
+      else if (hit(areas.backBtn)) optionsFocusRef.current = 3;
     };
     window.addEventListener('mousemove', onHoverOptions);
     window.addEventListener('pointerdown', tryStartMenuMusic);
@@ -2539,6 +2607,7 @@ export default function Game() {
   // ao trecho; atos antigos do galpão caem no trecho final). Sem ranking.
   // Fase 1/fase 2/online intocados.
   const startFase3 = useCallback((act: string | null = null) => {
+    stopDenteVoices();
     const f3 = createFase3State();
     if (act) debugWarpFase3(f3, act);
     fase3Ref.current = f3;
@@ -2563,6 +2632,13 @@ export default function Game() {
 
   const handleFase3Events = (events: Fase3Event[]) => {
     let crateBreakSoundDone = false; // várias caixas num tiro: um baque legível
+    // Durante a fala do Dente, o fogo da retaguarda cai p/ ~38%
+    // do volume de fundo aprovado; a voz fica em primeiro plano.
+    const sc = fase3Ref.current?.denteScene;
+    const denteSpeaking = characterVoicesRef.current && !!sc && (
+      (sc.phase === 'provoca1' && sc.t <= DENTE_VOICE1_DURATION)
+      || (sc.phase === 'provoca2' && sc.t <= DENTE_VOICE2_DURATION));
+    const duck = denteSpeaking ? 0.38 : 1;
     for (const ev of events) {
       switch (ev) {
         case 'jayShot': playPistolShot(0.58); break; // pistola D da Jay
@@ -2580,14 +2656,14 @@ export default function Game() {
         case 'autoEmpty': playDryClick(0.45); break;
         case 'autoEmptyFar': playDryClick(0.24); break;
         // cena final: fundo pausado, bem abaixo do tiro do Prata
-        case 'finalJayShot': playPistolShot(0.34, true); break;
-        case 'finalPalitoShot': playSniperShot(0.42, true); break;
-        case 'finalShotgunShot': playShotgunShot(0.48, true); break;
-        case 'finalSmgShot': playSmgShot(0.22, true); break;
-        case 'finalJayReload': playPistolReload(0.30); break;
-        case 'finalPalitoReload': playSniperReload(0.30); break;
+        case 'finalJayShot': playPistolShot(0.34 * duck, true); break;
+        case 'finalPalitoShot': playSniperShot(0.42 * duck, true); break;
+        case 'finalShotgunShot': playShotgunShot(0.48 * duck, true); break;
+        case 'finalSmgShot': playSmgShot(0.22 * duck, true); break;
+        case 'finalJayReload': playPistolReload(0.30 * duck); break;
+        case 'finalPalitoReload': playSniperReload(0.30 * duck); break;
         case 'prataShot': playPistolShot(0.62); break; // duelo com o Dente
-        case 'enemyPistolShot': playPistolShot(0.34, true); break;
+        case 'enemyPistolShot': playPistolShot(0.34 * duck, true); break;
         case 'enemyShotgunShot': playShotgunShot(0.52, true); break;
         case 'enemySmgShot': playSmgShot(0.30, true); break;
         case 'enemySniperShot': playSniperShot(0.48, true); break;
@@ -2610,6 +2686,8 @@ export default function Game() {
         case 'dentePain': playDentePain(0.26); break; // Dor 4
         case 'denteFall': playDenteFall(0.30); break; // Corpo caindo 1
         case 'denteShot': playPistolShot(0.62); break; // pistola do Dente de perto, no clarão
+        case 'denteVoice1': playDenteVoice(0); break;
+        case 'denteVoice2': playDenteVoice(1); break;
         case 'prataScream': playGritoBuraco(0.42); break; // mesmo grito do bueiro da Fase 1, mesmo volume
         case 'prataFall': playDenteFall(0.30); break; // baque do corpo do Prata ao assentar
         case 'knife': playKnifeThrow(0.30); break; // facada do capanga ao atravessar
@@ -2625,8 +2703,8 @@ export default function Game() {
           break;
         case 'carHit': playCarHit(0.5); break;
         case 'tireBreak': playTireHit(0.7 * (sfxCategoryVolumesRef.current['tire'] ?? 1)); break;
-        case 'death': stopLongWeaponSounds(); stopBeat(); playDeath(); break;
-        case 'finish': stopLongWeaponSounds(); stopBeat(); break;
+        case 'death': stopDenteVoices(); stopLongWeaponSounds(); stopBeat(); playDeath(); break;
+        case 'finish': stopDenteVoices(); stopLongWeaponSounds(); stopBeat(); break;
       }
     }
   };
@@ -5008,6 +5086,8 @@ export default function Game() {
           previewPlayingRef.current = null;
           stopBeat();
           optionsViewRef.current = 'music';
+        } else if (hitBtn(areas.voicesBtn)) {
+          toggleCharacterVoices();
         } else if (hitBtn(areas.backBtn)) {
           escJustPressed.current = true;
         }
@@ -6388,8 +6468,8 @@ export default function Game() {
             spaceJustPressed.current = false;
           }
           if (optionsViewRef.current === 'main') {
-            if (pauseUpJustPressed.current) { optionsFocusRef.current = (optionsFocusRef.current + 2) % 3; pauseUpJustPressed.current = false; }
-            if (pauseDownJustPressed.current) { optionsFocusRef.current = (optionsFocusRef.current + 1) % 3; pauseDownJustPressed.current = false; }
+            if (pauseUpJustPressed.current) { optionsFocusRef.current = (optionsFocusRef.current + 3) % 4; pauseUpJustPressed.current = false; }
+            if (pauseDownJustPressed.current) { optionsFocusRef.current = (optionsFocusRef.current + 1) % 4; pauseDownJustPressed.current = false; }
             if (enterJustPressed.current || spaceJustPressed.current) {
               enterJustPressed.current = false;
               spaceJustPressed.current = false;
@@ -6402,6 +6482,8 @@ export default function Game() {
                 previewPlayingRef.current = null;
                 stopBeat();
                 optionsViewRef.current = 'music';
+              } else if (optionsFocusRef.current === 2) {
+                toggleCharacterVoices();
               } else {
                 escJustPressed.current = true;
               }
@@ -6860,6 +6942,7 @@ export default function Game() {
           gs.gamePhase = pausedFromRef.current;
           wasPausedRef.current = false;
           duckMusic(false);
+          resumeDenteVoices();
         } else if (enterJustPressed.current || spaceJustPressed.current) {
           enterJustPressed.current = false;
           spaceJustPressed.current = false;
@@ -6870,7 +6953,9 @@ export default function Game() {
             // não vira tiro da barra ao retomar
             if (fase3Ref.current?.denteScene) fase3Ref.current.denteScene.prevFire = true;
             gs.gamePhase = pausedFromRef.current;
+            resumeDenteVoices();
           } else if (pausedFromRef.current === 'fase3') {
+            stopDenteVoices();
             // sair da Fase 3 só por aqui, como na Fase 1
             fase3Ref.current = null;
             menuFocusRef.current = 0;
@@ -8021,6 +8106,7 @@ export default function Game() {
           spaceJustPressed.current = false;
           enterJustPressed.current = false;
           pausedFromRef.current = 'fase3';
+          pauseDenteVoices();
           stopLongWeaponSounds(); gs.gamePhase = 'paused';
         } else if (f3) {
           // dt do passo fixo vem em MILISSEGUNDOS (STEP_MS); a Fase 3
@@ -8041,12 +8127,14 @@ export default function Game() {
             knife: knifeJustPressedRef.current,
             mouseMoved: fase3MouseMovedRef.current,
             knifeClick: knifeClickRef.current,
+            characterVoices: characterVoicesRef.current,
           }, dt / 1000);
           handleFase3Events(events);
           gs.screenShake = f3.shake;
           if (action === 'restart') {
             startFase3();
           } else if (action === 'menu') {
+            stopDenteVoices();
             fase3Ref.current = null;
             menuFocusRef.current = 0;
             resetToMenu();
@@ -9178,6 +9266,9 @@ export default function Game() {
           optionsFocusRef.current,
           previewPlayingRef.current,
           musicFocusRowRef.current,
+          characterVoicesRef.current
+            ? 'VOZES DOS PERSONAGENS: LIGADO'
+            : 'VOZES DOS PERSONAGENS: DESLIGADO',
         );
       }
       if (gs.gamePhase === 'editor') {

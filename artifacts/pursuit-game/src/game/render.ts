@@ -5821,9 +5821,10 @@ export function getOptionsHitAreas() {
   const cx = CANVAS_W / 2;
   const cy = CANVAS_H / 2;
   return {
-    backBtn: { x: cx - 120, y: cy + 118, w: 240, h: 34 },
-    dronesBtn: { x: cx - 120, y: cy + 34, w: 240, h: 34 },
-    musicBtn: { x: cx - 120, y: cy + 76, w: 240, h: 34 },
+    backBtn: { x: cx - 120, y: cy + 120, w: 240, h: 34 },
+    dronesBtn: { x: cx - 120, y: cy - 6, w: 240, h: 34 },
+    musicBtn: { x: cx - 120, y: cy + 36, w: 240, h: 34 },
+    voicesBtn: { x: cx - 170, y: cy + 78, w: 340, h: 34 },
     dronePrev: { x: cx - 170, y: cy - 30, w: 44, h: 44 },
     droneNext: { x: cx + 126, y: cy - 30, w: 44, h: 44 },
     droneBackBtn: { x: cx - 122, y: cy + 118, w: 118, h: 34 },
@@ -5848,6 +5849,7 @@ export function drawOptionsScreen(
   optionsFocus = 0,
   previewPlaying: 'phase' | 'menu' | null = null,
   musicFocusRow: 'phase' | 'menu' | 'ok' | 'back' = 'phase',
+  voicesLabel = 'VOZES DOS PERSONAGENS: LIGADO',
 ): void {
   ctx.fillStyle = 'rgba(4,6,16,0.78)';
   ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
@@ -5972,27 +5974,28 @@ export function drawOptionsScreen(
   if (view === 'main') {
     ctx.fillStyle = 'rgba(232,200,122,0.85)';
     ctx.font = 'bold 10px monospace';
-    ctx.fillText(tr('C O N T R O L E S'), cx, panelY + 88);
+    ctx.fillText(tr('C O N T R O L E S'), cx, panelY + 86);
     ctx.fillStyle = 'rgba(219,240,255,0.9)';
     ctx.font = '12px monospace';
     // Mesmos nomes e comandos dos balões da sala de treino
-    ctx.fillText(tr('←→ = CORRER  |  ESPAÇO = PULO  |  ESPAÇO + ESPAÇO = SIDE FLIP'), cx, panelY + 104);
-    ctx.fillText(tr('→ + ↓ = ROLAMENTO  |  ↓ + ESPAÇO = DIVE ROLL / KONG VAULT'), cx, panelY + 120);
-    ctx.fillText(tr('→ + ESPAÇO = WALL RUN  |  ↑ ↓ = USAR ESCADA'), cx, panelY + 136);
-    ctx.fillText(tr('encoste no obstáculo + pulo = MONKEY'), cx, panelY + 152);
+    ctx.fillText(tr('←→ = CORRER  |  ESPAÇO = PULO  |  ESPAÇO + ESPAÇO = SIDE FLIP'), cx, panelY + 100);
+    ctx.fillText(tr('→ + ↓ = ROLAMENTO  |  ↓ + ESPAÇO = DIVE ROLL / KONG VAULT'), cx, panelY + 114);
+    ctx.fillText(tr('→ + ESPAÇO = WALL RUN  |  ↑ ↓ = USAR ESCADA'), cx, panelY + 128);
+    ctx.fillText(tr('encoste no obstáculo + pulo = MONKEY'), cx, panelY + 142);
     // Fase 3: Palito liberado no início (pente cheio); só depois
     // que ele zera a Jay gasta 12 p/ liberar — Cris 2026-12-21.
     // Capanga vivo bloqueia o corpo (facada −50% HP) e o HP de
     // Jay/Palito é individual — Cris 2026-12-21.
     ctx.font = '11px monospace';
-    ctx.fillText(tr('FASE 3: JAY C ATIRA, ESPAÇO PULA  |  PALITO NÃO PULA: ESPAÇO/C/CLIQUE ATIRA'), cx, panelY + 168);
-    ctx.fillText(tr('FASE 3: CAPANGA VIVO BLOQUEIA — ATRAVESSAR = FACADA −2 BLOCOS · HP SEPARADO'), cx, panelY + 184);
+    ctx.fillText(tr('FASE 3: JAY C ATIRA, ESPAÇO PULA  |  PALITO NÃO PULA: ESPAÇO/C/CLIQUE ATIRA'), cx, panelY + 156);
+    ctx.fillText(tr('FASE 3: CAPANGA VIVO BLOQUEIA — ATRAVESSAR = FACADA −2 BLOCOS · HP SEPARADO'), cx, panelY + 170);
     // Controle USB (estilo PlayStation): mesmos comandos, nos símbolos dele
     ctx.fillStyle = 'rgba(232,200,122,0.95)';
     ctx.font = 'bold 11px monospace';
-    ctx.fillText(tr('🎮 ✕ PULO (PALITO: TIRO) · □ ATIRAR · △ TROCAR · ○ VOLTAR · L1/R1 RECARREGAR'), cx, panelY + 202);
+    ctx.fillText(tr('🎮 ✕ PULO (PALITO: TIRO) · □ ATIRAR · △ TROCAR · ○ VOLTAR · L1/R1 RECARREGAR'), cx, panelY + 184);
     blueBtn(getOptionsHitAreas().dronesBtn, tr('DRONES'), optionsFocus === 0);
     blueBtn(getOptionsHitAreas().musicBtn, tr('MÚSICA'), optionsFocus === 1);
+    blueBtn(getOptionsHitAreas().voicesBtn, tr(voicesLabel), optionsFocus === 2);
   } else if (view === 'music') {
     const areas = getOptionsHitAreas();
     const arrow = (btn: { x: number; y: number; w: number; h: number }, glyph: string) => {
@@ -6126,7 +6129,7 @@ export function drawOptionsScreen(
     ctx.textAlign = 'left';
     return;
   }
-  blueBtn(getOptionsHitAreas().backBtn, tr('←  VOLTAR'), optionsFocus === 2);
+  blueBtn(getOptionsHitAreas().backBtn, tr('←  VOLTAR'), optionsFocus === 3);
 
   ctx.fillStyle = 'rgba(200,224,255,0.55)';
   ctx.font = '9px monospace';
