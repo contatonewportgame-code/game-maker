@@ -785,6 +785,7 @@ const BEAT_MP3_URL = '/music/beat_original.mp3';
 export const PIXEL_PURSUIT_URL = '/music/pixel_pursuit.mp3';
 export const INTROPORTGAME_URL = '/music/introportgame.mp3';
 export const SUSPENSE_URL = '/music/suspense_fase2.mp3';
+export const BATTLEGROUND_URL = '/music/battleground_fase3.mp3'; // Fase 3 (Cris, 2026-12-25)
 
 // ── Volume de música (barra do editor) + abaixamento durante a pausa ────────
 const _MUSIC_VOL_KEY = 'pursuit_music_volume';
@@ -899,7 +900,7 @@ export function duckMusic(active: boolean) {
 // Tipo activo — alterado pelo painel de opções, persistido em localStorage
 const _MUSIC_KEY = 'pursuit_music_type';
 const _saved = localStorage.getItem(_MUSIC_KEY);
-export type MusicType = 'chiptune' | 'mp3' | 'pixel' | 'intro' | 'suspense';
+export type MusicType = 'chiptune' | 'mp3' | 'pixel' | 'intro' | 'suspense' | 'battleground';
 let _musicType: MusicType = _saved === 'chiptune' ? 'chiptune' : 'mp3';
 export function setMusicType(t: MusicType) {
   _musicType = t;
@@ -912,6 +913,23 @@ const _mp3Bufs = new Map<string, AudioBuffer>();
 const _mp3Loading = new Map<string, Promise<AudioBuffer | null>>();
 let _mp3Node: AudioBufferSourceNode | null = null;
 let _mp3Gain: GainNode | null = null;
+let _mp3BaseGain = BEAT_VOL * 0.75;
+let _musicLevelFactor = 1;
+// Duck leve por contexto (voz falando / cena do Dente) sobre o
+// ganho-base da faixa; o volume das opções e o duck forte da
+// pausa seguem no musicBus, sem um sistema apagar o outro.
+export function setMusicLevelFactor(f: number) {
+  const next = Math.min(1, Math.max(0, f));
+  if (Math.abs(next - _musicLevelFactor) < 0.001) return;
+  _musicLevelFactor = next;
+  if (!_mp3Gain) return;
+  try {
+    const a = ac();
+    _mp3Gain.gain.cancelScheduledValues(a.currentTime);
+    _mp3Gain.gain.setValueAtTime(_mp3Gain.gain.value, a.currentTime);
+    _mp3Gain.gain.linearRampToValueAtTime(_mp3BaseGain * _musicLevelFactor, a.currentTime + 0.25);
+  } catch (_) { /* ignore */ }
+}
 
 async function _ensureMP3(url: string = BEAT_MP3_URL): Promise<AudioBuffer | null> {
   const hit = _mp3Bufs.get(url);
@@ -941,7 +959,8 @@ async function _startMP3(url: string = BEAT_MP3_URL, volFactor = 0.75) {
   if (!buf || !_beatOn || gen !== _mp3Gen) return;
   const a = ac();
   const g = a.createGain();
-  g.gain.value = BEAT_VOL * volFactor;
+  _mp3BaseGain = BEAT_VOL * volFactor;
+  g.gain.value = _mp3BaseGain * _musicLevelFactor;
   g.connect(musicBus());
   const src = a.createBufferSource();
   src.buffer = buf; src.loop = true; src.connect(g); src.start();
@@ -1441,6 +1460,7 @@ export async function preloadBeat(): Promise<void> {
   _ensureMP3(INTROPORTGAME_URL);
   _ensureMP3(PIXEL_PURSUIT_URL);
   _ensureMP3(SUSPENSE_URL); // fase 2 entra sem silêncio esperando fetch/decode
+  _ensureMP3(BATTLEGROUND_URL); // idem Fase 3
 }
 
 export async function startBeat() {
@@ -1452,6 +1472,10 @@ export async function startBeat() {
     await _startMP3(PIXEL_PURSUIT_URL);
   } else if (_musicType === 'suspense') {
     await _startMP3(SUSPENSE_URL, 1.25); // arquivo ~6dB abaixo; +4,4dB, ainda abaixo da fase 1
+  } else if (_musicType === 'battleground') {
+    // -15,1 LUFS medidos: ganho 0,36 deixa a faixa ~8dB abaixo
+    // das vozes (-16 LUFS a 0,95), sem cobrir tiros/avisos.
+    await _startMP3(BATTLEGROUND_URL, 0.9);
   } else if (_musicType === 'intro') {
     await _startMP3(INTROPORTGAME_URL);
   } else {
@@ -1485,6 +1509,7 @@ function _startChiptune() {
 
 export function stopBeat() {
   _beatOn = false;
+  _musicLevelFactor = 1; // duck de voz/cena não vaza p/ a próxima faixa
   // Para chiptune
   _ctOn = false;
   if (_ctTimer !== null) { clearInterval(_ctTimer); _ctTimer = null; }

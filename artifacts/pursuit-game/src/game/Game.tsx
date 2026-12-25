@@ -168,7 +168,7 @@ import {
   playCarHit, preloadCarHit,
   startBeat, stopBeat, preloadBeat, resumeAudio, startBeatMP3Forced, playPlayerStep, playMetalHit, preloadMetalHit,
   setMusicType, getMusicType,
-  setMusicVolume, getMusicVolume, duckMusic, loadGameSettingsFromServer, persistSfxCategoryVolumes, persistNpcVolumes,
+  setMusicVolume, getMusicVolume, duckMusic, setMusicLevelFactor, loadGameSettingsFromServer, persistSfxCategoryVolumes, persistNpcVolumes,
   playCrowdPanic, stopCrowdPanic,
   initDogAmbient, updateDogAmbient, silenceDogAmbient, stopDogAmbient,
   playGritoBuraco, preloadGritoBuraco,
@@ -2686,15 +2686,17 @@ export default function Game() {
     editorTestModeRef.current = false;
     stopDogAmbient();
     clearKeys();
-    // Fase 3 SEM música de fundo por enquanto (Cris, 2026-12-23:
-    // 'retire a musica de fundo dessa fase por enquanto. deixe
-    // so os efeitos sonoros dos tiros e etc') — para a trilha
-    // que vinha do menu/fase anterior e não religa: pausa,
-    // respawn, restart e troca de trecho passam por aqui ou só
-    // duckam, nenhum caminho chama startBeat nesta fase. Os
-    // SFX seguem em handleFase3Events. Outras fases/menu e a
-    // opção de música nas configurações intactos.
+    // Música de fundo da Fase 3 (Cris, 2026-12-25, faixa que ele
+    // enviou): loop contínuo da entrada até menu/fim. Troca de
+    // trecho e respawn são internos ao estado e não passam por
+    // aqui, então não reiniciam; pausa usa o duck forte padrão;
+    // volume das opções segue no musicBus. Restart pela tela de
+    // game over é entrada nova e recomeça a faixa, como a fase.
     stopBeat();
+    if (!menuMutedRef.current) {
+      setMusicType('battleground');
+      startBeat();
+    }
     gsRef.current = {
       ...makeInitialState('story'),
       gamePhase: 'fase3',
@@ -2711,6 +2713,13 @@ export default function Game() {
       (sc.phase === 'provoca1' && sc.t <= DENTE_VOICE1_DURATION)
       || (sc.phase === 'provoca2' && sc.t <= DENTE_VOICE2_DURATION));
     const duck = denteSpeaking ? 0.38 : 1;
+    // Mix da música: duck leve enquanto alguém fala e bem mais
+    // baixo na cena do Dente (drama), restaurando ao sair dela
+    // (inclusive no respawn pós-falha, sem reiniciar a faixa).
+    const voiceActive = (!!heroVoiceRef.current && !heroVoiceRef.current.paused && !heroVoiceRef.current.ended)
+      || enemyVoiceRefs.current.some((a) => !!a && !a.paused && !a.ended)
+      || denteVoiceActiveRef.current !== null;
+    setMusicLevelFactor(sc ? (denteSpeaking ? 0.22 : 0.30) : voiceActive ? 0.55 : 1);
     for (const ev of events) {
       switch (ev) {
         case 'jayShot': playPistolShot(0.58); break; // pistola D da Jay
@@ -2775,7 +2784,12 @@ export default function Game() {
           break;
         case 'carHit': playCarHit(0.5); break;
         case 'tireBreak': playTireHit(0.7 * (sfxCategoryVolumesRef.current['tire'] ?? 1)); break;
-        case 'death': stopDenteVoices(); stopLongWeaponSounds(); stopBeat(); playDeath(); break;
+        case 'death':
+          stopDenteVoices(); stopLongWeaponSounds(); playDeath();
+          // Com vidas, é respawn: a música continua de onde está,
+          // sem reiniciar. Só o game over (fim da entrada) para.
+          if (fase3Ref.current?.act === 'gameover') stopBeat();
+          break;
         case 'finish': stopDenteVoices(); stopLongWeaponSounds(); stopBeat(); break;
       }
     }

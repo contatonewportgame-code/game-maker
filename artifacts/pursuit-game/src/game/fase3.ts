@@ -902,6 +902,7 @@ export interface Fase3State {
   voiceCueSeq: number;
   voiceStopSeq: number; // Game para herói/capanga ao mudar (respawn/cena)
   openingSpeechShown: boolean; // fala do pastel: só no início real, nunca no respawn
+  palitoGrenadeVoiceWarned: boolean; // voz do aviso de granada: 1x por entrada na fase
   objective: string;
   beatsFired: Set<string>;
   // cena automática do Dente (sem controle do jogador)
@@ -1223,7 +1224,7 @@ export function createFase3State(skipIntro = false, characterVoices = true): Fas
     grenades: [], grenadeTimer: 10,
     segment: 1, flankWarned: false, flankTimer: 0, flankSpawned: false,
     invuln: 0, dialogue: null, dialogueQueue: [], enemyDialogues: [], characterVoices: true,
-    pendingVoiceCues: [], voiceCueSeq: 0, voiceStopSeq: 0, openingSpeechShown: false,
+    pendingVoiceCues: [], voiceCueSeq: 0, voiceStopSeq: 0, openingSpeechShown: false, palitoGrenadeVoiceWarned: false,
     objective: '', beatsFired: new Set(),
     triggerHeld: false, denteShotFired: false, denteScene: null, prataShots: 0,
     silenceT: 0, checkpoint: 'trecho1', lives: 4, respawnPoint: 'inicio', checkpointNoticeT: 0,
@@ -1270,11 +1271,20 @@ function startDialogue(
   s: Fase3State, who: string, text: string, dur: number,
   kind: Fase3TextKind, speakerId?: number, protectedOpening = false,
 ): void {
-  const clip = kind !== 'fala' || who === 'Dente' ? undefined
+  // Aviso de granada do Palito (Cris, 2026-12-25): a VOZ toca só
+  // na primeira vez da entrada na fase — repetir a cada bomba
+  // fica mecânico. O balão escrito continua em toda ocorrência.
+  // Respawn/checkpoint não rearma (mesmo estado); entrar de novo
+  // na fase cria estado novo e rearma. Com vozes desligadas não
+  // consome: ligar depois ainda ouve o primeiro aviso falado.
+  const palitoGrenadeWarning = who === 'Palito' && text === 'GRANADA! Sai daí, Jay!';
+  const clip = kind !== 'fala' || who === 'Dente'
+      || (palitoGrenadeWarning && s.palitoGrenadeVoiceWarned) ? undefined
     : who === 'Capanga' && speakerId !== undefined
       ? capangaVoiceClip(text, speakerId)
       : heroVoiceClip(who, text);
   const voices = s.characterVoices && !!clip;
+  if (palitoGrenadeWarning && voices) s.palitoGrenadeVoiceWarned = true;
   const shownDur = voices ? Math.max(dur, clip.duration + 0.3) : dur;
   let voice: Fase3VoiceCue | undefined;
   if (voices && clip) {

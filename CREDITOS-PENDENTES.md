@@ -94,6 +94,22 @@ seção de sons de terceiros.
 - Pacote de remédios da Fase 2, couro e tecido: Kenney “RPG Audio” e
   “Interface Sounds”, CC0.
 
+## Música da Fase 3 — enviada pelo Cris
+
+### “16-Bit Battleground” — disgurparecords (Suno)
+
+- Obra: “16-Bit Battleground”, 2min18s.
+- Fonte: arquivo enviado pelo Cris em 2026-12-25
+  (`16-Bit_Battleground.mp3`); metadados do arquivo: artista
+  `disgurparecords`, “made with suno”, id
+  `b07197d1-466b-48af-b65d-8273f5febb4b`.
+- Uso no jogo: música de fundo em loop da Fase 3
+  (`/music/battleground_fase3.mp3`).
+- Alterações: nenhuma na música; só remoção da capa embutida e
+  ajuste de ganho no mix do jogo.
+- Estado: guardado aqui para os créditos finais; nenhuma linha
+  nova na tela inicial sem o Cris pedir.
+
 ## Observação de implementação
 
 A proveniência pública resumida também fica em
