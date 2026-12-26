@@ -786,6 +786,7 @@ export const PIXEL_PURSUIT_URL = '/music/pixel_pursuit.mp3';
 export const INTROPORTGAME_URL = '/music/introportgame.mp3';
 export const SUSPENSE_URL = '/music/suspense_fase2.mp3';
 export const BATTLEGROUND_URL = '/music/battleground_fase3.mp3'; // Fase 3 (Cris, 2026-12-25)
+export const DENTE_TENSION_URL = '/music/dente_tensao_16bit.mp3'; // cena do Dente (Cris, 2026-12-25)
 
 // ── Volume de música (barra do editor) + abaixamento durante a pausa ────────
 const _MUSIC_VOL_KEY = 'pursuit_music_volume';
@@ -900,7 +901,7 @@ export function duckMusic(active: boolean) {
 // Tipo activo — alterado pelo painel de opções, persistido em localStorage
 const _MUSIC_KEY = 'pursuit_music_type';
 const _saved = localStorage.getItem(_MUSIC_KEY);
-export type MusicType = 'chiptune' | 'mp3' | 'pixel' | 'intro' | 'suspense' | 'battleground';
+export type MusicType = 'chiptune' | 'mp3' | 'pixel' | 'intro' | 'suspense' | 'battleground' | 'dente';
 let _musicType: MusicType = _saved === 'chiptune' ? 'chiptune' : 'mp3';
 export function setMusicType(t: MusicType) {
   _musicType = t;
@@ -1461,6 +1462,7 @@ export async function preloadBeat(): Promise<void> {
   _ensureMP3(PIXEL_PURSUIT_URL);
   _ensureMP3(SUSPENSE_URL); // fase 2 entra sem silêncio esperando fetch/decode
   _ensureMP3(BATTLEGROUND_URL); // idem Fase 3
+  _ensureMP3(DENTE_TENSION_URL); // cena do Dente entra sem espera
 }
 
 export async function startBeat() {
@@ -1476,6 +1478,8 @@ export async function startBeat() {
     // -15,1 LUFS medidos: ganho 0,36 deixa a faixa ~8dB abaixo
     // das vozes (-16 LUFS a 0,95), sem cobrir tiros/avisos.
     await _startMP3(BATTLEGROUND_URL, 0.9);
+  } else if (_musicType === 'dente') {
+    await _startMP3(DENTE_TENSION_URL, 0.9);
   } else if (_musicType === 'intro') {
     await _startMP3(INTROPORTGAME_URL);
   } else {

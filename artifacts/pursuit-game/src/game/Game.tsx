@@ -96,6 +96,15 @@ import denteShootSheetUrl from '/dente_shoot_sheet.webp';
 import denteHitSheetUrl from '/dente_hit_sheet.webp';
 import denteFallSheetUrl from '/dente_fall_sheet.webp';
 import jayThrowSheetUrl from '/jay_throw_sheet_v2.webp';
+import jayKnifeAimUrl from '/jay_knife_aim_sheet.webp';
+import jayKnifeRunUrl from '/jay_knife_run_sheet.webp';
+import jayKnifeAimUpUrl from '/jay_knife_aim_up.webp';
+import jayKnifeAimDiagUrl from '/jay_knife_aim_diag.webp';
+import jayKnifeCrouchUrl from '/jay_knife_crouch.webp';
+import jayKnifeJumpUrl from '/jay_knife_jump.webp';
+import jayKnifeJumpUpUrl from '/jay_knife_jump_up.webp';
+import jayKnifeJumpDownUrl from '/jay_knife_jump_down.webp';
+import jayKnifeClimbUrl from '/jay_knife_climb_sheet.webp';
 import jayReloadSheetUrl from '/jay_reload_sheet_v2.webp';
 import jayReloadCrouchSheetUrl from '/jay_reload_crouch_sheet_v2.webp';
 import jayShotgunSheetUrl from '/jay_shotgun_sheet_v2.webp';
@@ -1016,6 +1025,7 @@ export default function Game() {
   const fase2ClickRef = useRef<{ x: number; y: number } | null>(null);
   // Fase 3 (cap. 5) — estado próprio, mesmo padrão da fase 2
   const fase3Ref = useRef<Fase3State | null>(null);
+  const fase3MusicRef = useRef<'battleground' | 'dente' | 'silenced'>('battleground');
   // Mira manual do Palito sniper (Fase 3): mouse/cursor no canvas,
   // clique p/ atirar, analógico direito do controle.
   // O mouse é ALTERNATIVA ao C (Cris, 2026-12-21): botão esquerdo
@@ -1645,6 +1655,15 @@ export default function Game() {
   const denteHitSheetImgRef = useRef<HTMLImageElement | null>(null);
   const denteFallSheetImgRef = useRef<HTMLImageElement | null>(null);
   const jayThrowSheetImgRef = useRef<HTMLImageElement | null>(null);
+  const jayKnifeAimImgRef = useRef<HTMLImageElement | null>(null);
+  const jayKnifeRunImgRef = useRef<HTMLImageElement | null>(null);
+  const jayKnifeAimUpImgRef = useRef<HTMLImageElement | null>(null);
+  const jayKnifeAimDiagImgRef = useRef<HTMLImageElement | null>(null);
+  const jayKnifeCrouchImgRef = useRef<HTMLImageElement | null>(null);
+  const jayKnifeJumpImgRef = useRef<HTMLImageElement | null>(null);
+  const jayKnifeJumpUpImgRef = useRef<HTMLImageElement | null>(null);
+  const jayKnifeJumpDownImgRef = useRef<HTMLImageElement | null>(null);
+  const jayKnifeClimbImgRef = useRef<HTMLImageElement | null>(null);
   const jayReloadSheetImgRef = useRef<HTMLImageElement | null>(null);
   const jayReloadCrouchSheetImgRef = useRef<HTMLImageElement | null>(null);
   const jayShotgunSheetImgRef = useRef<HTMLImageElement | null>(null);
@@ -2693,6 +2712,7 @@ export default function Game() {
     // volume das opções segue no musicBus. Restart pela tela de
     // game over é entrada nova e recomeça a faixa, como a fase.
     stopBeat();
+    fase3MusicRef.current = 'battleground';
     if (!menuMutedRef.current) {
       setMusicType('battleground');
       startBeat();
@@ -2709,6 +2729,18 @@ export default function Game() {
     // Durante a fala do Dente, o fogo da retaguarda cai p/ ~38%
     // do volume de fundo aprovado; a voz fica em primeiro plano.
     const sc = fase3Ref.current?.denteScene;
+    // Dente aparece: troca p/ tensão/suspense 16-bit (Cris,
+    // 2026-12-25); respawn pós-falha volta p/ Battleground e o
+    // silêncio dramático do impacto não é desfeito.
+    if (events.includes('silence')) fase3MusicRef.current = 'silenced';
+    else if (sc && sc.phase !== 'retaguarda' && fase3MusicRef.current === 'battleground' && !menuMutedRef.current) {
+      fase3MusicRef.current = 'dente';
+      stopBeat(); setMusicType('dente'); startBeat();
+    } else if (!sc && fase3MusicRef.current === 'dente'
+      && fase3Ref.current?.act === 'tiroteio' && !menuMutedRef.current) {
+      fase3MusicRef.current = 'battleground';
+      stopBeat(); setMusicType('battleground'); startBeat();
+    }
     const denteSpeaking = characterVoicesRef.current && !!sc && (
       (sc.phase === 'provoca1' && sc.t <= DENTE_VOICE1_DURATION)
       || (sc.phase === 'provoca2' && sc.t <= DENTE_VOICE2_DURATION));
@@ -3796,6 +3828,15 @@ export default function Game() {
     loadImageWithRetry(denteHitSheetUrl, (img) => { denteHitSheetImgRef.current = img; });
     loadImageWithRetry(denteFallSheetUrl, (img) => { denteFallSheetImgRef.current = img; });
     loadImageWithRetry(jayThrowSheetUrl, (img) => { jayThrowSheetImgRef.current = img; });
+    loadImageWithRetry(jayKnifeAimUrl, (img) => { jayKnifeAimImgRef.current = img; });
+    loadImageWithRetry(jayKnifeRunUrl, (img) => { jayKnifeRunImgRef.current = img; });
+    loadImageWithRetry(jayKnifeAimUpUrl, (img) => { jayKnifeAimUpImgRef.current = img; });
+    loadImageWithRetry(jayKnifeAimDiagUrl, (img) => { jayKnifeAimDiagImgRef.current = img; });
+    loadImageWithRetry(jayKnifeCrouchUrl, (img) => { jayKnifeCrouchImgRef.current = img; });
+    loadImageWithRetry(jayKnifeJumpUrl, (img) => { jayKnifeJumpImgRef.current = img; });
+    loadImageWithRetry(jayKnifeJumpUpUrl, (img) => { jayKnifeJumpUpImgRef.current = img; });
+    loadImageWithRetry(jayKnifeJumpDownUrl, (img) => { jayKnifeJumpDownImgRef.current = img; });
+    loadImageWithRetry(jayKnifeClimbUrl, (img) => { jayKnifeClimbImgRef.current = img; });
     loadImageWithRetry(jayReloadSheetUrl, (img) => { jayReloadSheetImgRef.current = img; });
     loadImageWithRetry(jayReloadCrouchSheetUrl, (img) => { jayReloadCrouchSheetImgRef.current = img; });
     loadImageWithRetry(jayShotgunSheetUrl, (img) => { jayShotgunSheetImgRef.current = img; });
@@ -8713,6 +8754,15 @@ export default function Game() {
           jayRoll: jayRollSheetImgRef.current,
           jayClimb: jayClimbSheetImgRef.current,
           jayThrow: jayThrowSheetImgRef.current,
+          jayKnifeAim: jayKnifeAimImgRef.current,
+          jayKnifeRun: jayKnifeRunImgRef.current,
+          jayKnifeAimUp: jayKnifeAimUpImgRef.current,
+          jayKnifeAimDiag: jayKnifeAimDiagImgRef.current,
+          jayKnifeCrouch: jayKnifeCrouchImgRef.current,
+          jayKnifeJump: jayKnifeJumpImgRef.current,
+          jayKnifeJumpUp: jayKnifeJumpUpImgRef.current,
+          jayKnifeJumpDown: jayKnifeJumpDownImgRef.current,
+          jayKnifeClimb: jayKnifeClimbImgRef.current,
           jayReload: jayReloadSheetImgRef.current,
           jayReloadCrouch: jayReloadCrouchSheetImgRef.current,
           jayShotgun: jayShotgunSheetImgRef.current,

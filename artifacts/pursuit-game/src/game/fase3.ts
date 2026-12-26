@@ -995,7 +995,8 @@ export interface Fase3State {
     angle: number; dist: number; // ângulo de giro / distância voada
     ox: number; oy: number;      // origem do arremesso (cobertura dela não bloqueia)
     enemyId: number;             // corpo onde cravou (-1 = superfície)
-    arc?: boolean;               // jogada p/ cima/diagonal: volta em parábola
+    arc?: boolean;
+    straight?: boolean; // disparada reta pelo botão de tiro (sem munição)               // jogada p/ cima/diagonal: volta em parábola
     ignoreEnemy?: number;        // corpo ferido que a faca ignora caindo (não reacerta)
     silentSurfaceHit?: boolean;  // já soou no corpo; pouso seguinte não repete impacto
     aimDist?: number;            // distância mão→retícula no arremesso (ponto de força máxima)
@@ -1020,7 +1021,7 @@ export interface Fase3State {
     ammo: number; face: 1 | -1; id: number; needRelease?: boolean;
   }[];
   sniperKilled: boolean; // sniper da torre derrubado NESTA tentativa (respawn na ponte restaura)
-  sniperAmmoCollected?: boolean; // caixa do sniper já coletada: uma vez só, sem farm no respawn
+  sniperAmmoCollected?: boolean; // legado: caixa do sniper volta a cada morte dele (Cris, 2026-12-25)
   // caixa de munição do sniper morto (Cris, 2026-12-22): fica
   // piscando onde ele caiu, com mensagem que é munição p/ o
   // Palito; ele passando por cima pega e recarrega os 3
@@ -1288,8 +1289,8 @@ function startDialogue(
   // na fase cria estado novo e rearma. Com vozes desligadas não
   // consome: ligar depois ainda ouve o primeiro aviso falado.
   const palitoGrenadeWarning = who === 'Palito' && text === 'GRANADA! Sai daí, Jay!';
-  const jayPickupKind = who === 'Jay' && text.startsWith('Peguei a 12!') ? 'shotgun'
-    : who === 'Jay' && text.startsWith('Peguei a metralhadora!') ? 'smg' : null;
+  const jayPickupKind = who === 'Jay' && text.startsWith('Ele deixou a 12') ? 'shotgun'
+    : who === 'Jay' && text.startsWith('Ele deixou a metralhadora') ? 'smg' : null;
   const jayKnifeLine = who === 'Jay'
     && text === 'Sem bala! Ainda tenho a faca — e a dos de pistola serve!';
   const clip = kind !== 'fala' || who === 'Dente'
@@ -2798,8 +2799,7 @@ function respawnAtCheckpoint(s: Fase3State): void {
   } else {
     // Checkpoint da ponte é respawn (Cris, 2026-12-24): assim
     // como os inimigos comuns reaparecem, o sniper da torre
-    // também volta vivo. A caixa de munição dele continua uma
-    // vez só: já coletada não duplica; ainda no chão, fica lá.
+    // também volta vivo e, morto de novo, deixa a caixa outra vez.
     if (s.respawnPoint === 'meio') s.sniperKilled = false;
     setupTrecho(s, s.respawnPoint === 'meio' ? SNIPER_SEG
       : s.respawnPoint === 'ferrovelho' ? SCRAP_SEG : 1);
@@ -3264,7 +3264,9 @@ function tryFire(
     events.push('empty');
     s.shotCooldown = 0.3;
     if ((p.reserve ?? 0) <= 0) {
-      // sem bala nenhuma: nada de reserva de emergência
+      // sem bala nenhuma: a faca é a última arma — botão de tiro
+      // dispara ela reta na mira atual (Cris, 2026-12-25)
+      if (p.kind === 'jay' && launchKnifeStraight(s, events, p)) return;
       if (!s.dialogue && !s.jayKnifeVoiceHeard) say(s, 'Jay', 'Sem bala! Ainda tenho a faca — e a dos de pistola serve!', 2.2);
       return;
     }
@@ -3487,6 +3489,41 @@ function launchKnife(s: Fase3State, events: Fase3Event[], p: Actor): void {
   kn.elev = Math.atan2(-d.y, Math.abs(d.x)) * 180 / Math.PI;
   s.knifeThrowDir = null;
   events.push('knifeThrow');
+}
+
+// Faca disparada RETA pelo botão de tiro (Cris, 2026-12-25):
+// sem munição nenhuma, a faca vira a última arma dela — C/
+// ATIRAR/□ dispara na direção da mira atual (frente/cima/
+// diagonal/baixo no ar/baixo abaixada), reta como tiro, com o
+// mesmo alcance de 460px do modo mouse: até lá mata na hora,
+// passando perde força e cai ferindo. O arco do mouse/F segue
+// como aprovado. Uma só: fora da mão, botão de tiro é clique seco.
+function launchKnifeStraight(s: Fase3State, events: Fase3Event[], p: Actor): boolean {
+  if (s.knife.state !== 'ready') return false;
+  const aim = p.aim ?? 'front';
+  const dx = aim === 'up' || aim === 'down' ? 0
+    : aim === 'diag' ? p.face * Math.SQRT1_2 : p.face;
+  const dy = aim === 'up' ? -1 : aim === 'down' ? 1
+    : aim === 'diag' ? -Math.SQRT1_2 : 0;
+  const hand = { x: p.x + p.face * 52, y: p.feetY - (p.pose === 'crouchShoot' ? 58 : 92) };
+  const kn = s.knife;
+  kn.state = 'flying';
+  kn.x = hand.x; kn.y = hand.y;
+  kn.vx = dx * KNIFE_SPEED; kn.vy = dy * KNIFE_SPEED;
+  kn.angle = Math.atan2(dy, dx);
+  kn.dist = 0; kn.ox = p.x; kn.oy = hand.y; kn.enemyId = -1; kn.ignoreEnemy = -1;
+  kn.silentSurfaceHit = false;
+  kn.arc = false; kn.straight = true;
+  kn.aimDist = KNIFE_RANGE;
+  kn.elev = Math.atan2(-dy, Math.abs(dx)) * 180 / Math.PI;
+  s.shotCooldown = 0.3;
+  events.push('knifeThrow');
+  return true;
+}
+export function jayKnifeMode(s: Fase3State): boolean {
+  return (s.jay.mag ?? 0) <= 0 && (s.jay.reserve ?? 0) <= 0
+    && (s.jay.shotgun ?? 0) <= 0 && (s.jay.smg ?? 0) <= 0
+    && s.knife.state === 'ready';
 }
 
 // Orientação da faca fincada em superfície (Cris, 2026-12-22):
@@ -3976,10 +4013,7 @@ function updateJayCombat(
         }
         p.smgT = 0; p.smgBurstLeft = 0; p.smgBurstT = 0;
         p.reloadT = 0; p.reloadAuto = false; s.reloading = 0; // largou a pistola: recarga dela cancela
-        events.push('weaponPickup');
-        if (!s.dialogue) {
-          say(s, 'Jay', `Peguei a metralhadora! ${p.smg} disparo${p.smg > 1 ? 's' : ''} de 6 tiros — mata na hora!`, 2.2);
-        }
+        events.push('weaponPickup'); // comentário foi na queda da arma, sem quarta parede
       } else {
         if ((p.shotgun ?? 0) > 0) {
           p.shotgun = (p.shotgun ?? 0) + ammo; // mesmo tipo: soma na mão
@@ -3990,10 +4024,7 @@ function updateJayCombat(
         }
         p.shotgunT = 0;
         p.reloadT = 0; p.reloadAuto = false; s.reloading = 0; // largou a pistola: recarga dela cancela
-        events.push('weaponPickup');
-        if (!s.dialogue) {
-          say(s, 'Jay', `Peguei a 12! ${p.shotgun} bala${p.shotgun > 1 ? 's' : ''} — mata com um tiro!`, 2.2);
-        }
+        events.push('weaponPickup'); // comentário foi na queda da arma, sem quarta parede
       }
     }
   }
@@ -6405,7 +6436,7 @@ function corpseSupportY(s: Fase3State, e: Enemy): number {
   // sniper da torre: o corpo fica onde morreu (mirando deitado
   // ou escondido atrás da caixa) — sem isso o apoio comum não
   // reconhecia a torre e o cadáver caía até a rua
-  if (e.sniper) return Math.min(e.feetY, SNIPER_HIDE_Y);
+  if (e.sniper) return TOWER_TOP_Y; // corpo assentado no topo da caixa d'água
   let best = GROUND_Y;
   for (const pl of FASE3_PLATFORMS) {
     if (e.x >= pl.x && e.x <= pl.x + pl.w && pl.y >= e.feetY - 2 && pl.y < best) {
@@ -7380,6 +7411,22 @@ export function jayAimTarget(
   return { x: e.x, y: cy, enemyId: e.id };
 }
 
+// Comentário da Jay quando o capanga deixa a arma (Cris,
+// 2026-12-25): nada de quarta parede ('ponho pra baixo pra
+// pegar') — ela comenta o que ele deixou e quanta munição tem.
+// Na primeira vez de cada arma, voz + o que ela faz (12 mata na
+// hora; metralhadora atravessa); depois, balão curto sem voz.
+function sayWeaponLeft(s: Fase3State, kind: 'shotgun' | 'smg', ammo: number): void {
+  if (s.dialogue || s.knife.state === 'flying') return;
+  const first = !s.jayPickupVoiceHeard[kind];
+  const text = kind === 'shotgun'
+    ? first ? `Ele deixou a 12 com ${ammo} bala${ammo > 1 ? 's' : ''}! Essa mata na hora!`
+      : `Ele deixou a 12 com ${ammo} bala${ammo > 1 ? 's' : ''}!`
+    : first ? `Ele deixou a metralhadora com ${ammo} disparo${ammo > 1 ? 's' : ''}! Um tiro atravessa os inimigos!`
+      : `Ele deixou a metralhadora com ${ammo} disparo${ammo > 1 ? 's' : ''}!`;
+  say(s, 'Jay', text, first ? 3 : 2);
+}
+
 function hitEnemy(s: Fase3State, e: Enemy, events: Fase3Event[], from: Bullet['from'], kill = false, companion = false, dmg = 1): void {
   if (e.phase === 'dead') return;
   e.hp = kill ? 0 : e.hp - dmg; // rifle do Palito/12 matam na hora; resto tira `dmg`
@@ -7399,10 +7446,11 @@ function hitEnemy(s: Fase3State, e: Enemy, events: Fase3Event[], from: Bullet['f
       // e recarrega os 3 cartuchos de 5. Com o sniper no topo da
       // torre (2026-12-23), a caixa CAI NA BASE da torre, no
       // chão do caminho do grupo — nunca presa lá em cima.
-      // Respawn na ponte restaura o sniper (Cris, 2026-12-24),
-      // mas a caixa é uma vez só: já coletada, matar de novo não
-      // dropa outra; ainda no chão, não duplica.
-      if (!s.sniperAmmoCollected && !s.sniperAmmoBox) {
+      // Respawn na ponte restaura o sniper (Cris, 2026-12-24) e
+      // TODA morte dele deixa a caixa de novo (Cris, 2026-12-25):
+      // morreu, voltou no checkpoint e matou outra vez, a munição
+      // do Palito cai outra vez. Ainda no chão, não duplica.
+      if (!s.sniperAmmoBox) {
         s.sniperAmmoBox = { x: TOWER_CX, y: GROUND_Y };
         say(s, 'Palito', 'A caixa dele caiu na base da torre! É pra mim, preciso dela!', 3.2);
       }
@@ -7429,6 +7477,7 @@ function hitEnemy(s: Fase3State, e: Enemy, events: Fase3Event[], from: Bullet['f
       s.jay.shotgun = (s.jay.shotgun ?? 0) + gain;
       s.ammoFloats.push({ x: e.x, y: e.feetY - 64, t: 0, label: `+${gain} balas da 12` });
       events.push('weaponPickup');
+      sayWeaponLeft(s, 'shotgun', gain);
     } else if (e.weapon === 0 && weaponDropRoll) {
       // capanga de escopeta deixa a 12 piscando p/ a Jay pegar
       // com ↓ em cima dela (Cris, 2026-12-22)
@@ -7436,10 +7485,8 @@ function hitEnemy(s: Fase3State, e: Enemy, events: Fase3Event[], from: Bullet['f
       e.dropAmmo = 1 + Math.floor(rng(s) * 3); // 1 a 3 balas, guardadas na arma
       // morto pela faca em voo: o balão de ensino da faca tem
       // prioridade neste instante; o da 12 fica p/ próxima morte
-      if (!s.shotgunHintShown && !s.dialogue && s.knife.state !== 'flying') {
-        s.shotgunHintShown = true;
-        say(s, 'Jay', 'A 12 dele! Ponho pra baixo em cima dela pra pegar!', 2.6);
-      }
+      s.shotgunHintShown = true;
+      sayWeaponLeft(s, 'shotgun', e.dropAmmo);
     }
     if (e.weapon === 2 && !e.sniper && (s.jay.smg ?? 0) > 0 && weaponDropRoll) {
       // Jay já com a metralhadora em mãos: os disparos dele (1 a
@@ -7450,15 +7497,14 @@ function hitEnemy(s: Fase3State, e: Enemy, events: Fase3Event[], from: Bullet['f
       s.jay.smg = (s.jay.smg ?? 0) + gain;
       s.ammoFloats.push({ x: e.x, y: e.feetY - 64, t: 0, label: `+${gain} disparos da metralhadora` });
       events.push('weaponPickup');
+      sayWeaponLeft(s, 'smg', gain);
     } else if (e.weapon === 2 && !e.sniper && weaponDropRoll) {
       // capanga de submetralhadora deixa a arma piscando p/ a Jay
       // pegar com ↓ em cima dela (Cris, 2026-12-22)
       e.smgDrop = true;
       e.dropAmmo = 1 + Math.floor(rng(s) * 3); // 1 a 3 disparos, guardados na arma
-      if (!s.smgHintShown && !s.dialogue && s.knife.state !== 'flying') {
-        s.smgHintShown = true;
-        say(s, 'Jay', 'A metralhadora dele! Ponho pra baixo em cima dela pra pegar!', 2.6);
-      }
+      s.smgHintShown = true;
+      sayWeaponLeft(s, 'smg', e.dropAmmo);
     }
     if (e.weapon === 1 && rng(s) < AMMO_DROP_CHANCE) {
       e.ammoDrop = true;
@@ -7919,7 +7965,16 @@ export interface Fase3DrawAssets {
   jayJump?: HTMLImageElement | null;
   jayRoll?: HTMLImageElement | null;
   jayClimb?: HTMLImageElement | null;
-  jayThrow?: HTMLImageElement | null; // folha do arremesso da faca (Fase 2, 4 quadros 190×158)
+  jayThrow?: HTMLImageElement | null;
+  jayKnifeAim?: HTMLImageElement | null; // faca apontada em pé (sem munição)
+  jayKnifeRun?: HTMLImageElement | null;
+  jayKnifeAimUp?: HTMLImageElement | null;
+  jayKnifeAimDiag?: HTMLImageElement | null;
+  jayKnifeCrouch?: HTMLImageElement | null;
+  jayKnifeJump?: HTMLImageElement | null;
+  jayKnifeJumpUp?: HTMLImageElement | null;
+  jayKnifeJumpDown?: HTMLImageElement | null;
+  jayKnifeClimb?: HTMLImageElement | null; // folha do arremesso da faca (Fase 2, 4 quadros 190×158)
   jayReload?: HTMLImageElement | null; // recarga em pé (7 quadros 190×158, aprovada 2026-12-22)
   jayReloadCrouch?: HTMLImageElement | null; // recarga abaixada (idem)
   jayShotgun?: HTMLImageElement | null; // 12 em pé (6 quadros 190×158, aprovada 2026-12-22)
@@ -8121,6 +8176,7 @@ function drawActor(
   ctx: CanvasRenderingContext2D, a: Actor, camX: number, assets: Fase3DrawAssets, act: Fase3Act,
   hideMuzzle = false, // clarão desenhado depois, por cima da cobertura
   jayReloading = 0, // segundos restantes da recarga do herói ativo (0 = sem pose)
+  jayKnifeOut = false, // faca fora da mão: sem folha de faca apontada
 ): void {
   const showMuzzle = a.muzzle > 0 && !hideMuzzle;
   const tremble = a.kind === 'prata' && (a.pose === 'crouch' || a.pose === 'aim')
@@ -8180,15 +8236,16 @@ function drawActor(
     }
     if ((a as Enemy).sniper && imgOk(assets.sniperInimigo)) {
       // morto da folha aprovada (quadro 3): corpo diagonal com o
-      // rifle caído ao lado. Fundo da cabeça vermelha em y152 do
-      // quadro: feet-156 deixava a cabeça 4px acima da superfície
-      // (Cris, 2026-12-24: afundar até a cabeça não flutuar);
-      // feet-152 põe a cabeça em feet+0, corpo assentado na torre.
+      // rifle caído ao lado. Medido na folha v3: fundo da cabeça
+      // vermelha em y148 e fundo total (rifle) em y158. Âncora
+      // feet-148 põe a cabeça em feet+0 — corpo encostado no topo
+      // da caixa (feet = TOWER_TOP_Y), não só a arma (print do
+      // Cris, 2026-12-25: flutuava sobre a caixa d'água).
       ctx.save();
       if (a.face < 0) { ctx.translate(x, 0); ctx.scale(-1, 1); ctx.translate(-x, 0); }
       ctx.imageSmoothingEnabled = false;
       if (a.flash > 0) ctx.filter = 'brightness(2.1) saturate(0.35)';
-      ctx.drawImage(assets.sniperInimigo, 3 * 260, 0, 260, 158, x - 130, feet - 152, 260, 158);
+      ctx.drawImage(assets.sniperInimigo, 3 * 260, 0, 260, 158, x - 130, feet - 148, 260, 158);
       ctx.restore();
       ctx.imageSmoothingEnabled = true;
       return;
@@ -8357,8 +8414,11 @@ function drawActor(
       ctx.imageSmoothingEnabled = true;
       return;
     }
+    const knifeClimb = a.kind === 'jay' && !shotgunClimb && !smgClimb && !jayKnifeOut
+      && (a.mag ?? 0) <= 0 && (a.reserve ?? 0) <= 0 && imgOk(assets.jayKnifeClimb);
     const ladderImg = shotgunClimb ? assets.jayShotgunClimb
       : smgClimb ? assets.jaySmgClimb
+      : knifeClimb ? assets.jayKnifeClimb
       : a.kind === 'jay' ? assets.jayClimbLadder
       : a.kind === 'palito' ? assets.palitoClimbLadder : null;
     if (imgOk(ladderImg)) {
@@ -8588,6 +8648,28 @@ function drawActor(
       ctx.restore();
       ctx.imageSmoothingEnabled = true;
       return;
+    }
+
+    // Sem munição nenhuma e faca na mão: ela aponta a faca como
+    // última arma (Cris, 2026-12-25) em todas as posições de tiro.
+    const knifeMode = !jayKnifeOut && (a.mag ?? 0) <= 0 && (a.reserve ?? 0) <= 0
+      && (a.shotgun ?? 0) <= 0 && (a.smg ?? 0) <= 0;
+    if (knifeMode && a.pose !== 'roll') {
+      if (a.pose === 'runShoot' || a.pose === 'run') { drawJaySheet(assets.jayKnifeRun, runFrame * 260, 260); return; }
+      if (a.pose === 'aimUp') { drawJaySheet(assets.jayKnifeAimUp, 0, 380); return; }
+      if (a.pose === 'aimDiag') { drawJaySheet(assets.jayKnifeAimDiag, 0, 380); return; }
+      if (a.pose === 'crouchShoot' || a.pose === 'crouch' || a.pose === 'aimCrouch') { drawJaySheet(assets.jayKnifeCrouch, 0, 380); return; }
+      if (a.pose === 'jumpShoot' || a.pose === 'jump') { drawJaySheet(assets.jayKnifeJump, 0, 380); return; }
+      if (a.pose === 'jumpUp') { drawJaySheet(assets.jayKnifeJumpUp, 0, 380); return; }
+      if (a.pose === 'jumpDown') { drawJaySheet(assets.jayKnifeJumpDown, 0, 380); return; }
+      if (imgOk(assets.jayKnifeAim)) {
+        ctx.save();
+        if (a.face < 0) { ctx.translate(x, 0); ctx.scale(-1, 1); ctx.translate(-x, 0); }
+        ctx.imageSmoothingEnabled = false;
+        if (a.flash > 0) ctx.filter = 'brightness(2.1) saturate(0.35)';
+        ctx.drawImage(assets.jayKnifeAim, (a.pose === 'aim' ? 2 : 0) * 190, 0, 190, 158, x - 95, feet - 158, 190, 158);
+        ctx.restore(); ctx.imageSmoothingEnabled = true; return;
+      }
     }
     // Com a 12 na mão (folhas aprovadas 2026-12-22): parada/
     // abaixada pelo ciclo tiro+pump; correndo, mira cima/diagonal,
@@ -10054,7 +10136,7 @@ export function drawFase3(ctx: CanvasRenderingContext2D, s: Fase3State, assets: 
   const showDente = s.act === 'fuga' || s.act === 'fim' || s.act === 'gameover'
     || (s.act === 'dente' && !!s.denteScene && s.denteScene.phase !== 'retaguarda');
   const draw = (a: Actor) => drawActor(ctx, a, camX, assets, s.act, behindCover.has(a),
-    Math.max(a.reloadT ?? 0, a.kind === s.activeHero ? s.reloading : 0));
+    Math.max(a.reloadT ?? 0, a.kind === s.activeHero ? s.reloading : 0), s.knife.state !== 'ready');
   const blink = s.invuln > 0.15 && Math.floor(s.time * 14) % 2 === 0;
   // atores e coberturas intercalados pela base: cobertura do
   // telhado (y menor) desenha antes de quem está na rua embaixo

@@ -170,6 +170,18 @@ const EN: Record<string, string> = {
   'Alguém me lembra por que eu não virei vendedor de pastel?!':
     'Someone remind me why I did not become a pastel vendor?!',
   'Agora o bicho vai pegar!': 'Now it gets real!',
+  'Ele deixou a 12 com 1 bala! Essa mata na hora!': 'He dropped the shotgun with 1 shell! This one kills instantly!',
+  'Ele deixou a 12 com 2 balas! Essa mata na hora!': 'He dropped the shotgun with 2 shells! This one kills instantly!',
+  'Ele deixou a 12 com 3 balas! Essa mata na hora!': 'He dropped the shotgun with 3 shells! This one kills instantly!',
+  'Ele deixou a 12 com 1 bala!': 'He dropped the shotgun with 1 shell!',
+  'Ele deixou a 12 com 2 balas!': 'He dropped the shotgun with 2 shells!',
+  'Ele deixou a 12 com 3 balas!': 'He dropped the shotgun with 3 shells!',
+  'Ele deixou a metralhadora com 1 disparo! Um tiro atravessa os inimigos!': 'He dropped the submachine gun with 1 burst! One shot pierces through enemies!',
+  'Ele deixou a metralhadora com 2 disparos! Um tiro atravessa os inimigos!': 'He dropped the submachine gun with 2 bursts! One shot pierces through enemies!',
+  'Ele deixou a metralhadora com 3 disparos! Um tiro atravessa os inimigos!': 'He dropped the submachine gun with 3 bursts! One shot pierces through enemies!',
+  'Ele deixou a metralhadora com 1 disparo!': 'He dropped the submachine gun with 1 burst!',
+  'Ele deixou a metralhadora com 2 disparos!': 'He dropped the submachine gun with 2 bursts!',
+  'Ele deixou a metralhadora com 3 disparos!': 'He dropped the submachine gun with 3 bursts!',
   'Carro e caixas são sólidos — pula por cima, coluna alta só quebra no tiro!':
     'Car and crates are solid — go over them, tall stacks only break by shooting!',
   'APERTE C OU ESPAÇO COM O PONTO NO ALVO!': 'PRESS C OR SPACE WITH THE DOT ON TARGET!',
