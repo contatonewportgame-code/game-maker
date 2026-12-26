@@ -1,0 +1,198 @@
+{
+  "speaker": "Jay",
+  "identity": "Jay 6 grave/agressiva",
+  "locked": true,
+  "playbackRate": 1,
+  "note": "Arquivos fechados; runtime não aplica pitch/formante/variação aos heróis. Regenerados nesta rodada: 8 outliers com formante preservado e F0 casado ~176Hz.",
+  "clips": [
+    {
+      "text": "Prata, fica atrás de mim e não levanta! Palito, retaguarda!",
+      "src": "/sounds/voices/fase3/jay/jay-01-prata-fica-atras-de-mim.mp3",
+      "duration": 3.59,
+      "sha256": "d1b1b4520f89120d33f85ef52e07c9a6c67200754a323a0ff61c48a2f9092c6a",
+      "bytes": 58558
+    },
+    {
+      "text": "Telhado! Resolvo na diagonal!",
+      "src": "/sounds/voices/fase3/jay/jay-02-telhado-diagonal-v2.mp3",
+      "duration": 1.905,
+      "sha256": "c674548294ba028bc9f6c2c1f75f31c955978638524fd31a46d6d05953a87ff9",
+      "bytes": 32559
+    },
+    {
+      "text": "Eles não param de vir! Prata, atrás de mim!",
+      "src": "/sounds/voices/fase3/jay/jay-03-eles-nao-param-de-vir-v2.mp3",
+      "duration": 2.159,
+      "sha256": "2bfd1051a6f5bbd27373dd362a03a33a70679452fab8408d590db36a7bb603a9",
+      "bytes": 36399
+    },
+    {
+      "text": "Último beco. O Dente tá logo ali — retaguarda, Palito!",
+      "src": "/sounds/voices/fase3/jay/jay-05-ultimo-beco-dente-retaguarda-v2.mp3",
+      "duration": 2.842,
+      "sha256": "246d3c43c659ae44d2f8572e679c8dd73846c5f44ebae8a67a300a9e77ffd01a",
+      "bytes": 47463
+    },
+    {
+      "text": "Sem bala! Ainda tenho a faca — e a dos de pistola serve!",
+      "src": "/sounds/voices/fase3/jay/jay-06-sem-bala-faca-v3.mp3",
+      "duration": 2.834,
+      "sha256": "9d230d806dfba6026f20011f854b11d97d9cd612ec183038155a99084dc3c84f",
+      "bytes": 47535
+    },
+    {
+      "text": "Acabou a 12! Volto pra pistola!",
+      "src": "/sounds/voices/fase3/jay/jay-07-acabou-a-12-v3.mp3",
+      "duration": 1.869,
+      "sha256": "2544444c27c6a98060792062f9fd6b761b98bfd83f16174e41dc0794f6c0240f",
+      "bytes": 31791
+    },
+    {
+      "text": "Acabou a metralhadora! Volto pra pistola!",
+      "src": "/sounds/voices/fase3/jay/jay-08-acabou-a-metralhadora-v2.mp3",
+      "duration": 2.023,
+      "sha256": "80a2acd03b2eaf5401b1e05405c392e9b88298f7a49fa4ad8bdfd95f32795235",
+      "bytes": 34479
+    },
+    {
+      "text": "Minha faca! Pego de volta passando por cima!",
+      "src": "/sounds/voices/fase3/jay/jay-09-minha-faca-pego-de-volta.mp3",
+      "duration": 2.103,
+      "sha256": "a3b6283f5836faf535ef715a8ca49fdd4de157a9b01be5ef45ad8f20c04d88b2",
+      "bytes": 34734
+    },
+    {
+      "text": "Comigo! Perto e rápido!",
+      "src": "/sounds/voices/fase3/jay/jay-16-comigo-perto-e-rapido.mp3",
+      "duration": 1.65,
+      "sha256": "94a514b3de2dd7e4be5d9a2b24cca434251de9e2be053ca403fde2c6e14daf12",
+      "bytes": 27629
+    },
+    {
+      "text": "Sem bala na retaguarda! É contigo!",
+      "src": "/sounds/voices/fase3/jay/jay-17-sem-bala-na-retaguarda.mp3",
+      "duration": 1.93,
+      "sha256": "4940ab074e8bbc75822045e0c4d8221096fa51e0dc06eba36bac47b3563959cd",
+      "bytes": 31808
+    },
+    {
+      "text": "Cobrindo a retaguarda — gastando minhas balas!",
+      "src": "/sounds/voices/fase3/jay/jay-18-cobrindo-a-retaguarda-v2.mp3",
+      "duration": 2.193,
+      "sha256": "909bbd7d43837bf2d7d2bc18fda670747572c2275738fd5eb941fce8a139c400",
+      "bytes": 37167
+    },
+    {
+      "text": "Kit de primeiros socorros! HP cheio pra continuar!",
+      "src": "/sounds/voices/fase3/jay/jay-19-kit-primeiros-socorros-hp-cheio-v2.mp3",
+      "duration": 2.685,
+      "sha256": "0ea7ae4a316303c285b2fc9f65f0291c51a0ece47189c915a1d4b2fb5e903fb6",
+      "bytes": 44847
+    },
+    {
+      "text": "GRANADA! Eco, se mexe!",
+      "src": "/sounds/voices/fase3/jay/jay-20-granada-eco-se-mexe.mp3",
+      "duration": 1.746,
+      "sha256": "aac9801593b3eba668cc89ffdee0a704e511d6c6af28ce225a93011d9a5cbed4",
+      "bytes": 28883
+    },
+    {
+      "text": "Eu falei pra sair daí!",
+      "src": "/sounds/voices/fase3/jay/jay-21-eu-falei-pra-sair-dai-v2.mp3",
+      "duration": 1.341,
+      "sha256": "0b10a55d174b2cf54abb5f2e1dce87dd2701671173179832ebee703f0bfac15f",
+      "bytes": 23343
+    },
+    {
+      "text": "Cuidado! Sniper mirando — cobertura!",
+      "src": "/sounds/voices/fase3/jay/jay-22-cuidado-sniper-cobertura-v2.mp3",
+      "duration": 2.013,
+      "sha256": "7652fa0f61a4597fde0ef1d3d48602aba86fd2f05550d77cf29260e6bc88c206",
+      "bytes": 34506
+    },
+    {
+      "text": "Corre. Pro beco, agora.",
+      "src": "/sounds/voices/fase3/jay/jay-23-corre-pro-beco-agora-v3.mp3",
+      "duration": 1.624,
+      "sha256": "626d28b993a4f18762b5685ca77ce1ad182960e3598ed3b1145e28f05d737195",
+      "bytes": 27211
+    },
+    {
+      "text": "A munição dele serve pra mim. Pego passando por cima!",
+      "src": "/sounds/voices/fase3/jay/jay-26-municao-dele-serve-pra-mim.mp3",
+      "duration": 2.268,
+      "sha256": "0a199efc51672cd1e99175088f0011cd0e14207c1af7b9cd6000b619405833ee",
+      "bytes": 37242
+    },
+    {
+      "text": "Minha vez. Atrás de mim!",
+      "src": "/sounds/voices/fase3/jay/jay-troca-01-minha-vez-atras-de-mim.mp3",
+      "duration": 1.485,
+      "sha256": "8f6cc624d300fb15a27c0cf339f04fc96117922d202b6d26250e844db9220f18",
+      "bytes": 24703
+    },
+    {
+      "text": "Perto, rápido e sem parar!",
+      "src": "/sounds/voices/fase3/jay/jay-troca-02-perto-rapido-sem-parar.mp3",
+      "duration": 1.693,
+      "sha256": "0fc4e2adae69bf6d22546af896e55cd3156429fbecede5f1680ca95faef24723",
+      "bytes": 28047
+    },
+    {
+      "text": "Palito, cobre! Prata, comigo!",
+      "src": "/sounds/voices/fase3/jay/jay-troca-03-palito-cobre-prata-comigo-v2.mp3",
+      "duration": 1.83,
+      "sha256": "8f52fe21f5e08e698f41c15edab5d59f7996f93b528a64424c1508a34c4fcc99",
+      "bytes": 30137
+    },
+    {
+      "text": "Eu abro caminho, vocês vêm atrás!",
+      "src": "/sounds/voices/fase3/jay/jay-troca-04-eu-abro-caminho-v3.mp3",
+      "duration": 1.901,
+      "sha256": "427816464bbe4bd5649880d05d6577b73e90d24548ee8e3956a2a9785e2fc28e",
+      "bytes": 31391
+    },
+    {
+      "text": "Ele deixou a 12 com 1 bala! Essa mata na hora!",
+      "src": "/sounds/voices/fase3/jay/jay-primeira-12-1-bala.mp3",
+      "duration": 2.996,
+      "sha256": "ea1f9976cb60d9bedf70c4d3e7a374ee2b5fdde3cb0ffc4a9e1fb979d974fcf9",
+      "bytes": 48945
+    },
+    {
+      "text": "Ele deixou a 12 com 2 balas! Essa mata na hora!",
+      "src": "/sounds/voices/fase3/jay/jay-primeira-12-2-balas.mp3",
+      "duration": 2.805,
+      "sha256": "7c90ad12e4051fe1e7b246be174e223694dcd557a28fd5785024e875537984f5",
+      "bytes": 46019
+    },
+    {
+      "text": "Ele deixou a 12 com 3 balas! Essa mata na hora!",
+      "src": "/sounds/voices/fase3/jay/jay-primeira-12-3-balas.mp3",
+      "duration": 2.814,
+      "sha256": "f74d04b450bd1e942d0a5b3af1511a0f1d3a2c28cde12ab086013f4c05468512",
+      "bytes": 46019
+    },
+    {
+      "text": "Ele deixou a metralhadora com 1 disparo! Um tiro atravessa os inimigos!",
+      "src": "/sounds/voices/fase3/jay/jay-primeira-metralhadora-1-disparo.mp3",
+      "duration": 3.215,
+      "sha256": "daae9b645e7d8bc6eaa47189c7f01927327cca95fcbb0e205b3e93f747322ff6",
+      "bytes": 52706
+    },
+    {
+      "text": "Ele deixou a metralhadora com 2 disparos! Um tiro atravessa os inimigos!",
+      "src": "/sounds/voices/fase3/jay/jay-primeira-metralhadora-2-disparos.mp3",
+      "duration": 3.627,
+      "sha256": "8a2abe4bd66f6b5046a9acde9087bdf78782f6ecd785e628579d2b7e3741243a",
+      "bytes": 58976
+    },
+    {
+      "text": "Ele deixou a metralhadora com 3 disparos! Um tiro atravessa os inimigos!",
+      "src": "/sounds/voices/fase3/jay/jay-primeira-metralhadora-3-disparos.mp3",
+      "duration": 3.613,
+      "sha256": "700b2f1c58325c6aeb4028311101a186dddcabc435f2d8b2b912e54543718eff",
+      "bytes": 58976
+    }
+  ]
+}

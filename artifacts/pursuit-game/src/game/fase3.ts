@@ -294,6 +294,7 @@ interface Enemy extends Actor {
   closeBaseY?: number;  // nível de pouso do pulo p/ trás
   closeAirShot?: boolean;
   closeJumping?: boolean;
+  closeBombCd?: number; // respiro da bomba deixada no pulo p/ trás (anti-spam)
 }
 
 interface Bullet {
@@ -521,8 +522,9 @@ const ROOF_SEGS = [7, 12]; // atalhos telhado1..2: os dois telhados 2+2 da fase 
 // aparecendo p/ mirar/atirar. Chegar na ponte é o checkpoint do
 // meio. O deck fica no nível do chão (vão visual embaixo, deck
 // contínuo: ninguém cai sem volta) e o caminho passa pela base
-// da torre, entre as pernas, sem subir a escada (a escada é
-// parte do desenho da torre, como ele aprovou). A ponte dobrada
+// da torre, entre as pernas; a escada da frente virou escalável
+// em 2026-12-25 p/ recolher a faca do topo (ver FASE3_LADDERS).
+// A ponte dobrada
 // empurra os trechos seguintes e o beco final +800px, sem mudar o
 // conteúdo aprovado deles.
 export const BRIDGE_X0 = 13700; // entrada da ponte (checkpoint)
@@ -545,6 +547,25 @@ export const SNIPER_X = 15465;        // posição de mira (exposto)
 export const SNIPER_HIDE_X = TOWER_CX; // posição escondido, atrás da caixa
 export const SNIPER_AIM_Y = GROUND_Y - 346;  // pés deitado mirando (cabeça a 16px do topo da tela)
 export const SNIPER_HIDE_Y = GROUND_Y - 264; // pés ajoelhado escondido (cabeça abaixo da tampa)
+// Tampa da caixa é CÔNICA no sprite (torre_caixa 420×192 exibida
+// 210×96, medido no alfa 2026-12-25): pico plano de ~26px no
+// centro (y=TOWER_TOP_Y) descendo até a beirada a +19,5px nas
+// pontas. TOWER_TOP_Y sozinho é só o pico — corpo/pé/faca
+// assentam na superfície desenhada desta função, não no pico.
+export function towerLidY(x: number): number {
+  const lx = x - TOWER_TANK_X;
+  return TOWER_TOP_Y + Math.min(19.5, Math.max(0, (Math.abs(lx - TOWER_TANK_W / 2) - 13) * 0.24));
+}
+// Topo caminhável da caixa (escada da torre): pés na inclinação
+// da tampa perto do centro, corpo inteiro visível com a câmera
+// vertical acompanhando (sem ela a cabeça saía da tela).
+export const TOWER_WALK_Y = TOWER_TOP_Y + 8;
+// Cadáver do sniper assentado no CENTRO da tampa: âncora do
+// desenho é o fundo do tronco (y130 do quadro morto), então
+// feetY = tronco encostado; cabeça (fundo y139) e botas (y140)
+// encostam na inclinação dos dois lados. Medido no frame
+// composto: tronco/cabeça a 0–3px da tampa (antes: 16–40px).
+export const SNIPER_CORPSE_Y = TOWER_TOP_Y + 5;
 export const FASE3_SEGMENTS: Fase3Segment[] = (() => {
   // [trecho novo, trecho antigo, tipo] — reduções aprovadas pelo
   // Cris em 2026-12-23: telhado protegido + rua só nos trechos
@@ -613,9 +634,10 @@ export const FASE3_PLATFORMS: Fase3Platform[] = (() => {
       out.push({ x: d.base + lx, w, y: GROUND_Y - h, seg: d.seg });
     }
   }
-  // topo da caixa d'água da torre (trecho 11): apoio do sniper e
-  // do corpo dele; o caminho do grupo passa pela base, no chão
-  out.push({ x: TOWER_TANK_X, w: TOWER_TANK_W, y: TOWER_TOP_Y, seg: 11 });
+  // topo da caixa d'água da torre (trecho 11): caminhável pela
+  // escada da frente (pegar a faca cravada lá em cima); o caminho
+  // do grupo segue passando pela base, no chão
+  out.push({ x: TOWER_TANK_X, w: TOWER_TANK_W, y: TOWER_WALK_Y, seg: 11 });
   return out;
 })();
 export const FASE3_LADDERS: Fase3Ladder[] = (() => {
@@ -628,6 +650,14 @@ export const FASE3_LADDERS: Fase3Ladder[] = (() => {
     out.push({ x: first.x + 44, topY: first.y, seg: d.seg }); // sobe
     out.push({ x: last.x + last.w - 44, topY: last.y, seg: d.seg }); // desce
   }
+  // Escada da torre da caixa d'água (Cris, 2026-12-25): a escada
+  // desenhada na frente da estrutura/caixa (centro, x=TOWER_CX)
+  // agora é escalável de verdade — subir p/ recolher a faca
+  // cravada no topo/corpo do sniper e descer pelo mesmo caminho.
+  // Mesma regra das escadas de telhado: ↑/↓ sozinho sobe/desce
+  // (teclado, joystick do celular e controle escrevem as mesmas
+  // teclas), ↑+direção perto dela é a diagonal plantada.
+  out.push({ x: TOWER_CX, topY: TOWER_WALK_Y, seg: 11 });
   return out;
 })();
 
@@ -872,7 +902,7 @@ export interface Fase3State {
   act: Fase3Act;
   actT: number;          // segundos no ato atual
   time: number;
-  camera: { x: number };
+  camera: { x: number; y: number }; // y = deslocamento vertical (só torre: olha p/ cima)
   shake: number;
   prata: Actor;
   jay: Actor;
@@ -895,7 +925,7 @@ export interface Fase3State {
   shotCooldown: number;
   shotsFired: number;
   tiroteioT: number;
-  grenades: { x: number; y: number; tx: number; ty: number; t: number; dur: number; sx: number; sy: number; throwerId?: number; bomb?: boolean }[];
+  grenades: { x: number; y: number; tx: number; ty: number; t: number; dur: number; sx: number; sy: number; throwerId?: number; bomb?: boolean; dropped?: boolean }[]; // dropped = bomba deixada no chão (pavio), sem voo
   grenadeTimer: number;
   segment: number; // trecho atual do tiroteio (1–15)
   heroPrevX: number; heroVelX: number; // velocidade do herói ativo (IA reativa)
@@ -1230,7 +1260,7 @@ export function knifeMouseAlpha(idle: number): number {
 export function createFase3State(skipIntro = false, characterVoices = true): Fase3State {
   const s: Fase3State = {
     act: 'intro', actT: 0, time: 0,
-    camera: { x: 150 }, shake: 0,
+    camera: { x: 150, y: 0 }, shake: 0,
     prata: actor('prata', 565), jay: actor('jay', 445), palito: actor('palito', 280),
     dente: actor('dente', 980), capanga: { ...actor('capanga', 905), weapon: 0 as const },
     enemies: [], crates: makeCrates(), tires: makeTires(), flyingTires: [], gameOverSel: 0, goPrevUp: false, goPrevDown: false, bullets: [], particles: [],
@@ -1795,6 +1825,7 @@ function setupTrecho(s: Fase3State, seg: Seg): void {
     s.camera.x = B - 240;
   }
   s.jay.climbing = false; s.palito.climbing = false;
+  s.camera.y = 0; // respawn/início: câmera de volta ao nível da rua
   s.companionWatchT = 0;
   s.companionJayMoving = false;
   s.companionPalitoMoving = true;
@@ -1961,7 +1992,7 @@ function setupFinalApproach(s: Fase3State): void {
   s.prata.x = 6900 + FINAL_OFF; s.prata.pose = 'crouch'; s.prata.face = 1;
   s.palito.x = 7100 + FINAL_OFF; s.palito.pose = 'prone'; s.palito.face = 1;
   for (const a of [s.jay, s.prata, s.palito]) { a.feetY = GROUND_Y; a.invulnT = 1; }
-  s.camera.x = 6950 + FINAL_OFF;
+  s.camera.x = 6950 + FINAL_OFF; s.camera.y = 0;
   s.objective = 'Beco limpo. Avance → até o fim, com o Prata atrás';
   s.triggerHeld = true; resetKnife(s); s.ammoFloats = [];
   s.grenades = []; s.bullets = [];
@@ -2182,6 +2213,20 @@ export function updateFase3(
   const target = Math.max(0, Math.min(WORLD_MAX - CANVAS_W, focus - CANVAS_W * 0.40));
   const camStep = (target - s.camera.x) * Math.min(1, dt * 3.2);
   s.camera.x += Math.max(-1050 * dt, Math.min(1050 * dt, camStep));
+  // Câmera vertical SÓ na torre da caixa d'água (Cris,
+  // 2026-12-25): subindo a escada/topando a caixa, ela acompanha
+  // deslizando p/ cima (cabeça da Jay inteira na tela no topo);
+  // desceu p/ a rua ou trocou p/ quem ficou embaixo, volta suave
+  // ao enquadramento aprovado. Telhado/rua: y=0, nada muda.
+  const heroFocus = activeActor(s);
+  const onTower = s.act === 'tiroteio'
+    && heroFocus.x >= TOWER_TANK_X - 170 && heroFocus.x <= TOWER_TANK_X + TOWER_TANK_W + 170
+    && heroFocus.feetY < GROUND_Y - 40;
+  const targetY = onTower
+    ? Math.max(0, Math.min(128, 330 - heroFocus.feetY)) : 0;
+  const camStepY = (targetY - s.camera.y) * Math.min(1, dt * 3.2);
+  s.camera.y += Math.max(-430 * dt, Math.min(430 * dt, camStepY));
+  if (Math.abs(s.camera.y) < 0.05 && targetY === 0) s.camera.y = 0;
   return { action: 'none', events };
 }
 
@@ -3449,7 +3494,7 @@ function knifeAimDir(
     // manda nem na retícula nem na direção do F — cai p/ a
     // direção encarada/diagonal do teclado, como sem mouse.
     const tx = s.camera.x + input.aimPoint.x;
-    const ty = input.aimPoint.y;
+    const ty = input.aimPoint.y - s.camera.y; // tela -> mundo (câmera da torre)
     const ddx = tx - hand.x; const ddy = ty - hand.y;
     cursorDist = Math.hypot(ddx, ddy);
     if (cursorDist > 24) { dx = ddx / cursorDist; dy = ddy / cursorDist; }
@@ -3702,7 +3747,19 @@ function updateKnife(s: Fase3State, dt: number, events: Fase3Event[]): void {
       hitCrateId = c.crateId;
     }
     for (const pl of FASE3_PLATFORMS) {
-      if (pl.seg === SNIPER_SEG) continue; // topo da torre: atravessa e cai na base, alcançável
+      if (pl.seg === SNIPER_SEG) {
+        // Tampa da caixa d'água (Cris, 2026-12-25): descendo sobre
+        // ela, a faca crava na inclinação desenhada — recolhível
+        // subindo a escada da torre, sem cair na base nem flutuar.
+        if (kn.vy <= 0 || nx < TOWER_TANK_X || nx > TOWER_TANK_X + TOWER_TANK_W) continue;
+        const lid = towerLidY(nx);
+        if (kn.y > lid + 2 || ny < lid) continue;
+        const tt = (lid - kn.y) / Math.max(0.001, ny - kn.y);
+        if (tt >= 0 && tt < bestT) {
+          bestT = tt; bestEnemy = null; hitKind = 'top'; hitTopY = lid - 2;
+        }
+        continue;
+      }
       // A faca ATRAVESSA a laje (Cris, 2026-12-22): só a barreira
       // (pneus/mureta/escombro/caixa d'água) bloqueia. Ela sobe
       // através da laje e desce de cima p/ baixo no inimigo lá
@@ -3818,6 +3875,16 @@ function updateKnife(s: Fase3State, dt: number, events: Fase3Event[]): void {
     // laje na queda: só topo de pouso (ela atravessa a laje —
     // lateral/embaixo não bloqueia nem crava no ar); barreira
     // bloqueia como sempre
+    // tampa da torre na queda: mesmo pouso da faca em voo
+    if (kn.vy > 0 && nx >= TOWER_TANK_X && nx <= TOWER_TANK_X + TOWER_TANK_W) {
+      const lid = towerLidY(nx);
+      if (prevY <= lid + 2 && ny >= lid) {
+        const tt = (lid - prevY) / Math.max(0.001, ny - prevY);
+        if (tt >= 0 && tt < bestT) {
+          bestT = tt; bestEnemy = null; hitKind = 'top'; hitTopY = lid - 2;
+        }
+      }
+    }
     const rects: { x: number; y: number; w: number; h: number; slab?: boolean }[] = [
       ...FASE3_PLATFORMS.filter((pl) => pl.seg !== SNIPER_SEG)
         .map((pl) => ({ x: pl.x, y: pl.y, w: pl.w, h: 14, slab: true })),
@@ -4049,6 +4116,14 @@ function updateJayCombat(
     const nx = p.x + vx * dt;
     // trava de avanço do trecho sem puxar de volta quem já passou dela
     p.x = Math.max(WORLD_MIN, vx > 0 && p.x < maxX ? Math.min(maxX, nx) : vx > 0 ? p.x : nx);
+    // topo da caixa d'água seguro (Cris, 2026-12-25): andando/
+    // rolando/pulando lá em cima ela não cai da beirada — desce
+    // pela escada (↓ sozinho no centro). Fora do vão da caixa,
+    // nada muda.
+    if (p.feetY <= TOWER_WALK_Y + 2
+      && p.x >= TOWER_TANK_X - 30 && p.x <= TOWER_TANK_X + TOWER_TANK_W + 30) {
+      p.x = Math.max(TOWER_TANK_X + 16, Math.min(TOWER_TANK_X + TOWER_TANK_W - 16, p.x));
+    }
   };
 
   // ── Rolamento em curso: um giro por toque, segurar repete ──
@@ -4487,13 +4562,13 @@ function updatePalitoCombat(
     s.aim.x += input.aimStick!.x * 780 * dt;
     s.aim.y += input.aimStick!.y * 780 * dt;
     s.aim.x = Math.max(s.camera.x - 60, Math.min(s.camera.x + CANVAS_W + 60, s.aim.x));
-    s.aim.y = Math.max(16, Math.min(GROUND_Y + 12, s.aim.y));
+    s.aim.y = Math.max(-170, Math.min(GROUND_Y + 12, s.aim.y)); // topo da torre: mira acima do pico
   } else if (s.aimManual && input.aimPoint) {
     // mouse (PC) / arrastar na tela (celular): cursor → mundo.
     // Firmeza mede o cursor NA TELA: câmera deslizando com o
     // cursor parado não desfirma a mira.
     s.aim.x = s.camera.x + input.aimPoint.x;
-    s.aim.y = input.aimPoint.y;
+    s.aim.y = input.aimPoint.y - s.camera.y; // tela -> mundo (câmera da torre)
   }
   const aimSpeed = cursorSpeed ?? (dt > 0
     ? Math.hypot(s.aim.x - prevAim.x, s.aim.y - prevAim.y) / dt : 0);
@@ -4503,6 +4578,11 @@ function updatePalitoCombat(
     p.face = dir as 1 | -1;
     const prevX = p.x;
     p.x = Math.max(WORLD_MIN, Math.min(maxX, p.x + dir * (crouching ? prof.crouchSpeed : prof.speed) * dt));
+    // topo da caixa seguro p/ o Palito também: não cai da beirada
+    if (p.feetY <= TOWER_WALK_Y + 2
+      && p.x >= TOWER_TANK_X - 30 && p.x <= TOWER_TANK_X + TOWER_TANK_W + 30) {
+      p.x = Math.max(TOWER_TANK_X + 16, Math.min(TOWER_TANK_X + TOWER_TANK_W - 16, p.x));
+    }
     p.pose = crouching ? 'prone' : 'run';
     // arrasto deitado: ciclo pela distância real no sentido do
     // corpo (clamp/bloqueio sem sair do lugar congela o quadro)
@@ -6442,7 +6522,7 @@ function corpseSupportY(s: Fase3State, e: Enemy): number {
   // sniper da torre: o corpo fica onde morreu (mirando deitado
   // ou escondido atrás da caixa) — sem isso o apoio comum não
   // reconhecia a torre e o cadáver caía até a rua
-  if (e.sniper) return TOWER_TOP_Y; // corpo assentado no topo da caixa d'água
+  if (e.sniper) return SNIPER_CORPSE_Y; // tronco/cabeça encostados na tampa cônica (ver constante)
   let best = GROUND_Y;
   for (const pl of FASE3_PLATFORMS) {
     if (e.x >= pl.x && e.x <= pl.x + pl.w && pl.y >= e.feetY - 2 && pl.y < best) {
@@ -6474,6 +6554,15 @@ export const CLOSE_JUMP_MIN = 58;   // logo além da facada (54)
 export const CLOSE_JUMP_MAX = 150;  // perto demais p/ só se encararem
 export const CLOSE_JUMP_REACT = 0.22;
 export const CLOSE_JUMP_CD = 2.8;
+// Bomba deixada no pulo p/ trás (Cris, 2026-12-25): ao pular, o
+// capanga deixa uma bomba NO LOCAL onde estava, piscando com
+// pavio de 1,8s p/ recuar — mesmo raio/dano da granada (95px,
+// 2 blocos), quebra caixa de madeira no raio, som de explosão.
+// Anti-spam: respiro de 7s por capanga, no máximo 2 deixadas
+// ativas e nenhuma empilhada em outra granada/bomba a <160px.
+export const CLOSE_BOMB_FUSE = 1.8;
+export const CLOSE_BOMB_CD = 7;
+export const CLOSE_BOMB_MAX = 2;
 function closeJumpLanding(s: Fase3State, e: Enemy, target: Actor): number {
   const dir = e.x >= target.x ? 1 : -1;
   let land = e.x + dir * 175;
@@ -6517,7 +6606,28 @@ function closeJumpLanding(s: Fase3State, e: Enemy, target: Actor): number {
   if ((land - e.x) * dir < 55) land = e.x + dir * Math.max(0, Math.min(28, (land - e.x) * dir));
   return land;
 }
-function startCloseJump(s: Fase3State, e: Enemy, target: Actor): void {
+function startCloseJump(
+  s: Fase3State, e: Enemy, target: Actor, events: Fase3Event[],
+): void {
+  // bomba no local onde ele estava, antes de sair do chão: o
+  // herói ativo tem o pavio inteiro p/ recuar (automático/Prata
+  // reagem como na granada — abrigo/fuga pelo marcador; dano só
+  // no ativo, como a granada aprovada). Ele escapou no pulo
+  // (~175px, fora do raio de 95px).
+  const droppedActive = s.grenades.filter((g) => g.dropped).length;
+  if ((e.closeBombCd ?? 0) <= 0 && droppedActive < CLOSE_BOMB_MAX
+    && !s.grenades.some((g) => Math.abs(g.tx - e.x) < 160
+      && Math.abs(g.ty - e.feetY) < 60)) {
+    e.closeBombCd = CLOSE_BOMB_CD;
+    s.grenades.push({
+      x: e.x, y: e.feetY - 8, tx: e.x, ty: e.feetY, t: 0,
+      dur: CLOSE_BOMB_FUSE, sx: e.x, sy: e.feetY - 8,
+      throwerId: e.id, bomb: !!e.bridge, dropped: true,
+    });
+    events.push('grenade'); // clique/pavio audível na hora que cai
+    say(s, target.kind === 'palito' ? 'Jay' : 'Palito',
+      target.kind === 'jay' ? 'BOMBA! Sai daí, Jay!' : 'BOMBA! Eco, se mexe!', 1.6);
+  }
   const land = closeJumpLanding(s, e, target);
   e.closeBaseY = e.feetY;
   e.vy = -580; // ápice ~86px, folha de pulo da arma dele
@@ -6577,9 +6687,10 @@ function updateCloseJump(
   return true;
 }
 function maybeCloseJump(
-  s: Fase3State, e: Enemy, dt: number, target: Actor,
+  s: Fase3State, e: Enemy, dt: number, target: Actor, events: Fase3Event[],
 ): boolean {
   e.closeJumpCd = Math.max(0, (e.closeJumpCd ?? 0) - dt);
+  e.closeBombCd = Math.max(0, (e.closeBombCd ?? 0) - dt);
   const dist = Math.abs(e.x - target.x);
   const eligible = !e.roof && !e.sniper
     && (target.kind === 'jay' || target.kind === 'palito')
@@ -6598,7 +6709,7 @@ function maybeCloseJump(
   }
   e.closeReactT = (e.closeReactT ?? 0) + dt;
   if (e.closeReactT < CLOSE_JUMP_REACT) return false;
-  startCloseJump(s, e, target);
+  startCloseJump(s, e, target, events);
   return true;
 }
 
@@ -6607,6 +6718,21 @@ function updateEnemies(
 ): void {
   for (const e of s.enemies) {
     if (e.phase === 'dead') {
+      if (e.sniper) {
+        // Corpo do sniper desaba p/ o centro da tampa (Cris,
+        // 2026-12-25: flutuava sobre a caixa): ele morre deitado
+        // na borda esquerda (x=SNIPER_X) ou ajoelhado atrás da
+        // caixa (pés dentro dela) — desliza/assenta em ~0,4s até
+        // tronco e cabeça encostarem na inclinação da tampa, sem
+        // teleporte p/ cima (o snap antigo subia até 96px num
+        // quadro) e sem sombra. A faca cravada acompanha (relX/Y).
+        const stepX = 170 * dt;
+        e.x += Math.max(-stepX, Math.min(stepX, TOWER_CX - e.x));
+        const stepY = 300 * dt;
+        e.feetY += Math.max(-stepY, Math.min(stepY, SNIPER_CORPSE_Y - e.feetY));
+        e.vy = 0;
+        continue;
+      }
       // corpo encostado na base (Cris, 2026-12-21: mortos
       // flutuando): quem morre fora da laje — ou é empurrado p/
       // fora dela — cai com gravidade até pousar no chão/laje
@@ -6638,7 +6764,7 @@ function updateEnemies(
     // IAs próprias; protegido do ferro-velho não entra — ver
     // maybeCloseJump)
     if (updateCloseJump(s, e, dt, events, target)) continue;
-    if (maybeCloseJump(s, e, dt, target)) continue;
+    if (maybeCloseJump(s, e, dt, target, events)) continue;
     // ferro-velho: IA própria (espera chegar + pula por cima da
     // própria caixa sem quebrá-la — Cris, 2026-12-24)
     if (e.scrap) { updateScrapEnemy(s, e, dt, events, target); continue; }
@@ -6919,8 +7045,15 @@ function updateGrenade(s: Fase3State, dt: number, events: Fase3Event[], hurt: bo
   for (const g of [...s.grenades]) {
   g.t += dt;
   const k = Math.min(1, g.t / g.dur);
-  g.x = g.sx + (g.tx - g.sx) * k;
-  g.y = g.sy + (g.ty - 6 - g.sy) * k - Math.sin(k * Math.PI) * 130;
+  if (g.dropped) {
+    // bomba deixada: parada onde caiu, pavio queimando — nunca
+    // instantânea, explode só no fim do pavio (mesma explosão
+    // da granada abaixo: raio, dano, caixas, escudo de sólido)
+    g.x = g.tx; g.y = g.ty - 8;
+  } else {
+    g.x = g.sx + (g.tx - g.sx) * k;
+    g.y = g.sy + (g.ty - 6 - g.sy) * k - Math.sin(k * Math.PI) * 130;
+  }
   if (k >= 1) {
     s.grenades = s.grenades.filter((o) => o !== g);
     s.shake = Math.max(s.shake, 9);
@@ -8387,17 +8520,22 @@ function drawActor(
       return;
     }
     if ((a as Enemy).sniper && imgOk(assets.sniperInimigo)) {
-      // morto da folha aprovada (quadro 3): corpo diagonal com o
-      // rifle caído ao lado. Medido na folha v3: fundo da cabeça
-      // vermelha em y148 e fundo total (rifle) em y158. Âncora
-      // feet-148 põe a cabeça em feet+0 — corpo encostado no topo
-      // da caixa (feet = TOWER_TOP_Y), não só a arma (print do
-      // Cris, 2026-12-25: flutuava sobre a caixa d'água).
+      // Morto da folha aprovada (quadro 3), medido pixel a pixel
+      // (2026-12-25): fundo do TRONCO y124–132, fundo da cabeça
+      // vermelha y128–139, botas y~140; abaixo disso só o braço
+      // caído (mão y148) e o rifle (y157). A âncora antiga
+      // feet-148 assentava a MÃO no pico da tampa e deixava
+      // tronco/cabeça 16–40px no ar (print do Cris) — e a tampa
+      // é cônica, o pico é só no centro. Agora a âncora é o
+      // fundo do tronco (feet-130) com o corpo assentado no
+      // centro da tampa (SNIPER_CORPSE_Y, camada na frente da
+      // caixa): tronco e cabeça encostam na inclinação, braço e
+      // rifle pendem pela frente da tampa. Sem sombra.
       ctx.save();
       if (a.face < 0) { ctx.translate(x, 0); ctx.scale(-1, 1); ctx.translate(-x, 0); }
       ctx.imageSmoothingEnabled = false;
       if (a.flash > 0) ctx.filter = 'brightness(2.1) saturate(0.35)';
-      ctx.drawImage(assets.sniperInimigo, 3 * 260, 0, 260, 158, x - 130, feet - 148, 260, 158);
+      ctx.drawImage(assets.sniperInimigo, 3 * 260, 0, 260, 158, x - 130, feet - 130, 260, 158);
       ctx.restore();
       ctx.imageSmoothingEnabled = true;
       return;
@@ -10248,10 +10386,25 @@ function drawWorld3(ctx: CanvasRenderingContext2D, s: Fase3State, assets: Fase3D
 
 export function drawFase3(ctx: CanvasRenderingContext2D, s: Fase3State, assets: Fase3DrawAssets = {}): void {
   const camX = s.camera.x;
+  const camY = s.camera.y; // >0 só na torre: mundo desce, câmera olha p/ cima
+  if (camY > 0) {
+    // céu aprovado estendido p/ cima (mesmo degradê, sem faixa
+    // vazia no topo quando o mundo desloca p/ baixo)
+    const g = ctx.createLinearGradient(0, -camY, 0, CANVAS_H - camY);
+    g.addColorStop(0, '#39404f');
+    g.addColorStop(0.3, '#5c4c48');
+    g.addColorStop(0.52, '#8a5a3e');
+    g.addColorStop(0.72, '#c07a3e');
+    g.addColorStop(0.85, '#9c5c34');
+    g.addColorStop(1, '#5e3a28');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
+  }
   ctx.save();
   if (s.shake > 0.3) {
     ctx.translate((Math.random() - 0.5) * s.shake, (Math.random() - 0.5) * s.shake);
   }
+  if (camY !== 0) ctx.translate(0, camY);
   drawWorld3(ctx, s, assets);
 
   // Coberturas em primeiro plano NO NÍVEL DELAS, em qualquer pose
@@ -10302,7 +10455,12 @@ export function drawFase3(ctx: CanvasRenderingContext2D, s: Fase3State, assets: 
     // caixa logo abaixo): escondido, o corpo some atrás do
     // sprite; mirando, cabeça/rifle aparecem p/ fora. Morto, ele
     // cai p/ a base e volta à camada normal dos pés.
-    y: (a as Enemy).sniper && (a as Enemy).phase !== 'dead' ? TOWER_TOP_Y : a.feetY,
+    // morto, o corpo fica NA FRENTE da caixa (tronco na tampa,
+    // braço/rifle pendendo pela frente; quem sobe a escada ou
+    // anda no topo desenha depois dele, na frente)
+    y: (a as Enemy).sniper
+      ? ((a as Enemy).phase !== 'dead' ? TOWER_TOP_Y : TOWER_TOP_Y + 0.45)
+      : a.feetY,
     order: layerOrder++, fn: () => draw(a),
   });
   if (s.act === 'intro' || s.act === 'tiroteio') actorLayer(s.capanga);
@@ -10775,13 +10933,40 @@ export function drawFase3(ctx: CanvasRenderingContext2D, s: Fase3State, assets: 
   }
 
   // Granada: marcador telegrafado + arco (por cima das coberturas,
-  // p/ o aviso nunca sumir atrás de uma mureta)
+  // p/ o aviso nunca sumir atrás de uma mureta). Bomba DEIXADA no
+  // pulo p/ trás: corpo maior no chão, luz vermelha piscando
+  // cada vez mais rápido conforme o pavio acaba + faísca — o
+  // marcador é o raio real da explosão, dá p/ ler a fuga.
   for (const g of s.grenades) {
     const pulse = 0.45 + Math.sin(s.time * 14) * 0.3;
     ctx.fillStyle = `rgba(220,60,40,${pulse.toFixed(2)})`;
     ctx.beginPath();
     ctx.ellipse(g.tx - camX, g.ty - 3, 92, 10, 0, 0, Math.PI * 2);
     ctx.fill();
+    if (g.dropped) {
+      const bx = g.x - camX;
+      const remain = Math.max(0, g.dur - g.t);
+      const blinkHz = 3 + (1 - remain / g.dur) * 11; // 3Hz -> 14Hz
+      const lit = Math.sin(s.time * blinkHz * Math.PI * 2) > 0;
+      ctx.fillStyle = '#23261f';
+      ctx.beginPath(); ctx.ellipse(bx, g.y + 2, 11, 8, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = 'rgba(220,200,160,0.7)'; ctx.lineWidth = 1.2; ctx.stroke();
+      ctx.fillStyle = '#3a3d33';
+      ctx.fillRect(bx - 3, g.y - 9, 6, 5); // tampa/pavio
+      if (lit) {
+        ctx.fillStyle = '#ff3b30';
+        ctx.beginPath(); ctx.arc(bx, g.y - 1, 4, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = 'rgba(255,80,60,0.35)';
+        ctx.beginPath(); ctx.arc(bx, g.y - 1, 9, 0, Math.PI * 2); ctx.fill();
+      }
+      // faísca do pavio queimando
+      ctx.strokeStyle = '#ffd968'; ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(bx + 2, g.y - 9);
+      ctx.lineTo(bx + 5 + Math.sin(s.time * 31) * 2, g.y - 14);
+      ctx.stroke();
+      continue;
+    }
     ctx.fillStyle = '#2c2f26';
     ctx.beginPath(); ctx.arc(g.x - camX, g.y, 6, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#c33';
@@ -10838,7 +11023,6 @@ export function drawFase3(ctx: CanvasRenderingContext2D, s: Fase3State, assets: 
   }
   ctx.globalAlpha = 1;
   ctx.textAlign = 'left';
-  ctx.restore();
 
   // Duelo (Cris, 2026-12-24): escurecida igual à da Fase 2 na
   // faca do drone — vinheta radial forte (centro legível, bordas a
@@ -10855,12 +11039,12 @@ export function drawFase3(ctx: CanvasRenderingContext2D, s: Fase3State, assets: 
     vg.addColorStop(0.55, `rgba(0,0,0,${(duelDark * 0.35).toFixed(3)})`);
     vg.addColorStop(1, `rgba(0,0,0,${duelDark})`);
     ctx.fillStyle = vg;
-    ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
+    ctx.fillRect(0, -camY, CANVAS_W, CANVAS_H);
   }
   const impactFlash = denteImpactFlashAlpha(s);
   if (impactFlash > 0) {
     ctx.fillStyle = `rgba(255,244,220,${impactFlash.toFixed(3)})`;
-    ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
+    ctx.fillRect(0, -camY, CANVAS_W, CANVAS_H);
   }
 
   // Aviso do sniper inimigo mirando (1,1s): linha de mira fina
@@ -10976,6 +11160,7 @@ export function drawFase3(ctx: CanvasRenderingContext2D, s: Fase3State, assets: 
     ctx.lineWidth = 1;
   }
 
+  ctx.restore(); // fim do mundo (câmera vertical da torre); HUD fixo na tela
   if (s.act !== 'intro') { drawHUD3(ctx, s); drawDialogue3(ctx, s); }
 
 
@@ -11220,7 +11405,7 @@ function drawOneDialogue3(
   const sx = speaker.x - s.camera.x;
   let bx = sx - w / 2;
   bx = Math.max(10, Math.min(CANVAS_W - w - 10, bx));
-  const by = Math.max(96, speaker.feetY - 178 - h);
+  const by = Math.max(96, speaker.feetY + s.camera.y - 178 - h);
   ctx.fillStyle = 'rgba(10,13,24,0.92)';
   ctx.beginPath(); ctx.roundRect(bx, by, w, h, 8); ctx.fill();
   ctx.strokeStyle = 'rgba(200,160,75,0.75)'; ctx.stroke();

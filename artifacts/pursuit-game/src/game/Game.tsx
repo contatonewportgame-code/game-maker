@@ -1241,7 +1241,7 @@ export default function Game() {
     const a = new Audio(cue.src);
     a.preload = 'auto';
     a.volume = cue.volume;
-    a.playbackRate = cue.rate;
+    a.playbackRate = cue.channel === 'hero' ? 1 : cue.rate; // herói: arquivo fechado, sem pitch variável
     if (cue.channel === 'hero') {
       stopAudio(heroVoiceRef.current);
       heroVoiceRef.current = a;
