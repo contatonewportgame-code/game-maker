@@ -202,6 +202,8 @@ interface Actor {
   prevDown?: boolean;
   prevSpace?: boolean;
   prevUp?: boolean;
+  prevFireKey?: boolean; // Palito: borda do Espaço/C (escalada manual)
+  climbSuppressFire?: boolean; // aperto que escalou não vira tiro ao pousar
   climbing?: boolean; // na escada dos telhados (↑ sobe, ↓ desce)
   crawling?: boolean; // Palito andando deitado se arrastando (folha do arrasto)
   crawlDist?: number; // px arrastados no sentido do corpo (quadro do ciclo)
@@ -557,7 +559,7 @@ export const FASE3_SEGMENTS: Fase3Segment[] = (() => {
     flanco: 'Segure a frente — quem segue atrás vigia a retaguarda',
     telhado: 'Escada ↑ sobe · capanga no telhado desprotegido: tiro p/ cima/diagonal da Jay · protegido: Palito sniper (X) · siga pelo chão ou laje a laje',
     ponte: 'Ponte de madeira SEM cobertura: atravesse sob fogo — sniper na torre da caixa d\'água depois dela',
-    ferrovelho: 'Ferro-velho: carro e caixas são sólidos — pula por cima, coluna alta só quebra no tiro!',
+    ferrovelho: 'Carro e caixas são sólidos — pula por cima, coluna alta só quebra no tiro!',
     final: 'Último beco: segure a frente e olhe a retaguarda',
   };
   return layout.map(([seg, legacySeg, type]) => ({
@@ -572,13 +574,13 @@ export const FASE3_SEGMENTS: Fase3Segment[] = (() => {
     objetivo: seg === 11
       ? 'Ponte sem cobertura e SNIPER na torre — derrube ele e o Palito pega a caixa na base'
       : objetivos[type],
-    balao: legacySeg === 9 ? 'Ferro-velho! Não dá pra passar por dentro — por cima ou no tiro!'
+    balao: legacySeg === 9 ? 'Agora o bicho vai pegar!'
       : legacySeg === 7 ? 'Escada! Sobe, Jay — telhado a telhado!'
       : legacySeg === 24 ? 'Último beco. O Dente tá logo ali — retaguarda, Palito!'
       : type === 'flanco' ? 'Encurralando o Dente… mas olha a retaguarda, Jay!'
       : type === 'granada' ? 'Eles não param de vir! Prata, atrás de mim!'
       : undefined,
-    balaoQuem: legacySeg === 7 || type === 'flanco' ? 'Palito' : 'Jay',
+    balaoQuem: legacySeg === 7 || legacySeg === 9 || type === 'flanco' ? 'Palito' : 'Jay',
     balaoTipo: 'fala',
   }));
 })();
@@ -907,6 +909,7 @@ export interface Fase3State {
   swapLineBags: { jay: number[]; palito: number[] }; // sorteio sem reposição (5 frases cada)
   swapLineLast: { jay: number; palito: number };
   jayPickupVoiceHeard: { shotgun: boolean; smg: boolean }; // voz do Peguei... 1x por arma/entrada
+  jayKnifeVoiceHeard: boolean; // 'Sem bala! Ainda tenho a faca' falado 1x por entrada
   mixedAmmoBoxAvailable: boolean; // caixa mista antes da cena do Dente
   objective: string;
   beatsFired: Set<string>;
@@ -1174,7 +1177,7 @@ export function enemyHitRect(e: Enemy): { x: number; y: number; w: number; h: nu
 // reserva 36 (não exige caber inteiro, senão ela passa por
 // cima e não pega, parecendo bug); só com a reserva já em 36 o
 // drop fica brilhando no chão p/ ela voltar depois de gastar.
-export const JAY_AMMO_DROP = 8;
+export const JAY_AMMO_DROP = 5; // Cris, 2026-12-25: +5 (arma agora cai de qualquer capanga)
 // DROP ALEATÓRIO (Cris, 2026-12-23): 'vamos mudar pra nem todo
 // capanga deixar armas. faça um sistema random/aleatório que
 // alguns deixam e outros não. pra não ficar tão fácil.' Sorteio
@@ -1195,7 +1198,7 @@ export const JAY_AMMO_DROP = 8;
 // A caixa de munição do sniper p/ o
 // Palito segue GARANTIDA: é a reposição única dele, aprovada.
 export const WEAPON_DROP_CHANCE = 0.5; // 12/metralhadora pegável ou soma na mão
-export const AMMO_DROP_CHANCE = 0.65;  // pistola caída +8 (reposição da munição finita)
+export const AMMO_DROP_CHANCE = 0.65;  // pistola caída +5 (reposição da munição finita)
 export const JAY_RESERVE_CAP = 36;
 
 // Faca da Jay (Cris, 2026-12-22): alcance médio, voo girando com
@@ -1231,7 +1234,7 @@ export function createFase3State(skipIntro = false, characterVoices = true): Fas
     invuln: 0, dialogue: null, dialogueQueue: [], enemyDialogues: [], characterVoices: true,
     pendingVoiceCues: [], voiceCueSeq: 0, voiceStopSeq: 0, openingSpeechShown: false, palitoGrenadeVoiceWarned: false,
     swapLineBags: { jay: [], palito: [] }, swapLineLast: { jay: -1, palito: -1 },
-    jayPickupVoiceHeard: { shotgun: false, smg: false }, mixedAmmoBoxAvailable: false,
+    jayPickupVoiceHeard: { shotgun: false, smg: false }, jayKnifeVoiceHeard: false, mixedAmmoBoxAvailable: false,
     objective: '', beatsFired: new Set(),
     triggerHeld: false, denteShotFired: false, denteScene: null, prataShots: 0,
     silenceT: 0, checkpoint: 'trecho1', lives: 4, respawnPoint: 'inicio', checkpointNoticeT: 0,
@@ -1287,15 +1290,19 @@ function startDialogue(
   const palitoGrenadeWarning = who === 'Palito' && text === 'GRANADA! Sai daí, Jay!';
   const jayPickupKind = who === 'Jay' && text.startsWith('Peguei a 12!') ? 'shotgun'
     : who === 'Jay' && text.startsWith('Peguei a metralhadora!') ? 'smg' : null;
+  const jayKnifeLine = who === 'Jay'
+    && text === 'Sem bala! Ainda tenho a faca — e a dos de pistola serve!';
   const clip = kind !== 'fala' || who === 'Dente'
       || (palitoGrenadeWarning && s.palitoGrenadeVoiceWarned)
-      || (jayPickupKind !== null && s.jayPickupVoiceHeard[jayPickupKind]) ? undefined
+      || (jayPickupKind !== null && s.jayPickupVoiceHeard[jayPickupKind])
+      || (jayKnifeLine && s.jayKnifeVoiceHeard) ? undefined
     : who === 'Capanga' && speakerId !== undefined
       ? capangaVoiceClip(text, speakerId)
       : heroVoiceClip(who, text);
   const voices = s.characterVoices && !!clip;
   if (palitoGrenadeWarning && voices) s.palitoGrenadeVoiceWarned = true;
   if (jayPickupKind !== null && voices) s.jayPickupVoiceHeard[jayPickupKind] = true;
+  if (jayKnifeLine && voices) s.jayKnifeVoiceHeard = true;
   const shownDur = voices ? Math.max(dur, clip.duration + 0.3) : dur;
   let voice: Fase3VoiceCue | undefined;
   if (voices && clip) {
@@ -3174,7 +3181,7 @@ function syncAmmoHud(s: Fase3State, p: Actor): void {
   s.reserve = p.reserve ?? 0;
 }
 
-const PALITO_OBJETIVO = 'Palito sniper: mouse/direcional de cima mira · clique/C/Espaço atira (não pula: rifle pesa; 5 tiros + 3 cartuchos, R recarrega, mata na hora, atravessa cobertura) · ↓ deitado · X Jay · capanga vivo bloqueia: facada −2 blocos';
+const PALITO_OBJETIVO = 'Palito sniper: mouse/direcional de cima mira · clique/C/Espaço atira (encostado em caixa, Espaço escala; não pula: rifle pesa; 5 tiros + 3 cartuchos, R recarrega, mata na hora, atravessa cobertura) · ↓ deitado · X Jay · capanga vivo bloqueia: facada −2 blocos';
 
 // Recarga própria de cada herói: ativo na gameplay e Jay/Palito
 // atrás do Prata SÓ na cena final (Cris, 2026-12-24) respeitam a
@@ -3258,7 +3265,7 @@ function tryFire(
     s.shotCooldown = 0.3;
     if ((p.reserve ?? 0) <= 0) {
       // sem bala nenhuma: nada de reserva de emergência
-      if (!s.dialogue) say(s, 'Jay', 'Sem bala! Ainda tenho a faca — e a dos de pistola serve!', 2.2);
+      if (!s.dialogue && !s.jayKnifeVoiceHeard) say(s, 'Jay', 'Sem bala! Ainda tenho a faca — e a dos de pistola serve!', 2.2);
       return;
     }
     startHeroReload(s, events, p);
@@ -4267,6 +4274,32 @@ function palitoShoot(s: Fase3State, events: Fase3Event[], p: Actor): void {
   }
 }
 
+// Palito CONTROLADO escalando caixa (Cris, 2026-12-25): encostado
+// na face da pilha e apertando Espaço (C/ATIRAR/□ idem), ele escala
+// pesado com a folha v3 até o topo em vez de atirar; longe da caixa
+// Espaço segue sendo gatilho e ele não pula. Vale p/ pilha de 1 a 4
+// e p/ degrau mais alto já em cima de outra pilha; descer do outro
+// lado é andando/caindo com a gravidade de sempre.
+function palitoCrateClimbTarget(
+  s: Fase3State, p: Actor, dir: number,
+): { toX: number; toY: number; dir: 1 | -1 } | null {
+  let best: { toX: number; toY: number; dir: 1 | -1 } | null = null;
+  for (const sol of scrapSolids(s, false)) {
+    if (sol.kind !== 'caixa') continue;
+    const cx = (sol.x0 + sol.x1) / 2;
+    const dirTo = (cx >= p.x ? 1 : -1) as 1 | -1;
+    if (dir !== 0 && dir !== dirTo) continue;
+    const gap = dirTo > 0 ? sol.x0 - (p.x + SCRAP_HALF)
+      : (p.x - SCRAP_HALF) - sol.x1;
+    if (gap < -8 || gap > 18) continue; // encostado na face
+    const top = scrapSurfaceY(s, cx);
+    if (top === null || top >= p.feetY - 8) continue; // precisa ser mais alto
+    if (p.feetY > sol.bottom + 4) continue;
+    if (!best || top < best.toY) best = { toX: cx, toY: top, dir: dirTo };
+  }
+  return best;
+}
+
 function updatePalitoCombat(
   s: Fase3State, input: Fase3Input, dt: number, events: Fase3Event[], p: Actor, maxX: number,
 ): void {
@@ -4275,6 +4308,21 @@ function updatePalitoCombat(
   const crouching = k.down;
   const dir = (k.right ? 1 : 0) - (k.left ? 1 : 0);
   updateReload(s, input, dt, events, p); // cooldown + recarga do cartucho (R)
+  // escalada manual em curso manda na posição (antes da gravidade:
+  // no meio da subida os pés estão acima do apoio e o ramo 'no ar'
+  // derrubava ele de volta)
+  if (p.scrapClimb) {
+    const fireKey = !!k.c || !!k.space;
+    if (!fireKey) p.climbSuppressFire = false;
+    updateScrapClimb(s, p, dt);
+    p.crawling = false;
+    p.prevDown = k.down; p.prevUp = k.up; p.prevSpace = k.space;
+    p.prevFireKey = fireKey;
+    s.triggerHeld = false;
+    s.aimSettle = 0;
+    syncAmmoHud(s, p);
+    return;
+  }
   // escada dos telhados: o Palito também sobe/desce (mais lento).
   // ↑/↓+direção não grudam na escada — ↓+direção rasteja deitado e
   // ↑+direção anda; escada é ↑/↓ sozinho, igual à Jay (2026-12-22:
@@ -4282,6 +4330,7 @@ function updatePalitoCombat(
   if (!((k.up || k.down) && dir !== 0 && !p.climbing) && updateClimb(p, input, dt)) {
     p.crawling = false;
     p.prevDown = k.down; p.prevUp = k.up; p.prevSpace = k.space;
+    p.prevFireKey = !!k.c || !!k.space;
     s.triggerHeld = !!k.c;
     s.aimSettle = 0;
     syncAmmoHud(s, p);
@@ -4315,14 +4364,43 @@ function updatePalitoCombat(
       p.pose = crouching ? 'prone' : 'stand';
     }
     p.prevDown = k.down; p.prevUp = k.up; p.prevSpace = k.space;
+    p.prevFireKey = !!k.c || !!k.space;
     s.triggerHeld = !!k.c;
     syncAmmoHud(s, p);
     return;
   }
   p.feetY = support;
   p.vy = 0;
-  // Sem pulo: Espaço/PULAR/✕ (k.space) é gatilho, abaixo, junto
-  // do C — nenhum caminho de entrada tira ele do chão.
+  // Escalada manual nas caixas (Cris, 2026-12-25): encostado +
+  // Espaço/C escala; o aperto é consumido (segurar até o topo não
+  // vira tiro — soltar e apertar de novo atira de lá).
+  const fireKey = !!k.c || !!k.space;
+  const fireEdge = fireKey && !p.prevFireKey;
+  if (!fireKey) p.climbSuppressFire = false;
+  if (fireKey && !crouching && (p.reloadT ?? 0) <= 0) {
+    const target = palitoCrateClimbTarget(s, p, dir);
+    // parado: só na borda do aperto; andando p/ a caixa, segurar
+    // também escala ao encostar (andando ele não atira mesmo)
+    if (target && (fireEdge || dir === target.dir)) {
+      const stages = Math.max(1, Math.ceil((p.feetY - target.toY) / CRATE_H));
+      p.scrapClimb = {
+        t: 0, dur: stages * 0.5, fromX: p.x, fromY: p.feetY,
+        toX: target.toX, toY: target.toY, dir: target.dir, stages,
+      };
+      p.face = target.dir;
+      p.climbSuppressFire = true;
+      updateScrapClimb(s, p, dt);
+      p.crawling = false;
+      p.prevDown = k.down; p.prevUp = k.up; p.prevSpace = k.space;
+      p.prevFireKey = fireKey;
+      s.triggerHeld = false;
+      s.aimSettle = 0;
+      syncAmmoHud(s, p);
+      return;
+    }
+  }
+  // Sem pulo: longe das caixas, Espaço/PULAR/✕ (k.space) é
+  // gatilho, abaixo, junto do C.
 
   // ── Mira: manual só quando o jogador mira de verdade ──
   // Cris (2026-12-21): apertar C andando p/ frente sem mirar com
@@ -4423,7 +4501,7 @@ function updatePalitoCombat(
     // parado mirando: a tremida firma; mexer a mira rápido desfirma
     if (aimSpeed < 260) s.aimSettle = Math.min(1.2, s.aimSettle + dt);
     else s.aimSettle = Math.max(0, s.aimSettle - dt * 2.5);
-    const trigger = !!k.c || !!k.space || !!input.aimFire; // C = Espaço/PULAR/✕ = clique
+    const trigger = (!!k.c || !!k.space || !!input.aimFire) && !p.climbSuppressFire; // C = Espaço/PULAR/✕ = clique
     if (trigger && s.shotCooldown <= 0 && (p.reloadT ?? 0) <= 0) {
       if ((p.mag ?? 0) > 0) {
         palitoShoot(s, events, p);
@@ -4439,6 +4517,7 @@ function updatePalitoCombat(
     }
   }
   p.prevDown = k.down; p.prevUp = k.up; p.prevSpace = k.space;
+  p.prevFireKey = !!k.c || !!k.space;
   s.triggerHeld = !!k.c || !!k.space;
   syncAmmoHud(s, p);
 }
@@ -4530,6 +4609,7 @@ function doSwap(s: Fase3State, input: Fase3Input, events: Fase3Event[], auto = f
   // do Palito e trocar, ou a troca automática do 5º tiro com o
   // Espaço segurado, fazia ela pular sozinha ao entrar).
   inc.prevSpace = input.keys.space;
+  inc.prevFireKey = !!input.keys.c || !!input.keys.space;
   if (!inc.reloadAuto) inc.reloadT = 0; // automática segue mesmo assumindo o controle
   s.reloading = inc.reloadT ?? 0;
   s.shotCooldown = Math.max(s.shotCooldown, 0.18);
@@ -7338,8 +7418,10 @@ function hitEnemy(s: Fase3State, e: Enemy, events: Fase3Event[], from: Bullet['f
     // escopeta/submetralhadora morto NÃO deixa arma nem soma na
     // mão dela. Sem sorteio, nenhuma plaquinha nem arma
     // piscando; com sorteio, tudo como aprovado.
-    const weaponDropRoll = !!e.roofBorn && !e.sniper
-      && rng(s) < WEAPON_DROP_CHANCE;
+    // Cris, 2026-12-25: QUALQUER capanga de 12/metralhadora pode
+    // deixar a arma (não só os de telhado), mesmo sorteio de 50%;
+    // a compensação é a munição de pistola cair p/ +5.
+    const weaponDropRoll = !e.sniper && rng(s) < WEAPON_DROP_CHANCE;
     if (e.weapon === 0 && (s.jay.shotgun ?? 0) > 0 && weaponDropRoll) {
       // Jay já com a 12 em mãos: as balas dele (1 a 3) SOMAM
       // direto na dela, sem drop no chão (Cris, 2026-12-22)
@@ -10680,7 +10762,7 @@ function drawHUD3(ctx: CanvasRenderingContext2D, s: Fase3State): void {
     ctx.font = 'bold 11px monospace';
     ctx.textAlign = 'center';
     ctx.fillStyle = 'rgba(10,9,14,0.72)';
-    const label = t('APERTE C / ATIRAR COM O PONTO NO ALVO!');
+    const label = t('APERTE C OU ESPAÇO COM O PONTO NO ALVO!');
     const lw = ctx.measureText(label).width + 24;
     ctx.beginPath(); ctx.roundRect(cx - lw / 2, by - 28, lw, 20, 6); ctx.fill();
     ctx.fillStyle = 'rgba(240,230,210,0.95)';

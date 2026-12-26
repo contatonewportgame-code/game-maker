@@ -7,10 +7,9 @@ export const FASE3_HERO_VOICES: Record<string, Fase3VoiceClip> = {
   "Jay|Prata, fica atrás de mim e não levanta! Palito, retaguarda!": { src: "/sounds/voices/fase3/jay/jay-01-prata-fica-atras-de-mim.mp3", duration: 3.59 },
   "Jay|Telhado! Resolvo na diagonal!": { src: "/sounds/voices/fase3/jay/jay-02-telhado-diagonal.mp3", duration: 1.553 },
   "Jay|Eles não param de vir! Prata, atrás de mim!": { src: "/sounds/voices/fase3/jay/jay-03-eles-nao-param-de-vir.mp3", duration: 2.47 },
-  "Jay|Ferro-velho! Não dá pra passar por dentro — por cima ou no tiro!": { src: "/sounds/voices/fase3/jay/jay-04-ferro-velho-por-cima-ou-no-tiro.mp3", duration: 2.978 },
-  "Jay|Último beco. O Dente tá logo ali — retaguarda, Palito!": { src: "/sounds/voices/fase3/jay/jay-05-ultimo-beco-dente-retaguarda.mp3", duration: 2.913 },
-  "Jay|Sem bala! Ainda tenho a faca — e a dos de pistola serve!": { src: "/sounds/voices/fase3/jay/jay-06-sem-bala-faca.mp3", duration: 2.987 },
-  "Jay|Acabou a 12! Volto pra pistola!": { src: "/sounds/voices/fase3/jay/jay-07-acabou-a-12.mp3", duration: 1.822 },
+  "Jay|Último beco. O Dente tá logo ali — retaguarda, Palito!": { src: "/sounds/voices/fase3/jay/jay-05-ultimo-beco-dente-retaguarda-v2.mp3", duration: 2.842 },
+  "Jay|Sem bala! Ainda tenho a faca — e a dos de pistola serve!": { src: "/sounds/voices/fase3/jay/jay-06-sem-bala-faca-v2.mp3", duration: 2.85 },
+  "Jay|Acabou a 12! Volto pra pistola!": { src: "/sounds/voices/fase3/jay/jay-07-acabou-a-12-v2.mp3", duration: 1.835 },
   "Jay|Acabou a metralhadora! Volto pra pistola!": { src: "/sounds/voices/fase3/jay/jay-08-acabou-a-metralhadora.mp3", duration: 2.104 },
   "Jay|Minha faca! Pego de volta passando por cima!": { src: "/sounds/voices/fase3/jay/jay-09-minha-faca-pego-de-volta.mp3", duration: 2.103 },
   "Jay|Peguei a metralhadora! 1 disparo de 6 tiros — mata na hora!": { src: "/sounds/voices/fase3/jay/jay-10-peguei-metralhadora-1-disparo.mp3", duration: 3.318 },
@@ -25,8 +24,8 @@ export const FASE3_HERO_VOICES: Record<string, Fase3VoiceClip> = {
   "Jay|Kit de primeiros socorros! HP cheio pra continuar!": { src: "/sounds/voices/fase3/jay/jay-19-kit-primeiros-socorros-hp-cheio.mp3", duration: 2.357 },
   "Jay|GRANADA! Eco, se mexe!": { src: "/sounds/voices/fase3/jay/jay-20-granada-eco-se-mexe.mp3", duration: 1.746 },
   "Jay|Eu falei pra sair daí!": { src: "/sounds/voices/fase3/jay/jay-21-eu-falei-pra-sair-dai.mp3", duration: 1.269 },
-  "Jay|Cuidado! Sniper mirando — cobertura!": { src: "/sounds/voices/fase3/jay/jay-22-cuidado-sniper-cobertura.mp3", duration: 1.885 },
-  "Jay|Corre. Pro beco, agora.": { src: "/sounds/voices/fase3/jay/jay-23-corre-pro-beco-agora.mp3", duration: 1.49 },
+  "Jay|Cuidado! Sniper mirando — cobertura!": { src: "/sounds/voices/fase3/jay/jay-22-cuidado-sniper-cobertura-v2.mp3", duration: 2.013 },
+  "Jay|Corre. Pro beco, agora.": { src: "/sounds/voices/fase3/jay/jay-23-corre-pro-beco-agora-v2.mp3", duration: 1.673 },
   "Jay|A 12 dele! Ponho pra baixo em cima dela pra pegar!": { src: "/sounds/voices/fase3/jay/jay-24-a-12-dele-pegar.mp3", duration: 2.283 },
   "Jay|A metralhadora dele! Ponho pra baixo em cima dela pra pegar!": { src: "/sounds/voices/fase3/jay/jay-25-a-metralhadora-dele-pegar.mp3", duration: 2.848 },
   "Jay|A munição dele serve pra mim. Pego passando por cima!": { src: "/sounds/voices/fase3/jay/jay-26-municao-dele-serve-pra-mim.mp3", duration: 2.268 },
@@ -56,6 +55,7 @@ export const FASE3_HERO_VOICES: Record<string, Fase3VoiceClip> = {
   "Palito|Se mexer, cai. Simples assim!": { src: "/sounds/voices/fase3/palito/palito-troca-04-se-mexer-cai.mp3", duration: 2.032 },
   "Palito|A caixa de munição do sniper caiu na base da torre! É pra mim, preciso dela!": { src: "/sounds/voices/fase3/palito/palito-05-caixa-municao-sniper-base-torre-v2.mp3", duration: 4.608 },
   "Palito|A caixa dele caiu na base da torre! É pra mim, preciso dela!": { src: "/sounds/voices/fase3/palito/palito-18-caixa-dele-base-torre-v2.mp3", duration: 3.773 },
+  "Palito|Agora o bicho vai pegar!": { src: "/sounds/voices/fase3/palito/palito-19-agora-o-bicho-vai-pegar.mp3", duration: 1.83 },
 };
 export const FASE3_CAPANGA_VOICES: Record<string, Record<'A'|'B'|'C', Fase3VoiceClip>> = {
   "Sai daqui!": {

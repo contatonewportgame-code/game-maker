@@ -169,6 +169,10 @@ const EN: Record<string, string> = {
     'Alley clear. Advance → to the end, Prata behind you',
   'Alguém me lembra por que eu não virei vendedor de pastel?!':
     'Someone remind me why I did not become a pastel vendor?!',
+  'Agora o bicho vai pegar!': 'Now it gets real!',
+  'Carro e caixas são sólidos — pula por cima, coluna alta só quebra no tiro!':
+    'Car and crates are solid — go over them, tall stacks only break by shooting!',
+  'APERTE C OU ESPAÇO COM O PONTO NO ALVO!': 'PRESS C OR SPACE WITH THE DOT ON TARGET!',
   'Prata, fica atrás de mim e não levanta! Palito, retaguarda!':
     'Prata, stay behind me and keep down! Palito, rear guard!',
   'Comigo! Perto e rápido!': 'On me! Close and fast!',
@@ -220,8 +224,8 @@ const EN: Record<string, string> = {
   'Nenhum alvo à vista — avance entre as coberturas (→).':
     'No target in sight — advance between cover (→).',
 
-  'Palito sniper: mouse/direcional de cima mira · clique/C/Espaço atira (não pula: rifle pesa; 5 tiros + 3 cartuchos, R recarrega, mata na hora, atravessa cobertura) · ↓ deitado · X Jay · capanga vivo bloqueia: facada −2 blocos':
-    'Palito sniper: mouse/top stick aims · click/C/Space shoots (no jump: rifle is heavy; 5 shots + 3 cartridges, R reloads, one-hit kill, pierces cover) · ↓ prone · X Jay · live henchman blocks: knife −2 blocks',
+  'Palito sniper: mouse/direcional de cima mira · clique/C/Espaço atira (encostado em caixa, Espaço escala; não pula: rifle pesa; 5 tiros + 3 cartuchos, R recarrega, mata na hora, atravessa cobertura) · ↓ deitado · X Jay · capanga vivo bloqueia: facada −2 blocos':
+    'Palito sniper: mouse/top stick aims · click/C/Space shoots (touching a crate, Space climbs; no jump: rifle is heavy; 5 shots + 3 cartridges, R reloads, one-hit kill, pierces cover) · ↓ prone · X Jay · live henchman blocks: knife −2 blocks',
 
   // Fase 3 — tiroteio em 6 trechos (sem galpão: isso fica no livro)
   'Ruínas: telhado — mire na diagonal · granada: troque de cobertura!':
