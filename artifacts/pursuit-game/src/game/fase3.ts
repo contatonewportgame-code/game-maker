@@ -288,6 +288,12 @@ interface Enemy extends Actor {
                        // quebrar a proteção dele (Cris, 2026-12-24)
   scrapHomeY?: number; // nível de pouso do pulo sobre a caixa (chão ou topo)
   scrapAirShot?: boolean; // já atirou neste pulo sobre a caixa
+  closeReactT?: number; // tempo encarando de perto antes do pulo p/ trás
+  closeJumpCd?: number; // respiro entre pulos p/ trás por proximidade
+  closeVx?: number;     // velocidade horizontal do pulo p/ trás
+  closeBaseY?: number;  // nível de pouso do pulo p/ trás
+  closeAirShot?: boolean;
+  closeJumping?: boolean;
 }
 
 interface Bullet {
@@ -2871,7 +2877,7 @@ function resolveEnemyBlock(
 ): void {
   if (s.act !== 'tiroteio') return;
   for (const e of s.enemies) {
-    if (e.phase === 'dead') continue; // caído não bloqueia
+    if (e.phase === 'dead' || e.closeJumping) continue; // caído/pulando p/ trás não bloqueia nem faca
     if (!bodiesOverlap(hero, e)) continue;
     const ePrevX = enemyPrevX?.get(e.id) ?? e.x;
     const dx = hero.x - e.x;
@@ -6455,6 +6461,147 @@ function corpseSupportY(s: Fase3State, e: Enemy): number {
   return best;
 }
 
+
+// ── Capanga perto demais pula p/ trás atirando (Cris, 2026-12-25) ──
+// Herói ativo no MESMO nível, fora do alcance da facada/bloqueio
+// (BLOCK_DIST=54) mas perto demais encarando (58–150px): depois de
+// ~0,22s de reação ele PULA p/ trás afastando e atira no ar, como o
+// desprotegido do telhado, pousa e retoma a IA. Vale chão, ponte,
+// ferro-velho (sem a própria caixa entre eles — protegido mantém o
+// pulo por cima da caixa aprovado), flanco e quem desceu do telhado.
+// Telhado (protegido ou desprotegido) e sniper da torre: intactos.
+export const CLOSE_JUMP_MIN = 58;   // logo além da facada (54)
+export const CLOSE_JUMP_MAX = 150;  // perto demais p/ só se encararem
+export const CLOSE_JUMP_REACT = 0.22;
+export const CLOSE_JUMP_CD = 2.8;
+function closeJumpLanding(s: Fase3State, e: Enemy, target: Actor): number {
+  const dir = e.x >= target.x ? 1 : -1;
+  let land = e.x + dir * 175;
+  // limites do mundo e do deck da ponte
+  land = Math.max(WORLD_MIN + 30, Math.min(WORLD_MAX - 70, land));
+  if (e.bridge || (e.x >= BRIDGE_X0 - 60 && e.x <= BRIDGE_X1 + 60)) {
+    land = Math.max(BRIDGE_MIN_X, Math.min(BRIDGE_MAX_X, land));
+  }
+  // não atravessar/pousar dentro de sólido: caixa, carro, pneu e
+  // cobertura do mesmo nível param o pouso antes da face deles
+  const baseY = e.feetY;
+  const spans: { x0: number; x1: number }[] = [];
+  for (const sol of scrapSolids(s)) {
+    if (sol.bottom <= baseY - 112 || sol.top >= baseY - 4) continue;
+    spans.push({ x0: sol.x0, x1: sol.x1 });
+  }
+  for (const c of activeCovers(s)) {
+    if (Math.abs((c.y ?? GROUND_Y) - baseY) > 3) continue;
+    if (c.kind === 'caixaMadeira' || c.kind === 'pneuFerro') continue; // já nos sólidos
+    spans.push({ x0: c.x, x1: c.x + c.w });
+  }
+  for (const sp of spans) {
+    // sólido que ele já ocupa/encosta (a própria cobertura) não
+    // conta: só a face À FRENTE dele no sentido do pulo limita
+    const crosses = dir > 0
+      ? sp.x0 > e.x + 24 && sp.x0 < land + 24
+      : sp.x1 < e.x - 24 && sp.x1 > land - 24;
+    if (!crosses) continue;
+    land = dir > 0 ? Math.min(land, sp.x0 - 30) : Math.max(land, sp.x1 + 30);
+  }
+  // pouso no mesmo nível de apoio (nunca em cima de caixa/carro/laje
+  // nem caindo p/ outro nível) e sem cair dentro de outro capanga
+  if (Math.abs(supportY(s, land, baseY) - baseY) > 3) land = e.x;
+  for (const o of s.enemies) {
+    if (o === e || o.phase === 'dead') continue;
+    if (Math.abs(o.feetY - baseY) < 40 && Math.abs(land - o.x) < BLOCK_DIST + 6) {
+      land = e.x + dir * Math.max(0, Math.abs(o.x - e.x) - BLOCK_DIST - 10);
+    }
+  }
+  // sem espaço de verdade atrás: saltinho curto/vertical atirando
+  if ((land - e.x) * dir < 55) land = e.x + dir * Math.max(0, Math.min(28, (land - e.x) * dir));
+  return land;
+}
+function startCloseJump(s: Fase3State, e: Enemy, target: Actor): void {
+  const land = closeJumpLanding(s, e, target);
+  e.closeBaseY = e.feetY;
+  e.vy = -580; // ápice ~86px, folha de pulo da arma dele
+  const airTime = 2 * 580 / JAY_GRAVITY;
+  e.closeVx = (land - e.x) / airTime;
+  e.closeJumping = true;
+  e.closeAirShot = false;
+  e.closeJumpCd = CLOSE_JUMP_CD;
+  e.closeReactT = 0;
+  e.burstLeft = 0;
+  e.aiMode = 'normal';
+  e.phase = 'aim';
+  e.pose = 'jump';
+  e.face = target.x >= e.x ? 1 : -1;
+}
+function updateCloseJump(
+  s: Fase3State, e: Enemy, dt: number, events: Fase3Event[], target: Actor,
+): boolean {
+  if (!e.closeJumping) return false;
+  const baseY = e.closeBaseY ?? GROUND_Y;
+  e.face = target.x >= e.x ? 1 : -1;
+  if ((e.landT ?? 0) > 0 && e.feetY >= baseY - 0.5 && (e.vy ?? 0) >= 0) {
+    e.landT = Math.max(0, (e.landT ?? 0) - dt);
+    e.pose = 'jump';
+    if ((e.landT ?? 0) <= 0) {
+      e.closeJumping = false;
+      e.closeVx = 0;
+      if (e.bridge) { e.bridgeState = (e.burstLeft ?? 0) > 0 ? 'burst' : 'aim'; e.bridgeT = 0.4; }
+      if (e.scrap) e.scrapHomeY = baseY;
+      if ((e.burstLeft ?? 0) > 0 && !e.bridge) { e.phase = 'aim'; e.pose = 'aim'; e.timer = 0; }
+      else { e.phase = 'hide'; e.pose = 'crouch'; e.timer = 0.7 + rng(s) * 0.5; }
+      e.burstT = SMG_BURST_INTERVAL;
+    }
+    return true;
+  }
+  e.vy = Math.min(18 * 60, (e.vy ?? 0) + JAY_GRAVITY * dt);
+  e.feetY += (e.vy ?? 0) * dt;
+  e.x += (e.closeVx ?? 0) * dt;
+  if (e.bridge) e.x = bridgeClamp(e.x);
+  e.x = Math.max(WORLD_MIN + 20, Math.min(WORLD_MAX - 60, e.x));
+  e.pose = 'jump';
+  e.phase = 'aim';
+  if (!e.closeAirShot && (e.vy ?? 0) > -160) {
+    e.closeAirShot = true;
+    if (e.weapon === 2) {
+      enemyShootOnce(s, e, target, events, true);
+      e.burstLeft = SMG_BURST_SHOTS - 1;
+      e.burstT = SMG_BURST_INTERVAL;
+    } else enemyShootOnce(s, e, target, events);
+  }
+  if (e.feetY >= baseY && (e.vy ?? 0) > 0) {
+    e.feetY = baseY;
+    e.vy = 0;
+    e.landT = 0.22;
+    dust(s, e.x, baseY, 3);
+  }
+  return true;
+}
+function maybeCloseJump(
+  s: Fase3State, e: Enemy, dt: number, target: Actor,
+): boolean {
+  e.closeJumpCd = Math.max(0, (e.closeJumpCd ?? 0) - dt);
+  const dist = Math.abs(e.x - target.x);
+  const eligible = !e.roof && !e.sniper
+    && (target.kind === 'jay' || target.kind === 'palito')
+    && !target.climbing
+    && Math.abs(e.feetY - target.feetY) <= 36
+    && dist > CLOSE_JUMP_MIN && dist <= CLOSE_JUMP_MAX
+    && (e.knifeT ?? 0) <= 0 && (e.throwT ?? 0) <= 0
+    // protegido pela própria caixa no ferro-velho: mantém o
+    // comportamento aprovado (pula por cima dela), sem pulo p/ trás
+    && !(e.scrap && scrapOwnCover(s, e, target))
+    // já no ar por outro pulo (ponte/caixa/queda): não empilha
+    && e.feetY >= supportY(s, e.x, e.feetY) - 0.5 && (e.vy ?? 0) >= 0;
+  if (!eligible || (e.closeJumpCd ?? 0) > 0) {
+    e.closeReactT = 0;
+    return false;
+  }
+  e.closeReactT = (e.closeReactT ?? 0) + dt;
+  if (e.closeReactT < CLOSE_JUMP_REACT) return false;
+  startCloseJump(s, e, target);
+  return true;
+}
+
 function updateEnemies(
   s: Fase3State, dt: number, events: Fase3Event[], target: Actor = s.prata,
 ): void {
@@ -6487,6 +6634,11 @@ function updateEnemies(
       e.face = target.x >= e.x ? 1 : -1;
       continue;
     }
+    // perto demais encarando: pula p/ trás atirando (antes das
+    // IAs próprias; protegido do ferro-velho não entra — ver
+    // maybeCloseJump)
+    if (updateCloseJump(s, e, dt, events, target)) continue;
+    if (maybeCloseJump(s, e, dt, target)) continue;
     // ferro-velho: IA própria (espera chegar + pula por cima da
     // própria caixa sem quebrá-la — Cris, 2026-12-24)
     if (e.scrap) { updateScrapEnemy(s, e, dt, events, target); continue; }
