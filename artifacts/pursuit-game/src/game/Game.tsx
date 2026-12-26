@@ -175,7 +175,7 @@ import {
   playTireHit, preloadTireHit,
   playBoxHit, preloadBoxHit,
   playCarHit, preloadCarHit,
-  startBeat, stopBeat, preloadBeat, resumeAudio, startBeatMP3Forced, playPlayerStep, playMetalHit, preloadMetalHit,
+  startBeat, stopBeat, crossfadeBeatTo, preloadBeat, resumeAudio, startBeatMP3Forced, playPlayerStep, playMetalHit, preloadMetalHit,
   setMusicType, getMusicType,
   setMusicVolume, getMusicVolume, duckMusic, setMusicLevelFactor, loadGameSettingsFromServer, persistSfxCategoryVolumes, persistNpcVolumes,
   playCrowdPanic, stopCrowdPanic,
@@ -2729,29 +2729,33 @@ export default function Game() {
     // Durante a fala do Dente, o fogo da retaguarda cai p/ ~38%
     // do volume de fundo aprovado; a voz fica em primeiro plano.
     const sc = fase3Ref.current?.denteScene;
-    // Dente aparece: troca p/ tensão/suspense 16-bit (Cris,
-    // 2026-12-25); respawn pós-falha volta p/ Battleground e o
-    // silêncio dramático do impacto não é desfeito.
+    // Dente aparece: a Battleground abaixa em fade-out e a
+    // musiquinha tensa do duelo surge em fade-in (Cris,
+    // 2026-12-25). Retry pós-falha: o silêncio do impacto calou
+    // tudo, a aproximação traz a Battleground de volta e o
+    // crossfade se repete a cada tentativa — sem isto a tensão
+    // só existia na primeira chegada ao duelo.
     if (events.includes('silence')) fase3MusicRef.current = 'silenced';
-    else if (sc && sc.phase !== 'retaguarda' && fase3MusicRef.current === 'battleground' && !menuMutedRef.current) {
+    else if (sc && sc.phase !== 'retaguarda' && fase3MusicRef.current !== 'dente' && !menuMutedRef.current) {
       fase3MusicRef.current = 'dente';
-      stopBeat(); setMusicType('dente'); startBeat();
-    } else if (!sc && fase3MusicRef.current === 'dente'
+      crossfadeBeatTo('dente', 1.8, 2.4);
+    } else if (!sc && fase3MusicRef.current !== 'battleground'
       && fase3Ref.current?.act === 'tiroteio' && !menuMutedRef.current) {
       fase3MusicRef.current = 'battleground';
-      stopBeat(); setMusicType('battleground'); startBeat();
+      crossfadeBeatTo('battleground', 0.8, 1.2);
     }
     const denteSpeaking = characterVoicesRef.current && !!sc && (
       (sc.phase === 'provoca1' && sc.t <= DENTE_VOICE1_DURATION)
       || (sc.phase === 'provoca2' && sc.t <= DENTE_VOICE2_DURATION));
     const duck = denteSpeaking ? 0.38 : 1;
-    // Mix da música: duck leve enquanto alguém fala e bem mais
-    // baixo na cena do Dente (drama), restaurando ao sair dela
-    // (inclusive no respawn pós-falha, sem reiniciar a faixa).
+    // Mix da música: duck leve enquanto alguém fala; no duelo a
+    // tensão fica audível (0,85 — antes 0,30 a enterrava sob o
+    // fogo da retaguarda e ela parecia não existir) e só abaixa
+    // de verdade sob a voz do Dente (0,40).
     const voiceActive = (!!heroVoiceRef.current && !heroVoiceRef.current.paused && !heroVoiceRef.current.ended)
       || enemyVoiceRefs.current.some((a) => !!a && !a.paused && !a.ended)
       || denteVoiceActiveRef.current !== null;
-    setMusicLevelFactor(sc ? (denteSpeaking ? 0.22 : 0.30) : voiceActive ? 0.55 : 1);
+    setMusicLevelFactor(sc && fase3MusicRef.current === 'dente' ? (denteSpeaking ? 0.40 : 0.85) : voiceActive ? 0.55 : 1);
     for (const ev of events) {
       switch (ev) {
         case 'jayShot': playPistolShot(0.58); break; // pistola D da Jay

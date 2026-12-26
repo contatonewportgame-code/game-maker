@@ -916,6 +916,8 @@ let _mp3Node: AudioBufferSourceNode | null = null;
 let _mp3Gain: GainNode | null = null;
 let _mp3BaseGain = BEAT_VOL * 0.75;
 let _musicLevelFactor = 1;
+let _mp3FadeInUntil = 0; // crossfade em curso: duck não encurta o fade-in
+const _fadingMp3 = new Set<{ node: AudioBufferSourceNode; gain: GainNode }>();
 // Duck leve por contexto (voz falando / cena do Dente) sobre o
 // ganho-base da faixa; o volume das opções e o duck forte da
 // pausa seguem no musicBus, sem um sistema apagar o outro.
@@ -928,7 +930,11 @@ export function setMusicLevelFactor(f: number) {
     const a = ac();
     _mp3Gain.gain.cancelScheduledValues(a.currentTime);
     _mp3Gain.gain.setValueAtTime(_mp3Gain.gain.value, a.currentTime);
-    _mp3Gain.gain.linearRampToValueAtTime(_mp3BaseGain * _musicLevelFactor, a.currentTime + 0.25);
+    // Durante um crossfade, o alvo novo só é alcançado no fim do
+    // fade-in programado — sem isto o duck por voz/cena (chamado a
+    // cada quadro) cancelava a rampa e a faixa nova entrava seca.
+    const rampEnd = Math.max(a.currentTime + 0.25, _mp3FadeInUntil);
+    _mp3Gain.gain.linearRampToValueAtTime(_mp3BaseGain * _musicLevelFactor, rampEnd);
   } catch (_) { /* ignore */ }
 }
 
@@ -951,7 +957,7 @@ async function _ensureMP3(url: string = BEAT_MP3_URL): Promise<AudioBuffer | nul
 }
 
 let _mp3Gen = 0;
-async function _startMP3(url: string = BEAT_MP3_URL, volFactor = 0.75) {
+async function _startMP3(url: string = BEAT_MP3_URL, volFactor = 0.75, fadeInSec = 0) {
   const gen = ++_mp3Gen;
   const buf = await _ensureMP3(url);
   // Se outra música foi pedida/parada enquanto esta carregava, desiste:
@@ -961,7 +967,15 @@ async function _startMP3(url: string = BEAT_MP3_URL, volFactor = 0.75) {
   const a = ac();
   const g = a.createGain();
   _mp3BaseGain = BEAT_VOL * volFactor;
-  g.gain.value = _mp3BaseGain * _musicLevelFactor;
+  if (fadeInSec > 0) {
+    // Surge do silêncio até o nível da cena (crossfade do duelo).
+    g.gain.setValueAtTime(0.0001, a.currentTime);
+    _mp3FadeInUntil = a.currentTime + fadeInSec;
+    g.gain.linearRampToValueAtTime(_mp3BaseGain * _musicLevelFactor, _mp3FadeInUntil);
+  } else {
+    _mp3FadeInUntil = 0;
+    g.gain.value = _mp3BaseGain * _musicLevelFactor;
+  }
   g.connect(musicBus());
   const src = a.createBufferSource();
   src.buffer = buf; src.loop = true; src.connect(g); src.start();
@@ -970,14 +984,28 @@ async function _startMP3(url: string = BEAT_MP3_URL, volFactor = 0.75) {
 
 function _stopMP3() {
   _mp3Gen++;
+  _mp3FadeInUntil = 0;
   try {
+    const a = ac();
     if (_mp3Gain) {
-      const a = ac();
+      _mp3Gain.gain.cancelScheduledValues(a.currentTime);
       _mp3Gain.gain.setValueAtTime(_mp3Gain.gain.value, a.currentTime);
       _mp3Gain.gain.linearRampToValueAtTime(0.0001, a.currentTime + 0.4);
     }
     const node = _mp3Node;
     if (node) setTimeout(() => { try { node.stop(); } catch (_) {} }, 450);
+    // Faixa antiga de um crossfade ainda saindo: o silêncio/menu
+    // também a encerra, sem vazar por cima da próxima tela.
+    for (const fading of _fadingMp3) {
+      try {
+        fading.gain.gain.cancelScheduledValues(a.currentTime);
+        fading.gain.gain.setValueAtTime(fading.gain.gain.value, a.currentTime);
+        fading.gain.gain.linearRampToValueAtTime(0.0001, a.currentTime + 0.4);
+        const old = fading.node;
+        setTimeout(() => { try { old.stop(); } catch (_) {} }, 450);
+      } catch (_) { /* ignore */ }
+    }
+    _fadingMp3.clear();
   } catch (_) {} finally { _mp3Node = null; _mp3Gain = null; }
 }
 
@@ -1465,26 +1493,60 @@ export async function preloadBeat(): Promise<void> {
   _ensureMP3(DENTE_TENSION_URL); // cena do Dente entra sem espera
 }
 
+function _musicTrack(t: MusicType): { url: string; volFactor: number } | null {
+  switch (t) {
+    case 'mp3': return { url: BEAT_MP3_URL, volFactor: 0.75 };
+    case 'pixel': return { url: PIXEL_PURSUIT_URL, volFactor: 0.75 };
+    case 'suspense': return { url: SUSPENSE_URL, volFactor: 1.25 }; // arquivo ~6dB abaixo
+    // -15,1 LUFS medidos: ganho 0,36 deixa a faixa ~8dB abaixo
+    // das vozes (-16 LUFS a 0,95), sem cobrir tiros/avisos.
+    case 'battleground': return { url: BATTLEGROUND_URL, volFactor: 0.9 };
+    // -16,0 LUFS: volFactor 1,0 compensa os ~0,9dB a menos que a
+    // Battleground; quem dosa a cena é o setMusicLevelFactor.
+    case 'dente': return { url: DENTE_TENSION_URL, volFactor: 1.0 };
+    case 'intro': return { url: INTROPORTGAME_URL, volFactor: 0.75 };
+    default: return null; // chiptune não é MP3
+  }
+}
+
 export async function startBeat() {
   if (_beatOn) return;
   _beatOn = true;
-  if (_musicType === 'mp3') {
-    await _startMP3(BEAT_MP3_URL);
-  } else if (_musicType === 'pixel') {
-    await _startMP3(PIXEL_PURSUIT_URL);
-  } else if (_musicType === 'suspense') {
-    await _startMP3(SUSPENSE_URL, 1.25); // arquivo ~6dB abaixo; +4,4dB, ainda abaixo da fase 1
-  } else if (_musicType === 'battleground') {
-    // -15,1 LUFS medidos: ganho 0,36 deixa a faixa ~8dB abaixo
-    // das vozes (-16 LUFS a 0,95), sem cobrir tiros/avisos.
-    await _startMP3(BATTLEGROUND_URL, 0.9);
-  } else if (_musicType === 'dente') {
-    await _startMP3(DENTE_TENSION_URL, 0.9);
-  } else if (_musicType === 'intro') {
-    await _startMP3(INTROPORTGAME_URL);
-  } else {
-    _startChiptune();
+  const track = _musicTrack(_musicType);
+  if (track) await _startMP3(track.url, track.volFactor);
+  else _startChiptune();
+}
+
+// Crossfade entre faixas MP3 (duelo do Dente, Cris 2026-12-25):
+// a música da fase abaixa em fade-out enquanto a tensa surge em
+// fade-in por cima, sem corte seco nem buraco de silêncio. Sem
+// faixa tocando (retry pós-silêncio), é só o fade-in da nova.
+export async function crossfadeBeatTo(t: MusicType, fadeOutSec = 1.8, fadeInSec = 2.4) {
+  const track = _musicTrack(t);
+  if (!track) return;
+  setMusicType(t);
+  _beatOn = true;
+  _ctOn = false;
+  if (_ctTimer !== null) { clearInterval(_ctTimer); _ctTimer = null; }
+  const oldNode = _mp3Node;
+  const oldGain = _mp3Gain;
+  _mp3Node = null;
+  _mp3Gain = null;
+  if (oldNode && oldGain) {
+    const fading = { node: oldNode, gain: oldGain };
+    _fadingMp3.add(fading);
+    try {
+      const a = ac();
+      oldGain.gain.cancelScheduledValues(a.currentTime);
+      oldGain.gain.setValueAtTime(oldGain.gain.value, a.currentTime);
+      oldGain.gain.linearRampToValueAtTime(0.0001, a.currentTime + fadeOutSec);
+    } catch (_) { /* ignore */ }
+    setTimeout(() => {
+      _fadingMp3.delete(fading);
+      try { oldNode.stop(); } catch (_) { /* já parado */ }
+    }, fadeOutSec * 1000 + 100);
   }
+  await _startMP3(track.url, track.volFactor, fadeInSec);
 }
 
 // Inicia o MP3 forçadamente para o modo de teste real do editor.

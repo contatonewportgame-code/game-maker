@@ -39,7 +39,7 @@ export const FASE3_HERO_VOICES: Record<string, Fase3VoiceClip> = {
   "Palito|Eu falei pra sair daí!": { src: "/sounds/voices/fase3/palito/palito-17-eu-falei-pra-sair.mp3", duration: 1.77 },
   "Jay|Minha vez. Atrás de mim!": { src: "/sounds/voices/fase3/jay/jay-troca-01-minha-vez-atras-de-mim.mp3", duration: 1.485 },
   "Jay|Perto, rápido e sem parar!": { src: "/sounds/voices/fase3/jay/jay-troca-02-perto-rapido-sem-parar.mp3", duration: 1.693 },
-  "Jay|Palito, cobre! Prata, comigo!": { src: "/sounds/voices/fase3/jay/jay-troca-03-palito-cobre-prata-comigo-v2.mp3", duration: 1.83 },
+  "Jay|Eco, cobre! Prata, comigo!": { src: "/sounds/voices/fase3/jay/jay-troca-03-eco-cobre-prata-comigo-v3.mp3", duration: 1.50 },
   "Jay|Eu abro caminho, vocês vêm atrás!": { src: "/sounds/voices/fase3/jay/jay-troca-04-eu-abro-caminho-v3.mp3", duration: 1.901 },
   "Palito|Mira firme, dedo leve...": { src: "/sounds/voices/fase3/palito/palito-troca-01-mira-firme-dedo-leve.mp3", duration: 2.057 },
   "Palito|Deixa comigo, um por vez!": { src: "/sounds/voices/fase3/palito/palito-troca-02-deixa-comigo-um-por-vez.mp3", duration: 1.905 },

@@ -4658,7 +4658,7 @@ export const JAY_SWAP_LINES = [
   'Comigo! Perto e rápido!',
   'Minha vez. Atrás de mim!',
   'Perto, rápido e sem parar!',
-  'Palito, cobre! Prata, comigo!',
+  'Eco, cobre! Prata, comigo!',
   'Eu abro caminho, vocês vêm atrás!',
 ];
 export const PALITO_SWAP_LINES = [

@@ -191,7 +191,7 @@ const EN: Record<string, string> = {
   'Eco na mira… um tiro, um tombo.': 'Eco aiming… one shot, one down.',
   'Minha vez. Atrás de mim!': 'My turn. Behind me!',
   'Perto, rápido e sem parar!': 'Close, fast and nonstop!',
-  'Palito, cobre! Prata, comigo!': 'Palito, cover us! Prata, with me!',
+  'Eco, cobre! Prata, comigo!': 'Eco, cover us! Prata, with me!',
   'Eu abro caminho, vocês vêm atrás!': 'I clear the way, you follow!',
   'Mira firme, dedo leve...': 'Steady aim, light finger...',
   'Deixa comigo, um por vez!': 'Leave it to me, one at a time!',
