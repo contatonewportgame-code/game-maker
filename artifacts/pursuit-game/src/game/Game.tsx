@@ -2676,7 +2676,7 @@ export default function Game() {
     clearKeys();
     if (!menuMutedRef.current) {
       stopBeat();
-      setMusicType('suspense');
+      setMusicType('fase2');
       startBeat();
     }
     gsRef.current = {
@@ -2705,7 +2705,7 @@ export default function Game() {
         case 'death': playDeath(); break;
         case 'execShot': stopBeat(); playDroneShot(0.8); break; // execução do drone + silêncio no beco
         case 'execEnd':
-          if (!menuMutedRef.current) { setMusicType('suspense'); startBeat(); }
+          if (!menuMutedRef.current) { setMusicType('fase2'); startBeat(); }
           break;
         case 'guardShot': playPistolShot(0.68); break; // pistola da Jay na cena do guarda
         case 'guardRifleShot': playRifleShot(0.58); break; // fuzil do guarda
@@ -8268,8 +8268,8 @@ export default function Game() {
             fase2Ref.current = null;
             menuFocusRef.current = 0;
             resetToMenu();
-            // Para o suspense antes de pedir a música do menu: sem isto
-            // startBeat() retorna cedo (_beatOn) e o suspense vaza p/ o menu.
+            // Para a música da fase antes de pedir a do menu: sem isto
+            // startBeat() retorna cedo (_beatOn) e ela vaza p/ o menu.
             stopBeat();
             duckMusic(false);
             if (!menuMutedRef.current) {

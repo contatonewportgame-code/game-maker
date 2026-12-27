@@ -784,7 +784,7 @@ const BEAT_VOL = 0.40;
 const BEAT_MP3_URL = '/music/beat_original.mp3';
 export const PIXEL_PURSUIT_URL = '/music/pixel_pursuit.mp3';
 export const INTROPORTGAME_URL = '/music/introportgame.mp3';
-export const SUSPENSE_URL = '/music/suspense_fase2.mp3';
+export const FASE2_URL = '/music/pixel_in_the_dark_fase2.mp3'; // Fase 2: "Pixel in the Dark 1" (Cris, 2026-12-27)
 export const BATTLEGROUND_URL = '/music/battleground_fase3.mp3'; // Fase 3 (Cris, 2026-12-25)
 export const DENTE_TENSION_URL = '/music/dente_pixel_in_the_dark.mp3'; // duelo com o Dente: "Pixel in the Dark" (Cris, 2026-12-27)
 
@@ -901,7 +901,7 @@ export function duckMusic(active: boolean) {
 // Tipo activo — alterado pelo painel de opções, persistido em localStorage
 const _MUSIC_KEY = 'pursuit_music_type';
 const _saved = localStorage.getItem(_MUSIC_KEY);
-export type MusicType = 'chiptune' | 'mp3' | 'pixel' | 'intro' | 'suspense' | 'battleground' | 'dente';
+export type MusicType = 'chiptune' | 'mp3' | 'pixel' | 'intro' | 'fase2' | 'battleground' | 'dente';
 let _musicType: MusicType = _saved === 'chiptune' ? 'chiptune' : 'mp3';
 export function setMusicType(t: MusicType) {
   _musicType = t;
@@ -1488,7 +1488,7 @@ export async function preloadBeat(): Promise<void> {
   _ensureMP3(); // background — elimina latência ao trocar para MP3 depois
   _ensureMP3(INTROPORTGAME_URL);
   _ensureMP3(PIXEL_PURSUIT_URL);
-  _ensureMP3(SUSPENSE_URL); // fase 2 entra sem silêncio esperando fetch/decode
+  _ensureMP3(FASE2_URL); // fase 2 entra sem silêncio esperando fetch/decode
   _ensureMP3(BATTLEGROUND_URL); // idem Fase 3
   _ensureMP3(DENTE_TENSION_URL); // cena do Dente entra sem espera
 }
@@ -1497,7 +1497,10 @@ function _musicTrack(t: MusicType): { url: string; volFactor: number } | null {
   switch (t) {
     case 'mp3': return { url: BEAT_MP3_URL, volFactor: 0.75 };
     case 'pixel': return { url: PIXEL_PURSUIT_URL, volFactor: 0.75 };
-    case 'suspense': return { url: SUSPENSE_URL, volFactor: 1.25 }; // arquivo ~6dB abaixo
+    // "Pixel in the Dark 1" a -15,3 LUFS: volFactor 0,9 deixa a
+    // Fase 2 no mesmo nível efetivo da Battleground na Fase 3,
+    // sem cobrir tiros, laser nem falas.
+    case 'fase2': return { url: FASE2_URL, volFactor: 0.9 };
     // -15,1 LUFS medidos: ganho 0,36 deixa a faixa ~8dB abaixo
     // das vozes (-16 LUFS a 0,95), sem cobrir tiros/avisos.
     case 'battleground': return { url: BATTLEGROUND_URL, volFactor: 0.9 };
