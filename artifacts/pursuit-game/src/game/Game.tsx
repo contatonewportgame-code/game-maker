@@ -11694,7 +11694,7 @@ function MobileControls({
       <div
         style={{
           position: 'fixed',
-          bottom: 'calc(6vh + 108px)',
+          bottom: 'calc(6vh + 116px)',
           left: (TOUCH_LEFT_W - 72) / 2,
           width: 72, height: 72,
           borderRadius: '50%',
@@ -11719,18 +11719,23 @@ function MobileControls({
        >{t('FACA')}</div>
       )}
 
-      {/* ── Botão PAUSA/VOLTAR — acima do PULAR, um pouco menor ── */}
+      {/* ── Botão PAUSA/VOLTAR — no tiroteio, esquerda em cima,
+          72px espelhando o TROCAR (Cris, 2026-12-27: a coluna da
+          esquerda estava assimétrica — vãos de borda 4px embaixo e
+          24px em cima; agora as fileiras têm centros em 6vh+52 /
+          +152 / +236 nas duas colunas e a esquerda fica com vãos
+          de 12px e 12px). Fora do tiroteio, como sempre. ── */}
       {(!inMenu || submenuOpen) && (
       <div
         style={{
           position: 'fixed',
           ...(palitoActive
-            ? { bottom: 'calc(6vh + 204px)', left: (TOUCH_LEFT_W - 64) / 2 }
+            ? { bottom: 'calc(6vh + 200px)', left: (TOUCH_LEFT_W - 72) / 2 }
             : {
                 bottom: phase === 'fase3' ? 'calc(16vh + 256px)' : 'calc(16vh + 106px)',
                 right: (TOUCH_RIGHT_W - 64) / 2,
               }),
-          width: 64, height: 64,
+          width: palitoActive ? 72 : 64, height: palitoActive ? 72 : 64,
           borderRadius: '50%',
           background: 'rgba(18,35,80,0.80)',
           border: '2px solid rgba(70,110,210,0.65)',
@@ -11764,8 +11769,11 @@ function MobileControls({
 
       {/* ── Botão ATIRAR (Fase 3: C) — rodízio do Cris
           (2026-12-27): com a Jay, 'aonde tá a faca vai ser o tiro'
-          (ao lado do meio da direita, invadindo um pouco a borda
-          do jogo, onde a FACA ficava); com o Palito segue no meio
+          (ao lado do meio da direita, onde a FACA ficava); com a
+          Jay ele é menor (60px, Cris 2026-12-27: 'experimente por
+          o botão de tiro e pulo menor pra não vazar na tela') e
+          cabe inteiro na faixa direita, sem invadir o jogo, ao
+          lado do PULAR também de 60px; com o Palito segue no meio
           da direita, entre o TROCAR e a MIRA. Fora do tiroteio,
           onde sempre esteve. ── */}
       {phase === 'fase3' && (
@@ -11773,8 +11781,8 @@ function MobileControls({
         style={{
           position: 'fixed',
           ...(jayActive
-            ? { bottom: 'calc(6vh + 110px)', right: TOUCH_RIGHT_W - 20, width: 68, height: 68 }
-            : { bottom: palitoActive ? 'calc(6vh + 108px)' : 'calc(16vh + 96px)', right: (TOUCH_RIGHT_W - 72) / 2, width: 72, height: 72 }),
+            ? { bottom: 'calc(6vh + 122px)', right: 68, width: 60, height: 60 }
+            : { bottom: palitoActive ? 'calc(6vh + 116px)' : 'calc(16vh + 96px)', right: (TOUCH_RIGHT_W - 72) / 2, width: 72, height: 72 }),
           borderRadius: '50%',
           background: 'rgba(120,40,25,0.88)',
           border: '2px solid rgba(255,150,90,0.8)',
@@ -11822,7 +11830,7 @@ function MobileControls({
       <div
         style={{
           position: 'fixed',
-          bottom: 'calc(6vh + 108px)',
+          bottom: 'calc(6vh + 116px)',
           left: (TOUCH_LEFT_W - 72) / 2,
           width: 72, height: 72,
           borderRadius: '50%',
@@ -11873,7 +11881,7 @@ function MobileControls({
         style={{
           position: 'fixed',
           ...(palitoActive
-            ? { bottom: 'calc(6vh + 108px)', right: (TOUCH_RIGHT_W - 72) / 2, width: 72, height: 72 }
+            ? { bottom: 'calc(6vh + 122px)', right: 4, width: 60, height: 60 }
             : { bottom: '16vh', right: (TOUCH_RIGHT_W - 88) / 2, width: 88, height: 88 }),
           borderRadius: '50%',
           background: 'rgba(18,35,80,0.80)',
