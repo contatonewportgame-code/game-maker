@@ -3480,9 +3480,14 @@ function knifeHand(p: Actor): { x: number; y: number } {
 
 // Direção do arremesso + retícula limitada ao alcance. Prioridade
 // de mira: direcional do celular encostado > analógico direito >
-// mouse > última direção do direcional do celular (soltar mantém,
-// como no Palito) > teclado (↑+direção diagonal, ↑ cima, ↓+direção
-// baixo, senão a direção que ela encara).
+// mouse > última posição do direcional do celular > teclado
+// (↑+direção diagonal, ↑ cima, ↓+direção baixo, senão a direção
+// que ela encara). No celular a retícula FICA onde o jogador a
+// posicionou ao soltar o direcional, visível, como a mira do
+// rifle do Palito e como no PC (Cris, 2026-12-27): a magnitude
+// do direcional põe a retícula na distância colocada, até o teto
+// do alcance (460px) — e essa distância é o ponto de força,
+// igual à retícula do mouse.
 function knifeAimDir(
   s: Fase3State, input: Fase3Input, p: Actor,
 ): { dx: number; dy: number; show: boolean; alpha: number; rx: number; ry: number; retDist: number } {
@@ -3494,6 +3499,7 @@ function knifeAimDir(
   const stickMag = input.aimStick ? Math.hypot(input.aimStick.x, input.aimStick.y) : 0;
   if (input.aimDirActive && dirMag > 0.18) {
     dx = input.aimDir!.x / dirMag; dy = input.aimDir!.y / dirMag; show = true;
+    cursorDist = KNIFE_RANGE * Math.min(1, dirMag);
   } else if (stickMag > 0.22) {
     dx = input.aimStick!.x / stickMag; dy = input.aimStick!.y / stickMag; show = true;
   } else if (input.aimPoint && knifeMouseAlpha(s.knifeMouseIdle) > 0) {
@@ -3510,7 +3516,9 @@ function knifeAimDir(
     alpha = knifeMouseAlpha(s.knifeMouseIdle);
     show = true;
   } else if (dirMag > 0.18) {
-    dx = input.aimDir!.x / dirMag; dy = input.aimDir!.y / dirMag;
+    // soltou o direcional: a mira fica parada onde foi posta
+    dx = input.aimDir!.x / dirMag; dy = input.aimDir!.y / dirMag; show = true;
+    cursorDist = KNIFE_RANGE * Math.min(1, dirMag);
   } else if (k.up && dir !== 0) {
     dx = dir * Math.SQRT1_2; dy = -Math.SQRT1_2;
   } else if (k.up) {

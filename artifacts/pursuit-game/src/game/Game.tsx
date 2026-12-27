@@ -11342,6 +11342,7 @@ function MobileControls({
   // Dono do ponteiro de cada botão segurado: um segundo dedo no
   // mesmo botão não rouba nem solta o primeiro (2026-12-22).
   const shootPointer = useRef<number | null>(null);
+  const shootPointer2 = useRef<number | null>(null); // ATIRAR esquerdo do Palito
   const jumpPointer = useRef<number | null>(null);
   useEffect(() => {
     if (!isTouch) return;
@@ -11572,22 +11573,22 @@ function MobileControls({
         }} />
       </div>
 
-      {/* ── Direcional da MIRA — lado DIREITO, acima do ATIRAR ──
-          Fase 3 inteira: Palito mira o rifle, Jay mira a faca.
-          Cris, 2026-12-27: como o analógico direito de um controle
-          (antes ficava acima do direcional de andar, na esquerda;
-          o TROCAR foi p/ o lugar dela). Ângulo LIVRE de propósito
-          (sem o ímã do direcional de andar): o Palito precisa de
-          mira fina. Soltar mantém a última direção mirando;
-          ATIRAR atira, FACA arremessa. Multitouch: ponteiro
-          próprio, não briga com andar/atirar. */}
+      {/* ── Direcional da MIRA — lado DIREITO, EMBAIXO, alinhado
+          com o direcional de andar (Cris, 2026-12-27, 2ª rodada:
+          analógico direito na mesma altura do esquerdo; o TROCAR
+          subiu p/ o lugar onde ela estava, em cima). Fase 3
+          inteira: Palito mira o rifle, Jay mira a faca — e a mira
+          da faca FICA onde foi posta ao soltar, como a do Palito.
+          Ângulo LIVRE de propósito (sem o ímã do direcional de
+          andar): o Palito precisa de mira fina. ATIRAR atira,
+          FACA arremessa. Multitouch: ponteiro próprio. */}
       {palitoActive && (
       <div
         ref={aimJoystickRef}
         aria-label={t('MIRA')}
         style={{
           position: 'fixed',
-          bottom: 'calc(16vh + 176px)',
+          bottom: 'calc(6vh + 6px)', // centro alinhado c/ o direcional de andar
           right: (TOUCH_RIGHT_W - AIM_BASE) / 2,
           width: AIM_BASE, height: AIM_BASE,
           borderRadius: '50%',
@@ -11643,16 +11644,16 @@ function MobileControls({
       </div>
       )}
 
-      {/* ── Botão TROCAR (Fase 3: Jay ⇄ Palito) — no tiroteio vai
-          p/ o lugar antigo da MIRA (esquerda, acima do direcional
-          de andar; Cris, 2026-12-27). Fora do tiroteio (caixas de
-          contexto) fica onde sempre esteve, acima do ATIRAR. ── */}
+      {/* ── Botão TROCAR (Fase 3: Jay ⇄ Palito) — no tiroteio fica
+          na DIREITA, em cima, onde a MIRA analógica estava antes
+          de descer (Cris, 2026-12-27). Fora do tiroteio (caixas
+          de contexto) fica onde sempre esteve. ── */}
       {phase === 'fase3' && (
       <div
         style={{
           position: 'fixed',
           ...(palitoActive
-            ? { bottom: 'calc(6vh + 116px)', left: (TOUCH_LEFT_W - 72) / 2 }
+            ? { bottom: 'calc(16vh + 186px)', right: (TOUCH_RIGHT_W - 72) / 2 }
             : { bottom: 'calc(16vh + 176px)', right: (TOUCH_RIGHT_W - 72) / 2 }),
           width: 72, height: 72,
           borderRadius: '50%',
@@ -11678,14 +11679,13 @@ function MobileControls({
       )}
 
       {/* ── Botão FACA (Fase 3, Jay ativa) — ao lado do ATIRAR,
-          invadindo um pouco a borda do jogo como antes (a MIRA
-          ocupou o lugar do TROCAR na direita; Cris, 2026-12-27).
-          Mira no analógico direito, FACA com o dedão direito. ── */}
+          invadindo um pouco a borda do jogo como antes. Mira no
+          analógico direito embaixo, FACA com o dedão direito. ── */}
       {phase === 'fase3' && jayActive && (
       <div
         style={{
           position: 'fixed',
-          bottom: 'calc(16vh + 98px)',
+          bottom: 'calc(6vh + 110px)',
           right: TOUCH_RIGHT_W - 20,
           width: 68, height: 68,
           borderRadius: '50%',
@@ -11753,12 +11753,14 @@ function MobileControls({
       )}</div>
       )}
 
-      {/* ── Botão ATIRAR (Fase 3: C) — acima do PULAR ── */}
+      {/* ── Botão ATIRAR (Fase 3: C) — no tiroteio, meio da
+          direita, entre o TROCAR (em cima) e a MIRA (embaixo);
+          fora dele, onde sempre esteve. ── */}
       {phase === 'fase3' && (
       <div
         style={{
           position: 'fixed',
-          bottom: 'calc(16vh + 96px)',
+          bottom: palitoActive ? 'calc(6vh + 108px)' : 'calc(16vh + 96px)',
           right: (TOUCH_RIGHT_W - 72) / 2,
           width: 72, height: 72,
           borderRadius: '50%',
@@ -11787,27 +11789,78 @@ function MobileControls({
           e.preventDefault();
           if (shootPointer.current !== e.pointerId) return;
           shootPointer.current = null;
-          keysRef.current.c = false;
+          if (shootPointer2.current === null) keysRef.current.c = false;
         }}
         onPointerCancel={(e) => {
           e.preventDefault();
           if (shootPointer.current !== e.pointerId) return;
           shootPointer.current = null;
-          keysRef.current.c = false;
+          if (shootPointer2.current === null) keysRef.current.c = false;
+        }}
+       >{t('ATIRAR')}</div>
+      )}
+
+      {/* ── 2º botão ATIRAR do Palito — esquerda, acima do
+          direcional de andar, no espaço reservado do PULAR da Jay
+          (Cris, 2026-12-27: um ATIRAR de cada lado, p/ atirar com
+          qualquer dedão enquanto mira no analógico direito).
+          Mesmo tiro do ATIRAR da direita; soltar um não solta o
+          gatilho se o outro segue segurado. ── */}
+      {phase === 'fase3' && palitoHero && (
+      <div
+        style={{
+          position: 'fixed',
+          bottom: 'calc(6vh + 116px)',
+          left: (TOUCH_LEFT_W - 72) / 2,
+          width: 72, height: 72,
+          borderRadius: '50%',
+          background: 'rgba(120,40,25,0.88)',
+          border: '2px solid rgba(255,150,90,0.8)',
+          color: '#ffd9b0',
+          fontSize: 12,
+          fontFamily: 'monospace',
+          fontWeight: 'bold',
+          touchAction: 'none',
+          userSelect: 'none',
+          WebkitUserSelect: 'none',
+          display: 'flex', alignItems: 'center', justifyContent: 'center',
+          zIndex: 200,
+          cursor: 'pointer',
+          WebkitTapHighlightColor: 'transparent',
+        }}
+        onPointerDown={(e) => {
+          e.preventDefault();
+          if (shootPointer2.current !== null) return; // 2º dedo não rouba
+          e.currentTarget.setPointerCapture(e.pointerId);
+          shootPointer2.current = e.pointerId;
+          keysRef.current.c = true;
+        }}
+        onPointerUp={(e) => {
+          e.preventDefault();
+          if (shootPointer2.current !== e.pointerId) return;
+          shootPointer2.current = null;
+          if (shootPointer.current === null) keysRef.current.c = false;
+        }}
+        onPointerCancel={(e) => {
+          e.preventDefault();
+          if (shootPointer2.current !== e.pointerId) return;
+          shootPointer2.current = null;
+          if (shootPointer.current === null) keysRef.current.c = false;
         }}
        >{t('ATIRAR')}</div>
       )}
 
       {/* ── Botão PULAR — some com o Palito ativo na Fase 3 (ele
-          não pula: rifle pesa; fica só o ATIRAR, sem deslocar
-          nenhum outro botão). Jay/fora da Fase 3: como sempre. ── */}
+          não pula: rifle pesa; no lugar dele entra o 2º ATIRAR).
+          Jay no tiroteio: esquerda, acima do direcional de andar
+          (Cris, 2026-12-27). Fora do tiroteio: como sempre. ── */}
       {!(phase === 'fase3' && palitoHero) && (
       <div
         style={{
           position: 'fixed',
-          bottom: '16vh',
-          right: (TOUCH_RIGHT_W - 88) / 2,
-          width: 88, height: 88,
+          ...(palitoActive
+            ? { bottom: 'calc(6vh + 116px)', left: (TOUCH_LEFT_W - 72) / 2, width: 72, height: 72 }
+            : { bottom: '16vh', right: (TOUCH_RIGHT_W - 88) / 2, width: 88, height: 88 }),
           borderRadius: '50%',
           background: 'rgba(18,35,80,0.80)',
           border: '2px solid rgba(70,110,210,0.65)',
