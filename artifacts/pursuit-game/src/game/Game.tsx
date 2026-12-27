@@ -969,6 +969,8 @@ export default function Game() {
   // Submenu do Modo História (Fase 1 / Fase 2), mesmo padrão do submenu CPU
   const storyMenuOpenRef = useRef(false);
   const storyFocusRef = useRef(0);
+  // Coluna do foco na seleção: 0 = fase (jogar), 1 = pílula de bastidores.
+  const storyFocusColRef = useRef(0);
   // Fase 2 — Sangue Frio: estado próprio (precedente = sala de treino)
   const fase2Ref = useRef<Fase2State | null>(null);
   useEffect(() => {
@@ -1889,11 +1891,19 @@ export default function Game() {
   const chapterAudioRef = useRef<HTMLAudioElement | null>(null);
   const [chapterAudioPlaying, setChapterAudioPlaying] = useState(false);
   const [chapterAudioTime, setChapterAudioTime] = useState(0);
+  // Bastidores (podcast) de cada fase, na seleção do Modo História:
+  // um episódio por vez, pausa/retoma de onde parou, música abaixa.
+  const bastidoresAudioRef = useRef<(HTMLAudioElement | null)[]>([null, null, null]);
+  const bastidoresPlayingRef = useRef(-1);
+  const bastidoresUiRef = useRef<{ playing: number; times: number[]; durations: number[] }>({
+    playing: -1, times: [0, 0, 0], durations: [481, 466, 408],
+  });
+  const storyMenuWasOpenRef = useRef(false);
   const stopChapterAudio = () => {
     const a = chapterAudioRef.current;
     if (a && !a.paused) a.pause();
     setChapterAudioPlaying(false);
-    duckMusic(false);
+    duckMusic(bastidoresPlayingRef.current >= 0);
   };
   const toggleChapterAudio = () => {
     let a = chapterAudioRef.current;
@@ -1906,6 +1916,7 @@ export default function Game() {
     }
     if (a.paused) {
       if (a.ended) a.currentTime = 0;
+      pauseBastidores();
       void a.play()
         .then(() => { setChapterAudioPlaying(true); duckMusic(true); })
         .catch(() => setChapterAudioPlaying(false));
@@ -1920,6 +1931,46 @@ export default function Game() {
     chapterOpenRef.current = chapterOpen;
     if (!chapterOpen) stopChapterAudio();
   }, [chapterOpen]);
+  const pauseBastidores = () => {
+    const i = bastidoresPlayingRef.current;
+    if (i >= 0) {
+      bastidoresAudioRef.current[i]?.pause();
+      bastidoresPlayingRef.current = -1;
+      bastidoresUiRef.current.playing = -1;
+    }
+    if (!chapterAudioRef.current || chapterAudioRef.current.paused) duckMusic(false);
+  };
+  const toggleBastidores = (index: number) => {
+    if (bastidoresPlayingRef.current === index) { pauseBastidores(); return; }
+    pauseBastidores();
+    stopChapterAudio();
+    let a = bastidoresAudioRef.current[index];
+    if (!a) {
+      const files = ['/music/bastidores_fase1.mp3', '/music/bastidores_fase2.mp3', '/music/bastidores_fase3.mp3'];
+      a = new Audio(files[index]);
+      a.preload = 'auto';
+      a.addEventListener('timeupdate', () => { bastidoresUiRef.current.times[index] = a!.currentTime; });
+      a.addEventListener('loadedmetadata', () => { bastidoresUiRef.current.durations[index] = a!.duration; });
+      a.addEventListener('ended', () => {
+        if (bastidoresPlayingRef.current === index) bastidoresPlayingRef.current = -1;
+        bastidoresUiRef.current.playing = -1;
+        bastidoresUiRef.current.times[index] = 0;
+        if (!chapterAudioRef.current || chapterAudioRef.current.paused) duckMusic(false);
+      });
+      bastidoresAudioRef.current[index] = a;
+    }
+    if (a.ended) a.currentTime = 0;
+    void a.play()
+      .then(() => {
+        bastidoresPlayingRef.current = index;
+        bastidoresUiRef.current.playing = index;
+        duckMusic(true);
+      })
+      .catch(() => {
+        if (bastidoresPlayingRef.current === index) bastidoresPlayingRef.current = -1;
+        bastidoresUiRef.current.playing = -1;
+      });
+  };
   // Rolar o capítulo segurando ↑/↓ (ou W/S)
   useEffect(() => {
     if (!chapterOpen) return;
@@ -5260,10 +5311,22 @@ export default function Game() {
           // a primeira em CANVAS_H/2 - 52, retângulos 360x44 centrados.
           const storyFirstRowY = CANVAS_H / 2 - 52;
           const storyCx = CANVAS_W / 2;
+          // Pílula de bastidores à direita de cada fase (geometria do
+          // desenho em render.ts): toca/pausa o episódio sem sair da seleção.
+          for (let i = 0; i < 3; i++) {
+            const rowY = storyFirstRowY + i * 56;
+            if (mx >= storyCx + 188 && mx <= storyCx + 316 && my >= rowY - 22 && my <= rowY + 22) {
+              storyFocusRef.current = i;
+              storyFocusColRef.current = 1;
+              toggleBastidores(i);
+              return;
+            }
+          }
           for (let i = 0; i < 3; i++) {
             const rowY = storyFirstRowY + i * 56;
             if (mx >= storyCx - 180 && mx <= storyCx + 180 && my >= rowY - 22 && my <= rowY + 22) {
               storyFocusRef.current = i;
+              storyFocusColRef.current = 0;
               storyMenuOpenRef.current = false;
               if (i === 0) resetGame('story');
               else if (i === 1) startFase2();
@@ -5308,6 +5371,7 @@ export default function Game() {
         if (mx >= storyBtnX && mx <= storyBtnX + storyBtnW && my >= storyBtnY && my <= storyBtnY + storyBtnH) {
           storyMenuOpenRef.current = true;
           storyFocusRef.current = 0;
+          storyFocusColRef.current = 0;
           return;
         }
         if (mx >= chapterBtnX && mx <= chapterBtnX + chapterBtnW && my >= chapterBtnY && my <= chapterBtnY + chapterBtnH) {
@@ -6688,7 +6752,11 @@ export default function Game() {
           trainingJustPressed.current = false;
           // Não processa mais nada do menu enquanto opções estão abertas
         } else if (storyMenuOpenRef.current) {
-          if (pauseUpJustPressed.current) {
+          if (raceLeftJustPressed.current || raceRightJustPressed.current) {
+            storyFocusColRef.current = storyFocusColRef.current === 0 ? 1 : 0;
+            raceLeftJustPressed.current = false;
+            raceRightJustPressed.current = false;
+          } else if (pauseUpJustPressed.current) {
             storyFocusRef.current = (storyFocusRef.current - 1 + 3) % 3;
             pauseUpJustPressed.current = false;
           } else if (pauseDownJustPressed.current) {
@@ -6698,13 +6766,17 @@ export default function Game() {
             storyMenuOpenRef.current = false;
             escJustPressed.current = false;
           } else if (spaceJustPressed.current || enterJustPressed.current) {
-            const chosen = storyFocusRef.current;
-            storyMenuOpenRef.current = false;
             spaceJustPressed.current = false;
             enterJustPressed.current = false;
-            if (chosen === 0) resetGame('story');
-            else if (chosen === 1) startFase2();
-            else startFase3();
+            if (storyFocusColRef.current === 1) {
+              toggleBastidores(storyFocusRef.current);
+            } else {
+              const chosen = storyFocusRef.current;
+              storyMenuOpenRef.current = false;
+              if (chosen === 0) resetGame('story');
+              else if (chosen === 1) startFase2();
+              else startFase3();
+            }
           }
         } else if (raceMenuOpenRef.current) {
           if (raceLeftJustPressed.current || raceRightJustPressed.current) {
@@ -6831,6 +6903,7 @@ export default function Game() {
           } else {
             storyMenuOpenRef.current = true;
             storyFocusRef.current = 0;
+            storyFocusColRef.current = 0;
           }
           spaceJustPressed.current = false;
           enterJustPressed.current = false;
@@ -8683,6 +8756,8 @@ export default function Game() {
         phaseUiRef.current = gs.gamePhase;
         setPhaseUi(gs.gamePhase);
       }
+      if (storyMenuWasOpenRef.current && !storyMenuOpenRef.current) pauseBastidores();
+      storyMenuWasOpenRef.current = storyMenuOpenRef.current;
       const _submenu = raceMenuOpenRef.current || storyMenuOpenRef.current || showOptionsRef.current || onlinePanelOpenRef.current;
       if (_submenu !== submenuOpenRef.current) {
         submenuOpenRef.current = _submenu;
@@ -9396,6 +9471,8 @@ export default function Game() {
           raceRoundTargetRef.current,
           storyMenuOpenRef.current,
           storyFocusRef.current,
+          storyFocusColRef.current,
+          bastidoresUiRef.current,
         );
         if (showOptionsRef.current) drawOptionsScreen(
           ctx,

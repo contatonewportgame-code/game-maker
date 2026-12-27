@@ -10,7 +10,7 @@ import {
   DIVE_ENERGY_MAX, DIVE_ENERGY_COST, PLAYER_LIVES,
 } from './constants';
 import { getPlatformCollisionRects } from './collision';
-import { t as tr } from './lang';
+import { t as tr, getLang } from './lang';
 
 // ── Offscreen canvas reutilizável para o efeito de hurt (recorte por sprite) ──
 let _hurtCanvas: HTMLCanvasElement | null = null;
@@ -5286,6 +5286,10 @@ export function drawMenuScreen(
   raceRoundTarget: 1 | 2 | 3 = 1,
   storyMenuOpen = false,
   storyFocus = 0,
+  storyFocusCol = 0,
+  bastidores: { playing: number; times: number[]; durations: number[] } = {
+    playing: -1, times: [0, 0, 0], durations: [481, 466, 408],
+  },
 ): void {
   const cx = CANVAS_W / 2;
   const cy = CANVAS_H / 2;
@@ -5759,9 +5763,9 @@ export function drawMenuScreen(
     ctx.fillStyle = 'rgba(0,0,0,0.92)';
     ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
     ctx.fillStyle = 'rgba(18,15,30,0.99)';
-    ctx.fillRect(cx - 230, cy - 165, 460, 376);
+    ctx.fillRect(cx - 330, cy - 165, 660, 376);
     ctx.strokeStyle = 'rgba(200,160,75,0.85)';
-    ctx.strokeRect(cx - 230, cy - 165, 460, 376);
+    ctx.strokeRect(cx - 330, cy - 165, 660, 376);
     ctx.fillStyle = 'rgba(232,200,122,0.95)';
     ctx.font = 'bold 17px monospace';
     ctx.textAlign = 'center';
@@ -5794,11 +5798,13 @@ export function drawMenuScreen(
         ctx.lineWidth = 2;
         ctx.beginPath(); ctx.roundRect(bx, by, bw, bh, 7); ctx.stroke();
         ctx.restore();
-        ctx.fillStyle = '#ffffff';
-        ctx.font = '12px monospace';
-        ctx.textAlign = 'left';
-        ctx.fillText(tr('▶'), bx + 14, y + 4);
-        ctx.textAlign = 'center';
+        if (storyFocusCol === 0) {
+          ctx.fillStyle = '#ffffff';
+          ctx.font = '12px monospace';
+          ctx.textAlign = 'left';
+          ctx.fillText(tr('▶'), bx + 14, y + 4);
+          ctx.textAlign = 'center';
+        }
       }
       ctx.fillStyle = focused ? '#ffffff' : '#eaf3ff';
       ctx.font = 'bold 15px monospace';
@@ -5806,10 +5812,51 @@ export function drawMenuScreen(
       ctx.fillStyle = focused ? 'rgba(219,240,255,0.9)' : 'rgba(200,224,255,0.75)';
       ctx.font = '10px monospace';
       ctx.fillText(tr(item.sub), cx, y + 17);
+      // Pílula verde de bastidores (podcast da fase), mesmo padrão do
+      // ▶ OUVIR do Capítulo 1: círculo de play de 42px + rótulo/tempo.
+      const px = cx + 188, pw = 128;
+      const epPlaying = bastidores.playing === index;
+      const epFocused = focused && storyFocusCol === 1;
+      ctx.beginPath(); ctx.roundRect(px, by, pw, bh, 22);
+      ctx.fillStyle = epPlaying ? 'rgba(34,197,94,0.30)' : 'rgba(34,197,94,0.16)';
+      ctx.fill();
+      ctx.strokeStyle = '#22c55e';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      if (epFocused) {
+        ctx.save();
+        ctx.shadowColor = 'rgba(125,211,252,1)';
+        ctx.shadowBlur = 14;
+        ctx.strokeStyle = 'rgba(125,211,252,1)';
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.roundRect(px, by, pw, bh, 22); ctx.stroke();
+        ctx.restore();
+      }
+      ctx.beginPath(); ctx.arc(px + 25, y, 21, 0, Math.PI * 2);
+      ctx.fillStyle = '#22c55e'; ctx.fill();
+      ctx.fillStyle = '#052e12';
+      ctx.font = epPlaying ? 'bold 11px monospace' : 'bold 15px monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText(epPlaying ? '❚❚' : '▶', px + 25, y + (epPlaying ? 4 : 5));
+      ctx.fillStyle = '#bbf7d0';
+      ctx.font = 'bold 10px monospace';
+      ctx.textAlign = 'left';
+      ctx.fillText(tr('BASTIDORES'), px + 52, y - 1);
+      ctx.font = '9px monospace';
+      ctx.fillStyle = 'rgba(187,247,208,0.75)';
+      const epTime = bastidores.times[index] ?? 0;
+      const fmtEp = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+      ctx.fillText(
+        epPlaying || epTime > 0
+          ? `${fmtEp(epTime)} / ${fmtEp(bastidores.durations[index] ?? 0)}`
+          : (getLang() === 'en' ? '(PT)' : ''),
+        px + 52, y + 13,
+      );
+      ctx.textAlign = 'center';
     });
     ctx.fillStyle = 'rgba(150,140,175,0.8)';
     ctx.font = '9px monospace';
-    ctx.fillText(tr('↑ ↓  ESCOLHER   |   ESPAÇO / ENTER  JOGAR   |   ESC  VOLTAR'), cx, cy + 122);
+    ctx.fillText(tr('↑ ↓  ESCOLHER   |   ← →  FASE / BASTIDORES   |   ESPAÇO / ENTER  CONFIRMAR   |   ESC  VOLTAR'), cx, cy + 122);
     ctx.restore();
   }
 

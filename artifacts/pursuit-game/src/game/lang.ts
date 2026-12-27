@@ -366,6 +366,8 @@ const EN: Record<string, string> = {
   'Tamaré · Cap. 5': 'Tamaré · Ch. 5',
   'MODO HISTÓRIA — ESCOLHA A FASE': 'STORY MODE — CHOOSE LEVEL',
   '↑ ↓  ESCOLHER   |   ESPAÇO / ENTER  JOGAR   |   ESC  VOLTAR': '↑ ↓  CHOOSE   |   SPACE / ENTER  PLAY   |   ESC  BACK',
+  'BASTIDORES': 'BACKSTAGE',
+  '↑ ↓  ESCOLHER   |   ← →  FASE / BASTIDORES   |   ESPAÇO / ENTER  CONFIRMAR   |   ESC  VOLTAR': '↑ ↓  CHOOSE   |   ← →  LEVEL / BACKSTAGE   |   SPACE / ENTER  CONFIRM   |   ESC  BACK',
   'O REFÚGIO': 'THE REFUGE',
   'PRATA': 'PRATA',
   'CINÉRIA — SETOR 8': 'CINÉRIA — SECTOR 8',
