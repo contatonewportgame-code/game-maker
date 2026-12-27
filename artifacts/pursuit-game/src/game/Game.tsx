@@ -175,7 +175,7 @@ import {
   playTireHit, preloadTireHit,
   playBoxHit, preloadBoxHit,
   playCarHit, preloadCarHit,
-  startBeat, stopBeat, crossfadeBeatTo, preloadBeat, resumeAudio, startBeatMP3Forced, playPlayerStep, playMetalHit, preloadMetalHit,
+  startBeat, stopBeat, crossfadeBeatTo, preloadBeat, resumeAudio, startBeatMP3Forced, playPlayerStep, playJayBreath, playPalitoBreath, playMetalHit, preloadMetalHit,
   setMusicType, getMusicType,
   setMusicVolume, getMusicVolume, duckMusic, setMusicLevelFactor, loadGameSettingsFromServer, persistSfxCategoryVolumes, persistNpcVolumes,
   playCrowdPanic, stopCrowdPanic,
@@ -1169,6 +1169,9 @@ export default function Game() {
   const wasPausedRef = useRef(false);
   // Timer de passada do Horácio — inicia cheio para o 1º passo disparar imediatamente
   const playerStepTimerRef = useRef(650);
+  // Respiração correndo nas Fases 2/3 (Cris, 2026-12-27): um timer por
+  // personagem; cheio = 1º ofego imediato ao começar a correr.
+  const breathTimersRef = useRef<Record<string, number>>({});
   const menuFocusRef = useRef<number>(0);
   const menuMutedRef = useRef<boolean>(false); // sempre ligado ao abrir/recarregar
   // Músicas escolhidas em OPÇÕES → MÚSICA (guardadas no navegador)
@@ -2700,6 +2703,24 @@ export default function Game() {
   }, [makeInitialState, clearKeys]);
 
   // Sons da fase 2 reaproveitando os eventos existentes da fase 1.
+  // Respiração correndo (Cris, 2026-12-27): iguala o ofego da Fase 1
+  // nas Fases 2/3. `running` = correndo no chão de verdade; fora disso
+  // o timer volta cheio e o ciclo silencia (pausa/morte/cena/fim entram
+  // como running=false). Volumes seguem o volume do editor (horacio).
+  const updateBreath = (
+    key: string, running: boolean, intervalMs: number, dtMs: number,
+    play: (vol: number) => void, baseVol: number,
+  ) => {
+    if (!running) { breathTimersRef.current[key] = intervalMs; return; }
+    const t = (breathTimersRef.current[key] ?? intervalMs) + dtMs;
+    if (t >= intervalMs) {
+      breathTimersRef.current[key] = t % intervalMs;
+      play(baseVol * horacioVolumeRef.current);
+    } else {
+      breathTimersRef.current[key] = t;
+    }
+  };
+
   const handleFase2Events = (events: Fase2Event[]) => {
     for (const ev of events) {
       switch (ev) {
@@ -8261,6 +8282,14 @@ export default function Game() {
             spawnParticle: spawnParticleHelper,
           });
           handleFase2Events(events);
+          // Respiração correndo: Prata igual à Fase 1 (650ms); Jay
+          // companheira com voz feminina, mais baixa (furtividade).
+          // Cena automática/pausa/fim silenciam o ciclo.
+          const _f2Live = f2.screen === 'playing' && !f2.scripted;
+          updateBreath('f2prata', _f2Live && f2.player.state === 'run' && f2.player.onGround,
+            650, dt, playPlayerStep, 0.38);
+          updateBreath('f2jay', _f2Live && f2.jay.body.state === 'run' && f2.jay.body.onGround,
+            650, dt, playJayBreath, 0.2);
           duckMusic(f2.screen === 'paused');
           // Sincroniza a casca (drawPlayer/drawDrone leem o gs)
           gs.bullets = f2.bullets;
@@ -8341,6 +8370,18 @@ export default function Game() {
             characterVoices: characterVoicesRef.current,
           }, dt / 1000);
           handleFase3Events(events);
+          // Respiração correndo: Jay 650ms, Palito 780ms (passo mais
+          // lento c/ o rifle), Prata só quando corre p/ alcançar o
+          // grupo (pose run), nunca agachado. Ativo e retaguarda só
+          // respiram correndo no chão; volumes menores que a Fase 1
+          // p/ dois correndo não estourarem a mix. Cena do Dente,
+          // intro, respawn e fim silenciam (só no tiroteio).
+          const _f3Live = f3.act === 'tiroteio';
+          const _runGround = (a: typeof f3.jay) =>
+            _f3Live && a.pose === 'run' && !a.climbing && !a.scrapClimb;
+          updateBreath('f3jay', _runGround(f3.jay), 650, dt, playJayBreath, 0.24);
+          updateBreath('f3palito', _runGround(f3.palito), 780, dt, playPalitoBreath, 0.28);
+          updateBreath('f3prata', _runGround(f3.prata), 650, dt, playPlayerStep, 0.3);
           gs.screenShake = f3.shake;
           if (action === 'restart') {
             startFase3();

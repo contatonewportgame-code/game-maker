@@ -1272,9 +1272,14 @@ export function playRealScream(vol = 0.28): void {
 // ── Passada do Horácio — reutiliza o buffer do NPC de touca (spriteId 1) ─────
 // Toca apenas o ataque inicial do grito, criando um grunt/bufido de corrida.
 // O buffer já é pré-carregado via preloadBystanderScreams(), sem fetch extra.
-export function playPlayerStep(vol = 0.38): void {
+// Respiração correndo (Cris, 2026-12-27): mesmo padrão do Prata na
+// Fase 1 p/ Jay e Palito nas Fases 2/3. Jay usa a voz feminina já
+// existente no jogo (figurante mulher, spriteId 4; a voz dela começa
+// ~1,0s dentro do arquivo, daí o offset). Palito reusa a base
+// masculina com playbackRate menor (mais grave/lento, rifle pesado).
+function _playBreath(spriteId: 1 | 4, vol: number, rate: number, offset: number): void {
   (async () => {
-    const buf = await _ensureBystanderScreamBuf(1);
+    const buf = await _ensureBystanderScreamBuf(spriteId);
     if (!buf) return;
     try {
       const a = ac();
@@ -1290,11 +1295,24 @@ export function playPlayerStep(vol = 0.38): void {
       g.connect(a.destination);
       const src = a.createBufferSource();
       src.buffer = buf;
+      src.playbackRate.value = rate;
       src.connect(g);
-      src.start();
+      src.start(0, offset);
       setTimeout(() => { try { src.stop(); } catch (_) {} }, (total + 0.05) * 1000);
     } catch (_) { /* ignore */ }
   })();
+}
+
+export function playPlayerStep(vol = 0.38): void {
+  _playBreath(1, vol, 1, 0);
+}
+
+export function playJayBreath(vol = 0.26): void {
+  _playBreath(4, vol, 1.05, 1.0);
+}
+
+export function playPalitoBreath(vol = 0.3): void {
+  _playBreath(1, vol, 0.88, 0);
 }
 
 // ── Gritos individuais dos figurantes ao avistar o drone (MP3 por NPC) ──────
