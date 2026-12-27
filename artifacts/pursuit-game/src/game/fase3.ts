@@ -1382,8 +1382,16 @@ function say(s: Fase3State, who: string, text: string, dur = 3.2,
   if (s.dialogue && who !== 'Dente' && !protectedOpening) {
     if (s.dialogue.who === who && s.dialogue.text === text) return;
     if (s.dialogueQueue.some((q) => q.who === who && q.text === text)) return;
+    const urgent = text.startsWith('GRANADA!') || text.startsWith('BOMBA!');
+    // Aviso urgente não espera a fila: com uma fala de troca na
+    // tela, o "BOMBA!" só aparecia depois da explosão (pavio de
+    // 1,8s). Ele fura a fila e entra na hora, exceto sobre a
+    // abertura protegida (pastel) ou fala do Dente.
+    if (urgent && !s.dialogue.protectedOpening && s.dialogue.who !== 'Dente') {
+      startDialogue(s, who, text, dur, kind, speakerId, protectedOpening);
+      return;
+    }
     if (s.dialogueQueue.length >= 3) return;
-    const urgent = text.startsWith('GRANADA!');
     s.dialogueQueue.push({
       kind, who, text, dur, speakerId, protectedOpening,
       expiresAt: s.time + (urgent ? 2.2 : 7),
@@ -3528,7 +3536,7 @@ function launchKnife(s: Fase3State, events: Fase3Event[], p: Actor): void {
   kn.angle = Math.atan2(d.y, d.x);
   kn.dist = 0; kn.ox = p.x; kn.oy = hand.y; kn.enemyId = -1; kn.ignoreEnemy = -1;
   kn.silentSurfaceHit = false;
-  kn.arc = d.y < -0.6; // p/ cima/diagonal íngreme: volta em parábola
+  kn.arc = d.y < -0.6; kn.straight = false; // p/ cima/diagonal íngreme: volta em parábola
   // (diagonal rasa segue reta como aprovada, ex.: telhado)
   // Força da faca (Cris, 2026-12-22): o ponto da mira (retícula) é
   // o ponto de força máxima. Até ele, acerto mata na hora; passando
@@ -3791,7 +3799,7 @@ function updateKnife(s: Fase3State, dt: number, events: Fase3Event[]): void {
       // corpo p/ recolher; pistola morta deixa a munição.
       const distHit = kn.dist + step * bestT;
       const kill = distHit <= (kn.aimDist ?? KNIFE_RANGE) + 0.5
-        || ((kn.elev ?? 0) >= 45 && kn.vy > 0);
+        || (!kn.straight && (kn.elev ?? 0) >= 45 && kn.vy > 0); // reta do botão: além de 460 só fere
       hitEnemy(s, bestEnemy, events, 'jay', kill);
       if (bestEnemy.phase === 'dead') {
         // morreu: fica no corpo, lâmina p/ dentro na direção do impacto
@@ -3914,7 +3922,7 @@ function updateKnife(s: Fase3State, dt: number, events: Fase3Event[]): void {
     if (bestEnemy) {
       const hx = prevX + (nx - prevX) * bestT;
       const hy = prevY + (ny - prevY) * bestT;
-      const kill = (kn.elev ?? 0) >= 45 && kn.vy > 0;
+      const kill = !kn.straight && (kn.elev ?? 0) >= 45 && kn.vy > 0; // reta do botão: além de 460 só fere
       hitEnemy(s, bestEnemy, events, 'jay', kill);
       if (bestEnemy.phase === 'dead') {
         stickKnife(s, events, hx, hy, bestEnemy, Math.atan2(kn.vy, kn.vx));
