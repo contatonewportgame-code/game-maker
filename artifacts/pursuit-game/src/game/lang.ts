@@ -168,7 +168,7 @@ const EN: Record<string, string> = {
   'Beco limpo. Avance → até o fim, com o Prata atrás':
     'Alley clear. Advance → to the end, Prata behind you',
   'Alguém me lembra por que eu não virei vendedor de pastel?!':
-    'Someone remind me why I did not become a pastel vendor?!',
+    'Somebody remind me why I didn\'t just sell pastel for a living?!',
   'Agora o bicho vai pegar!': 'Now it gets real!',
   'Ele deixou a 12 com 1 bala! Essa mata na hora!': 'He dropped the shotgun with 1 shell! This one kills instantly!',
   'Ele deixou a 12 com 2 balas! Essa mata na hora!': 'He dropped the shotgun with 2 shells! This one kills instantly!',
@@ -188,10 +188,10 @@ const EN: Record<string, string> = {
   'Prata, fica atrás de mim e não levanta! Palito, retaguarda!':
     'Prata, stay behind me and keep down! Palito, rear guard!',
   'Comigo! Perto e rápido!': 'On me! Close and fast!',
-  'Eco na mira… um tiro, um tombo.': 'Eco aiming… one shot, one down.',
+  'Eco na mira… um tiro, um tombo.': 'Echo aiming… one shot, one down.',
   'Minha vez. Atrás de mim!': 'My turn. Behind me!',
   'Perto, rápido e sem parar!': 'Close, fast and nonstop!',
-  'Eco, cobre! Prata, comigo!': 'Eco, cover us! Prata, with me!',
+  'Eco, cobre! Prata, comigo!': 'Echo, cover me! Prata, on me!',
   'Eu abro caminho, vocês vêm atrás!': 'I clear the way, you follow!',
   'Mira firme, dedo leve...': 'Steady aim, light finger...',
   'Deixa comigo, um por vez!': 'Leave it to me, one at a time!',
@@ -205,10 +205,10 @@ const EN: Record<string, string> = {
   'Gasta o pente todo primeiro!': 'Spend the whole magazine first!',
   'Ainda recarregando, Jay!': 'Still reloading, Jay!',
   'GRANADA! Sai daí, Jay!': 'GRENADE! Move, Jay!',
-  'GRANADA! Eco, se mexe!': 'GRENADE! Eco, move!',
+  'GRANADA! Eco, se mexe!': 'GRENADE! Echo, move!',
   'Retaguarda! Alguém vira pra trás!': 'Rear! Someone turn around!',
   'Jay! Carregador! Não desperdiça!': 'Jay! Magazine! Make it count!',
-  'Eco! Munição! Faz valer o rifle!': 'Eco! Ammo! Make the rifle count!',
+  'Eco! Munição! Faz valer o rifle!': 'Echo! Ammo! Make the rifle count!',
   'Sabia… Sabia que era só pose, garoto.': 'I knew it… Knew it was just a pose, kid.',
   'Você tem o cheiro da dúvida. Vai, então… me mostra que é igual a nós.':
     'You smell of doubt. Go on then… show me you are one of us.',
@@ -292,6 +292,72 @@ const EN: Record<string, string> = {
   'Corre. Pro beco, agora.': 'Run. To the alley, now.',
   'O Dente caiu. O beco ficou em silêncio.': 'Dente fell. The alley went silent.',
   'O resto dessa história está no livro.': 'The rest of this story is in the book.',
+
+
+  // Fase 3 — tradução completa dos balões/avisos (2026-12-27, tom da amostra aprovada)
+  'Segure a frente — quem segue atrás vigia a retaguarda':
+    'Hold the front — whoever follows watches the rear',
+  'Escada ↑ sobe · capanga no telhado desprotegido: tiro p/ cima/diagonal da Jay · protegido: Palito sniper (X) · siga pelo chão ou laje a laje':
+    'Ladder ↑ climbs · exposed rooftop henchman: Jay shoots up/diagonal · covered: Palito sniper (X) · street or roof to roof',
+  'Ponte de madeira SEM cobertura: atravesse sob fogo — sniper na torre da caixa d\'água depois dela':
+    'Wooden bridge with NO cover: cross under fire — sniper on the water-tower after it',
+  'Ponte sem cobertura e SNIPER na torre — derrube ele e o Palito pega a caixa na base':
+    'Bridge with no cover and a SNIPER on the tower — drop him and Palito grabs the box at the base',
+  'Ruínas: telhado — mire p/ cima/diagonal · granada: troque de cobertura!':
+    'Ruins: rooftop — aim up/diagonal · grenade: change cover!',
+  'Só laje: dois desprotegidos — mire p/ cima/diagonal ou passe sob fogo!':
+    'Roof only: two exposed — aim up/diagonal or pass under fire!',
+  'Sem bala! Ainda tenho a faca — e a dos de pistola serve!':
+    'Out of bullets! Still got my knife — and pistol ammo works for me!',
+  'Dois na laje, Jay! Diagonal neles!': 'Two on the roof, Jay! Diagonal them!',
+  'Ponte sem cobertura, Jay! E sniper na torre depois dela!':
+    'Bridge with no cover, Jay! And a sniper on the tower after it!',
+  'Acabou a 12! Volto pra pistola!': '12-gauge is dry! Back to the pistol!',
+  'Acabou a metralhadora! Volto pra pistola!': 'Submachine gun is dry! Back to the pistol!',
+  'Minha faca! Pego de volta passando por cima!': 'My knife! I\'ll grab it back running over it!',
+  'Cartucho novo! Cobre aí, Jay!': 'Fresh cartridge! Cover me, Jay!',
+  'Acabou meu rifle, Jay! É contigo!': 'My rifle is dry, Jay! It\'s on you!',
+  'Sem cartucho! Jay, assume!': 'No cartridge! Jay, take over!',
+  'Peguei a munição dele! 3 cartuchos de 5 — rifle cheio de novo!':
+    'Got his ammo! 3 cartridges of 5 — rifle full again!',
+  'Kit de primeiros socorros! HP cheio pra continuar!':
+    'First-aid kit! Full HP to keep going!',
+  'Tá embaixo!': 'He\'s below!',
+  'Não foge!': 'No running!',
+  'BOMBA! Sai daí, Jay!': 'BOMB! Move, Jay!',
+  'BOMBA! Eco, se mexe!': 'BOMB! Echo, move!',
+  'Cuidado! Sniper mirando — cobertura!': 'Careful! Sniper aiming — cover!',
+  'Pra caixa!': 'To the crate!',
+  'Eu falei pra sair daí!': 'I told you to move!',
+  'A munição dele serve pra mim. Pego passando por cima!':
+    'His ammo works for me. I\'ll grab it running over it!',
+  'só a Jay · opcional': 'Jay only · optional',
+  'PEGAR A 12': 'GRAB THE 12-GAUGE',
+  'PEGAR A METRALHADORA': 'GRAB THE SUBMACHINE GUN',
+  'MUNIÇÃO DO PALITO': 'PALITO AMMO',
+  '3 cartuchos × 5 tiros': '3 cartridges × 5 shots',
+  'MUNIÇÃO': 'AMMO',
+  'FACA ✓': 'KNIFE ✓',
+  'HP CHEIO ✓': 'FULL HP ✓',
+  'MENU INICIAL  (Enter)': 'MAIN MENU  (Enter)',
+  'JOGAR DE NOVO  (R)': 'PLAY AGAIN  (R)',
+  'O GRUPO CAIU EM TAMARÉ': 'THE GROUP FELL IN TAMARÉ',
+  'DISTÂNCIA': 'DISTANCE',
+  'As 4 vidas do grupo acabaram.': 'The group\'s 4 lives are gone.',
+  'disparo': 'burst',
+  'disparos': 'bursts',
+  'faca ✓': 'knife ✓',
+  'faca ✕': 'knife ✕',
+  '+5 balas': '+5 bullets',
+  '+1 balas da 12': '+1 12-gauge shell',
+  '+2 balas da 12': '+2 12-gauge shells',
+  '+3 balas da 12': '+3 12-gauge shells',
+  '+1 disparos da metralhadora': '+1 submachine burst',
+  '+2 disparos da metralhadora': '+2 submachine bursts',
+  '+3 disparos da metralhadora': '+3 submachine bursts',
+  'ATIRAR': 'SHOOT',
+  'TROCAR': 'SWAP',
+  'FACA': 'KNIFE',
 
   // Fase 2 — Sangue Frio
   'FASE 1': 'LEVEL 1',

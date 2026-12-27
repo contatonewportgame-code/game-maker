@@ -10645,8 +10645,8 @@ export function drawFase3(ctx: CanvasRenderingContext2D, s: Fase3State, assets: 
     // texto avisando que só a Jay pode pegar e que é opcional.
     // Acompanha a arma onde ela cair, abaixo dela p/ não cobrir
     // a Jay, e some ao pegar (o drop deixa de existir).
-    const label = e.smgDrop ? 'PEGAR A METRALHADORA' : 'PEGAR A 12';
-    const sub = 'só a Jay · opcional';
+    const label = t(e.smgDrop ? 'PEGAR A METRALHADORA' : 'PEGAR A 12');
+    const sub = t('só a Jay · opcional');
     ctx.font = 'bold 15px monospace';
     const tw = Math.max(ctx.measureText(label).width + 30, 132);
     const lx = Math.max(tw / 2 + 4, Math.min(CANVAS_W - tw / 2 - 4, gx));
@@ -10764,8 +10764,8 @@ export function drawFase3(ctx: CanvasRenderingContext2D, s: Fase3State, assets: 
       ctx.moveTo(gx - r, gy - 38); ctx.lineTo(gx + r, gy - 38);
       ctx.stroke();
       // plaquinha abaixo da caixa: de quem é e o que recarrega
-      const label = 'MUNIÇÃO DO PALITO';
-      const sub = '3 cartuchos × 5 tiros';
+      const label = t('MUNIÇÃO DO PALITO');
+      const sub = t('3 cartuchos × 5 tiros');
       ctx.font = 'bold 13px monospace';
       const tw = Math.max(ctx.measureText(label).width, 150);
       const lx = Math.max(tw / 2 + 4, Math.min(CANVAS_W - tw / 2 - 4, gx));
@@ -10811,7 +10811,7 @@ export function drawFase3(ctx: CanvasRenderingContext2D, s: Fase3State, assets: 
       ctx.fillStyle = '#ffd678'; ctx.fillRect(4, -13, 10, 7);
       ctx.fillStyle = '#23252c'; ctx.beginPath(); ctx.rect(-4, -16, 8, 7); ctx.fill(); ctx.stroke();
       ctx.restore(); ctx.globalAlpha = 1;
-      const label = 'MUNIÇÃO MISTA'; const sub = 'Jay + Palito';
+      const label = t('MUNIÇÃO MISTA'); const sub = 'Jay + Palito';
       ctx.font = 'bold 13px monospace';
       const tw = Math.max(ctx.measureText(label).width, 150);
       const lx = Math.max(tw / 2 + 4, Math.min(CANVAS_W - tw / 2 - 4, gx));
@@ -10882,9 +10882,9 @@ export function drawFase3(ctx: CanvasRenderingContext2D, s: Fase3State, assets: 
     ctx.strokeStyle = 'rgba(10,9,14,0.85)';
     ctx.lineWidth = 3;
     const fy = fl.y - fl.t * 38;
-    ctx.strokeText('FACA ✓', fl.x - camX, fy);
+    ctx.strokeText(t('FACA ✓'), fl.x - camX, fy);
     ctx.fillStyle = '#ffe9a8';
-    ctx.fillText('FACA ✓', fl.x - camX, fy);
+    ctx.fillText(t('FACA ✓'), fl.x - camX, fy);
     ctx.globalAlpha = 1;
     ctx.textAlign = 'left';
   }
@@ -11016,7 +11016,7 @@ export function drawFase3(ctx: CanvasRenderingContext2D, s: Fase3State, assets: 
     ctx.strokeStyle = 'rgba(10,9,14,0.85)';
     ctx.lineWidth = 3;
     const fy = fl.y - fl.t * 38;
-    const label = fl.label ?? `+${JAY_AMMO_DROP} balas`;
+    const label = t(fl.label ?? `+${JAY_AMMO_DROP} balas`);
     ctx.strokeText(label, fl.x - camX, fy);
     ctx.fillStyle = fl.color ?? '#ffe9a8';
     ctx.fillText(label, fl.x - camX, fy);
@@ -11272,7 +11272,7 @@ function drawHUD3(ctx: CanvasRenderingContext2D, s: Fase3State): void {
   segments(PY + 9, HERO_MAX_HP, activeHp,
     '#ff6a55', '#a80f1d', 'rgba(255,130,115,0.55)');
   ctx.fillStyle = 'rgba(216,208,200,0.75)';
-  ctx.fillText('MUNIÇÃO', PX + 14, PY + 39);
+  ctx.fillText(t('MUNIÇÃO'), PX + 14, PY + 39);
   // pente de verdade: 12 segmentos da Jay, 5 do Palito sniper;
   // com a 12 na mão, 3 segmentos = balas dela (Cris, 2026-12-22)
   const withShotgunHud = s.activeHero === 'jay' && (s.jay.shotgun ?? 0) > 0;
@@ -11282,7 +11282,7 @@ function drawHUD3(ctx: CanvasRenderingContext2D, s: Fase3State): void {
     : withSmgHud ? (s.jay.smg ?? 0) : s.mag;
   segments(PY + 29, magTotal, Math.min(magTotal, magFilled), '#5ee9ff', '#0d74b8', 'rgba(110,225,255,0.55)');
   ctx.fillStyle = 'rgba(216,208,200,0.75)';
-  ctx.fillText('VIDAS', PX + 14, PY + 59);
+  ctx.fillText(t('VIDAS'), PX + 14, PY + 59);
   // 4 vidas compartilhadas do grupo: segmento cheio = vida restante
   segments(PY + 49, 4, Math.max(0, Math.min(4, s.lives)),
     '#ffd968', '#b8860b', 'rgba(255,217,104,0.55)');
@@ -11294,16 +11294,16 @@ function drawHUD3(ctx: CanvasRenderingContext2D, s: Fase3State): void {
   const heroName = s.activeHero === 'jay' ? 'JAY' : 'PALITO';
   let ammo: string;
   if (s.reloading > 0) {
-    ammo = 'recarregando…';
+    ammo = t('recarregando…');
   } else if (s.activeHero === 'palito') {
     // tiros no rifle + cartuchos restantes (Cris, 2026-12-22)
-    ammo = `${s.mag} tiros · ${s.palito.reserve ?? 0} cartuchos`;
+    ammo = `${s.mag} ${t('tiros')} · ${s.palito.reserve ?? 0} ${t('cartuchos')}`;
   } else if (withShotgunHud) {
-    ammo = `12 · ${s.jay.shotgun} bala${(s.jay.shotgun ?? 0) > 1 ? 's' : ''}`;
+    ammo = `12 · ${s.jay.shotgun} ${t((s.jay.shotgun ?? 0) > 1 ? 'balas' : 'bala')}`;
   } else if (withSmgHud) {
-    ammo = `METRALHADORA · ${s.jay.smg} disparo${(s.jay.smg ?? 0) > 1 ? 's' : ''}`;
+    ammo = `${t('METRALHADORA')} · ${s.jay.smg} ${t((s.jay.smg ?? 0) > 1 ? 'disparos' : 'disparo')}`;
   } else {
-    ammo = `${s.mag} / ${s.reserve} balas`;
+    ammo = `${s.mag} / ${s.reserve} ${t('balas')}`;
   }
   // com a metralhadora a linha é longa: sai a dica da troca p/
   // caber no painel sem encolher a fonte aprovada
@@ -11311,8 +11311,8 @@ function drawHUD3(ctx: CanvasRenderingContext2D, s: Fase3State): void {
     : s.activeHero === 'palito' ? ' · X ⇄ JAY' : ' · X ⇄ PALITO ✓';
   // faca pronta ou fora (voando/cravada): simples, no padrão da linha
   const knifeHint = s.act !== 'tiroteio' ? ''
-    : withShotgunHud || withSmgHud ? ' · faca ✕' // com a 12/metralhadora na mão ela não joga a faca
-    : s.knife.state === 'ready' ? ' · faca ✓' : ' · faca ✕';
+    : withShotgunHud || withSmgHud ? ` · ${t('faca ✕')}` // com a 12/metralhadora na mão ela não joga a faca
+    : s.knife.state === 'ready' ? ` · ${t('faca ✓')}` : ` · ${t('faca ✕')}`;
   ctx.fillText(`${heroName} · ${ammo}${swapHint}${knifeHint}`, PX + 14, PY + 88);
   // Munição de quem está automático: o custo da retaguarda fica
   // visível na hora, mesmo com ele fora da tela (Cris, 2026-12-25)
@@ -11557,7 +11557,7 @@ function drawEndPanel(ctx: CanvasRenderingContext2D, s: Fase3State): void {
   const { y } = drawCard3(ctx, 500, 360);
   const cx = CANVAS_W / 2;
   if (s.act === 'fim') {
-    drawCardTitle3(ctx, 'O PESO DO GATILHO', y + 74);
+    drawCardTitle3(ctx, t('O PESO DO GATILHO'), y + 74);
     ctx.textAlign = 'center';
     ctx.font = '13px monospace';
     ctx.fillStyle = 'rgba(230,235,245,0.92)';
@@ -11571,8 +11571,8 @@ function drawEndPanel(ctx: CanvasRenderingContext2D, s: Fase3State): void {
     ctx.font = 'bold 13px monospace';
     ctx.fillText(`${t('TEMPO')}  ${mm}:${ss}`, cx, y + 204);
     ctx.textAlign = 'left';
-    drawGlassButton(ctx, 'MENU INICIAL  (Enter)', cx, y + 252, true);
-    drawGlassButton(ctx, 'JOGAR DE NOVO  (R)', cx, y + 304, false);
+    drawGlassButton(ctx, t('MENU INICIAL  (Enter)'), cx, y + 252, true);
+    drawGlassButton(ctx, t('JOGAR DE NOVO  (R)'), cx, y + 304, false);
   } else {
     // Game over como o da Fase 1 (cartão navy/dourado, olho
     // vermelho pulsante do drawCard3), mas MORTOS — não

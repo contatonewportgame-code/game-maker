@@ -11571,7 +11571,7 @@ function MobileControls({
           e.preventDefault();
           swapJustPressed.current = true;
         }}
-      >TROCAR</div>
+       >{t('TROCAR')}</div>
       )}
 
       {/* ── Botão FACA (Fase 3, Jay ativa) — ao lado do TROCAR,
@@ -11604,7 +11604,7 @@ function MobileControls({
           e.preventDefault();
           knifeJustPressed.current = true;
         }}
-      >FACA</div>
+       >{t('FACA')}</div>
       )}
 
       {/* ── Botão PAUSA/VOLTAR — acima do PULAR, um pouco menor ── */}
@@ -11688,7 +11688,7 @@ function MobileControls({
           shootPointer.current = null;
           keysRef.current.c = false;
         }}
-      >ATIRAR</div>
+       >{t('ATIRAR')}</div>
       )}
 
       {/* ── Botão PULAR — some com o Palito ativo na Fase 3 (ele
