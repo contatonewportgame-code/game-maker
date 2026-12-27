@@ -1273,13 +1273,15 @@ export function playRealScream(vol = 0.28): void {
 // Toca apenas o ataque inicial do grito, criando um grunt/bufido de corrida.
 // O buffer já é pré-carregado via preloadBystanderScreams(), sem fetch extra.
 // Respiração correndo (Cris, 2026-12-27): mesmo padrão do Prata na
-// Fase 1 p/ Jay e Palito nas Fases 2/3. Jay usa a voz feminina já
-// existente no jogo (figurante mulher, spriteId 4; a voz dela começa
-// ~1,0s dentro do arquivo, daí o offset). Palito reusa a base
-// masculina com playbackRate menor (mais grave/lento, rifle pesado).
-function _playBreath(spriteId: 1 | 4, vol: number, rate: number, offset: number): void {
+// Fase 1 p/ Jay e Palito nas Fases 2/3. A Jay usa o próprio ofego do
+// Prata com pitch +52% (~7 semitons, duração preservada) em arquivo
+// próprio (breath_jay_v1.mp3) — variante B aprovada por ele em prévia;
+// a tentativa anterior com a voz da figurante mulher soava grito.
+// Palito usa a MESMA respiração do Prata (decisão dele), só o
+// intervalo do passo dele é maior (780ms, no Game.tsx).
+function _playBreath(getBuf: () => Promise<AudioBuffer | null>, vol: number, rate: number, offset: number): void {
   (async () => {
-    const buf = await _ensureBystanderScreamBuf(spriteId);
+    const buf = await getBuf();
     if (!buf) return;
     try {
       const a = ac();
@@ -1304,15 +1306,33 @@ function _playBreath(spriteId: 1 | 4, vol: number, rate: number, offset: number)
 }
 
 export function playPlayerStep(vol = 0.38): void {
-  _playBreath(1, vol, 1, 0);
+  _playBreath(() => _ensureBystanderScreamBuf(1), vol, 1, 0);
 }
 
 export function playJayBreath(vol = 0.26): void {
-  _playBreath(4, vol, 1.05, 1.0);
+  _playBreath(_ensureJayBreathBuf, vol, 1, 0);
 }
 
 export function playPalitoBreath(vol = 0.3): void {
-  _playBreath(1, vol, 0.88, 0);
+  _playBreath(() => _ensureBystanderScreamBuf(1), vol, 1, 0);
+}
+
+// Ofego da Jay: recorte de 0,67s do scream_touca com pitch +52%
+// (rubberband, duração preservada), sem envelope — o envelope é o
+// mesmo do _playBreath, aplicado na reprodução.
+let _jayBreathBuf: AudioBuffer | null = null;
+let _jayBreathLoading = false;
+
+async function _ensureJayBreathBuf(): Promise<AudioBuffer | null> {
+  if (_jayBreathBuf) return _jayBreathBuf;
+  if (_jayBreathLoading) return null;
+  _jayBreathLoading = true;
+  try {
+    const res = await fetch('/sounds/breath_jay_v1.mp3');
+    if (!res.ok) return null;
+    _jayBreathBuf = await ac().decodeAudioData(await res.arrayBuffer());
+    return _jayBreathBuf;
+  } catch (_) { return null; } finally { _jayBreathLoading = false; }
 }
 
 // ── Gritos individuais dos figurantes ao avistar o drone (MP3 por NPC) ──────
@@ -1341,6 +1361,7 @@ async function _ensureBystanderScreamBuf(spriteId: 1 | 2 | 3 | 4): Promise<Audio
 // Pré-carrega os 4 gritos individuais sem bloquear
 export function preloadBystanderScreams(): void {
   ([1, 2, 3, 4] as const).forEach(id => { _ensureBystanderScreamBuf(id); });
+  _ensureJayBreathBuf();
 }
 
 // Toca o grito específico do figurante que avistou o drone
