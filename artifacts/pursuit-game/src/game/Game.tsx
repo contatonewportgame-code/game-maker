@@ -865,7 +865,7 @@ const isTouchDevice = () =>
 // cabe; acima de 1200 a câmera mostraria uma faixa absurda do cenário.
 // Celular na horizontal vira um "mini game": faixas laterais reservadas
 // para o direcional (esquerda) e o botão PULAR (direita), fora da tela
-// do jogo. A tela fica mais estreita que no PC (teto 800), com moderação.
+// do jogo. A largura lógica da fase é a mesma do PC (ver computeLogicalW).
 // Faixa esquerda mais larga que a direita: a tela do jogo fica um
 // pouquinho para a direita e a ponta do dedão do direcional ganha folga.
 const TOUCH_LEFT_W = 190;
@@ -885,8 +885,15 @@ function computeLogicalW() {
   const area = getGameArea();
   const areaH = Math.max(1, area.h);
   const w = Math.round(CANVAS_H * area.w / areaH);
+  // Celular mostra a MESMA largura de fase do PC (Cris,
+  // 2026-12-27: 'deve aparecer tudo como o modo pra pc'): piso
+  // 960, a largura lógica típica do PC em tela cheia — antes o
+  // teto 800/piso 640 cortava as laterais da fase em relação ao
+  // PC. A altura lógica (500) já aparecia inteira; com a largura
+  // maior a escala cai e sobram faixas pretas em cima/embaixo,
+  // sem distorção e sem cortar nada.
   return area.touch
-    ? Math.min(800, Math.max(640, w))
+    ? Math.min(1200, Math.max(960, w))
     : Math.min(1200, Math.max(700, w));
 }
 
@@ -11653,7 +11660,7 @@ function MobileControls({
         style={{
           position: 'fixed',
           ...(palitoActive
-            ? { bottom: 'calc(16vh + 186px)', right: (TOUCH_RIGHT_W - 72) / 2 }
+            ? { bottom: 'calc(6vh + 200px)', right: (TOUCH_RIGHT_W - 72) / 2 }
             : { bottom: 'calc(16vh + 176px)', right: (TOUCH_RIGHT_W - 72) / 2 }),
           width: 72, height: 72,
           borderRadius: '50%',
@@ -11678,16 +11685,18 @@ function MobileControls({
        >{t('TROCAR')}</div>
       )}
 
-      {/* ── Botão FACA (Fase 3, Jay ativa) — ao lado do ATIRAR,
-          invadindo um pouco a borda do jogo como antes. Mira no
-          analógico direito embaixo, FACA com o dedão direito. ── */}
+      {/* ── Botão FACA (Fase 3, Jay ativa) — rodízio do Cris
+          (2026-12-27): 'aonde tá o pulo vai ser a faca' — esquerda,
+          acima do direcional de andar, no espaço reservado que o
+          Palito usa p/ o 2º ATIRAR (trocar de herói não desloca
+          nada). ── */}
       {phase === 'fase3' && jayActive && (
       <div
         style={{
           position: 'fixed',
-          bottom: 'calc(6vh + 110px)',
-          right: TOUCH_RIGHT_W - 20,
-          width: 68, height: 68,
+          bottom: 'calc(6vh + 108px)',
+          left: (TOUCH_LEFT_W - 72) / 2,
+          width: 72, height: 72,
           borderRadius: '50%',
           background: 'rgba(30,48,72,0.88)',
           border: '2px solid rgba(170,205,240,0.8)',
@@ -11716,7 +11725,7 @@ function MobileControls({
         style={{
           position: 'fixed',
           ...(palitoActive
-            ? { bottom: 'calc(6vh + 196px)', left: (TOUCH_LEFT_W - 64) / 2 }
+            ? { bottom: 'calc(6vh + 204px)', left: (TOUCH_LEFT_W - 64) / 2 }
             : {
                 bottom: phase === 'fase3' ? 'calc(16vh + 256px)' : 'calc(16vh + 106px)',
                 right: (TOUCH_RIGHT_W - 64) / 2,
@@ -11753,16 +11762,19 @@ function MobileControls({
       )}</div>
       )}
 
-      {/* ── Botão ATIRAR (Fase 3: C) — no tiroteio, meio da
-          direita, entre o TROCAR (em cima) e a MIRA (embaixo);
-          fora dele, onde sempre esteve. ── */}
+      {/* ── Botão ATIRAR (Fase 3: C) — rodízio do Cris
+          (2026-12-27): com a Jay, 'aonde tá a faca vai ser o tiro'
+          (ao lado do meio da direita, invadindo um pouco a borda
+          do jogo, onde a FACA ficava); com o Palito segue no meio
+          da direita, entre o TROCAR e a MIRA. Fora do tiroteio,
+          onde sempre esteve. ── */}
       {phase === 'fase3' && (
       <div
         style={{
           position: 'fixed',
-          bottom: palitoActive ? 'calc(6vh + 108px)' : 'calc(16vh + 96px)',
-          right: (TOUCH_RIGHT_W - 72) / 2,
-          width: 72, height: 72,
+          ...(jayActive
+            ? { bottom: 'calc(6vh + 110px)', right: TOUCH_RIGHT_W - 20, width: 68, height: 68 }
+            : { bottom: palitoActive ? 'calc(6vh + 108px)' : 'calc(16vh + 96px)', right: (TOUCH_RIGHT_W - 72) / 2, width: 72, height: 72 }),
           borderRadius: '50%',
           background: 'rgba(120,40,25,0.88)',
           border: '2px solid rgba(255,150,90,0.8)',
@@ -11810,7 +11822,7 @@ function MobileControls({
       <div
         style={{
           position: 'fixed',
-          bottom: 'calc(6vh + 116px)',
+          bottom: 'calc(6vh + 108px)',
           left: (TOUCH_LEFT_W - 72) / 2,
           width: 72, height: 72,
           borderRadius: '50%',
@@ -11852,14 +11864,16 @@ function MobileControls({
 
       {/* ── Botão PULAR — some com o Palito ativo na Fase 3 (ele
           não pula: rifle pesa; no lugar dele entra o 2º ATIRAR).
-          Jay no tiroteio: esquerda, acima do direcional de andar
-          (Cris, 2026-12-27). Fora do tiroteio: como sempre. ── */}
+          Jay no tiroteio: meio da direita, onde o ATIRAR ficava
+          (rodízio do Cris, 2026-12-27: 'aonde tá o tiro vai ser
+          o pulo') — mesmo lugar do ATIRAR do Palito, trocar de
+          herói não desloca nada. Fora do tiroteio: como sempre. ── */}
       {!(phase === 'fase3' && palitoHero) && (
       <div
         style={{
           position: 'fixed',
           ...(palitoActive
-            ? { bottom: 'calc(6vh + 116px)', left: (TOUCH_LEFT_W - 72) / 2, width: 72, height: 72 }
+            ? { bottom: 'calc(6vh + 108px)', right: (TOUCH_RIGHT_W - 72) / 2, width: 72, height: 72 }
             : { bottom: '16vh', right: (TOUCH_RIGHT_W - 88) / 2, width: 88, height: 88 }),
           borderRadius: '50%',
           background: 'rgba(18,35,80,0.80)',
