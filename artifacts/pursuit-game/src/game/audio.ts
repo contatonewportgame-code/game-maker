@@ -1501,10 +1501,10 @@ function _musicTrack(t: MusicType): { url: string; volFactor: number } | null {
     // -15,1 LUFS medidos: ganho 0,36 deixa a faixa ~8dB abaixo
     // das vozes (-16 LUFS a 0,95), sem cobrir tiros/avisos.
     case 'battleground': return { url: BATTLEGROUND_URL, volFactor: 0.9 };
-    // "Pixel in the Dark" a -14,3 LUFS: volFactor 0,83 (-1,6dB)
-    // mantém a tensão no mesmo nível da faixa anterior (-16,0);
+    // "Pixel in the Dark" a -14,3 LUFS: volFactor 1,0, um pouco
+    // mais presente que a tensão anterior (Cris, 2026-12-27);
     // quem dosa a cena é o setMusicLevelFactor.
-    case 'dente': return { url: DENTE_TENSION_URL, volFactor: 0.83 };
+    case 'dente': return { url: DENTE_TENSION_URL, volFactor: 1.0 };
     case 'intro': return { url: INTROPORTGAME_URL, volFactor: 0.75 };
     default: return null; // chiptune não é MP3
   }
