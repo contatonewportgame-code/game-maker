@@ -786,7 +786,7 @@ export const PIXEL_PURSUIT_URL = '/music/pixel_pursuit.mp3';
 export const INTROPORTGAME_URL = '/music/introportgame.mp3';
 export const SUSPENSE_URL = '/music/suspense_fase2.mp3';
 export const BATTLEGROUND_URL = '/music/battleground_fase3.mp3'; // Fase 3 (Cris, 2026-12-25)
-export const DENTE_TENSION_URL = '/music/dente_tensao_16bit.mp3'; // cena do Dente (Cris, 2026-12-25)
+export const DENTE_TENSION_URL = '/music/dente_pixel_in_the_dark.mp3'; // duelo com o Dente: "Pixel in the Dark" (Cris, 2026-12-27)
 
 // ── Volume de música (barra do editor) + abaixamento durante a pausa ────────
 const _MUSIC_VOL_KEY = 'pursuit_music_volume';
@@ -1501,9 +1501,10 @@ function _musicTrack(t: MusicType): { url: string; volFactor: number } | null {
     // -15,1 LUFS medidos: ganho 0,36 deixa a faixa ~8dB abaixo
     // das vozes (-16 LUFS a 0,95), sem cobrir tiros/avisos.
     case 'battleground': return { url: BATTLEGROUND_URL, volFactor: 0.9 };
-    // -16,0 LUFS: volFactor 1,0 compensa os ~0,9dB a menos que a
-    // Battleground; quem dosa a cena é o setMusicLevelFactor.
-    case 'dente': return { url: DENTE_TENSION_URL, volFactor: 1.0 };
+    // "Pixel in the Dark" a -14,3 LUFS: volFactor 0,83 (-1,6dB)
+    // mantém a tensão no mesmo nível da faixa anterior (-16,0);
+    // quem dosa a cena é o setMusicLevelFactor.
+    case 'dente': return { url: DENTE_TENSION_URL, volFactor: 0.83 };
     case 'intro': return { url: INTROPORTGAME_URL, volFactor: 0.75 };
     default: return null; // chiptune não é MP3
   }

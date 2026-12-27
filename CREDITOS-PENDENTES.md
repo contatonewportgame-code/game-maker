@@ -110,6 +110,21 @@ seção de sons de terceiros.
 - Estado: guardado aqui para os créditos finais; nenhuma linha
   nova na tela inicial sem o Cris pedir.
 
+### “Pixel in the Dark” — disgurparecords (Suno)
+
+- Obra: “Pixel in the Dark”, 1min03s.
+- Fonte: arquivo enviado pelo Cris em 2026-12-27
+  (`Pixel_in_the_Dark_2.mp3`); metadados do arquivo: artista
+  `disgurparecords`, “made with suno”, id
+  `cddee30e-6ea8-4670-9ba3-9a12347c33d5`.
+- Uso no jogo: música tensa do duelo com o Dente na Fase 3
+  (`/music/dente_pixel_in_the_dark.mp3`), substituindo a tensão
+  16-bit anterior a pedido do Cris.
+- Alterações: nenhuma na música; só remoção da capa embutida e
+  ajuste de ganho no mix do jogo.
+- Estado: guardado aqui para os créditos finais; nenhuma linha
+  nova na tela inicial sem o Cris pedir.
+
 ## Observação de implementação
 
 A proveniência pública resumida também fica em
