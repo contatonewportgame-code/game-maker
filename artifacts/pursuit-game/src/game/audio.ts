@@ -784,7 +784,7 @@ const BEAT_VOL = 0.40;
 const BEAT_MP3_URL = '/music/beat_original.mp3';
 export const PIXEL_PURSUIT_URL = '/music/pixel_pursuit.mp3';
 export const INTROPORTGAME_URL = '/music/introportgame.mp3';
-export const FASE2_URL = '/music/pixel_in_the_dark_fase2.mp3'; // Fase 2: "Pixel in the Dark 1" (Cris, 2026-12-27)
+export const FASE2_URL = '/music/pixel_in_the_dark_fase2_v2.mp3'; // Fase 2: "Pixel in the Dark 1" versão maior, 2min22s (Cris, 2026-12-27)
 export const BATTLEGROUND_URL = '/music/battleground_fase3.mp3'; // Fase 3 (Cris, 2026-12-25)
 export const DENTE_TENSION_URL = '/music/dente_pixel_in_the_dark.mp3'; // duelo com o Dente: "Pixel in the Dark" (Cris, 2026-12-27)
 

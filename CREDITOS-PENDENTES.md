@@ -129,15 +129,16 @@ seção de sons de terceiros.
 
 ### “Pixel in the Dark 1” — disgurparecords (Suno)
 
-- Obra: “Pixel in the Dark”, 1min05s (a “1” é como o Cris a
-  distingue da “Pixel in the Dark 2” do duelo com o Dente).
-- Fonte: arquivo enviado pelo Cris em 2026-12-27
-  (`Pixel_in_the_Dark.mp3`); metadados do arquivo: artista
-  `disgurparecords`, “made with suno”, id
-  `06d9e696-023d-4add-9d25-da3b22ca878c`.
+- Obra: “Pixel in the Dark”, versão maior de 2min22s (a “1” é como
+  o Cris a distingue da “Pixel in the Dark 2” do duelo com o
+  Dente). Substituiu a versão de 1min05s no mesmo dia.
+- Fonte: arquivo enviado pelo Cris em 2026-12-27; metadados do
+  arquivo: título “Pixel in the Dark”, artista `disgurparecords`,
+  “made with suno”, id `8f535df7-433a-45a0-9bd0-c92ecd11f5a8`
+  (id diferente do da versão curta, `06d9e696-...`).
 - Uso no jogo: música de fundo em loop da Fase 2
-  (`/music/pixel_in_the_dark_fase2.mp3`), substituindo o suspense
-  animado anterior a pedido do Cris.
+  (`/music/pixel_in_the_dark_fase2_v2.mp3`), substituindo o
+  suspense animado anterior a pedido do Cris.
 - Alterações: nenhuma na música; só remoção da capa embutida e
   ajuste de ganho no mix do jogo.
 - Estado: guardado aqui para os créditos finais; nenhuma linha
