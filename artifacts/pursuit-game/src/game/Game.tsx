@@ -11432,6 +11432,15 @@ function MobileControls({
   const aimMaxDist = AIM_BASE / 2 - AIM_KNOB / 2;
   const maxDist = BASE / 2 - KNOB / 2;
   const THRESH = 0.32;
+  // Direcional de andar MAGNÉTICO (Cris, 2026-12-27): trava nas
+  // direções retas com tolerância angular — diagonal só quando o
+  // dedo está de verdade perto dos 45°, como num controle físico.
+  // JOY_DIAG_HALF_DEG = meia-largura do setor diagonal: com 13, a
+  // diagonal só dispara a 45°±13° e cada direção reta segura
+  // ±32° em volta dela (abaixar desviando até 32° p/ o lado segue
+  // só abaixar, sem rolar). Um número só p/ calibrar a sensação:
+  // maior = diagonal mais fácil; menor = mais rígido.
+  const JOY_DIAG_HALF_DEG = 13;
 
   const releaseJoystick = () => {
     joystickPointer.current = null;
@@ -11453,17 +11462,26 @@ function MobileControls({
     const dist = Math.sqrt(dx * dx + dy * dy);
     const clamped = Math.min(dist, maxDist);
     const angle = Math.atan2(dy, dx);
-    setKnob({ x: clamped * Math.cos(angle), y: clamped * Math.sin(angle) });
-    const nx = dx / maxDist;
-    const ny = dy / maxDist;
-    keysRef.current.left  = nx < -THRESH;
-    keysRef.current.right = nx >  THRESH;
-    keysRef.current.up    = ny < -THRESH;
-    keysRef.current.down  = ny >  THRESH;
-    const dir = {
-      x: nx < -THRESH ? -1 : nx > THRESH ? 1 : 0,
-      y: ny < -THRESH ? -1 : ny > THRESH ? 1 : 0,
-    };
+    // Setor magnético: ângulo dobrado p/ o primeiro quadrante
+    // (0° = reta horizontal, 90° = reta vertical). Perto de 45°
+    // (dentro de JOY_DIAG_HALF_DEG) é diagonal; fora, só a reta
+    // mais próxima. Abaixo da zona morta, neutro.
+    let dir = { x: 0, y: 0 };
+    if (dist / maxDist > THRESH) {
+      const sx = dx > 0 ? 1 : -1;
+      const sy = dy > 0 ? 1 : -1;
+      const deg = Math.abs(Math.atan2(Math.abs(dy), Math.abs(dx)) * 180 / Math.PI);
+      if (Math.abs(deg - 45) < JOY_DIAG_HALF_DEG) dir = { x: sx, y: sy };
+      else if (deg < 45) dir = { x: sx, y: 0 };
+      else dir = { x: 0, y: sy };
+    }
+    // Knob desenhado no ângulo travado: o dedo sente/vê o ímã.
+    const snapAngle = dir.x === 0 && dir.y === 0 ? angle : Math.atan2(dir.y, dir.x);
+    setKnob({ x: clamped * Math.cos(snapAngle), y: clamped * Math.sin(snapAngle) });
+    keysRef.current.left  = dir.x < 0;
+    keysRef.current.right = dir.x > 0;
+    keysRef.current.up    = dir.y < 0;
+    keysRef.current.down  = dir.y > 0;
     const prev = joyDirRef.current;
     joyDirRef.current = dir;
     const ph = phaseRef.current;
@@ -11554,19 +11572,23 @@ function MobileControls({
         }} />
       </div>
 
-      {/* ── Direcional da MIRA — ACIMA do de andar ──
-          Fase 3 inteira (Cris, 2026-12-21/22): Palito mira o rifle,
-          Jay mira a faca. Ângulo livre; soltar mantém a última
-          direção mirando; ATIRAR atira, FACA arremessa.
-          Multitouch: ponteiro próprio, não briga com andar/atirar. */}
+      {/* ── Direcional da MIRA — lado DIREITO, acima do ATIRAR ──
+          Fase 3 inteira: Palito mira o rifle, Jay mira a faca.
+          Cris, 2026-12-27: como o analógico direito de um controle
+          (antes ficava acima do direcional de andar, na esquerda;
+          o TROCAR foi p/ o lugar dela). Ângulo LIVRE de propósito
+          (sem o ímã do direcional de andar): o Palito precisa de
+          mira fina. Soltar mantém a última direção mirando;
+          ATIRAR atira, FACA arremessa. Multitouch: ponteiro
+          próprio, não briga com andar/atirar. */}
       {palitoActive && (
       <div
         ref={aimJoystickRef}
         aria-label={t('MIRA')}
         style={{
           position: 'fixed',
-          bottom: 'calc(6vh + 116px)',
-          left: (TOUCH_LEFT_W - AIM_BASE) / 2,
+          bottom: 'calc(16vh + 176px)',
+          right: (TOUCH_RIGHT_W - AIM_BASE) / 2,
           width: AIM_BASE, height: AIM_BASE,
           borderRadius: '50%',
           background: 'rgba(40,14,10,0.72)',
@@ -11621,13 +11643,17 @@ function MobileControls({
       </div>
       )}
 
-      {/* ── Botão TROCAR (Fase 3: Jay ⇄ Palito) — acima do ATIRAR ── */}
+      {/* ── Botão TROCAR (Fase 3: Jay ⇄ Palito) — no tiroteio vai
+          p/ o lugar antigo da MIRA (esquerda, acima do direcional
+          de andar; Cris, 2026-12-27). Fora do tiroteio (caixas de
+          contexto) fica onde sempre esteve, acima do ATIRAR. ── */}
       {phase === 'fase3' && (
       <div
         style={{
           position: 'fixed',
-          bottom: 'calc(16vh + 176px)',
-          right: (TOUCH_RIGHT_W - 72) / 2,
+          ...(palitoActive
+            ? { bottom: 'calc(6vh + 116px)', left: (TOUCH_LEFT_W - 72) / 2 }
+            : { bottom: 'calc(16vh + 176px)', right: (TOUCH_RIGHT_W - 72) / 2 }),
           width: 72, height: 72,
           borderRadius: '50%',
           background: 'rgba(80,55,18,0.85)',
@@ -11651,15 +11677,15 @@ function MobileControls({
        >{t('TROCAR')}</div>
       )}
 
-      {/* ── Botão FACA (Fase 3, Jay ativa) — ao lado do TROCAR,
-          invadindo um pouco a borda do jogo p/ não empurrar a pilha
-          PULAR/ATIRAR/TROCAR/PAUSA p/ fora da tela. Mira no
-          direcional de cima (esquerda), FACA com o dedão direito. ── */}
+      {/* ── Botão FACA (Fase 3, Jay ativa) — ao lado do ATIRAR,
+          invadindo um pouco a borda do jogo como antes (a MIRA
+          ocupou o lugar do TROCAR na direita; Cris, 2026-12-27).
+          Mira no analógico direito, FACA com o dedão direito. ── */}
       {phase === 'fase3' && jayActive && (
       <div
         style={{
           position: 'fixed',
-          bottom: 'calc(16vh + 178px)',
+          bottom: 'calc(16vh + 98px)',
           right: TOUCH_RIGHT_W - 20,
           width: 68, height: 68,
           borderRadius: '50%',
@@ -11689,8 +11715,12 @@ function MobileControls({
       <div
         style={{
           position: 'fixed',
-          bottom: phase === 'fase3' ? 'calc(16vh + 256px)' : 'calc(16vh + 106px)',
-          right: (TOUCH_RIGHT_W - 64) / 2,
+          ...(palitoActive
+            ? { bottom: 'calc(6vh + 196px)', left: (TOUCH_LEFT_W - 64) / 2 }
+            : {
+                bottom: phase === 'fase3' ? 'calc(16vh + 256px)' : 'calc(16vh + 106px)',
+                right: (TOUCH_RIGHT_W - 64) / 2,
+              }),
           width: 64, height: 64,
           borderRadius: '50%',
           background: 'rgba(18,35,80,0.80)',
