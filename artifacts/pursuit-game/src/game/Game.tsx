@@ -8313,7 +8313,7 @@ export default function Game() {
           updateBreath('f2prata', _f2Live && f2.player.state === 'run' && f2.player.onGround,
             650, dt, playPlayerStep, 0.38);
           updateBreath('f2jay', _f2Live && f2.jay.body.state === 'run' && f2.jay.body.onGround,
-            650, dt, playJayBreath, 0.2);
+            650, dt, playJayBreath, 0.28);
           // Passos: mais baixos que a respiração e que a Fase 1
           // (furtividade — não cobrir os sons de detecção).
           updateFootsteps('f2prata', _f2Live && f2.player.state === 'run' && f2.player.onGround,
@@ -8412,9 +8412,9 @@ export default function Game() {
           // no tiroteio, que é onde ela mais corre (Cris, 2026-12-28).
           const _runGround = (a: typeof f3.jay) =>
             _f3Live && (a.pose === 'run' || a.pose === 'runShoot') && !a.climbing && !a.scrapClimb;
-          updateBreath('f3jay', _runGround(f3.jay), 650, dt, playJayBreath, 0.24);
-          updateBreath('f3palito', _runGround(f3.palito), 780, dt, playPalitoBreath, 0.28);
-          updateBreath('f3prata', _runGround(f3.prata), 650, dt, playPlayerStep, 0.3);
+          updateBreath('f3jay', _runGround(f3.jay), 650, dt, playJayBreath, 0.34);
+          updateBreath('f3palito', _runGround(f3.palito), 780, dt, playPalitoBreath, 0.36);
+          updateBreath('f3prata', _runGround(f3.prata), 650, dt, playPlayerStep, 0.38);
           // Passos: ativo e retaguarda só correndo no chão; Prata só
           // ao acelerar p/ alcançar o grupo. Abaixo da respiração de
           // cada um, p/ dois correndo não estourarem a mix.
