@@ -183,8 +183,11 @@ interface Actor {
   mag?: number;     // munição própria (Jay/Palito jogáveis)
   hp?: number;      // HP individual em BLOCOS inteiros (Jay/Palito; máx. 5)
   invulnT?: number; // invencibilidade curta individual após dano
-  knockT?: number;  // empurrão da facada (segundos restantes)
+  knockT?: number;  // empurrão (facada/granada) — segundos restantes
   knockDir?: 1 | -1;
+  knockDur?: number;   // duração total do empurrão atual (p/ desacelerar)
+  knockSpeed?: number; // px/s inicial do empurrão atual
+  blinkT?: number;  // piscar de impacto da granada (s restantes; acompanha a invencibilidade)
   weapon?: 0 | 1 | 2; // capanga: 0 escopeta, 1 pistola, 2 submetralhadora (mesmo corpo largo)
   reserve?: number;
   reloadT?: number; // recarga própria (ativo ou cena final); s.reloading espelha só o ativo
@@ -1752,6 +1755,7 @@ function setupTrecho(s: Fase3State, seg: Seg): void {
   s.jay.hp = HERO_MAX_HP; s.palito.hp = HERO_MAX_HP; // respawn/início: blocos cheios
   s.jay.invulnT = 1; s.palito.invulnT = 1;
   s.jay.knockT = 0; s.palito.knockT = 0;
+  s.jay.blinkT = 0; s.palito.blinkT = 0;
   s.jay.scrapClimb = undefined; s.palito.scrapClimb = undefined; s.prata.scrapClimb = undefined;
   s.hp = HERO_MAX_HP; // espelho do HP do ativo p/ compatibilidade
   if (seg === SNIPER_SEG || seg === SCRAP_SEG) s.medkitAvailable = true; // tentativa nova: kit de volta (inclusive consumido antes do checkpoint da ponte)
@@ -2138,6 +2142,16 @@ export function updateFase3(
   for (const a of [s.prata, s.jay, s.palito, s.dente, s.capanga, ...s.enemies]) {
     a.muzzle = Math.max(0, a.muzzle - dt * 1000);
     a.flash = Math.max(0, a.flash - dt * 1000);
+  }
+  // Piscar de impacto da granada (Cris, 2026-12-28): Jay/Palito
+  // atingidos piscam em branco no ritmo clássico (~0,14s por ciclo)
+  // durante o recuo e até a invencibilidade curta acabar — o flash
+  // de dano existente é quem desenha, aqui só liga/desliga.
+  for (const a of [s.jay, s.palito]) {
+    a.blinkT = Math.max(0, (a.blinkT ?? 0) - dt);
+    if ((a.blinkT ?? 0) > 0 && a.pose !== 'dead') {
+      a.flash = Math.floor((a.blinkT ?? 0) / 0.07) % 2 === 0 ? 90 : 0;
+    }
   }
   s.enemyDialogues = s.enemyDialogues.filter((d) => s.time <= d.until);
   if (s.dialogue && s.time > s.dialogue.until) {
@@ -2891,7 +2905,7 @@ function damagePlayer(
   events.push('playerHit');
   if (who.hp <= 0) {
     who.pose = 'dead';
-    who.rollT = 0; who.knockT = 0; who.climbing = false;
+    who.rollT = 0; who.knockT = 0; who.blinkT = 0; who.climbing = false;
     s.lives = Math.max(0, s.lives - 1); // 1 vida do grupo (Cris, 2026-12-23)
     onGroupDeath(s);
     events.push('death');
@@ -2913,6 +2927,14 @@ const KNIFE_ANIM = 0.38;    // segundos da animação do golpe
 const KNIFE_CD = 1.15;      // cooldown do capanga entre facadas
 const KNIFE_KNOCK_T = 0.28; // duração do empurrão
 const KNIFE_KNOCK_SPEED = 390;
+// Recuo da granada/bomba (Cris, 2026-12-28): Jay/Palito atingidos
+// dão uma recuada curta p/ longe do centro da explosão, piscando,
+// p/ mostrar que a granada pegou mesmo — como nos jogos clássicos.
+// ~58px em 0,34s desacelerando; o piscar dura a invencibilidade
+// curta do dano (0,55s), sem criar invencibilidade nova.
+const GRENADE_KNOCK_T = 0.34;
+const GRENADE_KNOCK_SPEED = 340;
+const GRENADE_BLINK_T = 0.55;
 
 function bodyHeight(a: Actor): number {
   return a.pose === 'crouch' || a.pose === 'aimCrouch' || a.pose === 'crouchShoot'
@@ -2967,6 +2989,8 @@ function resolveEnemyBlock(
     hero.rollT = 0; // o giro morre no corpo dele
     hero.knockDir = cameFrom as 1 | -1;
     hero.knockT = KNIFE_KNOCK_T;
+    hero.knockDur = KNIFE_KNOCK_T;
+    hero.knockSpeed = KNIFE_KNOCK_SPEED;
     events.push('knife');
     reactBalloon(s, e, 'Sai daqui!');
     damagePlayer(s, KNIFE_DMG, events, hero, 0.85);
@@ -2974,14 +2998,17 @@ function resolveEnemyBlock(
   }
 }
 
-// Empurrão da facada: desliza p/ trás desacelerando, sem atravessar
-// outro capanga em cadeia (a barreira resolve de novo no fim do
-// quadro, já com invencibilidade/cooldown — sem facada dupla).
+// Empurrão (facada ou granada): desliza p/ trás desacelerando, sem
+// atravessar outro capanga em cadeia (a barreira resolve de novo no
+// fim do quadro, já com invencibilidade/cooldown — sem facada
+// dupla) nem sólido do ferro-velho (resolveScrapSolid no quadro).
 function updateKnockback(s: Fase3State, hero: Actor, dt: number): void {
   if ((hero.knockT ?? 0) <= 0) return;
-  const k = Math.max(0, (hero.knockT ?? 0) / KNIFE_KNOCK_T);
+  const dur = hero.knockDur ?? KNIFE_KNOCK_T;
+  const speed = hero.knockSpeed ?? KNIFE_KNOCK_SPEED;
+  const k = Math.max(0, (hero.knockT ?? 0) / dur);
   hero.x = Math.max(WORLD_MIN, Math.min(WORLD_MAX - 40,
-    hero.x + (hero.knockDir ?? -1) * KNIFE_KNOCK_SPEED * k * dt));
+    hero.x + (hero.knockDir ?? -1) * speed * k * dt));
   hero.knockT = Math.max(0, (hero.knockT ?? 0) - dt);
 }
 
@@ -5273,7 +5300,7 @@ function updateTiroteio(s: Fase3State, input: Fase3Input, dt: number, events: Fa
   const fallen = heroHp(s.jay) <= 0 ? s.jay : heroHp(s.palito) <= 0 ? s.palito : null;
   if (fallen) {
     fallen.pose = 'dead';
-    fallen.rollT = 0; fallen.knockT = 0; fallen.climbing = false;
+    fallen.rollT = 0; fallen.knockT = 0; fallen.blinkT = 0; fallen.climbing = false;
     s.lives = Math.max(0, s.lives - 1);
     onGroupDeath(s);
     events.push('death');
@@ -5330,6 +5357,9 @@ function updateTiroteio(s: Fase3State, input: Fase3Input, dt: number, events: Fa
     updateHeroCombat(s, input, dt, events, p, maxX);
   }
   updateKnockback(s, p, dt);
+  // trocar no meio do recuo: o relógio do inativo anda sem deslocar
+  // (o automático segue a retaguarda) — sem atordoamento velho ao voltar
+  if ((inactive.knockT ?? 0) > 0) inactive.knockT = Math.max(0, (inactive.knockT ?? 0) - dt);
   // capanga vivo bloqueia o corpo: resolve ANTES da IA dele agir
   resolveEnemyBlock(s, p, heroPrevX, events);
   if (s.act !== 'tiroteio') return; // facada letal: respawn/game over nao e sobrescrito neste frame
@@ -7132,6 +7162,17 @@ function updateGrenade(s: Fase3State, dt: number, events: Fase3Event[], hurt: bo
       { x: hero.x, y: hero.feetY - 46 }, hero);
     if (hurt && blast < GRENADE_BLAST_RADIUS && !blastShield) {
       hero.invulnT = 0; // explosão ignora a invencibilidade curta de tiro
+      // recuo piscando (Cris, 2026-12-28): vale p/ granada jogada e
+      // p/ bomba deixada no pulo p/ trás (mesma explosão). Empurrão
+      // curto p/ longe do centro; bem no centro, recua p/ trás do
+      // olhar. Dano/HP/vidas iguais — se matar, damagePlayer limpa
+      // recuo e piscar e o respawn segue como aprovado.
+      hero.knockDir = (Math.sign(hero.x - g.tx) || -hero.face) as 1 | -1;
+      hero.knockT = GRENADE_KNOCK_T;
+      hero.knockDur = GRENADE_KNOCK_T;
+      hero.knockSpeed = GRENADE_KNOCK_SPEED;
+      hero.blinkT = GRENADE_BLINK_T;
+      hero.rollT = 0; hero.climbing = false;
       damagePlayer(s, GRENADE_DAMAGE, events, hero);
       say(s, hero.kind === 'jay' ? 'Palito' : 'Jay', 'Eu falei pra sair daí!', 2);
     }
