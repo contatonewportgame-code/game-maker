@@ -1,7 +1,8 @@
 // Catálogo das vozes aprovadas da Fase 3 (Cris, 2026-12-25):
 // Jay ElevenLabs "Bia - Confident - Professional" (Cris aprovou a voz B em 2026-12-28),
 // Palito ElevenLabs "Caio - Conversational, Witty, Brazilian" (Cris aprovou a voz A em 2026-12-28) e capangas
-// A/B/C em rodízio, todos em tom de conflito/desespero.
+// ElevenLabs em rodízio A "Diego - Warm Brazilian Storyteller", B "Pedro – Expressive Brazilian Portuguese",
+// C "Moutella - Brazilian Mentor" (Cris aprovou as 3 vozes em 2026-12-28), todos em tom de conflito/desespero.
 // Só balões FALA entram aqui; comentário/pensamento/aviso não.
 export interface Fase3VoiceClip { src: string; duration: number }
 export const FASE3_HERO_VOICES: Record<string, Fase3VoiceClip> = {
@@ -58,39 +59,39 @@ export const FASE3_HERO_VOICES: Record<string, Fase3VoiceClip> = {
 };
 export const FASE3_CAPANGA_VOICES: Record<string, Record<'A'|'B'|'C', Fase3VoiceClip>> = {
   "Sai daqui!": {
-    A: { src: "/sounds/voices/fase3/capangas/capanga-a-sai-daqui-v2.mp3", duration: 0.613 },
-    B: { src: "/sounds/voices/fase3/capangas/capanga-b-sai-daqui-v2.mp3", duration: 0.693 },
-    C: { src: "/sounds/voices/fase3/capangas/capanga-c-sai-daqui-v3.mp3", duration: 0.538 },
+    A: { src: "/sounds/voices/fase3/capangas/capanga-a-sai-daqui-elevenlabs-v1.mp3", duration: 1.045 },
+    B: { src: "/sounds/voices/fase3/capangas/capanga-b-sai-daqui-elevenlabs-v1.mp3", duration: 0.953 },
+    C: { src: "/sounds/voices/fase3/capangas/capanga-c-sai-daqui-elevenlabs-v1.mp3", duration: 1.046 },
   },
   "Recua! Recua!": {
-    A: { src: "/sounds/voices/fase3/capangas/capanga-a-recua-recua-v2.mp3", duration: 0.981 },
-    B: { src: "/sounds/voices/fase3/capangas/capanga-b-recua-recua-v2.mp3", duration: 0.675 },
-    C: { src: "/sounds/voices/fase3/capangas/capanga-c-recua-recua-v3.mp3", duration: 0.907 },
+    A: { src: "/sounds/voices/fase3/capangas/capanga-a-recua-recua-elevenlabs-v1.mp3", duration: 1.515 },
+    B: { src: "/sounds/voices/fase3/capangas/capanga-b-recua-recua-elevenlabs-v1.mp3", duration: 1.596 },
+    C: { src: "/sounds/voices/fase3/capangas/capanga-c-recua-recua-elevenlabs-v1.mp3", duration: 1.553 },
   },
   "Vem então!": {
-    A: { src: "/sounds/voices/fase3/capangas/capanga-a-vem-entao-v2.mp3", duration: 0.611 },
-    B: { src: "/sounds/voices/fase3/capangas/capanga-b-vem-entao-v2.mp3", duration: 0.679 },
-    C: { src: "/sounds/voices/fase3/capangas/capanga-c-vem-entao-v3.mp3", duration: 0.59 },
+    A: { src: "/sounds/voices/fase3/capangas/capanga-a-vem-entao-elevenlabs-v1.mp3", duration: 1.029 },
+    B: { src: "/sounds/voices/fase3/capangas/capanga-b-vem-entao-elevenlabs-v1.mp3", duration: 1.129 },
+    C: { src: "/sounds/voices/fase3/capangas/capanga-c-vem-entao-elevenlabs-v1.mp3", duration: 0.963 },
   },
   "Eles tão vindo!": {
-    A: { src: "/sounds/voices/fase3/capangas/capanga-a-eles-tao-vindo-v2.mp3", duration: 0.631 },
-    B: { src: "/sounds/voices/fase3/capangas/capanga-b-eles-tao-vindo-v2.mp3", duration: 0.727 },
-    C: { src: "/sounds/voices/fase3/capangas/capanga-c-eles-tao-vindo-v3.mp3", duration: 0.689 },
+    A: { src: "/sounds/voices/fase3/capangas/capanga-a-eles-tao-vindo-elevenlabs-v1.mp3", duration: 1.01 },
+    B: { src: "/sounds/voices/fase3/capangas/capanga-b-eles-tao-vindo-elevenlabs-v1.mp3", duration: 1.095 },
+    C: { src: "/sounds/voices/fase3/capangas/capanga-c-eles-tao-vindo-elevenlabs-v1.mp3", duration: 1.039 },
   },
   "Tá embaixo!": {
-    A: { src: "/sounds/voices/fase3/capangas/capanga-a-ta-embaixo-v2.mp3", duration: 0.786 },
-    B: { src: "/sounds/voices/fase3/capangas/capanga-b-ta-embaixo-v2.mp3", duration: 0.628 },
-    C: { src: "/sounds/voices/fase3/capangas/capanga-c-ta-embaixo-v3.mp3", duration: 0.616 },
+    A: { src: "/sounds/voices/fase3/capangas/capanga-a-ta-embaixo-elevenlabs-v1.mp3", duration: 0.933 },
+    B: { src: "/sounds/voices/fase3/capangas/capanga-b-ta-embaixo-elevenlabs-v1.mp3", duration: 0.993 },
+    C: { src: "/sounds/voices/fase3/capangas/capanga-c-ta-embaixo-elevenlabs-v1.mp3", duration: 0.922 },
   },
   "Não foge!": {
-    A: { src: "/sounds/voices/fase3/capangas/capanga-a-nao-foge-v2.mp3", duration: 0.883 },
-    B: { src: "/sounds/voices/fase3/capangas/capanga-b-nao-foge-v2.mp3", duration: 1.157 },
-    C: { src: "/sounds/voices/fase3/capangas/capanga-c-nao-foge-v3.mp3", duration: 0.594 },
+    A: { src: "/sounds/voices/fase3/capangas/capanga-a-nao-foge-elevenlabs-v1.mp3", duration: 0.941 },
+    B: { src: "/sounds/voices/fase3/capangas/capanga-b-nao-foge-elevenlabs-v1.mp3", duration: 1.03 },
+    C: { src: "/sounds/voices/fase3/capangas/capanga-c-nao-foge-elevenlabs-v1.mp3", duration: 0.994 },
   },
   "Pra caixa!": {
-    A: { src: "/sounds/voices/fase3/capangas/capanga-a-pra-caixa-v2.mp3", duration: 0.795 },
-    B: { src: "/sounds/voices/fase3/capangas/capanga-b-pra-caixa-v2.mp3", duration: 0.622 },
-    C: { src: "/sounds/voices/fase3/capangas/capanga-c-pra-caixa-v3.mp3", duration: 0.64 },
+    A: { src: "/sounds/voices/fase3/capangas/capanga-a-pra-caixa-elevenlabs-v1.mp3", duration: 0.857 },
+    B: { src: "/sounds/voices/fase3/capangas/capanga-b-pra-caixa-elevenlabs-v1.mp3", duration: 0.904 },
+    C: { src: "/sounds/voices/fase3/capangas/capanga-c-pra-caixa-elevenlabs-v1.mp3", duration: 0.875 },
   },
 };
 export function heroVoiceClip(who: string, text: string): Fase3VoiceClip | undefined {

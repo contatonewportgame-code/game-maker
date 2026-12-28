@@ -239,6 +239,25 @@ seção de sons de terceiros.
 - Estado: guardado aqui para os créditos finais; nenhuma linha
   nova na tela inicial sem o Cris pedir.
 
+## Vozes dos capangas da Fase 3 (ElevenLabs)
+
+- Uso: 21 clipes de fala dos capangas do Dente na Fase 3
+  (7 falas curtas de combate × 3 vozes em rodízio), textos
+  aprovados sem alteração, substituindo os clipes do gerador
+  embutido (que seguem no repo sem referência). Os 3 clipes de
+  "Recua! Recua!" reaproveitam as prévias aprovadas por ele.
+- Fonte: geradas via ElevenLabs na conta do Cris em 2026-12-28,
+  vozes "Diego - Warm Brazilian Storyteller" (A),
+  "Pedro – Expressive Brazilian Portuguese" (B) e
+  "Moutella - Brazilian Mentor" (C), aprovadas por ele em
+  prévias, modelo `eleven_v4`, direção de grito de combate
+  desesperado e rápido.
+- Alterações: aparo de silêncio das pontas e ganho de volume
+  para casar com Jay/Palito/Dente (~-16 LUFS); atuação e
+  velocidade intactas, playbackRate=1.
+- Estado: guardado aqui para os créditos finais; nenhuma linha
+  nova na tela inicial sem o Cris pedir.
+
 ## Observação de implementação
 
 A proveniência pública resumida também fica em

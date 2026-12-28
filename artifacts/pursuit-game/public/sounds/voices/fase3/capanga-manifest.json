@@ -1,0 +1,149 @@
+[
+ {
+  "file": "capanga-a-sai-daqui-elevenlabs-v1.mp3",
+  "text": "Sai daqui!",
+  "variant": "A",
+  "voice": "Diego - Warm Brazilian Storyteller",
+  "duration": 1.045
+ },
+ {
+  "file": "capanga-b-sai-daqui-elevenlabs-v1.mp3",
+  "text": "Sai daqui!",
+  "variant": "B",
+  "voice": "Pedro – Expressive Brazilian Portuguese",
+  "duration": 0.953
+ },
+ {
+  "file": "capanga-c-sai-daqui-elevenlabs-v1.mp3",
+  "text": "Sai daqui!",
+  "variant": "C",
+  "voice": "Moutella - Brazilian Mentor",
+  "duration": 1.046
+ },
+ {
+  "file": "capanga-a-recua-recua-elevenlabs-v1.mp3",
+  "text": "Recua! Recua!",
+  "variant": "A",
+  "voice": "Diego - Warm Brazilian Storyteller",
+  "duration": 1.515
+ },
+ {
+  "file": "capanga-b-recua-recua-elevenlabs-v1.mp3",
+  "text": "Recua! Recua!",
+  "variant": "B",
+  "voice": "Pedro – Expressive Brazilian Portuguese",
+  "duration": 1.596
+ },
+ {
+  "file": "capanga-c-recua-recua-elevenlabs-v1.mp3",
+  "text": "Recua! Recua!",
+  "variant": "C",
+  "voice": "Moutella - Brazilian Mentor",
+  "duration": 1.553
+ },
+ {
+  "file": "capanga-a-vem-entao-elevenlabs-v1.mp3",
+  "text": "Vem então!",
+  "variant": "A",
+  "voice": "Diego - Warm Brazilian Storyteller",
+  "duration": 1.029
+ },
+ {
+  "file": "capanga-b-vem-entao-elevenlabs-v1.mp3",
+  "text": "Vem então!",
+  "variant": "B",
+  "voice": "Pedro – Expressive Brazilian Portuguese",
+  "duration": 1.129
+ },
+ {
+  "file": "capanga-c-vem-entao-elevenlabs-v1.mp3",
+  "text": "Vem então!",
+  "variant": "C",
+  "voice": "Moutella - Brazilian Mentor",
+  "duration": 0.963
+ },
+ {
+  "file": "capanga-a-eles-tao-vindo-elevenlabs-v1.mp3",
+  "text": "Eles tão vindo!",
+  "variant": "A",
+  "voice": "Diego - Warm Brazilian Storyteller",
+  "duration": 1.01
+ },
+ {
+  "file": "capanga-b-eles-tao-vindo-elevenlabs-v1.mp3",
+  "text": "Eles tão vindo!",
+  "variant": "B",
+  "voice": "Pedro – Expressive Brazilian Portuguese",
+  "duration": 1.095
+ },
+ {
+  "file": "capanga-c-eles-tao-vindo-elevenlabs-v1.mp3",
+  "text": "Eles tão vindo!",
+  "variant": "C",
+  "voice": "Moutella - Brazilian Mentor",
+  "duration": 1.039
+ },
+ {
+  "file": "capanga-a-ta-embaixo-elevenlabs-v1.mp3",
+  "text": "Tá embaixo!",
+  "variant": "A",
+  "voice": "Diego - Warm Brazilian Storyteller",
+  "duration": 0.933
+ },
+ {
+  "file": "capanga-b-ta-embaixo-elevenlabs-v1.mp3",
+  "text": "Tá embaixo!",
+  "variant": "B",
+  "voice": "Pedro – Expressive Brazilian Portuguese",
+  "duration": 0.993
+ },
+ {
+  "file": "capanga-c-ta-embaixo-elevenlabs-v1.mp3",
+  "text": "Tá embaixo!",
+  "variant": "C",
+  "voice": "Moutella - Brazilian Mentor",
+  "duration": 0.922
+ },
+ {
+  "file": "capanga-a-nao-foge-elevenlabs-v1.mp3",
+  "text": "Não foge!",
+  "variant": "A",
+  "voice": "Diego - Warm Brazilian Storyteller",
+  "duration": 0.941
+ },
+ {
+  "file": "capanga-b-nao-foge-elevenlabs-v1.mp3",
+  "text": "Não foge!",
+  "variant": "B",
+  "voice": "Pedro – Expressive Brazilian Portuguese",
+  "duration": 1.03
+ },
+ {
+  "file": "capanga-c-nao-foge-elevenlabs-v1.mp3",
+  "text": "Não foge!",
+  "variant": "C",
+  "voice": "Moutella - Brazilian Mentor",
+  "duration": 0.994
+ },
+ {
+  "file": "capanga-a-pra-caixa-elevenlabs-v1.mp3",
+  "text": "Pra caixa!",
+  "variant": "A",
+  "voice": "Diego - Warm Brazilian Storyteller",
+  "duration": 0.857
+ },
+ {
+  "file": "capanga-b-pra-caixa-elevenlabs-v1.mp3",
+  "text": "Pra caixa!",
+  "variant": "B",
+  "voice": "Pedro – Expressive Brazilian Portuguese",
+  "duration": 0.904
+ },
+ {
+  "file": "capanga-c-pra-caixa-elevenlabs-v1.mp3",
+  "text": "Pra caixa!",
+  "variant": "C",
+  "voice": "Moutella - Brazilian Mentor",
+  "duration": 0.875
+ }
+]
