@@ -200,6 +200,25 @@ seção de sons de terceiros.
 - Estado: guardado aqui para os créditos finais; nenhuma linha
   nova na tela inicial sem o Cris pedir.
 
+## Vozes do Palito — ElevenLabs (conta do Cris)
+
+### 23 falas da Fase 3 — voz Caio - Conversational, Witty, Brazilian
+
+- Obra: todas as falas do Palito no tiroteio da Fase 3
+  (`/sounds/voices/fase3/palito/*-elevenlabs-v1.mp3`), textos
+  aprovados sem alteração, substituindo os clipes do gerador
+  embutido (que seguem no repo sem referência). A fala do pastel
+  reaproveita a prévia aprovada por ele.
+- Fonte: geradas via ElevenLabs na conta do Cris em 2026-12-28,
+  voz “Caio - Conversational, Witty, Brazilian” (variante A
+  aprovada por ele em prévia), modelo `eleven_v4`, direção de
+  atuação jovem/debochada, urgente e rápida sob fogo.
+- Alterações: só aparo de silêncio das pontas e ganho de volume
+  para casar com a Jay nova (~-16 LUFS); atuação e velocidade
+  intactas, playbackRate=1.
+- Estado: guardado aqui para os créditos finais; nenhuma linha
+  nova na tela inicial sem o Cris pedir.
+
 ## Observação de implementação
 
 A proveniência pública resumida também fica em
