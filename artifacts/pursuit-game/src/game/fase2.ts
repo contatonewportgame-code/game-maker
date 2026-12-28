@@ -910,16 +910,16 @@ export function updateFase2(
     s.drone.vx = 0; s.drone.vy = 0;
     s.drone.propAngle += 0.4;
   }
-  // Súplica do jaleco (voz ElevenLabs aprovada, 3,63s): começa na
-  // aproximação, com a porta aberta e os 5 pacotes, para caber antes do
-  // tiro (cena t=1380ms) sem mudar nenhum tempo aprovado da execução.
-  // Correndo direto daqui (x=11500) são ~2,3s até o gatilho da cena +
-  // 1,38s até o tiro: a fala termina junto do disparo. Se o jogador
-  // demorar, ela já foi ouvida vindo do beco; o balão aprovado continua
-  // aparecendo na cena. Fallback no início da cena, abaixo, cobre warp
-  // e porta que só abre com o Prata já na saída.
+  // Súplica do jaleco (voz ElevenLabs aprovada, uma vez só igual ao
+  // balão, 1,92s): começa na aproximação, com a porta aberta e os 5
+  // pacotes, para terminar junto do tiro (cena t=1380ms) sem mudar
+  // nenhum tempo aprovado da execução. Correndo direto daqui
+  // (x=12260) são ~0,36s até o gatilho da cena + 1,38s até o tiro.
+  // Se o jogador demorar, ela já foi ouvida vindo do beco; o balão
+  // aprovado continua aparecendo na cena. Fallback no início da cena,
+  // abaixo, cobre warp e porta que só abre com o Prata já na saída.
   if (!s.becoDone && !s.becoPleadPlayed && !s.scripted && s.doorOpen &&
-      s.packagesCollected >= 5 && p.x >= BECO_TRIGGER_X - 900 && p.x < BECO_BOX_X) {
+      s.packagesCollected >= 5 && p.x >= BECO_TRIGGER_X - 140 && p.x < BECO_BOX_X) {
     s.becoPleadPlayed = true;
     events.push('jalecoVoice');
   }
