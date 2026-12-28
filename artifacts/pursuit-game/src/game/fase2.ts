@@ -38,6 +38,9 @@ export type Fase2Event =
   | 'execShot'       // tiro da execução no beco (+ silêncio)
   | 'execEnd'        // fim do beco — música volta
   | 'guardShot'      // Jay atira no guarda (pistola dela)
+  | 'jalecoVoice'    // "Não, por favor..." (balão já aprovado, agora com voz)
+  | 'guardVoice'     // "Não se mexa!" (balão já aprovado, agora com voz)
+  | 'guardPain'      // grito de dor do guarda no tiro do joelho/perna
   | 'guardRifleShot' // guarda atira de fuzil (não é laser)
   | 'knifeThrow'     // faca sai da mão da Jay
   | 'knife'          // faca na lente do drone
@@ -1158,6 +1161,7 @@ function updateScripted(
   } else p.onGround = false;
 
   if (sc.kind === 'beco') {
+    if (prev === 0) events.push('jalecoVoice'); // súplica junto do balão aprovado
     p.forcedCrouch = true;
     // O drone já está lá, mirando o homem quando eles chegam.
     s.droneActive = true;
@@ -1221,9 +1225,11 @@ function updateScripted(
     // Coreografia (ver GUARDA_T): tiro na perna → ele trava e cai de joelho →
     // ajoelhado, ergue o fuzil para a Jay ("Fica parada!") → ela sobe a mira
     // e acerta a cabeça → ele tomba. Sem gore: clarão, faíscas e recuo.
+    if (prev < 400 && sc.t >= 400) events.push('guardVoice'); // "Não se mexa!" junto do balão
     if (prev < GUARDA_T.shot1 && sc.t >= GUARDA_T.shot1) {
       s.guardLeg = true; // Jay acerta a perna
       events.push('guardShot');
+      events.push('guardPain'); // dor no joelho, depois da fala dele
       s.shake = Math.max(s.shake, 2);
       for (let i = 0; i < 6; i++) spawnP(GUARD_STOP_X - 10, GY - 34, '#ffd9a0');
     }
@@ -2379,6 +2385,7 @@ function drawWorld(ctx: CanvasRenderingContext2D, s: Fase2State, assets: Fase2Dr
     ctx.fillStyle = 'rgba(10,10,14,0.88)';
     ctx.strokeStyle = 'rgba(255,211,77,0.7)';
     ctx.beginPath(); ctx.roundRect(BECO_VICTIM_X - 95, GY - 205, 190, 34, 8); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(BECO_VICTIM_X - 6, GY - 171); ctx.lineTo(BECO_VICTIM_X + 6, GY - 171); ctx.lineTo(BECO_VICTIM_X, GY - 161); ctx.closePath(); ctx.fill(); ctx.stroke();
     ctx.fillStyle = '#fff';
     ctx.font = 'bold 15px monospace';
     ctx.textAlign = 'center';
@@ -2391,11 +2398,12 @@ function drawWorld(ctx: CanvasRenderingContext2D, s: Fase2State, assets: Fase2Dr
     const gx = s.guardLeg || s.guardDown ? GUARD_STOP_X
       : gsc ? Math.max(GUARD_STOP_X, 13850 - gsc.t * (200 / GUARDA_T.shot1)) : 13850;
     drawGuard(ctx, gx, s.guardDown, s.guardLeg, assets, s.guardAim, guardKillFrame(s), walking ? 13850 - gx : 0);
-    if (gsc && gsc.t >= 500 && gsc.t < GUARDA_T.shot1) { // ele avista a Jay e manda parar, antes de levar o tiro
+    if (gsc && gsc.t >= 400 && gsc.t < GUARDA_T.shot1) { // ele avista a Jay e manda parar, antes de levar o tiro
       // Vindo, ele avista a Jay e manda ela parar
       ctx.fillStyle = 'rgba(10,10,14,0.88)';
       ctx.strokeStyle = 'rgba(255,211,77,0.7)';
       ctx.beginPath(); ctx.roundRect(GUARD_STOP_X - 80, GY - 165, 160, 34, 8); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(GUARD_STOP_X - 6, GY - 131); ctx.lineTo(GUARD_STOP_X + 6, GY - 131); ctx.lineTo(GUARD_STOP_X, GY - 121); ctx.closePath(); ctx.fill(); ctx.stroke();
       ctx.fillStyle = '#fff';
       ctx.font = 'bold 15px monospace';
       ctx.textAlign = 'center';

@@ -1229,6 +1229,8 @@ export default function Game() {
   const denteVoiceActiveRef = useRef<0 | 1 | null>(null);
   const heroVoiceRef = useRef<HTMLAudioElement | null>(null);
   const enemyVoiceRefs = useRef<Array<HTMLAudioElement | null>>([null, null]);
+  const fase2VoiceRef = useRef<HTMLAudioElement | null>(null);
+  const fase2VoicePausedRef = useRef(false);
   const fase3VoicesPausedRef = useRef(false);
   const fase3VoiceStopSeqRef = useRef(0);
   const fase3VoicePreloadedRef = useRef(false);
@@ -1250,6 +1252,28 @@ export default function Game() {
     fase3VoicesPausedRef.current = false;
     stopAudio(heroVoiceRef.current); heroVoiceRef.current = null;
     enemyVoiceRefs.current = enemyVoiceRefs.current.map((a) => { stopAudio(a); return null; });
+    fase2VoicePausedRef.current = false;
+    stopAudio(fase2VoiceRef.current); fase2VoiceRef.current = null;
+  };
+  // Vozes das cenas da Fase 2 (Cris, 2026-12-28): clipes fechados,
+  // playbackRate=1, mesma opção VOZES DOS PERSONAGENS da Fase 3.
+  const FASE2_VOICE_SRCS = [
+    '/sounds/voices/fase2/jaleco-nao-por-favor-v1.mp3',
+    '/sounds/voices/fase2/guarda-nao-se-mexa-v1.mp3',
+  ];
+  const preloadFase2Voices = () => {
+    if (!characterVoicesRef.current) return;
+    for (const src of FASE2_VOICE_SRCS) { const a = new Audio(src); a.preload = 'auto'; a.load(); }
+  };
+  const playFase2Voice = (src: string) => {
+    if (!characterVoicesRef.current) return;
+    stopAudio(fase2VoiceRef.current);
+    const a = new Audio(src);
+    a.preload = 'auto'; a.volume = 0.95; a.playbackRate = 1;
+    fase2VoiceRef.current = a;
+    fase2VoicePausedRef.current = false;
+    a.onended = () => { if (fase2VoiceRef.current === a) fase2VoiceRef.current = null; };
+    void a.play().catch(() => { /* balão continua legível sem áudio */ });
   };
   const playFase3VoiceCue = (cue: Fase3VoiceCue) => {
     if (!characterVoicesRef.current) return;
@@ -1319,7 +1343,7 @@ export default function Game() {
     void a.play().catch(() => { /* balão continua legível sem áudio */ });
   };
   const pauseDenteVoices = () => {
-    const actives = [heroVoiceRef.current, ...enemyVoiceRefs.current]
+    const actives = [heroVoiceRef.current, fase2VoiceRef.current, ...enemyVoiceRefs.current]
       .filter((a): a is HTMLAudioElement => !!a && !a.paused && !a.ended);
     if (actives.length) {
       fase3VoicesPausedRef.current = true;
@@ -1334,7 +1358,7 @@ export default function Game() {
   const resumeDenteVoices = () => {
     if (fase3VoicesPausedRef.current) {
       fase3VoicesPausedRef.current = false;
-      for (const a of [heroVoiceRef.current, ...enemyVoiceRefs.current]) {
+      for (const a of [heroVoiceRef.current, fase2VoiceRef.current, ...enemyVoiceRefs.current]) {
         if (a && a.paused && !a.ended) void a.play().catch(() => { /* noop */ });
       }
     }
@@ -1349,7 +1373,7 @@ export default function Game() {
     try {
       localStorage.setItem('pursuit_character_voices', characterVoicesRef.current ? '1' : '0');
     } catch { /* ignore */ }
-    if (!characterVoicesRef.current) stopDenteVoices(); else preloadFase3Voices();
+    if (!characterVoicesRef.current) stopDenteVoices(); else { preloadFase3Voices(); preloadFase2Voices(); }
   };
   const previewPlayingRef = useRef<'phase' | 'menu' | null>(null);
   const musicFocusRowRef = useRef<'phase' | 'menu' | 'ok' | 'back'>('phase');
@@ -2679,6 +2703,8 @@ export default function Game() {
   // sem token/splits de ranking, sem checkpoints por X, sem respawn que
   // reconstrói a fase 1. Editor/online/CPU/treino intocados.
   const startFase2 = useCallback((skipIntro = false, warpX: number | null = null) => {
+    stopDenteVoices();
+    preloadFase2Voices();
     const f2 = createFase2State(makePlayer, makeDrone, skipIntro);
     if (warpX !== null) debugWarpFase2(f2, warpX);
     fase2Ref.current = f2;
@@ -2756,6 +2782,9 @@ export default function Game() {
           if (!menuMutedRef.current) { setMusicType('fase2'); startBeat(); }
           break;
         case 'guardShot': playPistolShot(0.68); break; // pistola da Jay na cena do guarda
+        case 'jalecoVoice': playFase2Voice('/sounds/voices/fase2/jaleco-nao-por-favor-v1.mp3'); break;
+        case 'guardVoice': playFase2Voice('/sounds/voices/fase2/guarda-nao-se-mexa-v1.mp3'); break;
+        case 'guardPain': playEnemyPain(0.22); break; // mesma Dor 1 dos capangas da Fase 3
         case 'guardRifleShot': playRifleShot(0.58); break; // fuzil do guarda
         case 'knifeThrow': playKnifeThrow(0.4); break;
         case 'knife': playMetalHit(0.55); break; // faca na lente do drone
@@ -8306,6 +8335,7 @@ export default function Game() {
             spawnParticle: spawnParticleHelper,
           });
           handleFase2Events(events);
+          if (f2.screen === 'paused') pauseDenteVoices(); else resumeDenteVoices();
           // Respiração correndo: Prata igual à Fase 1 (650ms); Jay
           // companheira com voz feminina, mais baixa (furtividade).
           // Cena automática/pausa/fim silenciam o ciclo.
