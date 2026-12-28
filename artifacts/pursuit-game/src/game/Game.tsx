@@ -1257,9 +1257,35 @@ export default function Game() {
   };
   // Vozes das cenas da Fase 2 (Cris, 2026-12-28): clipes fechados,
   // playbackRate=1, mesma opção VOZES DOS PERSONAGENS da Fase 3.
+  // Balões da Jay na Fase 2 com a mesma voz nova da Fase 3 (Bia,
+  // Cris 2026-12-28): texto aprovado -> clipe fechado.
+  const FASE2_JAY_VOICE_SRCS: Record<string, string> = {
+    "Cinéria. Setor 8. Fica atrás de mim.": "/sounds/voices/fase2/jay/jay-f2-cineria-setor-8-elevenlabs-v1.mp3",
+    "Abaixa na frente dos pneus e das lixeiras quando a luz passar. Atravessar a luz, nem pensar.": "/sounds/voices/fase2/jay/jay-f2-abaixa-pneus-lixeiras-elevenlabs-v1.mp3",
+    "Mais câmeras varrendo. De cobertura em cobertura — e os sensores piscam.": "/sounds/voices/fase2/jay/jay-f2-mais-cameras-elevenlabs-v1.mp3",
+    "Essa câmera tá de costas. Aqui a gente passa por trás dos objetos.": "/sounds/voices/fase2/jay/jay-f2-camera-de-costas-elevenlabs-v1.mp3",
+    "Guardas com lanterna. Atrás dos pneus quando o feixe passar.": "/sounds/voices/fase2/jay/jay-f2-guardas-lanterna-elevenlabs-v1.mp3",
+    "Pela grade. O telhado é o caminho.": "/sounds/voices/fase2/jay/jay-f2-pela-grade-elevenlabs-v1.mp3",
+    "Cinco minutos, cinco pacotes. Cruz dourada eu pego, vermelhos são seus.": "/sounds/voices/fase2/jay/jay-f2-cinco-minutos-elevenlabs-v1.mp3",
+    "Não para. Não olha pra trás.": "/sounds/voices/fase2/jay/jay-f2-nao-para-elevenlabs-v1.mp3",
+    "Por aqui. O túnel leva pra fora.": "/sounds/voices/fase2/jay/jay-f2-tunel-elevenlabs-v1.mp3",
+    "Eu só tô cansada... de só sobreviver.": "/sounds/voices/fase2/jay/jay-f2-cansada-elevenlabs-v1.mp3",
+    "Mochila cheia. Sai pelos fundos — agora.": "/sounds/voices/fase2/jay/jay-f2-mochila-cheia-elevenlabs-v1.mp3",
+    "Acabou o tempo. Eles vão apertar a patrulha.": "/sounds/voices/fase2/jay/jay-f2-acabou-tempo-elevenlabs-v1.mp3",
+    "Abaixa. Não faz barulho.": "/sounds/voices/fase2/jay/jay-f2-abaixa-sem-barulho-elevenlabs-v1.mp3",
+    "Ainda faltam 5 pacotes. Não saio sem todos.": "/sounds/voices/fase2/jay/jay-f2-faltam-5-elevenlabs-v1.mp3",
+    "Ainda faltam 4 pacotes. Não saio sem todos.": "/sounds/voices/fase2/jay/jay-f2-faltam-4-elevenlabs-v1.mp3",
+    "Ainda faltam 3 pacotes. Não saio sem todos.": "/sounds/voices/fase2/jay/jay-f2-faltam-3-elevenlabs-v1.mp3",
+    "Ainda faltam 2 pacotes. Não saio sem todos.": "/sounds/voices/fase2/jay/jay-f2-faltam-2-elevenlabs-v1.mp3",
+    "Ainda faltam 1 pacotes. Não saio sem todos.": "/sounds/voices/fase2/jay/jay-f2-faltam-1-elevenlabs-v1.mp3",
+    "Se continuar olhando, vai ser o próximo.": "/sounds/voices/fase2/jay/jay-f2-se-continuar-olhando-elevenlabs-v1.mp3",
+    "Ele chamou reforço. O drone vem logo atrás — CORRE!": "/sounds/voices/fase2/jay/jay-f2-ele-chamou-reforco-elevenlabs-v1.mp3",
+    "Sem olho, sem caça. Anda.": "/sounds/voices/fase2/jay/jay-f2-sem-olho-elevenlabs-v1.mp3",
+  };
   const FASE2_VOICE_SRCS = [
     '/sounds/voices/fase2/jaleco-nao-por-favor-v3.mp3',
     '/sounds/voices/fase2/guarda-nao-se-mexa-v2.mp3',
+    ...Object.values(FASE2_JAY_VOICE_SRCS),
   ];
   const preloadFase2Voices = () => {
     if (!characterVoicesRef.current) return;
@@ -2785,6 +2811,8 @@ export default function Game() {
         case 'jalecoVoice': playFase2Voice('/sounds/voices/fase2/jaleco-nao-por-favor-v3.mp3'); break;
         case 'guardVoice': playFase2Voice('/sounds/voices/fase2/guarda-nao-se-mexa-v2.mp3'); break;
         case 'guardPain': playEnemyPain(0.22); break; // mesma Dor 1 dos capangas da Fase 3
+        case 'jalecoPain': playEnemyPain(0.22); break; // grito de dor do capanga ao morrer no beco
+        case 'guardDeath': playDentePain(0.26); break; // grito de morte do Dente no tiro final do guarda
         case 'guardRifleShot': playRifleShot(0.58); break; // fuzil do guarda
         case 'knifeThrow': playKnifeThrow(0.4); break;
         case 'knife': playMetalHit(0.55); break; // faca na lente do drone
@@ -8335,6 +8363,11 @@ export default function Game() {
             spawnParticle: spawnParticleHelper,
           });
           handleFase2Events(events);
+          // Voz dos balões da Jay: drena os textos que o say() enfileirou
+          for (const text of f2.pendingJayVoices.splice(0)) {
+            const src = FASE2_JAY_VOICE_SRCS[text];
+            if (src) playFase2Voice(src);
+          }
           if (f2.screen === 'paused') pauseDenteVoices(); else resumeDenteVoices();
           // Respiração correndo: Prata igual à Fase 1 (650ms); Jay
           // companheira com voz feminina, mais baixa (furtividade).

@@ -41,6 +41,8 @@ export type Fase2Event =
   | 'jalecoVoice'    // "Não, por favor..." (balão já aprovado, agora com voz)
   | 'guardVoice'     // "Não se mexa!" (balão já aprovado, agora com voz)
   | 'guardPain'      // grito de dor do guarda no tiro do joelho/perna
+  | 'jalecoPain'     // grito de dor do jaleco ao morrer (Dor 1 do capanga)
+  | 'guardDeath'     // grito de morte do guarda no tiro final (Dor 4 do Dente)
   | 'guardRifleShot' // guarda atira de fuzil (não é laser)
   | 'knifeThrow'     // faca sai da mão da Jay
   | 'knife'          // faca na lente do drone
@@ -465,6 +467,7 @@ export interface Fase2State {
     mirror: { t: number; keys: Keys }[];
   };
   speech: { text: string; until: number } | null;
+  pendingJayVoices: string[]; // textos de balão da Jay aguardando voz (Game drena)
   speechTriggers: SpeechTrigger[];
   patrolDrone: { x: number; dir: 1 | -1 };   // patrulha do trecho 1
   guards: { x: number; dir: 1 | -1; min: number; max: number; shootMs: number }[];
@@ -519,7 +522,7 @@ export function createFase2State(
       x: 320, y: GY, wp: 0, facingRight: true, crouching: false, running: false,
       animTimer: 0, body: jayBody, stuckMs: 0, lastX: 320, falls: 0, hideMs: 0, dashMs: 0, mirror: [],
     },
-    speech: null, speechTriggers: makeSpeech(),
+    speech: null, speechTriggers: makeSpeech(), pendingJayVoices: [],
     patrolDrone: { x: 2800, dir: 1 },
     radioMs: 0,
     guards: [
@@ -712,8 +715,39 @@ export function collectPackagesNear(s: Fase2State, events: Fase2Event[]): void {
   }
 }
 
+// Duração (ms) de cada clipe de voz da Jay na Fase 2 (Bia, a mesma da
+// Fase 3): o balão acompanha a fala, como na Fase 3. Preenchido com as
+// durações reais dos arquivos publicados.
+export const JAY_FASE2_VOICE_MS: Record<string, number> = {
+  "Cinéria. Setor 8. Fica atrás de mim.": 2491,
+  "Abaixa na frente dos pneus e das lixeiras quando a luz passar. Atravessar a luz, nem pensar.": 5278,
+  "Mais câmeras varrendo. De cobertura em cobertura — e os sensores piscam.": 5162,
+  "Essa câmera tá de costas. Aqui a gente passa por trás dos objetos.": 4637,
+  "Guardas com lanterna. Atrás dos pneus quando o feixe passar.": 3555,
+  "Pela grade. O telhado é o caminho.": 2283,
+  "Cinco minutos, cinco pacotes. Cruz dourada eu pego, vermelhos são seus.": 4804,
+  "Não para. Não olha pra trás.": 2073,
+  "Por aqui. O túnel leva pra fora.": 2024,
+  "Eu só tô cansada... de só sobreviver.": 3368,
+  "Mochila cheia. Sai pelos fundos — agora.": 2872,
+  "Acabou o tempo. Eles vão apertar a patrulha.": 2736,
+  "Abaixa. Não faz barulho.": 1955,
+  "Ainda faltam 5 pacotes. Não saio sem todos.": 3727,
+  "Ainda faltam 4 pacotes. Não saio sem todos.": 3654,
+  "Ainda faltam 3 pacotes. Não saio sem todos.": 3748,
+  "Ainda faltam 2 pacotes. Não saio sem todos.": 3662,
+  "Ainda faltam 1 pacotes. Não saio sem todos.": 3485,
+  "Se continuar olhando, vai ser o próximo.": 2869,
+  "Ele chamou reforço. O drone vem logo atrás — CORRE!": 3147,
+  "Sem olho, sem caça. Anda.": 2417,
+};
+
 export function say(s: Fase2State, text: string, ms = 3200): void {
-  s.speech = { text, until: s.time + ms };
+  const voiceMs = JAY_FASE2_VOICE_MS[text];
+  s.speech = { text, until: s.time + Math.max(ms, voiceMs ? voiceMs + 300 : 0) };
+  // Balão da Jay com voz (Cris, 2026-12-28). "Espera a Jay..." é aviso
+  // em terceira pessoa, não fala dela: fica só no balão.
+  if (voiceMs) s.pendingJayVoices.push(text);
 }
 
 /** Respawn no checkpoint do trecho, preservando pacotes/tempo/detectado. */
@@ -724,6 +758,7 @@ export function respawnAtCheckpoint(s: Fase2State): void {
   const tr = TRECHOS[s.checkpointTrecho];
   s.scripted = null; // morrer no meio de cena não deixa a cena rodando no respawn
   s.speech = null; // fala da cena anterior não vaza para o respawn
+  s.pendingJayVoices = [];
   s.knife = null;
   s.jay.mirror = [];
   const p = s.player;
@@ -1195,6 +1230,7 @@ function updateScripted(
       s.shake = Math.max(s.shake, 3);
       for (let i = 0; i < 6; i++) spawnP(BECO_VICTIM_X, GY - 80, '#ffd9a0');
       events.push('execShot');
+      events.push('jalecoPain'); // grito de dor ao morrer, no impacto
     }
     if (prev < JALECO_T.clutch && sc.t >= JALECO_T.clutch) s.victimStage = 2;
     if (prev < JALECO_T.buckle && sc.t >= JALECO_T.buckle) s.victimStage = 3;
@@ -1252,6 +1288,7 @@ function updateScripted(
     if (prev < GUARDA_T.shot2 && sc.t >= GUARDA_T.shot2) {
       s.guardAim = false;
       events.push('guardShot');
+      events.push('guardDeath'); // grito de morte no tiro final
       s.shake = Math.max(s.shake, 4);
       for (let i = 0; i < 8; i++) spawnP(GUARD_STOP_X - 6, GY - 92, '#ffd9a0');
     }

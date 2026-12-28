@@ -200,6 +200,21 @@ seção de sons de terceiros.
 - Estado: guardado aqui para os créditos finais; nenhuma linha
   nova na tela inicial sem o Cris pedir.
 
+### 21 falas da Fase 2 — mesma voz Bia
+
+- Obra: todos os balões de fala da Jay na Fase 2
+  (`/sounds/voices/fase2/jay/*-elevenlabs-v1.mp3`), textos
+  aprovados sem alteração, incluindo as 5 variantes de
+  "Ainda faltam N pacotes". O aviso em terceira pessoa
+  "Espera a Jay..." segue só no balão.
+- Fonte: geradas via ElevenLabs na conta do Cris em 2026-12-28,
+  mesma voz “Bia - Confident - Professional” da Fase 3, modelo
+  `eleven_v4`, direção de furtividade/tensão por cena.
+- Alterações: só aparo de silêncio das pontas e ganho de volume
+  (~-16,4 LUFS); atuação e velocidade intactas, playbackRate=1.
+- Estado: guardado aqui para os créditos finais; nenhuma linha
+  nova na tela inicial sem o Cris pedir.
+
 ## Vozes do Palito — ElevenLabs (conta do Cris)
 
 ### 23 falas da Fase 3 — voz Caio - Conversational, Witty, Brazilian
