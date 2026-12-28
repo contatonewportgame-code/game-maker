@@ -144,6 +144,28 @@ seção de sons de terceiros.
 - Estado: guardado aqui para os créditos finais; nenhuma linha
   nova na tela inicial sem o Cris pedir.
 
+## Passos correndo — arquivo enviado pelo Cris
+
+### “BARULHO DE CORRIDA | SOM DE PASSOS CORRENDO” — 🏃 SOM DE CORRENDO
+
+- Obra: efeito sonoro de passos correndo (loop de 24,8s, pisadas a
+  cada ~285ms), escolhido pelo Cris em 2026-12-28 ("prefiro esse")
+  no lugar das prévias sintetizadas.
+- Fonte: arquivo enviado pelo Cris em 2026-12-28; metadados do
+  arquivo: título “BARULHO DE CORRIDA | SOM DE PASSOS CORRENDO |
+  EFEITO SONORO | SOUND EFFECT”, artista `🏃 SOM DE CORRENDO`,
+  comentário com o link do vídeo de origem
+  (youtube.com/watch?v=uJMiTlpr2QQ), data 2026. Licença não
+  indicada nos metadados — confirmar antes de qualquer uso
+  comercial.
+- Uso no jogo: passos correndo nas três fases
+  (`/sounds/footstep-run-a-v1.mp3` e `/sounds/footstep-run-b-v1.mp3`,
+  duas pisadas consecutivas recortadas do arquivo dele e alternadas).
+- Alterações: só recorte das pisadas e fades de corte; timbre
+  intacto, volume ajustado na reprodução.
+- Estado: guardado aqui para os créditos finais; nenhuma linha
+  nova na tela inicial sem o Cris pedir.
+
 ## Observação de implementação
 
 A proveniência pública resumida também fica em

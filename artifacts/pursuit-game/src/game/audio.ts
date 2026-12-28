@@ -1335,6 +1335,55 @@ async function _ensureJayBreathBuf(): Promise<AudioBuffer | null> {
   } catch (_) { return null; } finally { _jayBreathLoading = false; }
 }
 
+// ── Passos correndo (Cris, 2026-12-28) ─────────────────────────────────────
+// Ele enviou o próprio arquivo de corrida ("prefiro esse", no lugar das
+// prévias sintetizadas) e os passos entram nas três fases, no mesmo
+// padrão de condições/silêncios da respiração. O arquivo dele é um loop
+// de 24,8s com pisadas a cada ~285ms; aqui ficam duas pisadas
+// consecutivas recortadas dele (pé esquerdo/direito, 260ms, só fades de
+// corte — timbre intacto), alternadas a cada chamada p/ não soar
+// metralhadora. Ritmo/volumes por personagem ficam no Game.tsx.
+const _FOOTSTEP_URLS = ['/sounds/footstep-run-a-v1.mp3', '/sounds/footstep-run-b-v1.mp3'] as const;
+const _footstepBufs: (AudioBuffer | null)[] = [null, null];
+let _footstepLoading = false;
+let _footstepAlt = 0;
+
+async function _ensureFootstepBufs(): Promise<void> {
+  if (_footstepLoading || (_footstepBufs[0] && _footstepBufs[1])) return;
+  _footstepLoading = true;
+  try {
+    await Promise.all(_FOOTSTEP_URLS.map(async (url, i) => {
+      if (_footstepBufs[i]) return;
+      try {
+        const res = await fetch(url);
+        if (!res.ok) return;
+        _footstepBufs[i] = await ac().decodeAudioData(await res.arrayBuffer());
+      } catch (_) { /* ignore */ }
+    }));
+  } finally { _footstepLoading = false; }
+}
+
+export function preloadFootsteps(): void {
+  _ensureFootstepBufs();
+}
+
+export function playFootstep(vol = 0.2): void {
+  const idx = _footstepAlt;
+  _footstepAlt = 1 - _footstepAlt;
+  const buf = _footstepBufs[idx] ?? _footstepBufs[1 - idx];
+  if (!buf) { _ensureFootstepBufs(); return; }
+  try {
+    const a = ac();
+    const g = a.createGain();
+    g.gain.value = vol;
+    g.connect(a.destination);
+    const src = a.createBufferSource();
+    src.buffer = buf;
+    src.connect(g);
+    src.start();
+  } catch (_) { /* ignore */ }
+}
+
 // ── Gritos individuais dos figurantes ao avistar o drone (MP3 por NPC) ──────
 const _BYSTANDER_SCREAM_URLS: Record<1 | 2 | 3 | 4, string> = {
   1: '/sounds/scream_touca.mp3',

@@ -175,7 +175,7 @@ import {
   playTireHit, preloadTireHit,
   playBoxHit, preloadBoxHit,
   playCarHit, preloadCarHit,
-  startBeat, stopBeat, crossfadeBeatTo, preloadBeat, resumeAudio, startBeatMP3Forced, playPlayerStep, playJayBreath, playPalitoBreath, playMetalHit, preloadMetalHit,
+  startBeat, stopBeat, crossfadeBeatTo, preloadBeat, resumeAudio, startBeatMP3Forced, playPlayerStep, playJayBreath, playPalitoBreath, playFootstep, preloadFootsteps, playMetalHit, preloadMetalHit,
   setMusicType, getMusicType,
   setMusicVolume, getMusicVolume, duckMusic, setMusicLevelFactor, loadGameSettingsFromServer, persistSfxCategoryVolumes, persistNpcVolumes,
   playCrowdPanic, stopCrowdPanic,
@@ -1172,6 +1172,9 @@ export default function Game() {
   // Respiração correndo nas Fases 2/3 (Cris, 2026-12-27): um timer por
   // personagem; cheio = 1º ofego imediato ao começar a correr.
   const breathTimersRef = useRef<Record<string, number>>({});
+  // Passos correndo nas três fases (Cris, 2026-12-28): arquivo dele,
+  // mesmo padrão de timers/silêncios da respiração.
+  const footTimersRef = useRef<Record<string, number>>({});
   const menuFocusRef = useRef<number>(0);
   const menuMutedRef = useRef<boolean>(false); // sempre ligado ao abrir/recarregar
   // Músicas escolhidas em OPÇÕES → MÚSICA (guardadas no navegador)
@@ -1740,7 +1743,7 @@ export default function Game() {
   }, []);
 
   // Pré-carrega o beat no mount — fetch HTTP não precisa de user gesture
-  useEffect(() => { getDenteVoice(0); getDenteVoice(1); preloadBeat(); preloadWeaponSounds(); preloadScreams(); preloadBystanderScreams(); preloadTireHit(); preloadBoxHit(); preloadMetalHit(); preloadCarHit(); preloadGritoBuraco(); preloadBrilho(); }, []);
+  useEffect(() => { getDenteVoice(0); getDenteVoice(1); preloadBeat(); preloadWeaponSounds(); preloadScreams(); preloadBystanderScreams(); preloadFootsteps(); preloadTireHit(); preloadBoxHit(); preloadMetalHit(); preloadCarHit(); preloadGritoBuraco(); preloadBrilho(); }, []);
 
   // Música do menu já ao abrir/atualizar a página (se não estiver mudo).
   // O navegador pode bloquear o áudio antes de qualquer interação; nesse
@@ -2718,6 +2721,23 @@ export default function Game() {
       play(baseVol * horacioVolumeRef.current);
     } else {
       breathTimersRef.current[key] = t;
+    }
+  };
+
+  // Passos: ritmo natural do arquivo dele (~285ms entre pisadas) ->
+  // 290ms p/ Prata/Jay; Palito mais espaçado (350ms), na mesma
+  // proporção da respiração dele (780/650). Volume abaixo da
+  // respiração, mais baixo ainda na furtividade da Fase 2.
+  const updateFootsteps = (
+    key: string, running: boolean, intervalMs: number, dtMs: number, baseVol: number,
+  ) => {
+    if (!running) { footTimersRef.current[key] = intervalMs; return; }
+    const t = (footTimersRef.current[key] ?? intervalMs) + dtMs;
+    if (t >= intervalMs) {
+      footTimersRef.current[key] = t % intervalMs;
+      playFootstep(baseVol * horacioVolumeRef.current);
+    } else {
+      footTimersRef.current[key] = t;
     }
   };
 
@@ -7782,6 +7802,10 @@ export default function Game() {
           // Reseta cheio: próxima corrida dispara o 1º passo imediatamente
           playerStepTimerRef.current = 650;
         }
+        // Passos correndo (arquivo do Cris): só correndo no chão,
+        // abaixo da respiração (0,38).
+        updateFootsteps('f1prata', gs.player.state === 'run' && gs.player.onGround,
+          290, dt, 0.2);
 
         // ── Pneus amortecedores: destrói ao pousar em cima ──────────────────
         if (!_prevOnGround && gs.player.onGround && _prevVy > 3) {
@@ -8290,6 +8314,12 @@ export default function Game() {
             650, dt, playPlayerStep, 0.38);
           updateBreath('f2jay', _f2Live && f2.jay.body.state === 'run' && f2.jay.body.onGround,
             650, dt, playJayBreath, 0.2);
+          // Passos: mais baixos que a respiração e que a Fase 1
+          // (furtividade — não cobrir os sons de detecção).
+          updateFootsteps('f2prata', _f2Live && f2.player.state === 'run' && f2.player.onGround,
+            290, dt, 0.16);
+          updateFootsteps('f2jay', _f2Live && f2.jay.body.state === 'run' && f2.jay.body.onGround,
+            290, dt, 0.1);
           duckMusic(f2.screen === 'paused');
           // Sincroniza a casca (drawPlayer/drawDrone leem o gs)
           gs.bullets = f2.bullets;
@@ -8382,6 +8412,12 @@ export default function Game() {
           updateBreath('f3jay', _runGround(f3.jay), 650, dt, playJayBreath, 0.24);
           updateBreath('f3palito', _runGround(f3.palito), 780, dt, playPalitoBreath, 0.28);
           updateBreath('f3prata', _runGround(f3.prata), 650, dt, playPlayerStep, 0.3);
+          // Passos: ativo e retaguarda só correndo no chão; Prata só
+          // ao acelerar p/ alcançar o grupo. Abaixo da respiração de
+          // cada um, p/ dois correndo não estourarem a mix.
+          updateFootsteps('f3jay', _runGround(f3.jay), 290, dt, 0.13);
+          updateFootsteps('f3palito', _runGround(f3.palito), 350, dt, 0.14);
+          updateFootsteps('f3prata', _runGround(f3.prata), 290, dt, 0.15);
           gs.screenShake = f3.shake;
           if (action === 'restart') {
             startFase3();
