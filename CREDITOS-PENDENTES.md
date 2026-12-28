@@ -182,6 +182,24 @@ seção de sons de terceiros.
 - Estado: guardado aqui para os créditos finais; nenhuma linha
   nova na tela inicial sem o Cris pedir.
 
+## Vozes da Jay — ElevenLabs (conta do Cris)
+
+### 27 falas da Fase 3 — voz Bia - Confident - Professional
+
+- Obra: todas as falas da Jay no tiroteio da Fase 3
+  (`/sounds/voices/fase3/jay/*-elevenlabs-v1.mp3`), textos
+  aprovados sem alteração, substituindo os clipes do gerador
+  embutido (que seguem no repo sem referência).
+- Fonte: geradas via ElevenLabs na conta do Cris em 2026-12-28,
+  voz “Bia - Confident - Professional” (variante B aprovada por
+  ele em prévia), modelo `eleven_v4`, direção de atuação
+  desesperada/agressiva sob fogo, urgente e rápida.
+- Alterações: só aparo de silêncio das pontas e ganho de volume
+  para casar com o restante do elenco (~-16 LUFS); atuação e
+  velocidade intactas, playbackRate=1.
+- Estado: guardado aqui para os créditos finais; nenhuma linha
+  nova na tela inicial sem o Cris pedir.
+
 ## Observação de implementação
 
 A proveniência pública resumida também fica em
