@@ -733,10 +733,10 @@ export const JAY_FASE2_VOICE_MS: Record<string, number> = {
   "Acabou o tempo. Eles vão apertar a patrulha.": 2736,
   "Abaixa. Não faz barulho.": 1955,
   "Ainda faltam 5 pacotes. Não saio sem todos.": 3727,
-  "Ainda faltam 4 pacotes. Não saio sem todos.": 3654,
-  "Ainda faltam 3 pacotes. Não saio sem todos.": 3748,
-  "Ainda faltam 2 pacotes. Não saio sem todos.": 3662,
-  "Ainda faltam 1 pacotes. Não saio sem todos.": 3485,
+  "Ainda faltam 4 pacotes.": 2076,
+  "Ainda faltam 3 pacotes.": 2007,
+  "Ainda faltam 2 pacotes.": 2029,
+  "Ainda falta 1 pacote.": 1634,
   "Se continuar olhando, vai ser o próximo.": 2869,
   "Ele chamou reforço. O drone vem logo atrás — CORRE!": 3147,
   "Sem olho, sem caça. Anda.": 2417,
@@ -991,7 +991,14 @@ export function updateFase2(
       // Pacotes completos, mas a Jay ainda não chegou: é ela quem abre.
       say(s, 'Espera a Jay — é ela quem sabe abrir essa porta.', 3000);
     } else {
-      say(s, `${t('Ainda faltam')} ${5 - s.packagesCollected} ${t('pacotes. Não saio sem todos.')}`, 3000);
+      // Frase completa só quando faltam os 5 (Cris, 2026-12-28);
+      // depois, só a contagem, sem repetir "Não saio sem todos".
+      const faltam = 5 - s.packagesCollected;
+      say(s, faltam >= 5
+        ? `${t('Ainda faltam')} 5 ${t('pacotes. Não saio sem todos.')}`
+        : faltam === 1
+          ? `${t('Ainda falta')} 1 ${t('pacote.')}`
+          : `${t('Ainda faltam')} ${faltam} ${t('pacotes.')}`, 3000);
     }
   }
 

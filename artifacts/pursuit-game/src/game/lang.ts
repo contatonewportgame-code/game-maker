@@ -433,5 +433,8 @@ const EN: Record<string, string> = {
   'O PREÇO DA ORDEM — Cap. 1': 'THE PRICE OF ORDER — Ch. 1',
   'Cinéria, setor 8 · protótipo': 'Cinéria, sector 8 · prototype',
   'Ainda faltam': 'Still missing',
+  'Ainda falta': 'Still missing',
   'pacotes. Não saio sem todos.': 'packages. We are not leaving without all of them.',
+  'pacotes.': 'packages.',
+  'pacote.': 'package.',
 };
