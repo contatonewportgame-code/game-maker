@@ -8407,8 +8407,11 @@ export default function Game() {
           // p/ dois correndo não estourarem a mix. Cena do Dente,
           // intro, respawn e fim silenciam (só no tiroteio).
           const _f3Live = f3.act === 'tiroteio';
+          // 'runShoot' também é correr no chão (Jay atirando em
+          // movimento): sem ela, a Jay quase nunca respirava/pisava
+          // no tiroteio, que é onde ela mais corre (Cris, 2026-12-28).
           const _runGround = (a: typeof f3.jay) =>
-            _f3Live && a.pose === 'run' && !a.climbing && !a.scrapClimb;
+            _f3Live && (a.pose === 'run' || a.pose === 'runShoot') && !a.climbing && !a.scrapClimb;
           updateBreath('f3jay', _runGround(f3.jay), 650, dt, playJayBreath, 0.24);
           updateBreath('f3palito', _runGround(f3.palito), 780, dt, playPalitoBreath, 0.28);
           updateBreath('f3prata', _runGround(f3.prata), 650, dt, playPlayerStep, 0.3);
