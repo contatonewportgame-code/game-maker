@@ -1259,7 +1259,7 @@ export default function Game() {
   // playbackRate=1, mesma opção VOZES DOS PERSONAGENS da Fase 3.
   const FASE2_VOICE_SRCS = [
     '/sounds/voices/fase2/jaleco-nao-por-favor-v3.mp3',
-    '/sounds/voices/fase2/guarda-nao-se-mexa-v1.mp3',
+    '/sounds/voices/fase2/guarda-nao-se-mexa-v2.mp3',
   ];
   const preloadFase2Voices = () => {
     if (!characterVoicesRef.current) return;
@@ -2783,7 +2783,7 @@ export default function Game() {
           break;
         case 'guardShot': playPistolShot(0.68); break; // pistola da Jay na cena do guarda
         case 'jalecoVoice': playFase2Voice('/sounds/voices/fase2/jaleco-nao-por-favor-v3.mp3'); break;
-        case 'guardVoice': playFase2Voice('/sounds/voices/fase2/guarda-nao-se-mexa-v1.mp3'); break;
+        case 'guardVoice': playFase2Voice('/sounds/voices/fase2/guarda-nao-se-mexa-v2.mp3'); break;
         case 'guardPain': playEnemyPain(0.22); break; // mesma Dor 1 dos capangas da Fase 3
         case 'guardRifleShot': playRifleShot(0.58); break; // fuzil do guarda
         case 'knifeThrow': playKnifeThrow(0.4); break;

@@ -264,3 +264,22 @@ A proveniência pública resumida também fica em
 `artifacts/pursuit-game/public/sounds/weapon-sounds-credits.txt`,
 acessível em `/sounds/weapon-sounds-credits.txt`. Este arquivo na raiz
 do repositório é a fonte durável para a futura tela de créditos finais.
+
+## Voz do guarda — ElevenLabs (conta do Cris)
+
+### “Não se mexa!” — voz Neto
+
+- Obra: fala do guarda na cena da Fase 2 em que a Jay pula o
+  caixote e atira na perna dele
+  (`/sounds/voices/fase2/guarda-nao-se-mexa-v2.mp3`), variante A
+  aprovada pelo Cris em 2026-12-28, substituindo a voz do
+  gerador embutido (que segue no repo sem referência). O clipe
+  reaproveita a prévia aprovada por ele.
+- Fonte: gerada via ElevenLabs na conta do Cris em 2026-12-28,
+  voz “Neto” (masculina grave), modelo `eleven_v4`, direção de
+  ordem seca e autoritária.
+- Alterações: só aparo de silêncio da cauda (1,20s → 0,90s) e
+  ganho de volume para casar com as demais vozes novas
+  (~-16,8 LUFS); atuação e velocidade intactas, playbackRate=1.
+- Estado: guardado aqui para os créditos finais; nenhuma linha
+  nova na tela inicial sem o Cris pedir.
