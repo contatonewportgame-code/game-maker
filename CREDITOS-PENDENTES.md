@@ -166,6 +166,22 @@ seção de sons de terceiros.
 - Estado: guardado aqui para os créditos finais; nenhuma linha
   nova na tela inicial sem o Cris pedir.
 
+## Voz do homem de jaleco — ElevenLabs (conta do Cris)
+
+### “Não, por favor...” — voz Paulo Rovéglia - Jovem Carioca
+
+- Obra: fala do homem de jaleco na execução do beco da Fase 2
+  (`/sounds/voices/fase2/jaleco-nao-por-favor-v2.mp3`), variante A
+  aprovada pelo Cris em 2026-12-28, substituindo a voz calma do
+  gerador embutido.
+- Fonte: gerada via ElevenLabs na conta do Cris em 2026-12-28,
+  voz “Paulo Rovéglia - Jovem Carioca”, modelo `eleven_v4`, com
+  direção de atuação desesperada/suplicante.
+- Alterações: só aparo de silêncio das pontas (3,84s → 3,63s);
+  atuação e velocidade intactas.
+- Estado: guardado aqui para os créditos finais; nenhuma linha
+  nova na tela inicial sem o Cris pedir.
+
 ## Observação de implementação
 
 A proveniência pública resumida também fica em

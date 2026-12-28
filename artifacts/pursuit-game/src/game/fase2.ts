@@ -472,6 +472,7 @@ export interface Fase2State {
   scripted: { kind: 'beco' | 'guarda' | 'faca' | 'fim'; t: number } | null;
   becoDone: boolean;
   becoDroneWaiting: boolean; // drone da execução já posicionado, mirando o homem (não caça o Prata)
+  becoPleadPlayed: boolean;   // súplica do jaleco já disparou na aproximação
   guardaDone: boolean;
   knifeDone: boolean;
   victimDown: boolean;        // homem de jaleco
@@ -525,7 +526,7 @@ export function createFase2State(
       { x: 6400, dir: 1, min: 6150, max: 6650, shootMs: 0 },
       { x: 7250, dir: -1, min: 6850, max: 7500, shootMs: 0 },
     ],
-    scripted: null, becoDone: false, becoDroneWaiting: false, guardaDone: false, knifeDone: false,
+    scripted: null, becoDone: false, becoDroneWaiting: false, becoPleadPlayed: false, guardaDone: false, knifeDone: false,
     victimDown: false, victimStage: 0, guardDown: false, guardLeg: false, guardAim: false, droneDown: null, knife: null,
     menuFocus: 0, shake: 0, finalStats: null, doorMsgUntil: 0,
   };
@@ -740,6 +741,7 @@ export function respawnAtCheckpoint(s: Fase2State): void {
   s.trecho = tr.id;
   s.alert = 0; s.seenNow = false; s.hostile = false;
   s.becoDroneWaiting = false;
+  if (!s.becoDone) s.becoPleadPlayed = false; // morreu antes do beco: a súplica toca de novo na aproximação
   s.bullets = [];
   if (s.fugaDrone && !s.knifeDone && s.checkpointTrecho >= 5) {
     // Warp de teste na fuga: o drone de apoio volta a caçar do checkpoint.
@@ -907,6 +909,19 @@ export function updateFase2(
     s.drone.y = 260; // mais baixo: tiro de frente no peito dele
     s.drone.vx = 0; s.drone.vy = 0;
     s.drone.propAngle += 0.4;
+  }
+  // Súplica do jaleco (voz ElevenLabs aprovada, 3,63s): começa na
+  // aproximação, com a porta aberta e os 5 pacotes, para caber antes do
+  // tiro (cena t=1380ms) sem mudar nenhum tempo aprovado da execução.
+  // Correndo direto daqui (x=11500) são ~2,3s até o gatilho da cena +
+  // 1,38s até o tiro: a fala termina junto do disparo. Se o jogador
+  // demorar, ela já foi ouvida vindo do beco; o balão aprovado continua
+  // aparecendo na cena. Fallback no início da cena, abaixo, cobre warp
+  // e porta que só abre com o Prata já na saída.
+  if (!s.becoDone && !s.becoPleadPlayed && !s.scripted && s.doorOpen &&
+      s.packagesCollected >= 5 && p.x >= BECO_TRIGGER_X - 900 && p.x < BECO_BOX_X) {
+    s.becoPleadPlayed = true;
+    events.push('jalecoVoice');
   }
   if (!s.scripted && !s.becoDone && s.doorOpen && p.x >= BECO_TRIGGER_X && p.x < BECO_BOX_X && p.onGround && p.y > GY - PLAYER_H - 4 && s.packagesCollected >= 5) { // onGround: sair pulando não congela o Prata no ar
     s.scripted = { kind: 'beco', t: 0 };
@@ -1161,7 +1176,7 @@ function updateScripted(
   } else p.onGround = false;
 
   if (sc.kind === 'beco') {
-    if (prev === 0) events.push('jalecoVoice'); // súplica junto do balão aprovado
+    if (prev === 0 && !s.becoPleadPlayed) { s.becoPleadPlayed = true; events.push('jalecoVoice'); } // fallback: súplica junto do balão aprovado
     p.forcedCrouch = true;
     // O drone já está lá, mirando o homem quando eles chegam.
     s.droneActive = true;
@@ -1834,7 +1849,7 @@ export function debugWarpFase2(s: Fase2State, x: number): void {
     s.door.y = 92 - (GY - 92);
   }
   if (x >= GALPAO_ENTRY_X) s.countdownStarted = true;
-  if (x > 13450) { s.becoDone = true; s.victimDown = true; }
+  if (x > 13450) { s.becoDone = true; s.becoPleadPlayed = true; s.victimDown = true; }
   if (x > GUARDA_TRIGGER_X + 400) {
     s.guardaDone = true; s.guardDown = true;
     if (x < KNIFE_TRIGGER_X) {
