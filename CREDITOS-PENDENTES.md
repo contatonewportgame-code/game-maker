@@ -219,6 +219,26 @@ seção de sons de terceiros.
 - Estado: guardado aqui para os créditos finais; nenhuma linha
   nova na tela inicial sem o Cris pedir.
 
+## Vozes do Dente — ElevenLabs (conta do Cris)
+
+### 2 falas da Fase 3 — voz Lucas Samuel – Narrador Grave e Calmo
+
+- Obra: as duas falas do Dente na cena do duelo da Fase 3
+  (`/sounds/voices/fase3/dente/*-elevenlabs-v1.mp3`), textos
+  aprovados sem alteração, substituindo os clipes do gerador
+  embutido (que seguem no repo sem referência). A fala longa
+  reaproveita a prévia aprovada por ele.
+- Fonte: geradas via ElevenLabs na conta do Cris em 2026-12-28,
+  voz “Lucas Samuel – Narrador Grave e Calmo” (variante A
+  aprovada por ele em prévia), modelo `eleven_v4`, direção de
+  atuação calma, ameaçadora e lenta.
+- Alterações: aparo de silêncio das pontas, pausas internas da
+  fala curta encurtadas para caber no tempo aprovado da cena e
+  ganho de volume para casar com Jay/Palito (~-17 LUFS);
+  atuação e velocidade intactas, playbackRate=1.
+- Estado: guardado aqui para os créditos finais; nenhuma linha
+  nova na tela inicial sem o Cris pedir.
+
 ## Observação de implementação
 
 A proveniência pública resumida também fica em

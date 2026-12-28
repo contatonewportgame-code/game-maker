@@ -1309,8 +1309,8 @@ export default function Game() {
     let a = denteVoiceRefs.current[idx];
     if (!a) {
       a = new Audio(idx === 0
-        ? '/sounds/dente_voz1_fala1_v1.mp3'
-        : '/sounds/dente_voz1_fala2_v1.mp3');
+        ? '/sounds/voices/fase3/dente/dente-01-sabia-pose-elevenlabs-v1.mp3'
+        : '/sounds/voices/fase3/dente/dente-02-cheiro-duvida-elevenlabs-v1.mp3');
       a.preload = 'auto';
       a.volume = 0.95;
       denteVoiceRefs.current[idx] = a;

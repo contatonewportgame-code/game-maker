@@ -426,12 +426,13 @@ const DENTE_PILAR_X = 8165 + FINAL_OFF;
 // Dor 4 inteiro; só depois o corpo cai e o baque assenta.
 export const DUEL_DARK_ALPHA = 0.40;
 export const DENTE_IMPACT_FREEZE = 2.0;
-// Voz 1 do Dente (grave/ameaçadora, escolhida por Cris em
-// 2026-12-25), um clipe por balão. A 2ª fala tem ~5,2s de voz;
-// a cena segura o Dente parado até ela terminar + respiro.
-export const DENTE_VOICE1_DURATION = 3.45;
-export const DENTE_VOICE2_DURATION = 5.34;
-export const DENTE_VOICE2_HOLD = 5.5; // fala + ~0,3s de respiro
+// Voz do Dente via ElevenLabs (Lucas Samuel – Narrador Grave e
+// Calmo, variante A aprovada por Cris em 2026-12-28), um clipe
+// por balão. A 2ª fala tem ~5,44s de voz; a cena segura o
+// Dente parado até ela terminar + respiro (hold de 5,5s).
+export const DENTE_VOICE1_DURATION = 3.17;
+export const DENTE_VOICE2_DURATION = 5.44;
+export const DENTE_VOICE2_HOLD = 5.5; // hold aprovado da cena (fala de 5,44s + respiro curto)
 export const FINAL_JAY_SHOT_INTERVAL = 0.75;
 export const FINAL_PALITO_SHOT_INTERVAL = 1.5;
 export const DENTE_FALL_DURATION = 0.84; // 6 quadros × 0,14s até estirar no chão
