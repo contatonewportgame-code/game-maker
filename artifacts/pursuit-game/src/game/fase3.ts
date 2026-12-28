@@ -7112,15 +7112,28 @@ function updateGrenade(s: Fase3State, dt: number, events: Fase3Event[], hurt: bo
   g.t += dt;
   const k = Math.min(1, g.t / g.dur);
   if (g.dropped) {
-    // bomba deixada: parada onde caiu, pavio queimando — nunca
-    // instantânea, explode só no fim do pavio (mesma explosão
-    // da granada abaixo: raio, dano, caixas, escudo de sólido)
+    // bomba deixada: parada onde caiu, pavio queimando — explode
+    // no fim do pavio OU na hora se Jay/Palito pisarem nela,
+    // como mina (Cris, 2026-12-28). Mesma explosão da granada
+    // abaixo: raio, dano, caixas, escudo de sólido.
     g.x = g.tx; g.y = g.ty - 8;
   } else {
     g.x = g.sx + (g.tx - g.sx) * k;
     g.y = g.sy + (g.ty - 6 - g.sy) * k - Math.sin(k * Math.PI) * 130;
   }
-  if (k >= 1) {
+  // Mina (Cris, 2026-12-28): pisar na bomba deixada detona na
+  // hora, sem esperar o pavio. Pisar = pés no mesmo nível da
+  // bomba e corpo sobre ela (rolamento conta, é contato com o
+  // chão; pular por cima não, os pés passam acima; escada/
+  // escalada de caixa também não). Vale p/ ativo e retaguarda
+  // correndo por cima — o DANO segue o desenho aprovado (só o
+  // herói ativo, como a granada). Bomba recém-deixada sob os
+  // pés de alguém detona já: sem período de graça.
+  const steppedOn = g.dropped && [s.jay, s.palito].some((h) =>
+    !h.climbing && !h.scrapClimb
+    && Math.abs(h.feetY - g.ty) <= 4
+    && Math.abs(h.x - g.tx) <= 24);
+  if (k >= 1 || steppedOn) {
     s.grenades = s.grenades.filter((o) => o !== g);
     s.shake = Math.max(s.shake, 9);
     events.push(g.bomb ? 'bombExplosion' : 'explosion');
