@@ -5675,9 +5675,31 @@ function enemyPerceives(s: Fase3State, e: Enemy, target: Actor): boolean {
   return approaching || underFire;
 }
 function reactBalloon(s: Fase3State, e: Enemy, text: string): void {
+  // 'Eles tão vindo!' engolida pela abertura protegida (pastel) ou
+  // pelo canal cheio não consome a vez da parte: tenta na próxima
+  // reação, p/ a única fala do início não se perder no balão dele.
+  if (text === 'Eles tão vindo!'
+    && (s.dialogue?.protectedOpening || s.enemyDialogues.length >= 2)) return;
   const key = `react-${s.segment}-${e.id}`;
   if (s.beatsFired.has(key)) return; // um balão por capanga/trecho
   s.beatsFired.add(key);
+  // 'Eles tão vindo!' só em 3 partes da fase, um falante em cada
+  // (Cris, 2026-12-28: repetia muito no início): início (trecho 1),
+  // caixas/carro do ferro-velho (trechos 9/10) e ponte (trecho 11).
+  // Fora daí, e depois que um já falou na parte, a reação segue
+  // igual mas sem essa fala — as outras falas não mudam. O limite
+  // mora em beatsFired: avanço de trecho não rearma, respawn
+  // (setupTrecho/setAct) rearma só a parte do checkpoint.
+  if (text === 'Eles tão vindo!') {
+    const parte = e.bridge || s.segment === SNIPER_SEG ? 'ponte'
+      : e.scrap || s.segment === SCRAP_SEG || s.segment === SCRAP_SEG + 1
+        ? 'ferrovelho'
+        : s.segment === 1 ? 'inicio' : null;
+    if (!parte) return;
+    const parteKey = `eles-tao-vindo-${parte}`;
+    if (s.beatsFired.has(parteKey)) return; // só um pode falar na parte
+    s.beatsFired.add(parteKey);
+  }
   say(s, 'Capanga', text, 1.7, 'fala', e.id);
 }
 function executeReaction(s: Fase3State, e: Enemy, target: Actor): void {
@@ -6068,6 +6090,9 @@ function updateBridgeEnemy(
     e.face = target.x >= e.x ? 1 : -1;
     return;
   }
+  // primeiro a perceber o trio chegando na ponte avisa
+  // 'Eles tão vindo!' — um só no deck (limite em reactBalloon)
+  if (enemyPerceives(s, e, target)) reactBalloon(s, e, 'Eles tão vindo!');
   // desvio reativo: herói atirou na direção dele de perto — pula
   // p/ sair da linha da bala (com cooldown, não desvia de tudo)
   if ((e.jumpCd ?? 0) <= 0 && dist < 640 && target.muzzle > 0
@@ -6524,6 +6549,9 @@ function updateScrapEnemy(
     e.timer = Math.max(e.timer, 0.8);
     return;
   }
+  // primeiro a perceber o trio chegando nas caixas/carro avisa
+  // 'Eles tão vindo!' — um só na arena (limite em reactBalloon)
+  if (enemyPerceives(s, e, target)) reactBalloon(s, e, 'Eles tão vindo!');
   // rajada em curso no chão (continuação do tiro do pulo)
   if ((e.burstLeft ?? 0) > 0) {
     e.phase = 'aim'; e.pose = 'aim';

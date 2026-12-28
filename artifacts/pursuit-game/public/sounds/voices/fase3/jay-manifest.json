@@ -3,196 +3,196 @@
   "identity": "ElevenLabs Bia - Confident - Professional",
   "locked": true,
   "playbackRate": 1,
-  "note": "Arquivos fechados; runtime não aplica pitch/formante/variação aos heróis. Regerados via ElevenLabs (eleven_v4) na conta do Cris em 2026-12-28, direção [shouting urgently, desperate, fast]; só aparo de silêncio das pontas e ganho para ~-16 LUFS. Clipes antigos seguem no repo sem referência.",
+  "note": "Arquivos fechados; runtime não aplica pitch/formante/variação aos heróis. Regerados via ElevenLabs (eleven_v4) na conta do Cris em 2026-12-28, direção [shouting urgently, desperate, fast]; só aparo de silêncio das pontas e ganho para ~-16 LUFS. Clipes antigos seguem no repo sem referência. Volume nivelado a -16,4 LUFS em 2026-12-28 (auditoria de mix, só ganho, atuação intacta; arquivos -elevenlabs-v2).",
   "clips": [
     {
       "text": "Prata, fica atrás de mim e não levanta! Palito, retaguarda!",
-      "src": "/sounds/voices/fase3/jay/jay-01-prata-fica-atras-de-mim-elevenlabs-v1.mp3",
+      "src": "/sounds/voices/fase3/jay/jay-01-prata-fica-atras-de-mim-elevenlabs-v2.mp3",
       "duration": 3.769,
-      "sha256": "cb9b3be02f0e9dbc31e67bb4f382c4ec03824c2ef8743fe51422bfaf3a544325",
-      "bytes": 61484
+      "sha256": "0f770ffa8854b5c9b7ad6d893b4cef817349b426d159ac6ad1ac7bff85813227",
+      "bytes": 50553
     },
     {
       "text": "Telhado! Resolvo na diagonal!",
-      "src": "/sounds/voices/fase3/jay/jay-02-telhado-diagonal-elevenlabs-v1.mp3",
+      "src": "/sounds/voices/fase3/jay/jay-02-telhado-diagonal-elevenlabs-v2.mp3",
       "duration": 2.181,
-      "sha256": "a2fe90fb20218af1336a6666cf078474d046982acaa961412e7bd7cc2ef277de",
-      "bytes": 35988
+      "sha256": "d6816a54b16e8eb54e64046c454c2705f8d0c60a8f0d777862c3dbd9749207cf",
+      "bytes": 28261
     },
     {
       "text": "Eles não param de vir! Prata, atrás de mim!",
-      "src": "/sounds/voices/fase3/jay/jay-03-eles-nao-param-de-vir-elevenlabs-v1.mp3",
+      "src": "/sounds/voices/fase3/jay/jay-03-eles-nao-param-de-vir-elevenlabs-v2.mp3",
       "duration": 2.992,
-      "sha256": "6d1ba5498e77fc36e33685923a28c5023beda3596376e7c0efc3478e6d7a64c1",
-      "bytes": 48945
+      "sha256": "11cdb7a69da6a8a86a1b1c840861c24230ebe8043b2a6be5054bfb30d233aff3",
+      "bytes": 38504
     },
     {
       "text": "Último beco. O Dente tá logo ali — retaguarda, Palito!",
-      "src": "/sounds/voices/fase3/jay/jay-05-ultimo-beco-dente-retaguarda-elevenlabs-v1.mp3",
+      "src": "/sounds/voices/fase3/jay/jay-05-ultimo-beco-dente-retaguarda-elevenlabs-v2.mp3",
       "duration": 3.709,
-      "sha256": "215ed67b85d2b33219aec47b39a348ea1c3eacf0e44ee1491acdeb601a826915",
-      "bytes": 60230
+      "sha256": "bcc4d4c8413524eba9cdacb4a28f953de34a0fe6110b6b48bdebcd7d3e3adcbb",
+      "bytes": 49585
     },
     {
       "text": "Sem bala! Ainda tenho a faca — e a dos de pistola serve!",
-      "src": "/sounds/voices/fase3/jay/jay-06-sem-bala-faca-elevenlabs-v1.mp3",
+      "src": "/sounds/voices/fase3/jay/jay-06-sem-bala-faca-elevenlabs-v2.mp3",
       "duration": 3.583,
-      "sha256": "184b377c724e208ccc16c52d75dde31ef01ed326ef268e35f3fe1ee36dd9f3e3",
-      "bytes": 58558
+      "sha256": "c1b7835c73a7e68c0c6c75f030b9d6efce05afc0d5a435d2ec31da0ae5c05153",
+      "bytes": 47579
     },
     {
       "text": "Acabou a 12! Volto pra pistola!",
-      "src": "/sounds/voices/fase3/jay/jay-07-acabou-a-12-elevenlabs-v1.mp3",
+      "src": "/sounds/voices/fase3/jay/jay-07-acabou-a-12-elevenlabs-v2.mp3",
       "duration": 2.417,
-      "sha256": "6fc166ce4afb25f32526212ab06255c1879d02f5bdd81246fbb889dd75b6d80d",
-      "bytes": 39750
+      "sha256": "3cf9f4a054db05a847b1b4f03503613967e54df761db781317f9c796f8f504e4",
+      "bytes": 32091
     },
     {
       "text": "Acabou a metralhadora! Volto pra pistola!",
-      "src": "/sounds/voices/fase3/jay/jay-08-acabou-a-metralhadora-elevenlabs-v1.mp3",
+      "src": "/sounds/voices/fase3/jay/jay-08-acabou-a-metralhadora-elevenlabs-v2.mp3",
       "duration": 2.545,
-      "sha256": "e5d60d4695266317f34fbcd07e1912f383e5424e67e06ab9343a406197220490",
-      "bytes": 41839
+      "sha256": "2e63fe1dd5641f656348382a4433203e3547c2845fd3794c3b56ccaf723edea7",
+      "bytes": 34411
     },
     {
       "text": "Minha faca! Pego de volta passando por cima!",
-      "src": "/sounds/voices/fase3/jay/jay-09-minha-faca-pego-de-volta-elevenlabs-v1.mp3",
+      "src": "/sounds/voices/fase3/jay/jay-09-minha-faca-pego-de-volta-elevenlabs-v2.mp3",
       "duration": 2.878,
-      "sha256": "d2b979b759c331c1171f259bb7c3fdff48333d581fc4f9e73a2480dfd297245f",
-      "bytes": 47273
+      "sha256": "905afffe87d42e4002de70c4243684e65011b8a37ddc6cad863451e1d67c7e98",
+      "bytes": 39233
     },
     {
       "text": "Comigo! Perto e rápido!",
-      "src": "/sounds/voices/fase3/jay/jay-16-comigo-perto-e-rapido-elevenlabs-v1.mp3",
+      "src": "/sounds/voices/fase3/jay/jay-16-comigo-perto-e-rapido-elevenlabs-v2.mp3",
       "duration": 1.992,
-      "sha256": "ff1b9464eee3bac2eda50d50644d7268ac42c308e15416d980360c6f6ec01b4a",
-      "bytes": 33062
+      "sha256": "bbf2dee6817d50af9b08e5f0b035c8efb6c437db6b3c4285edb35510050517c8",
+      "bytes": 26172
     },
     {
       "text": "Sem bala na retaguarda! É contigo!",
-      "src": "/sounds/voices/fase3/jay/jay-17-sem-bala-na-retaguarda-elevenlabs-v1.mp3",
+      "src": "/sounds/voices/fase3/jay/jay-17-sem-bala-na-retaguarda-elevenlabs-v2.mp3",
       "duration": 2.464,
-      "sha256": "2822514f8f8b142ea7397a33fcec236674440e214bd1af2436f1ad7c05eb077a",
-      "bytes": 40586
+      "sha256": "553046e919faead8e399e2afa83d650bdad3a30110ef8d2d1fb09096faa048a9",
+      "bytes": 32846
     },
     {
       "text": "Cobrindo a retaguarda — gastando minhas balas!",
-      "src": "/sounds/voices/fase3/jay/jay-18-cobrindo-a-retaguarda-elevenlabs-v1.mp3",
+      "src": "/sounds/voices/fase3/jay/jay-18-cobrindo-a-retaguarda-elevenlabs-v2.mp3",
       "duration": 2.833,
-      "sha256": "465855ec7b393a9219b68e559078e50db74a9834f12e5f70f39e270154849eb8",
-      "bytes": 46437
+      "sha256": "314a61f2af7c81c4b2b65ca7deb2dfbcb17255fbf8ac87f311491ca76ffc0e47",
+      "bytes": 39104
     },
     {
       "text": "Kit de primeiros socorros! HP cheio pra continuar!",
-      "src": "/sounds/voices/fase3/jay/jay-19-kit-primeiros-socorros-hp-cheio-elevenlabs-v1.mp3",
+      "src": "/sounds/voices/fase3/jay/jay-19-kit-primeiros-socorros-hp-cheio-elevenlabs-v2.mp3",
       "duration": 3.315,
-      "sha256": "73ab2fc64a672b00c2a9afa05f52f3ac76629ceea880e751073458e713cb0a16",
-      "bytes": 53960
+      "sha256": "393a77dff2f3c8ce7eab54066270afd8ad460bbf65f0dcdf8738b4d014842663",
+      "bytes": 45623
     },
     {
       "text": "GRANADA! Eco, se mexe!",
-      "src": "/sounds/voices/fase3/jay/jay-20-granada-eco-se-mexe-elevenlabs-v1.mp3",
+      "src": "/sounds/voices/fase3/jay/jay-20-granada-eco-se-mexe-elevenlabs-v2.mp3",
       "duration": 2.303,
-      "sha256": "00413f247de7077648efae208fa14270175efcbd935efabec169073cb42b06e0",
-      "bytes": 38078
+      "sha256": "f47d577865af8017e9825c55ab94182671044d947401ffbdbd712b43c00a5e0b",
+      "bytes": 30944
     },
     {
       "text": "Eu falei pra sair daí!",
-      "src": "/sounds/voices/fase3/jay/jay-21-eu-falei-pra-sair-dai-elevenlabs-v1.mp3",
+      "src": "/sounds/voices/fase3/jay/jay-21-eu-falei-pra-sair-dai-elevenlabs-v2.mp3",
       "duration": 1.694,
-      "sha256": "f26edbb066bf6fdcab44aeca90532288916e5c3cbf03e5442a647e462d4e01cb",
-      "bytes": 28047
+      "sha256": "a0fcb2905df26e6c88987855ab07304e80769a52a350836139f755f17b38c75b",
+      "bytes": 23615
     },
     {
       "text": "Cuidado! Sniper mirando — cobertura!",
-      "src": "/sounds/voices/fase3/jay/jay-22-cuidado-sniper-cobertura-elevenlabs-v1.mp3",
+      "src": "/sounds/voices/fase3/jay/jay-22-cuidado-sniper-cobertura-elevenlabs-v2.mp3",
       "duration": 2.739,
-      "sha256": "120c04b24b923350694ff296fbbebc136952e90e870c467f77aea7b42da79ac8",
-      "bytes": 44765
+      "sha256": "1c85810bc5d1dd2ad9962af57dd19d5ee9254ee737b2ce63e9cb6d7a08acf1f4",
+      "bytes": 35194
     },
     {
       "text": "Corre. Pro beco, agora.",
-      "src": "/sounds/voices/fase3/jay/jay-23-corre-pro-beco-agora-elevenlabs-v1.mp3",
+      "src": "/sounds/voices/fase3/jay/jay-23-corre-pro-beco-agora-elevenlabs-v2.mp3",
       "duration": 2.268,
-      "sha256": "5fef85fdfe44adf27074c43c35c3040ce02b03345a393d76eac97babbaded31b",
-      "bytes": 37242
+      "sha256": "ece83ecf3acbf6affcb8dab1a6b7733be825e8bd3dbb38f9060d37a9c8bc38c1",
+      "bytes": 28517
     },
     {
       "text": "A munição dele serve pra mim. Pego passando por cima!",
-      "src": "/sounds/voices/fase3/jay/jay-26-municao-dele-serve-pra-mim-elevenlabs-v1.mp3",
+      "src": "/sounds/voices/fase3/jay/jay-26-municao-dele-serve-pra-mim-elevenlabs-v2.mp3",
       "duration": 3.124,
-      "sha256": "79ad84d969950395f219c8d931115a1cb283cec8bff30ab9a42a2345ea0010ee",
-      "bytes": 51035
+      "sha256": "c03c8d0aa67477dcfac99022afb0aa0e29fb53ce513ef4bb8e0f68573dca3bf1",
+      "bytes": 42261
     },
     {
       "text": "Minha vez. Atrás de mim!",
-      "src": "/sounds/voices/fase3/jay/jay-troca-01-minha-vez-atras-de-mim-elevenlabs-v1.mp3",
+      "src": "/sounds/voices/fase3/jay/jay-troca-01-minha-vez-atras-de-mim-elevenlabs-v2.mp3",
       "duration": 1.9,
-      "sha256": "9fcc666057d239393b9a1641630a832e7cb59cea9bb08dc49d5dc03889ed804a",
-      "bytes": 31391
+      "sha256": "6153f212ab6a5562f9768d2afa6a0c79b6ef67f8fedea4b3aedc3ea32d0245fc",
+      "bytes": 25782
     },
     {
       "text": "Perto, rápido e sem parar!",
-      "src": "/sounds/voices/fase3/jay/jay-troca-02-perto-rapido-sem-parar-elevenlabs-v1.mp3",
+      "src": "/sounds/voices/fase3/jay/jay-troca-02-perto-rapido-sem-parar-elevenlabs-v2.mp3",
       "duration": 2.16,
-      "sha256": "07a39123818cb82408b97718b68703379f866fbcd6d22cfacdf3f20131dde4e6",
-      "bytes": 35570
+      "sha256": "c238fa719cdb621c9b55650c91bb7b7f4ebb599bdea56b125d5718bb719cb7d2",
+      "bytes": 27733
     },
     {
       "text": "Eco, cobre! Prata, comigo!",
-      "src": "/sounds/voices/fase3/jay/jay-troca-03-eco-cobre-prata-comigo-elevenlabs-v1.mp3",
+      "src": "/sounds/voices/fase3/jay/jay-troca-03-eco-cobre-prata-comigo-elevenlabs-v2.mp3",
       "duration": 2.24,
-      "sha256": "b98e8bc548769147a85cd8024b6cb4e59f85e7ae8b14c776a6ec3b518109b6d0",
-      "bytes": 36824
+      "sha256": "c4d12aa4a981313d0cac0f164d5bc0269247aa3c6e9a62c1dd425240e0b14319",
+      "bytes": 28914
     },
     {
       "text": "Eu abro caminho, vocês vêm atrás!",
-      "src": "/sounds/voices/fase3/jay/jay-troca-04-eu-abro-caminho-elevenlabs-v1.mp3",
+      "src": "/sounds/voices/fase3/jay/jay-troca-04-eu-abro-caminho-elevenlabs-v2.mp3",
       "duration": 2.347,
-      "sha256": "0b1aa8a5a5aca9ace4962c737cc9655c2486cc8e472df6614bb3baa34e847210",
-      "bytes": 38496
+      "sha256": "83f3ecd983d1caba148a4d25b0eccd2e5740724eb399189bc4470310af19a02f",
+      "bytes": 31776
     },
     {
       "text": "Ele deixou a 12 com 1 bala! Essa mata na hora!",
-      "src": "/sounds/voices/fase3/jay/jay-primeira-12-1-bala-elevenlabs-v1.mp3",
+      "src": "/sounds/voices/fase3/jay/jay-primeira-12-1-bala-elevenlabs-v2.mp3",
       "duration": 3.36,
-      "sha256": "3e087feefbdf5e02f98c207fdd6082af2a6eb739e93ea3e4ff86530f0b9c9245",
-      "bytes": 54796
+      "sha256": "8b64dcb2cf32b9d2a6da119348d0bba47753ea78222e3c6481804192ae380d7e",
+      "bytes": 43412
     },
     {
       "text": "Ele deixou a 12 com 2 balas! Essa mata na hora!",
-      "src": "/sounds/voices/fase3/jay/jay-primeira-12-2-balas-elevenlabs-v1.mp3",
+      "src": "/sounds/voices/fase3/jay/jay-primeira-12-2-balas-elevenlabs-v2.mp3",
       "duration": 3.44,
-      "sha256": "bf80929568bb241ffc45bd1e8cbfa7ad41a27a1996ce12a32396e288e2fff7ac",
-      "bytes": 56050
+      "sha256": "12e2918a52a3925c58fdae9ad0a48577596cbbfec3293cbe810a780d02b0eb3e",
+      "bytes": 45934
     },
     {
       "text": "Ele deixou a 12 com 3 balas! Essa mata na hora!",
-      "src": "/sounds/voices/fase3/jay/jay-primeira-12-3-balas-elevenlabs-v1.mp3",
+      "src": "/sounds/voices/fase3/jay/jay-primeira-12-3-balas-elevenlabs-v2.mp3",
       "duration": 3.425,
-      "sha256": "94a099ea44a4d563c01dc42d79f460b37d3fa88d0d4059319dcb90b698eced78",
-      "bytes": 56050
+      "sha256": "7130034ffb4c5b262eb51a78c2b55f7a5302dc7d4bc644fc6d4a1801697db994",
+      "bytes": 44661
     },
     {
       "text": "Ele deixou a metralhadora com 1 disparo! Um tiro atravessa os inimigos!",
-      "src": "/sounds/voices/fase3/jay/jay-primeira-metralhadora-1-disparo-elevenlabs-v1.mp3",
+      "src": "/sounds/voices/fase3/jay/jay-primeira-metralhadora-1-disparo-elevenlabs-v2.mp3",
       "duration": 4.16,
-      "sha256": "68ca921599ab9d94e60f306063ee50a887d5bc6aa559a61b7cf8e5fb3a8a68da",
-      "bytes": 67753
+      "sha256": "6fa7e1adc0937520852c90a1c9fcedde50952d0ce25cb9dc470adc751a921c97",
+      "bytes": 54389
     },
     {
       "text": "Ele deixou a metralhadora com 2 disparos! Um tiro atravessa os inimigos!",
-      "src": "/sounds/voices/fase3/jay/jay-primeira-metralhadora-2-disparos-elevenlabs-v1.mp3",
+      "src": "/sounds/voices/fase3/jay/jay-primeira-metralhadora-2-disparos-elevenlabs-v2.mp3",
       "duration": 4.328,
-      "sha256": "b3b1ff97d941bfe419c9315b24e266f8e7a69c660b63ed3b68371e01a2996cde",
-      "bytes": 70261
+      "sha256": "22e8f26a6ecb07687eb13d0f49049370a9d12484f0c56fc73ecd096865187039",
+      "bytes": 57076
     },
     {
       "text": "Ele deixou a metralhadora com 3 disparos! Um tiro atravessa os inimigos!",
-      "src": "/sounds/voices/fase3/jay/jay-primeira-metralhadora-3-disparos-elevenlabs-v1.mp3",
+      "src": "/sounds/voices/fase3/jay/jay-primeira-metralhadora-3-disparos-elevenlabs-v2.mp3",
       "duration": 4.4,
-      "sha256": "be58061ba371c325f6df3c2122d99bba94388f7066099cd37b5dffc0b02d943f",
-      "bytes": 71515
+      "sha256": "793c790f71b59baf5c5c38f8d1ea90330f4bc4424486dae41564fdeebaeaf0d3",
+      "bytes": 57961
     }
   ]
 }

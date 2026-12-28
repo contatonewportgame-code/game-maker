@@ -3,168 +3,168 @@
   "identity": "ElevenLabs Caio - Conversational, Witty, Brazilian",
   "locked": true,
   "playbackRate": 1,
-  "note": "Arquivos fechados; runtime não aplica pitch/formante/variação aos heróis. Regerados via ElevenLabs (eleven_v4) na conta do Cris em 2026-12-28, direção curta [witty, urgent, fast] (pastel reaproveita a prévia aprovada); só aparo de silêncio das pontas e ganho para ~-16 LUFS. Clipes antigos seguem no repo sem referência.",
+  "note": "Arquivos fechados; runtime não aplica pitch/formante/variação aos heróis. Regerados via ElevenLabs (eleven_v4) na conta do Cris em 2026-12-28, direção curta [witty, urgent, fast] (pastel reaproveita a prévia aprovada); só aparo de silêncio das pontas e ganho para ~-16 LUFS. Clipes antigos seguem no repo sem referência. Volume nivelado a -16,4 LUFS em 2026-12-28 (auditoria de mix, só ganho, atuação intacta; arquivos -elevenlabs-v2).",
   "clips": [
     {
       "text": "Alguém me lembra por que eu não virei vendedor de pastel?!",
-      "src": "/sounds/voices/fase3/palito/palito-01-pastel-elevenlabs-v1.mp3",
+      "src": "/sounds/voices/fase3/palito/palito-01-pastel-elevenlabs-v2.mp3",
       "duration": 2.651,
-      "bytes": 43511,
-      "sha256": "7e25e2472876a42f643ade129690a70145b02bc70de98d4fd20091c598c1ca7b"
+      "bytes": 37885,
+      "sha256": "5e44384670ac6561c3560108283d38569986b910bf885b0c755ae8603041b894"
     },
     {
       "text": "Encurralando o Dente… mas olha a retaguarda, Jay!",
-      "src": "/sounds/voices/fase3/palito/palito-02-encurralando-dente-retaguarda-elevenlabs-v1.mp3",
+      "src": "/sounds/voices/fase3/palito/palito-02-encurralando-dente-retaguarda-elevenlabs-v2.mp3",
       "duration": 2.674,
-      "bytes": 43929,
-      "sha256": "cc9dbcfb9ac453ad191e7220aa32fc679712c52f1e949567401a7af32d7b19bd"
+      "bytes": 38091,
+      "sha256": "0e7aa00269dd45dff4c76b4cf8f194ac7c84bf352ec22c62e656ad9451d415ed"
     },
     {
       "text": "Dois na laje, Jay! Diagonal neles!",
-      "src": "/sounds/voices/fase3/palito/palito-03-dois-na-laje-diagonal-elevenlabs-v1.mp3",
+      "src": "/sounds/voices/fase3/palito/palito-03-dois-na-laje-diagonal-elevenlabs-v2.mp3",
       "duration": 2.263,
-      "bytes": 37242,
-      "sha256": "2fed0cd43ed6202ba64faa73ebb148acf7c533fbcb27cb70de63ee1c2b15d869"
+      "bytes": 33186,
+      "sha256": "1b625b474e518e8b3e455a0c3e945245b254260391368e7d7e873a71dce3f785"
     },
     {
       "text": "Ponte sem cobertura, Jay! E sniper na torre depois dela!",
-      "src": "/sounds/voices/fase3/palito/palito-04-ponte-sem-cobertura-sniper-elevenlabs-v1.mp3",
+      "src": "/sounds/voices/fase3/palito/palito-04-ponte-sem-cobertura-sniper-elevenlabs-v2.mp3",
       "duration": 3.253,
-      "bytes": 53124,
-      "sha256": "7491ce81fb1a6afb8460cc4c27fe02f4ed0edca7416f0159b61c317139e173c3"
+      "bytes": 46512,
+      "sha256": "b709654a29f8b118bfc193a85696a1f42958f610e1e2c83dea384b4b0ceae6ac"
     },
     {
       "text": "Escada! Sobe, Jay — telhado a telhado!",
-      "src": "/sounds/voices/fase3/palito/palito-06-escada-telhado-elevenlabs-v1.mp3",
+      "src": "/sounds/voices/fase3/palito/palito-06-escada-telhado-elevenlabs-v2.mp3",
       "duration": 2.454,
-      "bytes": 40168,
-      "sha256": "1171d688d38deb905deb04d18c5125cf5cb33f5cd943a25876a5de21c1b4a081"
+      "bytes": 36916,
+      "sha256": "ae3858be998e36921594cc01fb0b52efc3f5d445cc37d1042d2427cd6f9aad33"
     },
     {
       "text": "Cartucho novo! Cobre aí, Jay!",
-      "src": "/sounds/voices/fase3/palito/palito-07-cartucho-novo-elevenlabs-v1.mp3",
+      "src": "/sounds/voices/fase3/palito/palito-07-cartucho-novo-elevenlabs-v2.mp3",
       "duration": 1.853,
-      "bytes": 30555,
-      "sha256": "c46ca53b23aa66f398f20a0e24a287b8703f64112487684a52a323e47b851d8e"
+      "bytes": 26591,
+      "sha256": "c2d5ac9e150b6ae7128847a1ae917334e9f35537d6b0357c0b1a7fbc5852ab69"
     },
     {
       "text": "Acabou meu rifle, Jay! É contigo!",
-      "src": "/sounds/voices/fase3/palito/palito-08-acabou-rifle-elevenlabs-v1.mp3",
+      "src": "/sounds/voices/fase3/palito/palito-08-acabou-rifle-elevenlabs-v2.mp3",
       "duration": 2.042,
-      "bytes": 33898,
-      "sha256": "14922a2af70989e8a3851e248a1c7d84627890b52690876a14d3f79e1ac1ed40"
+      "bytes": 28940,
+      "sha256": "6a651957f95a34fc622d3d22dd8f65bb918ccb118afa9e4321ec03838fe0e63b"
     },
     {
       "text": "Sem cartucho! Jay, assume!",
-      "src": "/sounds/voices/fase3/palito/palito-09-sem-cartucho-assume-elevenlabs-v1.mp3",
+      "src": "/sounds/voices/fase3/palito/palito-09-sem-cartucho-assume-elevenlabs-v2.mp3",
       "duration": 1.983,
-      "bytes": 32644,
-      "sha256": "e5e1188dd357b471d9403b771f72d0ad184d317f9603df5285ba9e9a54266a7c"
+      "bytes": 28547,
+      "sha256": "20a882682a4faa215cbaac73cb1fb491341fe8bc579fd0fe244141c7cf6d1600"
     },
     {
       "text": "Eco na mira… um tiro, um tombo.",
-      "src": "/sounds/voices/fase3/palito/palito-10-eco-na-mira-elevenlabs-v1.mp3",
+      "src": "/sounds/voices/fase3/palito/palito-10-eco-na-mira-elevenlabs-v2.mp3",
       "duration": 2.579,
-      "bytes": 42257,
-      "sha256": "4d4410116532adfdb22260dd55aaca4cc8ee105b35f6a6728219376108896a42"
+      "bytes": 36194,
+      "sha256": "1aa5627da87db11c5d25681e293238c7235608190b0682149cc9197c92b6dcce"
     },
     {
       "text": "Sem cartucho! Retaguarda descoberta!",
-      "src": "/sounds/voices/fase3/palito/palito-11-sem-cartucho-retaguarda-descoberta-elevenlabs-v1.mp3",
+      "src": "/sounds/voices/fase3/palito/palito-11-sem-cartucho-retaguarda-descoberta-elevenlabs-v2.mp3",
       "duration": 2.216,
-      "bytes": 36406,
-      "sha256": "58c53bfc03785ec13097ac71e5a2e59063ab213c6d225e821844f79d7aebaf3f"
+      "bytes": 31705,
+      "sha256": "932290c85b71ab868e9af7719e429da770f2e93cc3198ed508c6c109866a463f"
     },
     {
       "text": "Cobrindo a retaguarda — gastando meus tiros!",
-      "src": "/sounds/voices/fase3/palito/palito-12-cobrindo-retaguarda-elevenlabs-v1.mp3",
+      "src": "/sounds/voices/fase3/palito/palito-12-cobrindo-retaguarda-elevenlabs-v2.mp3",
       "duration": 2.394,
-      "bytes": 39332,
-      "sha256": "9bc304e5f9b223030d0e99022d962a30fdf3ba3ce34b363c0c98b787bba80ab5"
+      "bytes": 34986,
+      "sha256": "3e4edbff2c8b9166c046887958467d85b9e30dfebd812b08133120bb2ac07293"
     },
     {
       "text": "Peguei a munição dele! 3 cartuchos de 5 — rifle cheio de novo!",
-      "src": "/sounds/voices/fase3/palito/palito-13-peguei-municao-rifle-cheio-elevenlabs-v1.mp3",
+      "src": "/sounds/voices/fase3/palito/palito-13-peguei-municao-rifle-cheio-elevenlabs-v2.mp3",
       "duration": 3.912,
-      "bytes": 63573,
-      "sha256": "1a689c5fc811721a34d165f3d9750d0c8a53b1e8de291b2f8fc01e3caa8e1424"
+      "bytes": 53578,
+      "sha256": "a4e9ed9b0c13dc0273b7b4d42b821c35342b8a74ba16939fcfc5c24cd321bad7"
     },
     {
       "text": "Kit de primeiros socorros! HP cheio pra continuar!",
-      "src": "/sounds/voices/fase3/palito/palito-14-kit-primeiros-socorros-elevenlabs-v1.mp3",
+      "src": "/sounds/voices/fase3/palito/palito-14-kit-primeiros-socorros-elevenlabs-v2.mp3",
       "duration": 2.969,
-      "bytes": 48527,
-      "sha256": "1e2f810bf0ca8c1ae1035c509cf894104d3697e15a435da1d7c32ee7b7461460"
+      "bytes": 42759,
+      "sha256": "8ff066376750a5acd26f4fc5299f86d52b2eb1304b89ed869107f5735b1f4376"
     },
     {
       "text": "GRANADA! Sai daí, Jay!",
-      "src": "/sounds/voices/fase3/palito/palito-15-granada-elevenlabs-v1.mp3",
+      "src": "/sounds/voices/fase3/palito/palito-15-granada-elevenlabs-v2.mp3",
       "duration": 1.818,
-      "bytes": 30137,
-      "sha256": "2ad028f63afc41ff378dfb95698432e34a3c2a4e3dfd27acdb52cc60adfef5cc"
+      "bytes": 27710,
+      "sha256": "7124c7451f622dc5d53cd53df040d1fd03abc563d553cd31bd072c7cf943200f"
     },
     {
       "text": "Estão vindo por trás! Jay, cobre a retaguarda!",
-      "src": "/sounds/voices/fase3/palito/palito-16-vindo-por-tras-elevenlabs-v1.mp3",
+      "src": "/sounds/voices/fase3/palito/palito-16-vindo-por-tras-elevenlabs-v2.mp3",
       "duration": 2.755,
-      "bytes": 45183,
-      "sha256": "522f4b103cf86e23435d62e9cde58ca0b9bcb13124178eae6d297e4d18d44bfd"
+      "bytes": 40776,
+      "sha256": "c828a3d46c86c734e8cae0fe5ed8596d19bd90d23c5d0e0db9329aefa343e984"
     },
     {
       "text": "Eu falei pra sair daí!",
-      "src": "/sounds/voices/fase3/palito/palito-17-eu-falei-pra-sair-elevenlabs-v1.mp3",
+      "src": "/sounds/voices/fase3/palito/palito-17-eu-falei-pra-sair-elevenlabs-v2.mp3",
       "duration": 1.448,
-      "bytes": 24285,
-      "sha256": "adbdc908cf153c617f493fdb135cc7a5076c4bf09b45dec420127ae463a206bd"
+      "bytes": 22339,
+      "sha256": "79d4831463dec0ba0e7c6fe799a7cf3d01f2851be05ba73fa70648c2c4d311b3"
     },
     {
       "text": "Mira firme, dedo leve...",
-      "src": "/sounds/voices/fase3/palito/palito-troca-01-mira-firme-dedo-leve-elevenlabs-v1.mp3",
+      "src": "/sounds/voices/fase3/palito/palito-troca-01-mira-firme-dedo-leve-elevenlabs-v2.mp3",
       "duration": 1.795,
-      "bytes": 29719,
-      "sha256": "6fb705f69382be4643ccdfe041e5e0792dcf519d8ff9a841bf1d558bfd250034"
+      "bytes": 26228,
+      "sha256": "4eddb1ab1c6f504b3969669e99ed9681257f8b82830d70496d6852335a1f6f6b"
     },
     {
       "text": "Deixa comigo, um por vez!",
-      "src": "/sounds/voices/fase3/palito/palito-troca-02-deixa-comigo-um-por-vez-elevenlabs-v1.mp3",
+      "src": "/sounds/voices/fase3/palito/palito-troca-02-deixa-comigo-um-por-vez-elevenlabs-v2.mp3",
       "duration": 1.755,
-      "bytes": 29301,
-      "sha256": "0d3014961de3295a7f06eda75886f1c4ef63e4695a4676df23b6c4a0e68e351f"
+      "bytes": 25002,
+      "sha256": "da1e2c04373ce9e4c84caa0d553ecd1bb12d3e04d0107ba1128edfbbbc78e67b"
     },
     {
       "text": "Jay, me dá só um respiro!",
-      "src": "/sounds/voices/fase3/palito/palito-troca-03-jay-me-da-um-respiro-elevenlabs-v1.mp3",
+      "src": "/sounds/voices/fase3/palito/palito-troca-03-jay-me-da-um-respiro-elevenlabs-v2.mp3",
       "duration": 1.937,
-      "bytes": 32226,
-      "sha256": "eabd2aaf2082badb6dd6ac3ad56c768f7ce76c929078cb7718bee332aec16c28"
+      "bytes": 27608,
+      "sha256": "998911539c07661b3724922c5952475dec7971d2da867a73c2ccdcab9f1d0a8a"
     },
     {
       "text": "Se mexer, cai. Simples assim!",
-      "src": "/sounds/voices/fase3/palito/palito-troca-04-se-mexer-cai-elevenlabs-v1.mp3",
+      "src": "/sounds/voices/fase3/palito/palito-troca-04-se-mexer-cai-elevenlabs-v2.mp3",
       "duration": 2.086,
-      "bytes": 34316,
-      "sha256": "3f1c9475110fcc1f30f1c9048f7fdc54895096d52e2ba227da76c12083546af4"
+      "bytes": 31022,
+      "sha256": "9168fb9d3ff6aa335bb5b2ae6d58e8e6eb89e5227bf8a4be26eb754251a1192a"
     },
     {
       "text": "A caixa de munição do sniper caiu na base da torre! É pra mim, preciso dela!",
-      "src": "/sounds/voices/fase3/palito/palito-05-caixa-municao-sniper-base-torre-elevenlabs-v1.mp3",
+      "src": "/sounds/voices/fase3/palito/palito-05-caixa-municao-sniper-base-torre-elevenlabs-v2.mp3",
       "duration": 4.102,
-      "bytes": 66917,
-      "sha256": "43c20980d63fd238bbe199867f3bf663f9de4d370aa2bd72f20f00119c063e9f"
+      "bytes": 58742,
+      "sha256": "8739853c5ef2c89c498091404f0f31873c928e48243f04bdafa6746be5c6705a"
     },
     {
       "text": "A caixa dele caiu na base da torre! É pra mim, preciso dela!",
-      "src": "/sounds/voices/fase3/palito/palito-18-caixa-dele-base-torre-elevenlabs-v1.mp3",
+      "src": "/sounds/voices/fase3/palito/palito-18-caixa-dele-base-torre-elevenlabs-v2.mp3",
       "duration": 3.435,
-      "bytes": 56050,
-      "sha256": "216626e8fae5aa8f981a957f8c08dd533b1cc4a4582c203bb5a55bd7667c25ac"
+      "bytes": 47716,
+      "sha256": "92e5ffa89dfbc4bc9167e061f57514cd70b48510e01c02fb3d5a66b0fa1c872d"
     },
     {
       "text": "Agora o bicho vai pegar!",
-      "src": "/sounds/voices/fase3/palito/palito-19-agora-o-bicho-vai-pegar-elevenlabs-v1.mp3",
+      "src": "/sounds/voices/fase3/palito/palito-19-agora-o-bicho-vai-pegar-elevenlabs-v2.mp3",
       "duration": 1.856,
-      "bytes": 30973,
-      "sha256": "1561afaee19f15aaaed1b8fdb37f8c71213b6cccce57e669c085cb6c74494a5c"
+      "bytes": 27348,
+      "sha256": "52206f19e30c98884d82037065db620fb0a6ce9a4fb2b7dc5667a1cb13ac97a4"
     }
   ]
 }
