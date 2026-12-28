@@ -295,6 +295,7 @@ interface Enemy extends Actor {
   closeAirShot?: boolean;
   closeJumping?: boolean;
   closeBombCd?: number; // respiro da bomba deixada no pulo p/ trás (anti-spam)
+  closeDiagBurst?: boolean; // rajada nasceu no pulo p/ trás: segue na diagonal p/ baixo
 }
 
 interface Bullet {
@@ -5407,7 +5408,7 @@ function updateTiroteio(s: Fase3State, input: Fase3Input, dt: number, events: Fa
           // (espera o herói chegar — nada de explosão/caixa
           // quebrando à frente, fora da tela)
           && Math.abs(e.x - p.x) < (e.scrap ? SCRAP_ACTIVATE_DIST : 1350)
-          && !(e.scrap && e.pose === 'jump')); // no pulo sobre a caixa, não arremessa
+          && !(e.scrap && (e.pose === 'jump' || e.pose === 'jumpDown'))); // no pulo sobre a caixa/p/ trás, não arremessa
     let targetX = s.segment === SNIPER_SEG
       ? Math.max(BRIDGE_X0 + 70, Math.min(BRIDGE_X1 - 40, p.x)) : p.x;
     const other = s.grenades[0];
@@ -5649,7 +5650,7 @@ function reactBalloon(s: Fase3State, e: Enemy, text: string): void {
   say(s, 'Capanga', text, 1.7, 'fala', e.id);
 }
 function executeReaction(s: Fase3State, e: Enemy, target: Actor): void {
-  e.burstLeft = 0; // reação nova corta a rajada em curso
+  e.burstLeft = 0; e.closeDiagBurst = false; // reação nova corta a rajada em curso
   const dist = Math.abs(e.x - target.x);
   const dirAway = e.x >= target.x ? 1 : -1;
   let mode: 'hide' | 'quick' | 'retreat' = e.weapon === 0 ? 'quick'
@@ -5792,6 +5793,7 @@ function ownCoverX0(s: Fase3State, fromX: number, targetX: number): number | nul
 }
 function enemyShootOnce(
   s: Fase3State, e: Enemy, target: Actor, events: Fase3Event[], burst = false,
+  diagDown = false,
 ): void {
   e.muzzle = 90;
   events.push(e.weapon === 0 ? 'enemyShotgunShot'
@@ -5814,6 +5816,12 @@ function enemyShootOnce(
       x: target.x,
       y: target.feetY - (target.pose === 'prone' ? 20 : faceExposed ? 72 : 46),
     }
+    // pulo p/ trás deixando bomba (Cris, 2026-12-28): o tiro do
+    // salto sai na DIAGONAL P/ BAIXO mirando a cintura/pernas de
+    // quem se aproximou e ficou na direção da bomba — o tiro no
+    // peito passava por cima dele. Dano/chance/cadência iguais;
+    // cobertura segue protegendo quem abaixa atrás dela.
+    : diagDown ? { x: target.x, y: target.feetY - 46 }
     : chest;
   // espalhamento da rajada: cada bala sai um pouco fora do centro
   const aimPoint = burst
@@ -5838,7 +5846,7 @@ function enemyShootOnce(
   // tiro inimigo, como aprovado.
   const ownShield = !!e.scrap && !!shield && shield.sol.kind === 'caixa'
     && shield.sol.x0 === ownCoverX0(s, e.x, target.x);
-  const exposed = (!shield || (ownShield && e.pose === 'jump'))
+  const exposed = (!shield || (ownShield && (e.pose === 'jump' || e.pose === 'jumpDown')))
     && !coverProtects(s, e.x, target, e.feetY);
   const hitChance = !exposed ? 0
     : burst
@@ -5869,6 +5877,13 @@ function enemyShootOnce(
       ...(shield.sol.tireId !== undefined ? { tireId: shield.sol.tireId } : {}),
       ...(shield.sol.kind === 'carro' ? { carHit: true } : {}),
     });
+  } else if (diagDown && exposed) {
+    // erro do tiro diagonal do pulo p/ trás: a bala segue
+    // descendo na direção de quem se aproximou (e da bomba) até
+    // bater no chão logo além dele — nunca reta por cima
+    fireBullet(s, 'enemy', m.x, m.y,
+      aimPoint.x + e.face * 90, target.feetY - 4, -1, false,
+      { wasLow: lowPose, ...(burst ? { burst: true, damage: SMG_BULLET_DAMAGE } : {}) });
   } else if (lowPose && exposed) {
     // erro no alvo abaixado exposto: passa baixo, rente a ele
     fireBullet(s, 'enemy', m.x, m.y,
@@ -6073,9 +6088,9 @@ function updateBridgeEnemy(
       e.burstT = (e.burstT ?? 0) - dt;
       if ((e.burstT ?? 0) <= 0) {
         e.burstLeft = (e.burstLeft ?? 0) - 1;
-        enemyShootOnce(s, e, target, events, true);
+        enemyShootOnce(s, e, target, events, true, !!e.closeDiagBurst);
         if ((e.burstLeft ?? 0) > 0) e.burstT = SMG_BURST_INTERVAL;
-        else bridgeDecide(s, e, target);
+        else { e.closeDiagBurst = false; bridgeDecide(s, e, target); }
       }
       break;
     case 'aim':
@@ -6190,7 +6205,7 @@ function roofJump(s: Fase3State, e: Enemy, target: Actor): boolean {
   void bestDir;
   e.roofJumpCd = 2.6 + rng(s) * 1.2;
   e.roofAirShot = false;
-  e.burstLeft = 0;
+  e.burstLeft = 0; e.closeDiagBurst = false;
   e.phase = 'aim';
   e.pose = 'jumpDown';
   e.face = target.x >= e.x ? 1 : -1;
@@ -6262,7 +6277,7 @@ function startRoofDrop(s: Fase3State, e: Enemy, target: Actor): void {
   e.roof = false; // agora é corpo no chão/rua (tiro reto acerta)
   e.roofChase = 'drop';
   e.aiMode = 'normal';
-  e.burstLeft = 0;
+  e.burstLeft = 0; e.closeDiagBurst = false;
   e.vy = -260; // saltinho p/ fora da laje, depois a gravidade manda
   e.chaseVx = 175; // p/ a frente, atrás do herói que passou
   e.chaseAirShot = false;
@@ -6474,7 +6489,7 @@ function updateScrapEnemy(
   if (dist > SCRAP_ACTIVATE_DIST || target.x < SCRAP_X0 - 120) {
     e.phase = 'hide';
     e.pose = 'crouch';
-    e.burstLeft = 0;
+    e.burstLeft = 0; e.closeDiagBurst = false;
     e.timer = Math.max(e.timer, 0.8);
     return;
   }
@@ -6653,10 +6668,10 @@ function startCloseJump(
   e.closeAirShot = false;
   e.closeJumpCd = CLOSE_JUMP_CD;
   e.closeReactT = 0;
-  e.burstLeft = 0;
+  e.burstLeft = 0; e.closeDiagBurst = false;
   e.aiMode = 'normal';
   e.phase = 'aim';
-  e.pose = 'jump';
+  e.pose = 'jumpDown'; // cano p/ baixo: o tiro do salto é diagonal (Cris, 2026-12-28)
   e.face = target.x >= e.x ? 1 : -1;
 }
 function updateCloseJump(
@@ -6667,7 +6682,7 @@ function updateCloseJump(
   e.face = target.x >= e.x ? 1 : -1;
   if ((e.landT ?? 0) > 0 && e.feetY >= baseY - 0.5 && (e.vy ?? 0) >= 0) {
     e.landT = Math.max(0, (e.landT ?? 0) - dt);
-    e.pose = 'jump';
+    e.pose = 'jumpDown';
     if ((e.landT ?? 0) <= 0) {
       e.closeJumping = false;
       e.closeVx = 0;
@@ -6684,15 +6699,19 @@ function updateCloseJump(
   e.x += (e.closeVx ?? 0) * dt;
   if (e.bridge) e.x = bridgeClamp(e.x);
   e.x = Math.max(WORLD_MIN + 20, Math.min(WORLD_MAX - 60, e.x));
-  e.pose = 'jump';
+  e.pose = 'jumpDown';
   e.phase = 'aim';
   if (!e.closeAirShot && (e.vy ?? 0) > -160) {
     e.closeAirShot = true;
+    // tiro do salto na diagonal p/ baixo, na direção de quem se
+    // aproximou/da bomba (Cris, 2026-12-28); a rajada da
+    // metralhadora inteira segue na mesma diagonal
     if (e.weapon === 2) {
-      enemyShootOnce(s, e, target, events, true);
+      enemyShootOnce(s, e, target, events, true, true);
       e.burstLeft = SMG_BURST_SHOTS - 1;
       e.burstT = SMG_BURST_INTERVAL;
-    } else enemyShootOnce(s, e, target, events);
+      e.closeDiagBurst = true;
+    } else enemyShootOnce(s, e, target, events, false, true);
   }
   if (e.feetY >= baseY && (e.vy ?? 0) > 0) {
     e.feetY = baseY;
@@ -7032,10 +7051,11 @@ function updateEnemies(
         e.burstT = (e.burstT ?? 0) - dt;
         if ((e.burstT ?? 0) <= 0) {
           e.burstLeft = (e.burstLeft ?? 0) - 1;
-          enemyShootOnce(s, e, target, events, true);
+          enemyShootOnce(s, e, target, events, true, !!e.closeDiagBurst);
           if ((e.burstLeft ?? 0) > 0) {
             e.burstT = SMG_BURST_INTERVAL;
           } else {
+            e.closeDiagBurst = false;
             // fim da rajada: pausa maior escondido, recarregando
             e.phase = 'hide'; e.pose = 'crouch';
             e.timer = SMG_BURST_PAUSE + rng(s) * 0.7;
@@ -7817,7 +7837,7 @@ function hitEnemy(s: Fase3State, e: Enemy, events: Fase3Event[], from: Bullet['f
   } else if (e.bridge && e.feetY >= GROUND_Y - 0.5) {
     // ponte: tomou tiro, sai da linha — pula p/ longe do herói
     // ativo ou abaixa e volta atirando (IA agressiva, sem travar)
-    e.burstLeft = 0;
+    e.burstLeft = 0; e.closeDiagBurst = false;
     const hero = activeActor(s);
     if ((e.jumpCd ?? 0) <= 0 && rng(s) < 0.55) bridgeJump(s, e, hero, true);
     else {
@@ -7833,7 +7853,7 @@ function hitEnemy(s: Fase3State, e: Enemy, events: Fase3Event[], from: Bullet['f
     e.phase = 'hide';
     e.timer = 1.6;
     e.pose = 'crouch';
-    e.burstLeft = 0; // rajada cortada no meio
+    e.burstLeft = 0; e.closeDiagBurst = false; // rajada cortada no meio
   }
 }
 
