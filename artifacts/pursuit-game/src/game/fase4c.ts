@@ -3,6 +3,8 @@
 // OutRun/Road Rash), sem WebGL — leve no navegador e no celular.
 // Sem drones nem viaturas: foco na pilotagem na pista, corte no trânsito em
 // escala real em relação à moto e efeito da roda correndo no asfalto.
+// Cenário Cinéria neon contido (direção B): fábricas/galpões/chaminés/caixas
+// d'água/torre/cercas/pórticos de leitor, neon rosa/azul só nos painéis.
 // Sprites de trás próprios (folha fase4_rr_sprites_v1 embutida).
 import { CANVAS_W, CANVAS_H } from './constants';
 import { getLang } from './lang';
@@ -109,7 +111,16 @@ function buildTrack(): void {
   addRoad(60, 70, 60, 0, -10);          // reta final longa
   trackLength = segments.length * SEG;
   finishZ = trackLength - 30 * SEG;
-  // cenário de beira: prédios, postes, barracas na feira, leitores
+  // cenário de beira: Cinéria industrial (fábricas, galpões, chaminés,
+  // caixas d'água, torre, painéis de neon contido, cercas, postes de aço),
+  // barracas na feira e pórticos de leitor de placa sobre a pista
+  const ciclo = ['fabrica', 'galpao', 'painelRosa', 'chamine', 'galpao',
+    'fabrica', 'caixa', 'painelAzul', 'galpao', 'torre', 'fabrica', 'galpao'];
+  const offsetDe = (kind: string, i: number) =>
+    kind === 'chamine' || kind === 'caixa' || kind === 'torre'
+      ? 3.45 + hash(i) * 0.5
+      : kind.startsWith('painel') ? 2.65 + hash(i) * 0.3
+        : 2.85 + hash(i) * 0.55;
   for (let i = 0; i < segments.length; i++) {
     const seg = segments[i];
     const z = i * SEG;
@@ -117,15 +128,33 @@ function buildTrack(): void {
     if (inFeira) {
       if (i % 4 === 0) seg.sprites.push({ kind: 'barraca', offset: -2.05 });
       if (i % 4 === 2) seg.sprites.push({ kind: 'barraca', offset: 2.05 });
-      if (i % 9 === 0) seg.sprites.push({ kind: 'poste', offset: -1.35 });
-      if (i % 9 === 5) seg.sprites.push({ kind: 'poste', offset: 1.35 });
+      if (i % 9 === 0) seg.sprites.push({ kind: 'posteInd', offset: -1.35 });
+      if (i % 9 === 5) seg.sprites.push({ kind: 'posteInd', offset: 1.35 });
+      // fundo industrial atrás das barracas, feira continua só na beira
+      if (i % 12 === 6) {
+        const kind = ciclo[Math.floor(i / 12) % ciclo.length];
+        seg.sprites.push({ kind, offset: -offsetDe(kind, i) - 0.4 });
+      }
+      if (i % 12 === 0 && i > 0) {
+        const kind = ciclo[(Math.floor(i / 12) + 5) % ciclo.length];
+        seg.sprites.push({ kind, offset: offsetDe(kind, i) + 0.4 });
+      }
     } else {
-      if (i % 6 === 0) seg.sprites.push({ kind: 'predio', offset: -3.1 - hash(i) * 0.7 });
-      if (i % 6 === 3) seg.sprites.push({ kind: 'predio', offset: 3.1 + hash(i * 3) * 0.7 });
-      if (i % 11 === 0) seg.sprites.push({ kind: 'poste', offset: -1.3 });
-      if (i % 11 === 6) seg.sprites.push({ kind: 'poste', offset: 1.3 });
+      if (i % 6 === 0) {
+        const kind = ciclo[Math.floor(i / 6) % ciclo.length];
+        seg.sprites.push({ kind, offset: -offsetDe(kind, i) });
+      }
+      if (i % 6 === 3) {
+        const kind = ciclo[(Math.floor(i / 6) + 6) % ciclo.length];
+        seg.sprites.push({ kind, offset: offsetDe(kind, i * 3) });
+      }
+      if (i % 11 === 0) seg.sprites.push({ kind: 'posteInd', offset: -1.3 });
+      if (i % 11 === 6) seg.sprites.push({ kind: 'posteInd', offset: 1.3 });
+      // cerca de alambrado contínua dos dois lados (decorativa)
+      if (i % 3 === 0) seg.sprites.push({ kind: 'cerca', offset: -1.88 });
+      if (i % 3 === 1) seg.sprites.push({ kind: 'cerca', offset: 1.88 });
     }
-    if (i % 97 === 40) seg.sprites.push({ kind: 'leitor', offset: 1.45 });
+    if (i % 97 === 40) seg.sprites.push({ kind: 'portico', offset: 0 });
   }
 }
 buildTrack();
@@ -316,15 +345,17 @@ export function updateFase4c(s: Fase4cState, input: Fase4Input, dtRaw: number):
 
   // leitor de placa: flash ao passar na faixa dele
   for (const spr of playerSeg.sprites) {
-    if (spr.kind === 'leitor' && s.playerX > 0.55 && !s.beats.has(`leitor${playerSeg.index}`)) {
+    if (spr.kind === 'portico' && s.playerX > 0.55 && !s.beats.has(`leitor${playerSeg.index}`)) {
       s.beats.add(`leitor${playerSeg.index}`);
       s.leitorFlash = 0.22;
       events.push('leitor');
     }
   }
-  // colisão com cenário de beira (poste/barraca/prédio/leitor)
+  // colisão com cenário de beira (poste/barraca/prédio industrial;
+  // cerca e pórtico são decorativos, sem colisão)
   if (Math.abs(s.playerX) > 1.38) {
     for (const spr of playerSeg.sprites) {
+      if (spr.kind === 'cerca' || spr.kind === 'portico') continue;
       if (Math.sign(spr.offset) === Math.sign(s.playerX)
         && Math.abs(Math.abs(spr.offset) - Math.abs(s.playerX)) < 0.30
         && s.speed > MAX_SPEED * 0.3) {
@@ -419,9 +450,415 @@ function getAtlas(): HTMLImageElement | null {
 // largura no mundo (unidades da pista) por sprite de beira/trânsito —
 // escalada em tamanho real comparada à moto com 2 pessoas (168×264 px em PLAYER_Z)
 const SPRITE_W: Record<string, number> = {
-  predio: 2100, barraca: 850, poste: 380, leitor: 460,
-  onibus: 1120, carro: 820, taxi: 760,
+  barraca: 850, onibus: 1120, carro: 820, taxi: 760,
+  fabrica: 2950, galpao: 2750, chamine: 1200, caixa: 1300, torre: 1050,
+  painelRosa: 1900, painelAzul: 1900, cerca: 950, posteInd: 430,
 };
+
+
+// ── Cenário Cinéria neon contido (direção B aprovada pelo Cris) ──────────
+// Fábricas desativadas, galpões enferrujados, chaminés com vapor, caixas
+// d'água, torre de vigilância, cercas e pórticos de leitor de placa.
+// Neon rosa/azul SÓ nos painéis publicitários, refletindo no asfalto
+// molhado — o fundo segue sombrio, sem lavar a cena de luz colorida.
+// Props desenhados no canvas em pixel art (sem borda branca); atlas e
+// sprites da moto/trânsito/barraca seguem os mesmos.
+const NEON_ROSA = '#ff2e88';
+const NEON_AZUL = '#22c8ff';
+
+interface PropCtx {
+  ctx: CanvasRenderingContext2D;
+  x: number; y: number; w: number; clipY: number; t: number; seed: number;
+}
+function pr(p: PropCtx, x: number, y: number, w: number, h: number, color: string): void {
+  // retângulo em coords locais do prop (x,y = canto sup. esq. relativo ao
+  // centro da base, em frações da largura), com corte no horizonte
+  const px = p.x + x * p.w; const py = p.y + y * p.w;
+  const pw = w * p.w; let ph = h * p.w;
+  if (p.clipY && py + ph > p.clipY) ph = p.clipY - py;
+  if (ph <= 0 || pw <= 0) return;
+  p.ctx.fillStyle = color;
+  p.ctx.fillRect(Math.round(px), Math.round(py), Math.max(1, Math.round(pw)), Math.max(1, Math.round(ph)));
+}
+function pp(p: PropCtx, pts: [number, number][], color: string): void {
+  p.ctx.fillStyle = color;
+  p.ctx.beginPath();
+  pts.forEach(([x, y], i) => {
+    const px = p.x + x * p.w;
+    const py = Math.min(p.y + y * p.w, p.clipY || 1e9);
+    if (i === 0) p.ctx.moveTo(px, py); else p.ctx.lineTo(px, py);
+  });
+  p.ctx.closePath(); p.ctx.fill();
+}
+function smoke(p: PropCtx, x: number, y: number, size: number): void {
+  if (p.w < 34) return;
+  // vapor/fumaça subindo da chaminé, fase pelo seed do segmento
+  for (let i = 0; i < 3; i++) {
+    const k = (p.t * 0.22 + hash(p.seed * 3 + i) + i / 3) % 1;
+    const sx = p.x + (x + k * 0.16) * p.w;
+    const sy = p.y + (y - k * 0.55) * p.w;
+    const r = Math.max(1, size * p.w * (0.5 + k));
+    p.ctx.fillStyle = `rgba(168,170,182,${0.20 * (1 - k)})`;
+    p.ctx.beginPath(); p.ctx.arc(sx, sy, r, 0, Math.PI * 2); p.ctx.fill();
+  }
+}
+function beacon(p: PropCtx, x: number, y: number): void {
+  const on = Math.floor(p.t * 1.4 + p.seed) % 2 === 0;
+  pr(p, x - 0.018, y - 0.018, 0.036, 0.036, on ? '#ff4038' : '#7d2422');
+  if (on) {
+    p.ctx.fillStyle = 'rgba(255,64,56,0.16)';
+    p.ctx.beginPath();
+    p.ctx.arc(p.x + x * p.w, p.y + y * p.w, Math.max(2, 0.07 * p.w), 0, Math.PI * 2);
+    p.ctx.fill();
+  }
+}
+function windows(p: PropCtx, x: number, y: number, cols: number, rows: number,
+  cw: number, ch: number, gapX: number, gapY: number): void {
+  if (p.w < 46) return;
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      const h = hash(p.seed * 91 + r * 17 + c * 7);
+      const col = h > 0.78 ? 'rgba(255,190,100,0.62)' : h > 0.45 ? '#14161f' : '#0d0f16';
+      pr(p, x + c * gapX, y + r * gapY, cw, ch, col);
+      if (h > 0.45 && h <= 0.78) pr(p, x + c * gapX, y + r * gapY, cw, ch * 0.22, '#232838');
+    }
+  }
+}
+function rustStreaks(p: PropCtx, x: number, y: number, w: number, h: number, n: number): void {
+  if (p.w < 56) return;
+  for (let i = 0; i < n; i++) {
+    const rx = x + hash(p.seed * 13 + i * 29) * w;
+    const rh = h * (0.3 + hash(p.seed * 7 + i * 11) * 0.7);
+    pr(p, rx, y, 0.016 + hash(i + p.seed) * 0.02, rh, 'rgba(122,66,38,0.55)');
+  }
+}
+
+function drawFabrica(p: PropCtx): void {
+  // chaminés atrás do bloco
+  for (const cx of [-0.34, 0.30]) {
+    pp(p, [[cx - 0.045, -0.52], [cx + 0.045, -0.52], [cx + 0.062, 0], [cx - 0.062, 0]], '#2e2729');
+    pr(p, cx - 0.05, -0.56, 0.10, 0.045, '#3d2f2c');
+    pr(p, cx - 0.048, -0.44, 0.096, 0.03, 'rgba(140,70,40,0.7)');
+    smoke(p, cx, -0.58, 0.055);
+  }
+  beacon(p, 0.30, -0.60);
+  // bloco principal com telhado dente-de-serra
+  pr(p, -0.5, -0.52, 1.0, 0.52, '#2b262b');
+  for (let i = 0; i < 4; i++) {
+    const x0 = -0.5 + i * 0.25;
+    pp(p, [[x0, -0.52], [x0 + 0.19, -0.66], [x0 + 0.25, -0.52]], '#1d1a20');
+    pr(p, x0 + 0.165, -0.655, 0.03, 0.13, '#332e38');
+  }
+  pr(p, -0.5, -0.52, 1.0, 0.035, '#3a333c');
+  pr(p, 0.30, -0.52, 0.20, 0.52, 'rgba(0,0,0,0.20)');
+  pr(p, -0.5, -0.10, 1.0, 0.10, '#221e24');
+  windows(p, -0.44, -0.46, 6, 2, 0.085, 0.11, 0.145, 0.17);
+  rustStreaks(p, -0.48, -0.50, 0.94, 0.42, 7);
+  // portão grande + canos
+  pr(p, -0.16, -0.30, 0.32, 0.30, '#1a171d');
+  pr(p, -0.16, -0.30, 0.32, 0.03, '#453a34');
+  for (let i = 0; i < 4; i++) pr(p, -0.13 + i * 0.08, -0.28, 0.018, 0.26, '#2e2a30');
+  pr(p, 0.34, -0.48, 0.035, 0.48, '#3d434c');
+  pr(p, 0.40, -0.40, 0.028, 0.40, '#333943');
+  pr(p, 0.34, -0.48, 0.09, 0.03, '#3d434c');
+  // caixas/barris na base
+  pr(p, -0.46, -0.09, 0.11, 0.09, '#4a3826');
+  pr(p, -0.46, -0.09, 0.11, 0.02, '#5d4830');
+  pr(p, 0.42, -0.11, 0.07, 0.11, '#5a3a26');
+  pr(p, 0.42, -0.075, 0.07, 0.018, '#33241a');
+}
+
+function drawGalpao(p: PropCtx): void {
+  // galpão enferrujado de telhado curvo/corrugado
+  pr(p, -0.5, -0.44, 1.0, 0.44, '#2e282a');
+  pp(p, [[-0.54, -0.44], [-0.34, -0.60], [0.34, -0.60], [0.54, -0.44]], '#211d22');
+  for (let i = 0; i < 7; i++) {
+    const x0 = -0.45 + i * 0.15;
+    pr(p, x0, -0.575 + Math.abs(i - 3) * 0.012, 0.02, 0.13, 'rgba(90,80,92,0.5)');
+  }
+  pr(p, 0.32, -0.44, 0.18, 0.44, 'rgba(0,0,0,0.20)');
+  pr(p, -0.5, -0.44, 1.0, 0.03, '#41373a');
+  // chapa corrugada vertical
+  for (let i = 0; i < 12; i++) pr(p, -0.48 + i * 0.082, -0.42, 0.014, 0.40, 'rgba(0,0,0,0.28)');
+  rustStreaks(p, -0.48, -0.43, 0.94, 0.40, 9);
+  windows(p, -0.44, -0.40, 5, 1, 0.09, 0.09, 0.19, 0.1);
+  // portão de correr com X
+  pr(p, -0.20, -0.32, 0.40, 0.32, '#241f23');
+  pr(p, -0.20, -0.32, 0.40, 0.028, '#57453a');
+  pp(p, [[-0.19, -0.31], [-0.155, -0.31], [0.19, -0.03], [0.155, -0.03]], 'rgba(120,90,70,0.55)');
+  pp(p, [[0.19, -0.31], [0.155, -0.31], [-0.19, -0.03], [-0.155, -0.03]], 'rgba(120,90,70,0.55)');
+  pr(p, -0.012, -0.32, 0.024, 0.32, '#171419');
+  // luminária de parede âmbar (luz do galpão, não neon)
+  pr(p, 0.34, -0.38, 0.05, 0.035, '#ffbe64');
+  p.ctx.fillStyle = 'rgba(255,190,100,0.13)';
+  p.ctx.beginPath();
+  p.ctx.arc(p.x + 0.365 * p.w, p.y - 0.36 * p.w, Math.max(2, 0.11 * p.w), 0, Math.PI * 2);
+  p.ctx.fill();
+  // vapor de válvula lateral
+  smoke(p, -0.47, -0.30, 0.03);
+  pr(p, 0.40, -0.10, 0.09, 0.10, '#4a3826');
+  pr(p, -0.44, -0.12, 0.07, 0.12, '#5a3a26');
+  pr(p, -0.44, -0.08, 0.07, 0.018, '#33241a');
+}
+
+function drawChamine(p: PropCtx): void {
+  pr(p, -0.42, -0.34, 0.84, 0.34, '#282227');
+  pr(p, -0.42, -0.34, 0.84, 0.03, '#3a3238');
+  windows(p, -0.34, -0.27, 3, 1, 0.11, 0.10, 0.24, 0.1);
+  rustStreaks(p, -0.40, -0.32, 0.78, 0.28, 5);
+  // chaminé alta afunilada com faixas
+  pp(p, [[-0.13, -1.95], [0.13, -1.95], [0.20, -0.30], [-0.20, -0.30]], '#332a2c');
+  pp(p, [[0.02, -1.95], [0.13, -1.95], [0.20, -0.30], [0.08, -0.30]], 'rgba(0,0,0,0.30)');
+  for (let i = 0; i < 4; i++) {
+    const y = -1.78 + i * 0.38;
+    const half = 0.135 + i * 0.016;
+    pr(p, -half, y, half * 2, 0.055, i % 2 ? 'rgba(150,74,42,0.75)' : '#453a3c');
+  }
+  pr(p, -0.155, -2.02, 0.31, 0.08, '#241e20');
+  beacon(p, 0, -2.08);
+  smoke(p, 0, -2.06, 0.11);
+}
+
+function drawCaixa(p: PropCtx): void {
+  // caixa d'água industrial sobre pernas treliçadas
+  for (const sx of [-1, 1]) {
+    pp(p, [[sx * 0.30, -0.95], [sx * 0.36, -0.95], [sx * 0.46, 0], [sx * 0.40, 0]], '#2c2f36');
+    pp(p, [[sx * 0.10, -0.95], [sx * 0.15, -0.95], [sx * 0.20, 0], [sx * 0.15, 0]], '#23262d');
+  }
+  for (let i = 0; i < 3; i++) {
+    const y = -0.82 + i * 0.30;
+    pr(p, -0.42 + i * 0.03, y, 0.84 - i * 0.06, 0.028, '#31353f');
+    pp(p, [[-0.42 + i * 0.03, y], [-0.39 + i * 0.03, y], [0.42 - (i + 1) * 0.03, y + 0.30], [0.39 - (i + 1) * 0.03, y + 0.30]], 'rgba(70,78,92,0.6)');
+    pp(p, [[0.42 - i * 0.03, y], [0.39 - i * 0.03, y], [-0.42 + (i + 1) * 0.03, y + 0.30], [-0.39 + (i + 1) * 0.03, y + 0.30]], 'rgba(70,78,92,0.6)');
+  }
+  // tanque
+  pr(p, -0.46, -1.52, 0.92, 0.58, '#38313a');
+  pp(p, [[-0.46, -0.94], [0.46, -0.94], [0.30, -0.80], [-0.30, -0.80]], '#2b252e');
+  pp(p, [[-0.50, -1.52], [0, -1.78], [0.50, -1.52]], '#1e1a21');
+  pr(p, -0.46, -1.52, 0.92, 0.04, '#4c424e');
+  pr(p, -0.46, -1.24, 0.92, 0.03, 'rgba(140,70,40,0.65)');
+  pr(p, -0.46, -1.02, 0.92, 0.03, '#241f27');
+  for (let i = 0; i < 6; i++) pr(p, -0.42 + i * 0.16, -1.50, 0.016, 0.54, 'rgba(0,0,0,0.30)');
+  rustStreaks(p, -0.44, -1.48, 0.86, 0.48, 6);
+  // escada
+  pr(p, 0.24, -1.50, 0.02, 1.50, '#454b57');
+  pr(p, 0.32, -1.50, 0.02, 1.50, '#454b57');
+  for (let i = 0; i < 9; i++) pr(p, 0.24, -1.44 + i * 0.16, 0.10, 0.018, '#454b57');
+  beacon(p, 0, -1.82);
+}
+
+function drawTorre(p: PropCtx): void {
+  // torre de vigilância
+  for (const sx of [-1, 1]) {
+    pp(p, [[sx * 0.26, -1.30], [sx * 0.33, -1.30], [sx * 0.46, 0], [sx * 0.39, 0]], '#2a2d34');
+  }
+  for (let i = 0; i < 4; i++) {
+    const y = -1.22 + i * 0.32;
+    const half = 0.34 + i * 0.035;
+    pr(p, -half, y, half * 2, 0.026, '#333842');
+    pp(p, [[-half, y], [-half + 0.03, y], [half - 0.035, y + 0.32], [half - 0.065, y + 0.32]], 'rgba(74,82,98,0.55)');
+    pp(p, [[half, y], [half - 0.03, y], [-half + 0.035, y + 0.32], [-half + 0.065, y + 0.32]], 'rgba(74,82,98,0.55)');
+  }
+  // cabine
+  pr(p, -0.44, -1.78, 0.88, 0.50, '#2e2a30');
+  pr(p, -0.44, -1.78, 0.88, 0.04, '#453c42');
+  windows(p, -0.36, -1.70, 3, 1, 0.17, 0.20, 0.25, 0.1);
+  pr(p, -0.44, -1.42, 0.88, 0.03, '#1c191f');
+  pp(p, [[-0.52, -1.78], [0, -2.02], [0.52, -1.78]], '#1b181e');
+  pr(p, -0.02, -2.14, 0.04, 0.14, '#333842');
+  beacon(p, 0, -2.18);
+  // cerca/baú na base
+  pr(p, -0.40, -0.10, 0.14, 0.10, '#4a3826');
+}
+
+function drawPainel(p: PropCtx, neon: string, alt: string): void {
+  // painel publicitário com neon contido (único lugar com cor neon)
+  const flicker = hash(Math.floor(p.t * 9) + p.seed * 31) > 0.94 ? 0.55 : 1;
+  // postes de sustentação + galpão baixo atrás
+  pr(p, -0.52, -0.34, 1.04, 0.34, '#262126');
+  pr(p, -0.52, -0.34, 1.04, 0.03, '#383037');
+  rustStreaks(p, -0.50, -0.32, 0.96, 0.28, 5);
+  pr(p, -0.30, -0.44, 0.055, 0.44, '#2c2f36');
+  pr(p, 0.25, -0.44, 0.055, 0.44, '#2c2f36');
+  // placa
+  pr(p, -0.5, -0.96, 1.0, 0.54, '#101018');
+  const ctx = p.ctx;
+  ctx.save();
+  ctx.globalAlpha = flicker;
+  // moldura neon (brilho em camadas, sem shadowBlur p/ performance)
+  for (const [lw, a] of [[0.030, 0.20], [0.016, 0.55], [0.008, 1]] as [number, number][]) {
+    ctx.strokeStyle = neon;
+    ctx.globalAlpha = flicker * a;
+    ctx.lineWidth = Math.max(1, lw * p.w);
+    ctx.strokeRect(p.x - 0.465 * p.w, p.y - 0.925 * p.w, 0.93 * p.w, 0.47 * p.w);
+  }
+  ctx.globalAlpha = flicker;
+  // marca neon geométrica (losango + barras de texto do anúncio)
+  ctx.strokeStyle = neon;
+  ctx.lineWidth = Math.max(1, 0.013 * p.w);
+  ctx.beginPath();
+  ctx.moveTo(p.x - 0.26 * p.w, p.y - 0.86 * p.w);
+  ctx.lineTo(p.x - 0.13 * p.w, p.y - 0.69 * p.w);
+  ctx.lineTo(p.x - 0.26 * p.w, p.y - 0.52 * p.w);
+  ctx.lineTo(p.x - 0.39 * p.w, p.y - 0.69 * p.w);
+  ctx.closePath(); ctx.stroke();
+  ctx.strokeStyle = alt;
+  ctx.beginPath();
+  ctx.moveTo(p.x - 0.26 * p.w, p.y - 0.78 * p.w);
+  ctx.lineTo(p.x - 0.19 * p.w, p.y - 0.69 * p.w);
+  ctx.lineTo(p.x - 0.26 * p.w, p.y - 0.60 * p.w);
+  ctx.lineTo(p.x - 0.33 * p.w, p.y - 0.69 * p.w);
+  ctx.closePath(); ctx.stroke();
+  const bars: [number, string][] = [
+    [0.34, neon], [0.26, alt], [0.30, neon], [0.18, alt],
+  ];
+  bars.forEach(([bw, col], i) => {
+    pr(p, -0.02, -0.865 + i * 0.105, bw, 0.045, col);
+  });
+  ctx.restore();
+}
+
+function drawCerca(p: PropCtx): void {
+  // cerca de alambrado da beira (decorativa, sem colisão)
+  const ctx = p.ctx;
+  ctx.save();
+  ctx.strokeStyle = 'rgba(105,112,126,0.34)';
+  ctx.lineWidth = Math.max(1, 0.008 * p.w);
+  const top = p.y - 0.24 * p.w;
+  const bot = Math.min(p.y, p.clipY || p.y);
+  if (bot > top && p.w > 95) {
+    for (let i = -3; i <= 3; i++) {
+      ctx.beginPath();
+      ctx.moveTo(p.x + i * 0.14 * p.w, bot);
+      ctx.lineTo(p.x + (i * 0.14 + 0.16) * p.w, top);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(p.x + i * 0.14 * p.w, top);
+      ctx.lineTo(p.x + (i * 0.14 + 0.16) * p.w, bot);
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
+  pr(p, -0.52, -0.255, 1.04, 0.022, '#333842');
+  for (const px of [-0.5, 0, 0.5]) pr(p, px - 0.016, -0.27, 0.032, 0.27, '#2a2e36');
+  // plaquinha enferrujada
+  pr(p, 0.14, -0.21, 0.16, 0.11, '#5a4632');
+  pr(p, 0.165, -0.185, 0.11, 0.02, 'rgba(220,200,170,0.6)');
+  pr(p, 0.165, -0.15, 0.08, 0.02, 'rgba(220,200,170,0.45)');
+}
+
+function drawPosteInd(p: PropCtx): void {
+  // poste industrial de aço com luminária de sódio sobre a pista
+  pr(p, -0.035, -2.30, 0.07, 2.30, '#2e323b');
+  pr(p, -0.055, -0.16, 0.11, 0.16, '#23262d');
+  pp(p, [[0, -2.30], [0.62, -2.42], [0.62, -2.36], [0, -2.20]], '#2e323b');
+  pr(p, 0.52, -2.47, 0.24, 0.07, '#1e2128');
+  pr(p, 0.56, -2.41, 0.16, 0.035, '#ffc26e');
+  const gx = p.x + 0.64 * p.w; const gy = p.y - 2.39 * p.w;
+  const glow = p.ctx.createRadialGradient(gx, gy, 1, gx, gy, Math.max(2, 0.55 * p.w));
+  glow.addColorStop(0, 'rgba(255,190,100,0.32)');
+  glow.addColorStop(1, 'rgba(255,190,100,0)');
+  p.ctx.fillStyle = glow;
+  p.ctx.beginPath(); p.ctx.arc(gx, gy, Math.max(2, 0.55 * p.w), 0, Math.PI * 2); p.ctx.fill();
+}
+
+const SCENERY_KINDS = new Set([
+  'fabrica', 'galpao', 'chamine', 'caixa', 'torre',
+  'painelRosa', 'painelAzul', 'cerca', 'posteInd',
+]);
+function drawSceneryProp(ctx: CanvasRenderingContext2D, kind: string,
+  destX: number, destY: number, destW: number, clipY: number,
+  flip: boolean, t: number, seed: number): void {
+  if (destW < 2) return;
+  ctx.save();
+  if (flip) { ctx.translate(destX, 0); ctx.scale(-1, 1); ctx.translate(-destX, 0); }
+  const p: PropCtx = { ctx, x: destX, y: destY, w: destW, clipY, t, seed };
+  if (destW < 22 && kind !== 'cerca') {
+    // longe: só silhueta (performance; detalhe não lê nesse tamanho)
+    const hgt = kind === 'chamine' ? 2.0 : kind === 'torre' ? 1.9
+      : kind === 'caixa' ? 1.7 : kind === 'posteInd' ? 2.3
+        : kind.startsWith('painel') ? 0.96 : 0.62;
+    pr(p, -0.5, -hgt, 1.0, hgt, kind === 'posteInd' ? '#2e323b' : '#211d24');
+    if (kind.startsWith('painel')) {
+      ctx.strokeStyle = kind === 'painelRosa' ? NEON_ROSA : NEON_AZUL;
+      ctx.lineWidth = 1;
+      ctx.strokeRect(destX - destW * 0.46, destY - destW * 0.92, destW * 0.92, destW * 0.46);
+    }
+    ctx.restore();
+    return;
+  }
+  if (kind === 'fabrica') drawFabrica(p);
+  else if (kind === 'galpao') drawGalpao(p);
+  else if (kind === 'chamine') drawChamine(p);
+  else if (kind === 'caixa') drawCaixa(p);
+  else if (kind === 'torre') drawTorre(p);
+  else if (kind === 'painelRosa') drawPainel(p, NEON_ROSA, NEON_AZUL);
+  else if (kind === 'painelAzul') drawPainel(p, NEON_AZUL, NEON_ROSA);
+  else if (kind === 'cerca') drawCerca(p);
+  else if (kind === 'posteInd') drawPosteInd(p);
+  ctx.restore();
+}
+
+// pórtico de leitor de placa atravessando a pista (treliça + câmeras)
+function drawPortico(ctx: CanvasRenderingContext2D, cx: number, baseY: number,
+  roadHalfW: number, scale: number, clipY: number, t: number, seed: number): void {
+  const postX = roadHalfW * 1.22;
+  const topY = baseY - scale * 1580 * CANVAS_H / 2;
+  const beamH = Math.max(2, scale * 190 * CANVAS_H / 2);
+  const postW = Math.max(1.5, scale * 90 * CANVAS_W / 2);
+  const bot = Math.min(baseY, clipY || baseY);
+  if (bot <= topY) return;
+  ctx.fillStyle = '#262a32';
+  ctx.fillRect(cx - postX - postW / 2, topY, postW, bot - topY);
+  ctx.fillRect(cx + postX - postW / 2, topY, postW, bot - topY);
+  // treliça diagonal dos postes
+  ctx.strokeStyle = 'rgba(96,106,124,0.7)';
+  ctx.lineWidth = Math.max(1, postW * 0.28);
+  for (const sx of [-1, 1]) {
+    const px = cx + sx * postX;
+    const steps = 5;
+    for (let i = 0; i < steps; i++) {
+      const y0 = topY + (bot - topY) * i / steps;
+      const y1 = topY + (bot - topY) * (i + 1) / steps;
+      ctx.beginPath();
+      ctx.moveTo(px - postW * 0.9, i % 2 ? y1 : y0);
+      ctx.lineTo(px + postW * 0.9, i % 2 ? y0 : y1);
+      ctx.stroke();
+    }
+  }
+  // viga treliçada sobre a pista
+  ctx.fillStyle = '#2b303a';
+  ctx.fillRect(cx - postX, topY, postX * 2, beamH * 0.32);
+  ctx.fillRect(cx - postX, topY + beamH * 0.68, postX * 2, beamH * 0.32);
+  ctx.strokeStyle = 'rgba(96,106,124,0.8)';
+  ctx.lineWidth = Math.max(1, beamH * 0.10);
+  const cells = 12;
+  for (let i = 0; i < cells; i++) {
+    const x0 = cx - postX + (postX * 2) * i / cells;
+    const x1 = cx - postX + (postX * 2) * (i + 1) / cells;
+    ctx.beginPath();
+    ctx.moveTo(x0, i % 2 ? topY + beamH : topY);
+    ctx.lineTo(x1, i % 2 ? topY : topY + beamH);
+    ctx.stroke();
+  }
+  // câmeras/leitores pendurados + luzinhas vermelhas
+  const camW = Math.max(2, scale * 150 * CANVAS_W / 2);
+  const camH = Math.max(2, scale * 110 * CANVAS_H / 2);
+  for (const fx of [-0.55, 0, 0.55]) {
+    const px = cx + fx * roadHalfW;
+    ctx.fillStyle = '#1c1f26';
+    ctx.fillRect(px - camW / 2, topY + beamH, camW, camH);
+    ctx.fillStyle = '#3d434f';
+    ctx.fillRect(px - camW / 2, topY + beamH, camW, camH * 0.25);
+    ctx.fillStyle = '#0e1420';
+    ctx.beginPath();
+    ctx.arc(px, topY + beamH + camH * 0.62, Math.max(1, camW * 0.20), 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = Math.floor(t * 2 + seed + fx * 3) % 2 === 0 ? '#ff4038' : '#7d2422';
+    ctx.fillRect(px + camW * 0.30, topY + beamH + camH * 0.12,
+      Math.max(1, camW * 0.14), Math.max(1, camW * 0.14));
+  }
+}
 
 function drawTireAsphaltWake(ctx: CanvasRenderingContext2D, tireX: number, pY: number,
   position: number, speedNorm: number, braking: boolean): void {
@@ -475,33 +912,122 @@ function polygon(ctx: CanvasRenderingContext2D, x1: number, y1: number, x2: numb
   ctx.closePath(); ctx.fill();
 }
 
+function smokeFar(ctx: CanvasRenderingContext2D, x: number, y: number,
+  t: number, seed: number): void {
+  for (let k = 0; k < 3; k++) {
+    const ph = (t * 0.16 + hash(seed + k) + k / 3) % 1;
+    ctx.fillStyle = `rgba(160,162,176,${0.09 * (1 - ph)})`;
+    ctx.beginPath();
+    ctx.arc(x + ph * 24, y - 8 - ph * 30, 6 + ph * 12, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
 export function drawFase4c(ctx: CanvasRenderingContext2D, s: Fase4cState): void {
   const W = CANVAS_W; const H = CANVAS_H;
   const shakeX = s.shake > 0 ? (Math.random() - 0.5) * s.shake : 0;
   const shakeY = s.shake > 0 ? (Math.random() - 0.5) * s.shake * 0.6 : 0;
 
-  // céu noturno + silhueta da cidade em parallax
+  // céu noturno + silhueta industrial de Cinéria em parallax (fábricas,
+  // chaminés com vapor, caixa d'água, torre; neon distante só pontual)
   const sky = ctx.createLinearGradient(0, 0, 0, H * 0.62);
   sky.addColorStop(0, '#070912'); sky.addColorStop(0.7, '#121426'); sky.addColorStop(1, '#1d1a26');
   ctx.fillStyle = sky; ctx.fillRect(0, 0, W, H);
   ctx.fillStyle = 'rgba(240,240,220,0.85)';
   ctx.beginPath(); ctx.arc(W * 0.82 - (s.skyOffset * 14 % 60), 52, 17, 0, Math.PI * 2); ctx.fill();
   for (let layer = 0; layer < 2; layer++) {
-    const off = (s.skyOffset * (layer ? 90 : 42)) % 180;
+    const off = (s.skyOffset * (layer ? 90 : 42)) % 220;
     const baseY = H * (layer ? 0.60 : 0.56);
-    for (let i = -1; i < W / 180 + 2; i++) {
-      const bw = 120 + hash(i * 7 + layer * 31) * 90;
-      const bh = (layer ? 120 : 80) + hash(i * 13 + layer * 17) * (layer ? 130 : 80);
-      const bx = i * 180 - off;
-      ctx.fillStyle = layer ? '#14121e' : '#0e0d18';
-      ctx.fillRect(bx, baseY - bh, bw, bh + 40);
-      ctx.fillStyle = 'rgba(255,196,96,0.55)';
-      for (let wy = 0; wy < 6; wy++) {
-        for (let wx = 0; wx < 4; wx++) {
-          if (hash(i * 101 + wy * 17 + wx * 7 + layer) > 0.55) {
-            ctx.fillRect(bx + 12 + wx * (bw / 4.4), baseY - bh + 14 + wy * (bh / 6.5), 7, 9);
+    const col = layer ? '#15121d' : '#0e0d18';
+    for (let i = -1; i < W / 220 + 2; i++) {
+      const bx = i * 220 - off;
+      const seed = i * 7 + layer * 31;
+      const kind = Math.floor(hash(seed) * 4);
+      const bh = (layer ? 74 : 52) + hash(seed + 3) * (layer ? 62 : 44);
+      ctx.fillStyle = col;
+      if (kind === 0) {
+        // fábrica com chaminés
+        ctx.fillRect(bx, baseY - bh, 190, bh + 40);
+        for (const cx of [34, 140]) {
+          const ch = bh + 58 + hash(seed + cx) * 46;
+          ctx.fillRect(bx + cx, baseY - ch, 17, ch);
+          ctx.fillRect(bx + cx - 3, baseY - ch - 6, 23, 7);
+          // vapor distante
+          for (let k = 0; k < 3; k++) {
+            const ph = (s.t * 0.16 + hash(seed + cx + k) + k / 3) % 1;
+            ctx.fillStyle = `rgba(160,162,176,${0.09 * (1 - ph)})`;
+            ctx.beginPath();
+            ctx.arc(bx + cx + 8 + ph * 26, baseY - ch - 12 - ph * 34, 7 + ph * 13, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.fillStyle = col;
+        }
+        // telhado dente-de-serra
+        for (let tI = 0; tI < 4; tI++) {
+          ctx.beginPath();
+          ctx.moveTo(bx + tI * 48, baseY - bh);
+          ctx.lineTo(bx + tI * 48 + 34, baseY - bh - 18);
+          ctx.lineTo(bx + tI * 48 + 48, baseY - bh);
+          ctx.closePath(); ctx.fill();
+        }
+      } else if (kind === 1) {
+        // galpão longo + caixa d'água
+        ctx.fillRect(bx, baseY - bh * 0.72, 205, bh * 0.72 + 40);
+        ctx.beginPath();
+        ctx.moveTo(bx - 4, baseY - bh * 0.72);
+        ctx.lineTo(bx + 60, baseY - bh * 0.72 - 20);
+        ctx.lineTo(bx + 150, baseY - bh * 0.72 - 20);
+        ctx.lineTo(bx + 209, baseY - bh * 0.72);
+        ctx.closePath(); ctx.fill();
+        const tx = bx + 158; const ty = baseY - bh - 34;
+        ctx.fillRect(tx - 26, ty, 52, 40);
+        ctx.beginPath();
+        ctx.moveTo(tx - 30, ty); ctx.lineTo(tx, ty - 18); ctx.lineTo(tx + 30, ty);
+        ctx.closePath(); ctx.fill();
+        ctx.fillRect(tx - 22, ty + 40, 6, baseY - ty - 40);
+        ctx.fillRect(tx + 16, ty + 40, 6, baseY - ty - 40);
+      } else if (kind === 2) {
+        // torre de vigilância
+        ctx.fillRect(bx + 20, baseY - bh * 0.6, 150, bh * 0.6 + 40);
+        const tx = bx + 96;
+        ctx.fillRect(tx - 5, baseY - bh - 44, 10, bh + 44);
+        ctx.fillRect(tx - 30, baseY - bh - 78, 60, 36);
+        ctx.beginPath();
+        ctx.moveTo(tx - 36, baseY - bh - 78);
+        ctx.lineTo(tx, baseY - bh - 96);
+        ctx.lineTo(tx + 36, baseY - bh - 78);
+        ctx.closePath(); ctx.fill();
+        ctx.fillStyle = Math.floor(s.t * 1.4 + i) % 2 === 0 ? 'rgba(255,64,56,0.9)' : 'rgba(125,36,34,0.9)';
+        ctx.fillRect(tx - 2, baseY - bh - 102, 5, 5);
+        ctx.fillStyle = col;
+      } else {
+        // bloco industrial com canos
+        ctx.fillRect(bx + 10, baseY - bh, 165, bh + 40);
+        ctx.fillRect(bx + 128, baseY - bh - 34, 13, 34);
+        ctx.fillRect(bx + 148, baseY - bh - 24, 10, 24);
+        smokeFar(ctx, bx + 134, baseY - bh - 38, s.t, seed);
+        ctx.fillStyle = col;
+      }
+      // janelinhas esparsas de fábrica (âmbar apagado, sem grade residencial)
+      ctx.fillStyle = 'rgba(255,196,96,0.42)';
+      for (let wy = 0; wy < 3; wy++) {
+        for (let wx = 0; wx < 5; wx++) {
+          if (hash(seed * 3 + wy * 17 + wx * 7) > 0.72) {
+            ctx.fillRect(bx + 16 + wx * 38, baseY - bh + 16 + wy * 26, 9, 7);
           }
         }
+      }
+      // letreiro neon distante, pontual e contido (só na camada da frente)
+      if (layer === 1 && hash(seed + 99) > 0.62) {
+        const neon = hash(seed + 55) > 0.5 ? NEON_ROSA : NEON_AZUL;
+        ctx.globalAlpha = 0.75;
+        ctx.strokeStyle = neon;
+        ctx.lineWidth = 2;
+        ctx.strokeRect(bx + 58, baseY - bh + 30, 44, 26);
+        ctx.fillStyle = neon;
+        ctx.fillRect(bx + 66, baseY - bh + 38, 28, 4);
+        ctx.fillRect(bx + 66, baseY - bh + 46, 18, 4);
+        ctx.globalAlpha = 1;
       }
     }
   }
@@ -532,8 +1058,8 @@ export function drawFase4c(ctx: CanvasRenderingContext2D, s: Fase4cState): void 
     const rumble = Math.floor(seg.index / RUMBLE) % 2 === 0;
     const x1 = seg.p1.screen.x; const y1 = seg.p1.screen.y; const w1 = seg.p1.screen.w;
     const x2 = seg.p2.screen.x; const y2 = seg.p2.screen.y; const w2 = seg.p2.screen.w;
-    // chão: calçada escura dos dois lados
-    ctx.fillStyle = rumble ? '#1a171d' : '#17141a';
+    // chão: pátio industrial escuro dos dois lados (terra/concreto)
+    ctx.fillStyle = rumble ? '#1c1618' : '#181215';
     ctx.fillRect(0, y2, W, y1 - y2);
     // zebra da borda
     const rw1 = w1 * 0.09; const rw2 = w2 * 0.09;
@@ -547,6 +1073,14 @@ export function drawFase4c(ctx: CanvasRenderingContext2D, s: Fase4cState): void 
     // reflexo úmido no centro
     polygon(ctx, x1 - w1 * 0.34, y1, x1 + w1 * 0.34, y1, x2 + w2 * 0.34, y2, x2 - w2 * 0.34, y2,
       'rgba(110,140,200,0.055)');
+    // poça com reflexo neon contido perto da borda (rosa/azul alternando)
+    if (seg.index % 9 === 4) {
+      const side = Math.floor(seg.index / 9) % 2 === 0 ? -1 : 1;
+      const neon = side < 0 ? 'rgba(255,46,136,0.06)' : 'rgba(34,200,255,0.06)';
+      polygon(ctx,
+        x1 + side * w1 * 0.98, y1, x1 + side * w1 * 0.72, y1,
+        x2 + side * w2 * 0.72, y2, x2 + side * w2 * 0.98, y2, neon);
+    }
     // faixas
     if (rumble) {
       const lw1 = Math.max(1, w1 * 0.018); const lw2 = Math.max(1, w2 * 0.018);
@@ -617,23 +1151,37 @@ export function drawFase4c(ctx: CanvasRenderingContext2D, s: Fase4cState): void 
     const scale = seg.p1.screen.scale;
     if (seg.p1.camera.z >= PLAYER_Z * 0.55) {
       for (const spr of seg.sprites) {
+        if (spr.kind === 'portico') {
+          drawPortico(ctx, seg.p1.screen.x, seg.p1.screen.y,
+            seg.p1.screen.w, scale, seg.clip, s.t, seg.index);
+          continue;
+        }
         const destW = scale * (SPRITE_W[spr.kind] ?? 900) * W / 2;
         const destX = seg.p1.screen.x + scale * spr.offset * ROAD_W * W / 2;
         const destY = seg.p1.screen.y;
-        // sombra/reflexo no asfalto molhado
-        ctx.fillStyle = 'rgba(0,0,0,0.35)';
-        ctx.beginPath();
-        ctx.ellipse(destX, destY - 1, destW * 0.42, Math.max(1, destW * 0.05), 0, 0, Math.PI * 2);
-        ctx.fill();
-        if (spr.kind === 'poste') {
-          const glow = ctx.createRadialGradient(destX, destY - destW * 2.6, 2,
-            destX, destY - destW * 2.6, destW * 1.5);
-          glow.addColorStop(0, 'rgba(255,190,90,0.30)');
-          glow.addColorStop(1, 'rgba(255,190,90,0)');
-          ctx.fillStyle = glow;
-          ctx.beginPath(); ctx.arc(destX, destY - destW * 2.6, destW * 1.5, 0, Math.PI * 2); ctx.fill();
+        // sombra no chão (cerca não projeta elipse)
+        if (spr.kind !== 'cerca') {
+          ctx.fillStyle = 'rgba(0,0,0,0.35)';
+          ctx.beginPath();
+          ctx.ellipse(destX, destY - 1, destW * 0.42, Math.max(1, destW * 0.05), 0, 0, Math.PI * 2);
+          ctx.fill();
         }
-        drawSpr(spr.kind, destX, destY, destW, seg.clip);
+        if (SCENERY_KINDS.has(spr.kind)) {
+          // reflexo do neon no asfalto molhado, contido e puxando p/ a pista
+          if (spr.kind === 'painelRosa' || spr.kind === 'painelAzul') {
+            const neon = spr.kind === 'painelRosa'
+              ? 'rgba(255,46,136,0.08)' : 'rgba(34,200,255,0.08)';
+            const dir = spr.offset < 0 ? 1 : -1;
+            polygon(ctx,
+              destX - destW * 0.30, destY, destX + destW * 0.30, destY,
+              destX + dir * destW * 0.42, destY + destW * 0.55,
+              destX + dir * destW * 0.02, destY + destW * 0.55, neon);
+          }
+          drawSceneryProp(ctx, spr.kind, destX, destY, destW, seg.clip,
+            spr.offset < 0, s.t, seg.index);
+        } else {
+          drawSpr(spr.kind, destX, destY, destW, seg.clip);
+        }
       }
     }
     // cordão de luzes da feira atravessando a rua
