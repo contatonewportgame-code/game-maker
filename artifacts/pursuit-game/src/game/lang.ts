@@ -406,6 +406,7 @@ const EN: Record<string, string> = {
   'Não, por favor...': 'No, please...',
   'Se continuar olhando, vai ser o próximo.': "Keep looking and you'll be next.",
   'Não se mexa!': "Don't move!",
+  'Preciso de reforços!': 'I need backup!',
   'Cinco minutos, cinco pacotes. Cruz dourada eu pego, vermelhos são seus.': 'Five minutes, five packages. Gold crosses are mine, red ones are yours.',
   'Ele chamou reforço. O drone vem logo atrás — CORRE!': 'He called backup. The drone is right behind us — RUN!',
   'CORRE!': 'RUN!',

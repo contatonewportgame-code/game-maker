@@ -1287,6 +1287,7 @@ export default function Game() {
   const FASE2_VOICE_SRCS = [
     '/sounds/voices/fase2/jaleco-nao-por-favor-v3.mp3',
     '/sounds/voices/fase2/guarda-nao-se-mexa-v2.mp3',
+    '/sounds/voices/fase2/guarda-preciso-reforcos-v1.mp3',
     ...Object.values(FASE2_JAY_VOICE_SRCS),
   ];
   const preloadFase2Voices = () => {
@@ -2816,6 +2817,7 @@ export default function Game() {
         case 'jalecoVoice': playFase2Voice('/sounds/voices/fase2/jaleco-nao-por-favor-v3.mp3'); break;
         case 'guardVoice': playFase2Voice('/sounds/voices/fase2/guarda-nao-se-mexa-v2.mp3'); break;
         case 'guardPain': playEnemyPain(0.22); break; // mesma Dor 1 dos capangas da Fase 3
+        case 'guardBackup': playFase2Voice('/sounds/voices/fase2/guarda-preciso-reforcos-v1.mp3'); break; // "Preciso de reforços!" (voz Neto)
         case 'jalecoPain': playEnemyPain(0.22); break; // grito de dor do capanga ao morrer no beco
         case 'guardDeath': playDentePain(0.26); break; // grito de morte do Dente no tiro final do guarda
         case 'guardRifleShot': playRifleShot(0.58); break; // fuzil do guarda

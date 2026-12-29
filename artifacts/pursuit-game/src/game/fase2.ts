@@ -41,6 +41,7 @@ export type Fase2Event =
   | 'jalecoVoice'    // "Não, por favor..." (balão já aprovado, agora com voz)
   | 'guardVoice'     // "Não se mexa!" (balão já aprovado, agora com voz)
   | 'guardPain'      // grito de dor do guarda no tiro do joelho/perna
+  | 'guardBackup'    // "Preciso de reforços!" no rádio, após o tiro no joelho (Cris, 2026-12-28)
   | 'jalecoPain'     // grito de dor do jaleco ao morrer (Dor 1 do capanga)
   | 'guardDeath'     // grito de morte do guarda no tiro final (Dor 4 do Dente)
   | 'guardRifleShot' // guarda atira de fuzil (não é laser)
@@ -115,14 +116,17 @@ const GUARDA_T = {
   lowAim: 1150,   // mira baixa (pernas)
   shot1: 1300,    // tiro na perna
   hitEnd: 1550,   // fim do tranco: começa a cair de joelho
+  backup: 1650,   // guarda pede reforços no rádio (balão + voz Neto)
   kneel: 1850,    // ajoelhado segurando a perna
-  aim: 2150,      // ergue o fuzil para a Jay
-  highAim: 2550,  // Jay sobe a mira para a cabeça
-  shot2: 3050,    // tiro na cabeça
-  topple: 3300,   // tomba
-  dead: 3600,     // caído
-  line: 3750,     // fala do Prata
-  end: 5400,
+  // +250ms daqui em diante (2026-12-28): respiro p/ o pedido de
+  // reforços caber entre o grito de dor e o tiro fatal.
+  aim: 2400,      // ergue o fuzil para a Jay
+  highAim: 2800,  // Jay sobe a mira para a cabeça
+  shot2: 3300,    // tiro na cabeça
+  topple: 3550,   // tomba
+  dead: 3850,     // caído
+  line: 4000,     // fala do Prata
+  end: 5650,
 } as const;
 const GUARD_STOP_X = 13650; // onde o guarda para quando leva o primeiro tiro
 const SHOT_FLASH_MS = 90;
@@ -1326,6 +1330,7 @@ function updateScripted(
       s.shake = Math.max(s.shake, 2);
       for (let i = 0; i < 6; i++) spawnP(GUARD_STOP_X - 10, GY - 34, '#ffd9a0');
     }
+    if (prev < GUARDA_T.backup && sc.t >= GUARDA_T.backup) events.push('guardBackup'); // pede reforços: o drone da sequência foi chamado por ele
     if (prev < GUARDA_T.aim && sc.t >= GUARDA_T.aim) s.guardAim = true; // ameaça a Jay
     if (prev < GUARDA_T.shot2 && sc.t >= GUARDA_T.shot2) {
       s.guardAim = false;
@@ -2502,6 +2507,17 @@ function drawWorld(ctx: CanvasRenderingContext2D, s: Fase2State, assets: Fase2Dr
       ctx.font = 'bold 15px monospace';
       ctx.textAlign = 'center';
       ctx.fillText(t('Não se mexa!'), GUARD_STOP_X, GY - 143);
+      ctx.textAlign = 'left';
+    }
+    if (gsc && gsc.t >= GUARDA_T.backup && gsc.t < GUARDA_T.shot2) { // ajoelhado, pede reforços no rádio
+      ctx.fillStyle = 'rgba(10,10,14,0.88)';
+      ctx.strokeStyle = 'rgba(255,211,77,0.7)';
+      ctx.beginPath(); ctx.roundRect(GUARD_STOP_X - 110, GY - 165, 220, 34, 8); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(GUARD_STOP_X - 6, GY - 131); ctx.lineTo(GUARD_STOP_X + 6, GY - 131); ctx.lineTo(GUARD_STOP_X, GY - 121); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#fff';
+      ctx.font = 'bold 15px monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText(t('Preciso de reforços!'), GUARD_STOP_X, GY - 143);
       ctx.textAlign = 'left';
     }
   }

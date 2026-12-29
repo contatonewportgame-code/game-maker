@@ -299,6 +299,22 @@ do repositório é a fonte durável para a futura tela de créditos finais.
 - Estado: guardado aqui para os créditos finais; nenhuma linha
   nova na tela inicial sem o Cris pedir.
 
+### “Preciso de reforços!” — voz Neto
+
+- Obra: fala do guarda ajoelhado pedindo reforços no rádio após
+  o tiro no joelho, na mesma cena
+  (`/sounds/voices/fase2/guarda-preciso-reforcos-v1.mp3`),
+  ideia do Cris aprovada em 2026-12-28 para o drone da
+  sequência ter sido chamado por ele.
+- Fonte: gerada via ElevenLabs na conta do Cris em 2026-12-28,
+  voz “Neto” (a mesma do “Não se mexa!”), modelo `eleven_v4`,
+  direção de dor e urgência falando no rádio.
+- Alterações: só aparo de silêncio da cauda (1,60s → 1,40s);
+  ganho como gerado (~-16,5 LUFS, casando com as demais vozes
+  novas), atuação e velocidade intactas, playbackRate=1.
+- Estado: guardado aqui para os créditos finais; nenhuma linha
+  nova na tela inicial sem o Cris pedir.
+
 ## Sons de ambiente da Fase 2 — sintetizados no projeto
 
 - Laser dos sensores (variante A aprovada pelo Cris em
