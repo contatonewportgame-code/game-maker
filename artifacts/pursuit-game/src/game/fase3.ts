@@ -111,7 +111,7 @@ export type Fase3Event =
   | 'estalo' | 'silence' | 'jayReload' | 'palitoReload' | 'empty' | 'swap'
   | 'pistolAmmoPickup' | 'palitoAmmoBoxPickup' | 'medkitPickup' | 'weaponPickup'
   | 'enemyPain' | 'dentePain' | 'denteFall'
-  | 'denteShot' | 'prataScream' | 'prataFall' | 'denteVoice1' | 'denteVoice2'
+  | 'denteShot' | 'prataScream' | 'prataFall' | 'denteVoice0' | 'denteVoice1' | 'denteVoice2'
   | 'knifeThrow' | 'knifeHit' | 'knifeBodyHit' | 'knifePickup' | 'shotgunShot'
   | 'smgShot' | 'crateHit' | 'crateBreak' | 'carHit' | 'tireBreak'
   // fogo de cobertura da cena final, em volume de fundo
@@ -430,6 +430,8 @@ export const DENTE_IMPACT_FREEZE = 2.0;
 // Calmo, variante A aprovada por Cris em 2026-12-28), um clipe
 // por balão. A 2ª fala tem ~5,44s de voz; a cena segura o
 // Dente parado até ela terminar + respiro (hold de 5,5s).
+export const DENTE_VOICE0_DURATION = 7.38; // fala nova (Cris, 2026-12-29): surpreso/amigos ocupados/pede desculpa
+export const DENTE_VOICE0_HOLD = 7.6;
 export const DENTE_VOICE1_DURATION = 3.17;
 export const DENTE_VOICE2_DURATION = 5.44;
 export const DENTE_VOICE2_HOLD = 5.5; // hold aprovado da cena (fala de 5,44s + respiro curto)
@@ -961,7 +963,7 @@ export interface Fase3State {
   // coreografia da cena final (2026-12-21): fases nomeadas e marcas
   // ancoradas onde o Prata já está — ele nunca toma a frente da Jay
   denteScene: {
-    phase: 'retaguarda' | 'dente-surge' | 'provoca1' | 'provoca2' | 'avanca' | 'mira' | 'tiro' | 'falha';
+    phase: 'retaguarda' | 'dente-surge' | 'provoca0' | 'provoca1' | 'provoca2' | 'avanca' | 'mira' | 'tiro' | 'falha';
     t: number;            // segundos na fase atual da cena
     prataMark: number; jayMark: number; palitoMark: number; denteMark: number;
     rearT: number;        // cadência dos tiros vindos da retaguarda
@@ -5053,6 +5055,19 @@ function updateCompanionFollow(s: Fase3State, dt: number, events: Fase3Event[]):
     return;
   }
 
+  // Caixa de munição do sniper (Cris, 2026-12-29): Palito
+  // AUTOMÁTICO também pega a dele, igual a Jay automática pega
+  // as munições dela — ele desvia até a caixa na base da torre
+  // (sniper já morto, sem fogo dele) e só então volta à
+  // retaguarda. Só com a Jay já perto/passada da torre, p/ ele
+  // nunca tomar a frente dela.
+  if (c.kind === 'palito' && s.sniperAmmoBox
+    && active.x > s.sniperAmmoBox.x - 420
+    && Math.abs(s.sniperAmmoBox.x - c.x) < 1800) {
+    runToward(s.sniperAmmoBox.x);
+    return;
+  }
+
   // Ameaça atrás: para, vira e defende a retaguarda (depois retoma
   // a retaguarda na velocidade real, sem teleporte) — reação
   // imediata, o ciclo de vigilância não atrasa
@@ -7463,6 +7478,7 @@ function updateDente(s: Fase3State, input: Fase3Input, dtRaw: number, events: Fa
   // ele nunca avança p/ a frente dela nem cruza o caminho dela.
   prata.face = 1;
   if (sc.phase === 'retaguarda' || sc.phase === 'dente-surge'
+    || sc.phase === 'provoca0'
     || (sc.phase === 'provoca1' && sc.t < 2.6)) {
     prata.pose = 'crouch';
     prata.anim += dt * 26; // tremor de quem está se escondendo
@@ -7515,16 +7531,27 @@ function updateDente(s: Fase3State, input: Fase3Input, dtRaw: number, events: Fa
     dente.anim = Math.max(0, (DENTE_PILAR_X - dente.x) / 16);
     if (arrived) {
       dente.pose = 'stand'; dente.face = -1; // para p/ falar
-      sc.phase = 'provoca1'; sc.t = 0;
-      say(s, 'Dente', 'Sabia… Sabia que era só pose, garoto.', 3.2);
-      if (input.characterVoices !== false) events.push('denteVoice1');
+      // Fala nova antes das aprovadas (Cris, 2026-12-29): ele
+      // sai da pilastra, o Prata gela agachado, e o Dente
+      // provoca com a frase do livro ('pede desculpa antes de
+      // atirar', dita na troca) — depois vêm as falas finais.
+      sc.phase = 'provoca0'; sc.t = 0;
+      const voices = input.characterVoices !== false;
+      say(s, 'Dente', 'Tá surpreso? Seus amigos tão ocupados agora. Só você e eu… e você tem cara de quem pede desculpa antes de atirar.',
+        voices ? DENTE_VOICE0_HOLD : 5.5);
+      if (voices) events.push('denteVoice0');
     }
-  } else if (sc.phase === 'provoca1' || sc.phase === 'provoca2') {
+  } else if (sc.phase === 'provoca0' || sc.phase === 'provoca1' || sc.phase === 'provoca2') {
     // PARADO falando (Cris, 2026-12-22: 'ele deve sair da
     // pilastra, dar uns 3 passos e falar as frases dele parado.
     // depois que ele falar que ele vem andando lentamente')
     dente.pose = 'stand'; dente.face = -1;
-    if (sc.phase === 'provoca1' && sc.t >= 3.4) {
+    if (sc.phase === 'provoca0'
+      && sc.t >= (input.characterVoices !== false ? DENTE_VOICE0_HOLD : 5.5)) {
+      sc.phase = 'provoca1'; sc.t = 0;
+      say(s, 'Dente', 'Sabia… Sabia que era só pose, garoto.', 3.2);
+      if (input.characterVoices !== false) events.push('denteVoice1');
+    } else if (sc.phase === 'provoca1' && sc.t >= 3.4) {
       sc.phase = 'provoca2'; sc.t = 0;
       const voices = input.characterVoices !== false;
       say(s, 'Dente', 'Você tem o cheiro da dúvida. Vai, então… me mostra que é igual a nós.',
@@ -7543,11 +7570,12 @@ function updateDente(s: Fase3State, input: Fase3Input, dtRaw: number, events: Fa
     // jogador não apertar até lá, o Dente atira primeiro.
     const arrived = moveToward(dente, sc.prataMark + 165, 42, dt);
     dente.anim = Math.max(0, (DENTE_PILAR_X - dente.x) / 16);
-    // Barra de precisão (Cris, 2026-12-22): ponto rolando pra lá
-    // e pra cá sobre a barra, zona-alvo no meio. O ponto acelera
-    // (1,4 → 2,6 meias-barras/s) e o alvo estreita um pouco
-    // (48 → 36px numa barra de 280px) conforme o Dente se
-    // aproxima — a janela de acerto vai de ~0,24s p/ ~0,10s.
+    // Barra de precisão (Cris, 2026-12-22; mais lenta a pedido
+    // dele em 2026-12-29 p/ ficar mais fácil): ponto rolando pra
+    // lá e pra cá sobre a barra, zona-alvo no meio. O ponto
+    // acelera (1,05 → 1,9 meias-barras/s) e o alvo estreita um
+    // pouco (48 → 36px numa barra de 280px) conforme o Dente se
+    // aproxima — a janela de acerto vai de ~0,32s p/ ~0,14s.
     const total = Math.max(1, sc.denteMark - (sc.prataMark + 165));
     const prog = Math.max(0, Math.min(1, 1 - (dente.x - (sc.prataMark + 165)) / total));
     sc.barHalf = 0.17 - 0.04 * prog;
@@ -7557,7 +7585,7 @@ function updateDente(s: Fase3State, input: Fase3Input, dtRaw: number, events: Fa
     // rótulo manda — não fazia nada (auditoria 2026-12-23).
     // Parado na borda esquerda durante saca/levanta, a 1ª
     // passagem acesa já vale.
-    if (sc.t >= 0.9) sc.barPos += sc.barDir * (1.4 + 1.2 * prog) * dt;
+    if (sc.t >= 0.9) sc.barPos += sc.barDir * (1.05 + 0.85 * prog) * dt;
     if (sc.barPos > 1) { sc.barPos = 2 - sc.barPos; sc.barDir = -1; }
     if (sc.barPos < -1) { sc.barPos = -2 - sc.barPos; sc.barDir = 1; }
     if (fireEdge && sc.t >= 0.9) {

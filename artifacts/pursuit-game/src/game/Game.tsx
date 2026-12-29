@@ -216,7 +216,7 @@ import {
 } from './fase2';
 import {
   createFase3State, updateFase3, drawFase3, debugWarpFase3,
-  DENTE_VOICE1_DURATION, DENTE_VOICE2_DURATION,
+  DENTE_VOICE0_DURATION, DENTE_VOICE1_DURATION, DENTE_VOICE2_DURATION,
   type Fase3State, type Fase3Event,
 } from './fase3';
 import { FASE3_VOICE_SRCS } from './fase3-voices';
@@ -1246,11 +1246,11 @@ export default function Game() {
     try { return localStorage.getItem('pursuit_character_voices') !== '0'; }
     catch { return true; }
   })());
-  const denteVoiceRefs = useRef<Array<HTMLAudioElement | null>>([null, null]);
+  const denteVoiceRefs = useRef<Array<HTMLAudioElement | null>>([null, null, null]);
   const denteVoicePausedByGameRef = useRef(false);
-  const denteVoiceActiveRef = useRef<0 | 1 | null>(null);
+  const denteVoiceActiveRef = useRef<0 | 1 | 2 | null>(null);
   const heroVoiceRef = useRef<HTMLAudioElement | null>(null);
-  const enemyVoiceRefs = useRef<Array<HTMLAudioElement | null>>([null, null]);
+  const enemyVoiceRefs = useRef<Array<HTMLAudioElement | null>>([null, null, null]);
   const fase2VoiceRef = useRef<HTMLAudioElement | null>(null);
   const fase2VoicePausedRef = useRef(false);
   const fase3VoicesPausedRef = useRef(false);
@@ -1360,12 +1360,14 @@ export default function Game() {
     const cues = f3.pendingVoiceCues.splice(0);
     for (const cue of cues) playFase3VoiceCue(cue);
   };
-  const getDenteVoice = (idx: 0 | 1) => {
+  const getDenteVoice = (idx: 0 | 1 | 2) => {
     let a = denteVoiceRefs.current[idx];
     if (!a) {
       a = new Audio(idx === 0
         ? '/sounds/voices/fase3/dente/dente-01-sabia-pose-elevenlabs-v1.mp3'
-        : '/sounds/voices/fase3/dente/dente-02-cheiro-duvida-elevenlabs-v1.mp3');
+        : idx === 1
+          ? '/sounds/voices/fase3/dente/dente-02-cheiro-duvida-elevenlabs-v1.mp3'
+          : '/sounds/voices/fase3/dente/dente-00-surpreso-elevenlabs-v1.mp3');
       a.preload = 'auto';
       a.volume = 0.95;
       denteVoiceRefs.current[idx] = a;
@@ -1382,7 +1384,7 @@ export default function Game() {
       try { a.currentTime = 0; } catch { /* ainda carregando */ }
     }
   };
-  const playDenteVoice = (idx: 0 | 1) => {
+  const playDenteVoice = (idx: 0 | 1 | 2) => {
     if (!characterVoicesRef.current) return;
     // um clipe por balão, sem sobrepor a fala anterior
     for (const [i, other] of denteVoiceRefs.current.entries()) {
@@ -2934,7 +2936,8 @@ export default function Game() {
       crossfadeBeatTo('battleground', 0.8, 1.2);
     }
     const denteSpeaking = characterVoicesRef.current && !!sc && (
-      (sc.phase === 'provoca1' && sc.t <= DENTE_VOICE1_DURATION)
+      (sc.phase === 'provoca0' && sc.t <= DENTE_VOICE0_DURATION)
+      || (sc.phase === 'provoca1' && sc.t <= DENTE_VOICE1_DURATION)
       || (sc.phase === 'provoca2' && sc.t <= DENTE_VOICE2_DURATION));
     const duck = denteSpeaking ? 0.38 : 1;
     // Mix da música: duck leve enquanto alguém fala; no duelo a
@@ -2992,6 +2995,7 @@ export default function Game() {
         case 'dentePain': playDentePain(0.26); break; // Dor 4
         case 'denteFall': playDenteFall(0.30); break; // Corpo caindo 1
         case 'denteShot': playPistolShot(0.62); break; // pistola do Dente de perto, no clarão
+        case 'denteVoice0': playDenteVoice(2); break;
         case 'denteVoice1': playDenteVoice(0); break;
         case 'denteVoice2': playDenteVoice(1); break;
         case 'prataScream': playGritoBuraco(0.42); break; // mesmo grito do bueiro da Fase 1, mesmo volume

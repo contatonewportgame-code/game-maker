@@ -212,6 +212,8 @@ const EN: Record<string, string> = {
   'Retaguarda! Alguém vira pra trás!': 'Rear! Someone turn around!',
   'Jay! Carregador! Não desperdiça!': 'Jay! Magazine! Make it count!',
   'Eco! Munição! Faz valer o rifle!': 'Echo! Ammo! Make the rifle count!',
+  'Tá surpreso? Seus amigos tão ocupados agora. Só você e eu… e você tem cara de quem pede desculpa antes de atirar.':
+    'Surprised? Your friends are busy right now. Just you and me… and you look like someone who apologizes before shooting.',
   'Sabia… Sabia que era só pose, garoto.': 'I knew it… Knew it was just a pose, kid.',
   'Você tem o cheiro da dúvida. Vai, então… me mostra que é igual a nós.':
     'You smell of doubt. Go on then… show me you are one of us.',
