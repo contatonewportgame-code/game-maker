@@ -11718,6 +11718,7 @@ export default function Game() {
         swapJustPressed={swapJustPressedRef}
         knifeJustPressed={knifeJustPressedRef}
         fase3Ref={fase3Ref}
+        fase4cRef={fase4cRef}
         touchAimRef={fase3TouchAimRef}
         onPausePress={() => {
           // Num submenu (corrida CPU, opções, online) o botão é VOLTAR.
@@ -11745,6 +11746,7 @@ function MobileControls({
   swapJustPressed,
   knifeJustPressed,
   fase3Ref,
+  fase4cRef,
   touchAimRef,
   onPausePress,
 }: {
@@ -11760,6 +11762,7 @@ function MobileControls({
   swapJustPressed: React.MutableRefObject<boolean>;
   knifeJustPressed: React.MutableRefObject<boolean>;
   fase3Ref: React.MutableRefObject<Fase3State | null>;
+  fase4cRef: React.MutableRefObject<Fase4cState | null>;
   touchAimRef: React.MutableRefObject<{ x: number; y: number; active: boolean }>;
   onPausePress: () => void;
 }) {
@@ -11784,6 +11787,7 @@ function MobileControls({
   // no lugar de sempre. Teclado Espaço/controle ✕ seguem gatilho.
   const [palitoHero, setPalitoHero] = useState(false);
   const [fase4Active, setFase4Active] = useState(false);
+  const [fase4Shoot, setFase4Shoot] = useState(false);
   const aimJoystickRef = useRef<HTMLDivElement>(null);
   const [aimKnob, setAimKnob] = useState({ x: 0, y: 0 });
   const aimJoystickPointer = useRef<number | null>(null);
@@ -11799,6 +11803,8 @@ function MobileControls({
         && fase3Ref.current?.act === 'tiroteio';
       const inFase4 = phaseRef.current === 'fase4';
       setFase4Active((prev) => (prev === inFase4 ? prev : inFase4));
+      const f4Shoot = inFase4 && !fase4cRef.current;
+      setFase4Shoot((prev) => (prev === f4Shoot ? prev : f4Shoot));
       const on = inFase3; // mira p/ Palito (tiro) e Jay (faca)
       setPalitoActive((prev) => (prev === on ? prev : on));
       const jay = inFase3 && fase3Ref.current?.activeHero === 'jay';
@@ -12219,7 +12225,7 @@ function MobileControls({
           lado do PULAR também de 60px; com o Palito segue no meio
           da direita, entre o TROCAR e a MIRA. Fora do tiroteio,
           onde sempre esteve. ── */}
-      {(phase === 'fase3' || phase === 'fase4') && (
+      {(phase === 'fase3' || (phase === 'fase4' && fase4Shoot)) && (
       <div
         style={{
           position: 'fixed',
