@@ -298,3 +298,22 @@ do repositório é a fonte durável para a futura tela de créditos finais.
   (~-16,8 LUFS); atuação e velocidade intactas, playbackRate=1.
 - Estado: guardado aqui para os créditos finais; nenhuma linha
   nova na tela inicial sem o Cris pedir.
+
+## Sons de ambiente da Fase 2 — sintetizados no projeto
+
+- Laser dos sensores (variante A aprovada pelo Cris em
+  2026-12-28): `/sounds/fase2-laser-sensor-v1.mp3` — zap ao
+  ligar, hum baixo enquanto o feixe está aceso, zap ao desligar;
+  só o sensor mais perto é audível, volume/lado pela distância.
+- Drone de patrulha (variante A aprovada): 
+  `/sounds/fase2-patrol-drone-v1.mp3` — hélices/vento em loop
+  posicional no trecho das câmeras.
+- Sirene de detecção da câmera (variante B aprovada):
+  `/sounds/fase2-camera-alarm-v1.mp3` — dois tons, uma vez só
+  quando a detecção fecha e o drone hostil é chamado.
+- Fonte: síntese própria do projeto (prévias geradas e aprovadas
+  em 2026-12-28), sem sample externo nem licença de terceiros.
+  Recortes/loop feitos a partir das prévias aprovadas, sem mudar
+  o timbre escolhido.
+- Estado: guardado aqui para os créditos finais; nenhuma linha
+  nova na tela inicial sem o Cris pedir.

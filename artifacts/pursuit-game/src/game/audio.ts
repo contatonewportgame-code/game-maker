@@ -1567,6 +1567,180 @@ export function silenceDogAmbient(): void {
   } catch { /* ignore */ }
 }
 
+// ── Ambiente da Fase 2 (Cris escolheu as prévias em 2026-12-28) ─────
+// Laser A: zap ao ligar, hum baixo só enquanto o feixe está aceso,
+// zap ao desligar — um arquivo só, recortado da prévia aprovada
+// (liga 0–0,25s · hum em loop 0,41–1,61s · desliga 2,13–2,33s).
+// Drone patrulha A: hélices em loop posicional (volume/lado pela
+// distância). Câmera B: sirene curta de dois tons, uma vez só no
+// fechamento da detecção. Sintetizados aqui, sem licença externa.
+// Volumes abaixo de respiração/passos p/ não cobrir a furtividade.
+const F2_LASER_URL = '/sounds/fase2-laser-sensor-v1.mp3';
+const F2_PATROL_URL = '/sounds/fase2-patrol-drone-v1.mp3';
+const F2_ALARM_URL = '/sounds/fase2-camera-alarm-v1.mp3';
+const F2_LASER_MAX = 0.2;    // hum RMS ~0,125 -> ~0,025 no pico de perto
+const F2_LASER_FULL = 150;   // px: volume cheio até aqui
+const F2_LASER_HEAR = 900;   // px: silêncio além daqui
+const F2_PATROL_MAX = 0.16;  // hélices RMS ~0,29 -> ~0,047 de perto
+const F2_PATROL_FULL = 200;
+const F2_PATROL_HEAR = 1100;
+
+const _f2Bufs = new Map<string, AudioBuffer>();
+const _f2Loading = new Map<string, Promise<AudioBuffer | null>>();
+
+function _ensureF2Buf(url: string): Promise<AudioBuffer | null> {
+  const ready = _f2Bufs.get(url);
+  if (ready) return Promise.resolve(ready);
+  const loading = _f2Loading.get(url);
+  if (loading) return loading;
+  const promise = (async () => {
+    try {
+      const res = await fetch(url);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const buf = await ac().decodeAudioData(await res.arrayBuffer());
+      _f2Bufs.set(url, buf);
+      return buf;
+    } catch { return null; } finally { _f2Loading.delete(url); }
+  })();
+  _f2Loading.set(url, promise);
+  return promise;
+}
+
+export function preloadFase2Ambient(): void {
+  try {
+    ac();
+    void _ensureF2Buf(F2_LASER_URL);
+    void _ensureF2Buf(F2_PATROL_URL);
+    void _ensureF2Buf(F2_ALARM_URL);
+  } catch { /* ignore */ }
+}
+
+interface F2Loop {
+  src: AudioBufferSourceNode;
+  gain: GainNode;      // volume por distância (e liga/desliga do hum)
+  pan: StereoPannerNode;
+}
+let _f2Laser: F2Loop | null = null;
+let _f2LaserHum: GainNode | null = null; // hum aceso/apagado, dentro do loop
+let _f2Patrol: F2Loop | null = null;
+
+function _f2DistGain(dist: number, full: number, hear: number, max: number): number {
+  const t = Math.max(0, Math.min(1, (hear - dist) / (hear - full)));
+  return t * t * max; // curva suave: longe some, perto não estoura
+}
+
+function _f2Ramp(param: AudioParam, target: number, secs: number): void {
+  const a = ac();
+  param.cancelScheduledValues(a.currentTime);
+  param.setValueAtTime(param.value, a.currentTime);
+  param.linearRampToValueAtTime(Math.max(0.0001, target), a.currentTime + secs);
+}
+
+function _startF2Loop(url: string, loopStart: number, loopEnd: number): F2Loop | null {
+  const buf = _f2Bufs.get(url);
+  if (!buf) { void _ensureF2Buf(url); return null; }
+  try {
+    const a = ac();
+    const gain = a.createGain();
+    gain.gain.setValueAtTime(0.0001, a.currentTime);
+    gain.connect(a.destination);
+    const pan = a.createStereoPanner();
+    pan.connect(gain);
+    const src = a.createBufferSource();
+    src.buffer = buf;
+    src.loop = true;
+    src.loopStart = loopStart;
+    src.loopEnd = loopEnd;
+    src.connect(pan);
+    src.start(0, loopStart);
+    return { src, gain, pan };
+  } catch { return null; }
+}
+
+export interface Fase2AmbientUpdate {
+  enabled: boolean;      // jogando, sem cena automática/pausa/morte
+  laserActive: boolean;
+  laserDist: number;
+  laserPan: number;
+  laserEdge: 'on' | 'off' | null; // borda do sensor mais perto (zap)
+  patrolActive: boolean;
+  patrolDist: number;
+  patrolPan: number;
+}
+
+export function updateFase2Ambient(u: Fase2AmbientUpdate): void {
+  try {
+    if (!_f2Laser) {
+      _f2Laser = _startF2Loop(F2_LASER_URL, 0.41, 1.61);
+      if (_f2Laser) {
+        // Hum passa por um ganho próprio p/ acender/apagar sem mexer
+        // no volume por distância (o zap usa o ganho de distância).
+        const a = ac();
+        _f2LaserHum = a.createGain();
+        _f2LaserHum.gain.setValueAtTime(0.0001, a.currentTime);
+        _f2Laser.src.disconnect();
+        _f2Laser.src.connect(_f2LaserHum);
+        _f2LaserHum.connect(_f2Laser.pan);
+      }
+    }
+    if (!_f2Patrol) _f2Patrol = _startF2Loop(F2_PATROL_URL, 0, 1.05);
+    if (_f2Laser && _f2LaserHum) {
+      const distGain = u.enabled
+        ? _f2DistGain(u.laserDist, F2_LASER_FULL, F2_LASER_HEAR, F2_LASER_MAX) : 0;
+      _f2Ramp(_f2Laser.gain.gain, distGain, 0.12);
+      _f2Ramp(_f2LaserHum.gain, u.enabled && u.laserActive ? 1 : 0, 0.03);
+      _f2Ramp(_f2Laser.pan.pan, u.laserPan, 0.12);
+      if (u.enabled && u.laserEdge && distGain > 0.004) {
+        const buf = _f2Bufs.get(F2_LASER_URL);
+        if (buf) {
+          const a = ac();
+          const zap = a.createBufferSource();
+          zap.buffer = buf;
+          zap.connect(_f2Laser.pan);
+          if (u.laserEdge === 'on') zap.start(0, 0, 0.3);
+          else zap.start(0, 2.13, 0.2);
+        }
+      }
+    }
+    if (_f2Patrol) {
+      const g = u.enabled && u.patrolActive
+        ? _f2DistGain(u.patrolDist, F2_PATROL_FULL, F2_PATROL_HEAR, F2_PATROL_MAX) : 0;
+      _f2Ramp(_f2Patrol.gain.gain, g, 0.15);
+      _f2Ramp(_f2Patrol.pan.pan, u.patrolPan, 0.15);
+    }
+  } catch { /* ignore */ }
+}
+
+export function stopFase2Ambient(): void {
+  try {
+    for (const loop of [_f2Laser, _f2Patrol]) {
+      if (!loop) continue;
+      _f2Ramp(loop.gain.gain, 0, 0.08);
+      const src = loop.src;
+      setTimeout(() => { try { src.stop(); } catch { /* ignore */ } }, 120);
+    }
+  } catch { /* ignore */ } finally {
+    _f2Laser = null; _f2LaserHum = null; _f2Patrol = null;
+  }
+}
+
+// Sirene da câmera (variante B aprovada): uma vez só quando a
+// detecção fecha. Volume contido — é alerta, não cobre as vozes.
+export function playFase2CameraAlarm(vol = 0.14): void {
+  try {
+    const buf = _f2Bufs.get(F2_ALARM_URL);
+    if (!buf) { void _ensureF2Buf(F2_ALARM_URL); return; }
+    const a = ac();
+    const g = a.createGain();
+    g.gain.setValueAtTime(vol, a.currentTime);
+    g.connect(a.destination);
+    const src = a.createBufferSource();
+    src.buffer = buf;
+    src.connect(g);
+    src.start();
+  } catch { /* ignore */ }
+}
+
 let _beatOn = false;
 
 // preloadBeat: pré-carrega chiptune (noise bufs) e inicia fetch do MP3 em background

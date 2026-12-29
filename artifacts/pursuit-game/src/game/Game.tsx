@@ -181,6 +181,7 @@ import {
   playCrowdPanic, stopCrowdPanic,
   initDogAmbient, updateDogAmbient, silenceDogAmbient, stopDogAmbient,
   playGritoBuraco, preloadGritoBuraco,
+  preloadFase2Ambient, updateFase2Ambient, stopFase2Ambient, playFase2CameraAlarm,
 } from './audio';
 import {
   drawSky, drawBuildings, drawAlleyDetails, drawJunkyardBackdrop, drawFireEscapeBuilding, drawFireEscapeFloors, drawGround, drawRiver, drawPotholes, drawShantyVillage, drawStaircase, drawStaircaseBuildingWall, drawHouseAfterStaircase, drawBlockingWall,
@@ -209,7 +210,7 @@ import {
   hasCustomPlatformCollision,
 } from './collision';
 import {
-  createFase2State, updateFase2, drawFase2, debugWarpFase2,
+  createFase2State, updateFase2, drawFase2, debugWarpFase2, fase2AmbientAt,
   type Fase2State, type Fase2Event,
 } from './fase2';
 import {
@@ -980,6 +981,7 @@ export default function Game() {
   const storyFocusColRef = useRef(0);
   // Fase 2 — Sangue Frio: estado próprio (precedente = sala de treino)
   const fase2Ref = useRef<Fase2State | null>(null);
+  const fase2LaserPrevRef = useRef<{ index: number; active: boolean; enabled: boolean } | null>(null);
   useEffect(() => {
     if (!new URLSearchParams(window.location.search).has('rolllog')) return;
     const raw: Record<string, boolean> = {};
@@ -2731,6 +2733,9 @@ export default function Game() {
   const startFase2 = useCallback((skipIntro = false, warpX: number | null = null) => {
     stopDenteVoices();
     preloadFase2Voices();
+    preloadFase2Ambient();
+    stopFase2Ambient();
+    fase2LaserPrevRef.current = null;
     const f2 = createFase2State(makePlayer, makeDrone, skipIntro);
     if (warpX !== null) debugWarpFase2(f2, warpX);
     fase2Ref.current = f2;
@@ -2797,7 +2802,7 @@ export default function Game() {
     for (const ev of events) {
       switch (ev) {
         case 'alert': playPlim(0.3); break;
-        case 'detected': playHit(0.5); break;
+        case 'detected': playFase2CameraAlarm(); break; // sirene B: uma vez, no fechamento da detecção (nos guardas, durante o rádio, antes do tiro)
         case 'collect': playMedicinePackagePickup(0.16); break; // pacote couro/tecido
         case 'checkpoint': playCheckpoint(0.4); break;
         case 'shot': playDroneShot(0.45); break; // só o drone é laser
@@ -8383,6 +8388,25 @@ export default function Game() {
             290, dt, 0.16);
           updateFootsteps('f2jay', _f2Live && f2.jay.body.state === 'run' && f2.jay.body.onGround,
             290, dt, 0.1);
+          // Ambiente da furtividade (Cris, 2026-12-28): laser A só o
+          // mais perto, hum só com o feixe aceso e zap nas bordas;
+          // drone patrulha A posicional no trecho 1. Pausa/cena
+          // automática/morte/fim calam (enabled=false), sem zap ao voltar.
+          {
+            const amb = fase2AmbientAt(f2);
+            const prev = fase2LaserPrevRef.current;
+            const edge = _f2Live && prev?.enabled && prev.index === amb.laserIndex &&
+              prev.active !== amb.laserActive
+              ? (amb.laserActive ? 'on' as const : 'off' as const) : null;
+            fase2LaserPrevRef.current = { index: amb.laserIndex, active: amb.laserActive, enabled: _f2Live };
+            updateFase2Ambient({
+              enabled: _f2Live,
+              laserActive: amb.laserActive, laserDist: amb.laserDist,
+              laserPan: amb.laserPan, laserEdge: edge,
+              patrolActive: amb.patrolActive, patrolDist: amb.patrolDist,
+              patrolPan: amb.patrolPan,
+            });
+          }
           duckMusic(f2.screen === 'paused');
           // Sincroniza a casca (drawPlayer/drawDrone leem o gs)
           gs.bullets = f2.bullets;
@@ -8394,6 +8418,8 @@ export default function Game() {
             duckMusic(false);
             startFase2(true);
           } else if (action === 'menu') {
+            stopFase2Ambient();
+            fase2LaserPrevRef.current = null;
             fase2Ref.current = null;
             menuFocusRef.current = 0;
             resetToMenu();

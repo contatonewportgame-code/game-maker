@@ -562,6 +562,41 @@ export function sensorActiveAt(sensor: Fase2Sensor, timeMs: number): boolean {
   return cyc < 0.62;
 }
 
+// Ambiente sonoro da furtividade (Cris, 2026-12-28): o Game lê isto a
+// cada frame e posiciona os sons — só o laser mais perto é audível
+// (nunca três hums empilhados) e o drone de patrulha só existe no
+// trecho 1 sem hostil, como o desenho dele. Função pura p/ simular.
+export interface Fase2Ambient {
+  laserIndex: number;   // sensor mais perto do Prata
+  laserActive: boolean; // feixe aceso agora (mesmo estado do desenho)
+  laserDist: number;    // px do centro do sensor ao centro do Prata
+  laserPan: number;     // -0.8..0.8 (sensor à esquerda/direita)
+  patrolActive: boolean;
+  patrolDist: number;
+  patrolPan: number;
+}
+
+export function fase2AmbientAt(s: Fase2State): Fase2Ambient {
+  const cx = s.player.x + PLAYER_W / 2;
+  let laserIndex = 0, laserDist = Infinity, laserCx = 0;
+  SENSORS.forEach((sen, i) => {
+    const scx = (sen.x1 + sen.x2) / 2;
+    const d = Math.abs(scx - cx);
+    if (d < laserDist) { laserDist = d; laserIndex = i; laserCx = scx; }
+  });
+  const clampPan = (dx: number, range: number) =>
+    Math.max(-0.8, Math.min(0.8, dx / range));
+  return {
+    laserIndex,
+    laserActive: sensorActiveAt(SENSORS[laserIndex], s.time),
+    laserDist,
+    laserPan: clampPan(laserCx - cx, 600),
+    patrolActive: s.trecho === 1 && !s.hostile,
+    patrolDist: Math.abs(s.patrolDrone.x - cx),
+    patrolPan: clampPan(s.patrolDrone.x - cx, 700),
+  };
+}
+
 export function playerHiddenAt(px: number, py: number, crouched = false): boolean {
   const cx = px + PLAYER_W / 2, cy = py + PLAYER_H / 2;
   return HIDE_ZONES.some(z =>
