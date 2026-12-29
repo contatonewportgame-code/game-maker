@@ -330,17 +330,19 @@ export function updateFase4c(s: Fase4cState, input: Fase4Input, dtRaw: number):
   s.playerX -= dt * 1.8 * speedPct * speedPct * playerSeg.curve * CENTRIFUGAL;
   s.skyOffset += playerSeg.curve * speedPct * dt * 0.55;
 
-  // inclinação visual em dois estágios (só desenho; física acima intacta):
-  // curva média mora no sprite reto girado em graus; o sprite deitado só
-  // entra com direção forte SUSTENTADA (curva longa/demorada), com
-  // histerese na saída p/ não piscar entre os sprites.
+  // inclinação visual em dois estágios, meio-termo (só desenho; física
+  // acima intacta): curva média mora no sprite reto girado em graus; o
+  // sprite deitado entra com direção forte sustentada por ~0,4s (antes
+  // 0,75s atrasava demais — só inclinava mais no final da pista; antes
+  // disso entrava em qualquer virada média), com histerese na saída p/
+  // não piscar entre os sprites.
   const steerAbs = Math.abs(s.steer);
   const correctingCurve = Math.abs(playerSeg.curve) >= 2 && s.steer * playerSeg.curve > 0;
-  const strongSteer = steerAbs >= 0.72 || (correctingCurve && steerAbs >= 0.62);
+  const strongSteer = steerAbs >= 0.62 || (correctingCurve && steerAbs >= 0.55);
   if (strongSteer && Math.sign(s.steer) === s.leanDir) s.leanHold += dt;
   else if (strongSteer) { s.leanDir = Math.sign(s.steer); s.leanHold = dt; }
   else s.leanHold = Math.max(0, s.leanHold - dt * 2.5);
-  const leanTarget = s.leanHold >= 0.75 ? 1 : (steerAbs < 0.45 || Math.sign(s.steer) !== s.leanDir ? 0 : s.leanVisual);
+  const leanTarget = s.leanHold >= 0.4 ? 1 : (steerAbs < 0.45 || Math.sign(s.steer) !== s.leanDir ? 0 : s.leanVisual);
   const leanRate = leanTarget > s.leanVisual ? 4.5 : 3.2;
   s.leanVisual += Math.max(-leanRate * dt, Math.min(leanRate * dt, leanTarget - s.leanVisual));
 
