@@ -173,10 +173,10 @@ const FACA_T = {
   // Diálogo do livro (cap. 4, Cris 2026-12-28): depois do drone
   // caído, respiro, Prata em choque, Jay seca, e o "Sem olho"
   // fecha como antes. Cena estendida só no trecho das falas.
-  prataLine: 2650, // "Você... matou ele. Direto assim." (3,51s)
-  jayReply: 6560,  // "Ele já tava morto..." (5,05s)
-  line: 12010,     // "Sem olho, sem caça. Anda."
-  end: 14910,
+  prataLine: 2650, // "Você... matou o guarda. Direto assim." (3,83s)
+  jayReply: 6880,  // "Ele já tava morto..." (5,05s)
+  line: 12330,     // "Sem olho, sem caça. Anda."
+  end: 15230,
 } as const;
 const COUNTDOWN_MS = 5 * 60 * 1000;    // "cinco minutos, e a gente sai"
 
@@ -790,7 +790,7 @@ export const JAY_FASE2_VOICE_MS: Record<string, number> = {
 // Primeira fala do Prata no jogo (Cris, 2026-12-28): voz Theo,
 // variante A aprovada na prévia.
 export const PRATA_FASE2_VOICE_MS: Record<string, number> = {
-  "Você... matou ele. Direto assim.": 3510,
+  "Você... matou o guarda. Direto assim.": 3829,
 };
 
 export function say(s: Fase2State, text: string, ms = 3200, speaker: 'jay' | 'prata' = 'jay'): void {
@@ -1392,7 +1392,7 @@ function updateScripted(
         spawnP(s.drone.x + DRONE_W / 2, s.drone.y, 'rgba(90,90,95,0.9)');
       }
     }
-    if (prev < FACA_T.prataLine && sc.t >= FACA_T.prataLine) say(s, 'Você... matou ele. Direto assim.', 3800, 'prata');
+    if (prev < FACA_T.prataLine && sc.t >= FACA_T.prataLine) say(s, 'Você... matou o guarda. Direto assim.', 3800, 'prata');
     if (prev < FACA_T.jayReply && sc.t >= FACA_T.jayReply) say(s, 'Ele já tava morto do momento que ele viu a gente. Ele só não sabia disso ainda.', 5300);
     if (prev < FACA_T.line && sc.t >= FACA_T.line) say(s, 'Sem olho, sem caça. Anda.', 3000);
     if (sc.t >= FACA_T.end) {

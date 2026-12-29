@@ -1287,7 +1287,7 @@ export default function Game() {
   };
   // Primeira fala do Prata (voz Theo, variante A aprovada, Cris 2026-12-28).
   const FASE2_PRATA_VOICE_SRCS: Record<string, string> = {
-    "Você... matou ele. Direto assim.": "/sounds/voices/fase2/prata-voce-matou-ele-elevenlabs-v1.mp3",
+    "Você... matou o guarda. Direto assim.": "/sounds/voices/fase2/prata-voce-matou-o-guarda-elevenlabs-v1.mp3",
   };
   const FASE2_VOICE_SRCS = [
     '/sounds/voices/fase2/jaleco-nao-por-favor-v3.mp3',
