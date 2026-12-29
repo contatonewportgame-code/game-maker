@@ -3041,11 +3041,10 @@ export default function Game() {
   }, [startFase3]);
 
   // ── Fase 4 — Sem Volta (cap. 8) ─────────────────────────────────────────
-  // Moto com Prata pilotando e Jay na garupa atirando p/ trás; 3 faixas
-  // de profundidade. Acesso pela seleção do Modo História (aberta p/
-  // teste, como as outras) e pelo atalho ?fase4=1 (&act=ruas|feira|zona|
+  // Lateral completa (3 faixas) em BACKUP desde 2026-12-29: fora da
+  // seleção, só pelo atalho ?fase4=1&cam=lateral (&act=ruas|feira|zona|
   // perseguicao|parque|beco|escadaria|onibus|final ou &x=NNNN).
-  // Sem ranking. Fases 1-3 intocadas.
+  // Branch backup-fase4-lateral guarda a versão refinada original.
   const startFase4 = useCallback((warp: string | null = null) => {
     stopDenteVoices();
     stopFase2Ambient();
@@ -3070,9 +3069,8 @@ export default function Game() {
     };
   }, [makeInitialState, clearKeys]);
 
-  // Exemplo 3/4 da Fase 4 (comparação de câmera, fora da seleção):
-  // mesmo gamePhase 'fase4' p/ reusar pausa/touch/som; estado em
-  // fase4b.ts. A lateral continua padrão (backup-fase4-lateral).
+  // 3/4 da Fase 4 em BACKUP (fora da seleção, ?fase4=1&cam=34):
+  // mesmo gamePhase 'fase4' p/ reusar pausa/touch/som; estado em fase4b.ts.
   const startFase4b = useCallback(() => {
     stopDenteVoices();
     stopFase2Ambient();
@@ -3096,8 +3094,10 @@ export default function Game() {
     };
   }, [makeInitialState, clearKeys]);
 
-  // Exemplo Road Rash da Fase 4 (comparação de câmera, fora da seleção):
-  // mesmo gamePhase 'fase4' p/ reusar pausa/touch/som; estado em fase4c.ts.
+  // Fase 4 OFICIAL por enquanto (decisão do Cris em 2026-12-29): estilo
+  // Road Rash pseudo-3D, seleção do Modo História e ?fase4=1 (ou
+  // &cam=rr). Lateral e 3/4 seguem em backup por link direto.
+  // Mesmo gamePhase 'fase4' p/ reusar pausa/touch/som; estado em fase4c.ts.
   const startFase4c = useCallback(() => {
     stopDenteVoices();
     stopFase2Ambient();
@@ -3162,13 +3162,13 @@ export default function Game() {
     if (params.get('fase4') !== '1') return;
     const warp = params.get('act') ?? params.get('x');
     const cam34 = params.get('cam') === '34';
-    const camRR = params.get('cam') === 'rr';
+    const camLateral = params.get('cam') === 'lateral';
     let waited = 0;
     const id = window.setInterval(() => {
       waited += 100;
       if (levelPatchLoadedRef.current || waited >= 3000) {
         window.clearInterval(id);
-        if (camRR) startFase4c(); else if (cam34) startFase4b(); else startFase4(warp);
+        if (camLateral) startFase4(warp); else if (cam34) startFase4b(); else startFase4c();
       }
     }, 100);
     return () => window.clearInterval(id);
@@ -5607,7 +5607,7 @@ export default function Game() {
               if (i === 0) resetGame('story');
               else if (i === 1) startFase2();
               else if (i === 2) startFase3();
-              else startFase4();
+              else startFase4c(); // Fase 4 oficial: Road Rash
               break;
             }
           }
@@ -7058,7 +7058,7 @@ export default function Game() {
               if (chosen === 0) resetGame('story');
               else if (chosen === 1) startFase2();
               else if (chosen === 2) startFase3();
-              else startFase4();
+              else startFase4c(); // Fase 4 oficial: Road Rash
             }
           }
         } else if (raceMenuOpenRef.current) {

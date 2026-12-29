@@ -1,4 +1,4 @@
-// ── Fase 4 'Sem Volta' — EXEMPLO Road Rash (pseudo-3D) ─────────────────
+// ── Fase 4 'Sem Volta' — OFICIAL por enquanto: Road Rash (pseudo-3D) ─────────────────
 // Terceiro exemplo de câmera, a pedido do Cris (2026-12-29): 'pode fazer
 // somente na pista. Sem entrar em escadaria, praça e etc. E sem a intro
 // roubando a moto. Já direto na perseguição.' Câmera atrás da moto,
@@ -203,8 +203,8 @@ export function createFase4cState(): Fase4cState {
     engineOn: true, sirenOn: true, speedNorm: 0.55,
     skyOffset: 0, hintT: 9, finishT: 0, leitorFlash: 0,
   };
-  say(s, '', tt('EXEMPLO ROAD RASH — ←/→ PILOTAM · ↑ ACELERA · ↓ FREIA · C ATIRA P/ TRÁS · ESC PAUSA',
-    'ROAD RASH EXAMPLE — ←/→ STEER · ↑ ACCELERATE · ↓ BRAKE · C SHOOTS BACK · ESC PAUSES'), 5, 'instrucao');
+  say(s, '', tt('←/→ PILOTAM · ↑ ACELERA · ↓ FREIA · C ATIRA P/ TRÁS · ESC PAUSA',
+    '←/→ STEER · ↑ ACCELERATE · ↓ BRAKE · C SHOOTS BACK · ESC PAUSES'), 5, 'instrucao');
   say(s, 'Jay', tt('Estão atrás da gente, Prata!', 'They are right behind us, Prata!'), 2.4);
   say(s, 'Prata', tt('Segura firme e mira no pneu!', 'Hold on and aim for the tire!'), 2.4);
   return s;
@@ -850,7 +850,7 @@ function drawHUD4c(ctx: CanvasRenderingContext2D, s: Fase4cState): void {
   }
   ctx.font = 'bold 9px monospace';
   ctx.fillStyle = 'rgba(216,208,200,0.55)';
-  ctx.fillText(tt('FASE 4 — EXEMPLO ROAD RASH', 'LEVEL 4 — ROAD RASH EXAMPLE'), PX + 14, PY + 44);
+  ctx.fillText(tt('FASE 4 — SEM VOLTA', 'LEVEL 4 — NO WAY BACK'), PX + 14, PY + 44);
   ctx.fillStyle = 'rgba(255,217,104,0.92)';
   ctx.fillText(objectiveText(s), PX + 14, PY + 62);
   // progresso do trecho
@@ -934,10 +934,10 @@ function drawCard4c(ctx: CanvasRenderingContext2D, s: Fase4cState): void {
   ctx.strokeStyle = 'rgba(200,160,75,0.65)'; ctx.lineWidth = 1.6; ctx.stroke();
   ctx.textAlign = 'center';
   ctx.font = 'bold 11px monospace'; ctx.fillStyle = '#c8a04b';
-  ctx.fillText(tt('FASE 4 — SEM VOLTA · EXEMPLO ROAD RASH', 'LEVEL 4 — NO WAY BACK · ROAD RASH EXAMPLE'),
+  ctx.fillText(tt('FASE 4 — SEM VOLTA', 'LEVEL 4 — NO WAY BACK'),
     CANVAS_W / 2, y + 42);
   ctx.font = 'bold 30px monospace'; ctx.fillStyle = '#f0e6d2';
-  ctx.fillText(tt('FIM DO EXEMPLO', 'END OF EXAMPLE'), CANVAS_W / 2, y + 84);
+  ctx.fillText(tt('FIM DA FASE 4', 'END OF LEVEL 4'), CANVAS_W / 2, y + 84);
   ctx.font = '13px monospace'; ctx.fillStyle = 'rgba(216,208,200,0.85)';
   const mins = Math.floor(s.finishT / 60);
   const secs = Math.floor(s.finishT % 60).toString().padStart(2, '0');
@@ -953,7 +953,7 @@ function drawCard4c(ctx: CanvasRenderingContext2D, s: Fase4cState): void {
     ctx.font = 'bold 14px monospace'; ctx.fillStyle = '#ffd968';
     ctx.fillText(label, CANVAS_W / 2, cy + 28);
   };
-  btn(CANVAS_H / 2 + 40, tt('↻ REPETIR O EXEMPLO', '↻ REPLAY EXAMPLE'));
+  btn(CANVAS_H / 2 + 40, tt('↻ REPETIR A FASE', '↻ REPLAY LEVEL'));
   btn(CANVAS_H / 2 + 104, tt('MENU INICIAL', 'MAIN MENU'));
   ctx.textAlign = 'left';
 }
