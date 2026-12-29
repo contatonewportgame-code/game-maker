@@ -1891,3 +1891,110 @@ export function playGritoBuraco(vol = 0.85): void {
   if (_gritoBuracoBuf) { _play(_gritoBuracoBuf); return; }
   _ensureGritoBuracoBuf().then(_play);
 }
+
+// ── Fase 4 (Sem Volta): motor da moto + sirene sintetizados ────────────────
+// Discretos de propósito, p/ o Cris ouvir e aprovar/ajustar depois —
+// nenhum crédito novo pendente (síntese própria, sem arquivo externo).
+let _engine: { osc: OscillatorNode; sub: OscillatorNode; gain: GainNode; filter: BiquadFilterNode } | null = null;
+let _siren: { osc: OscillatorNode; gain: GainNode; timer: number; high: boolean } | null = null;
+
+export function setFase4Engine(on: boolean, speedNorm = 0): void {
+  try {
+    const a = ac();
+    if (on && !_engine) {
+      const osc = a.createOscillator();
+      osc.type = 'sawtooth';
+      const sub = a.createOscillator();
+      sub.type = 'square';
+      const filter = a.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.value = 420;
+      filter.Q.value = 2.2;
+      const g = a.createGain();
+      g.gain.value = 0.0001;
+      osc.connect(filter); sub.connect(filter);
+      filter.connect(g); g.connect(a.destination);
+      osc.start(); sub.start();
+      _engine = { osc, sub, gain: g, filter };
+    }
+    if (_engine) {
+      const now = a.currentTime;
+      const freq = 52 + speedNorm * 118;
+      _engine.osc.frequency.setTargetAtTime(freq, now, 0.09);
+      _engine.sub.frequency.setTargetAtTime(freq / 2, now, 0.09);
+      _engine.filter.frequency.setTargetAtTime(360 + speedNorm * 760, now, 0.12);
+      _engine.gain.gain.setTargetAtTime(on ? 0.028 + speedNorm * 0.035 : 0.0001, now, 0.14);
+      if (!on) {
+        const dead = _engine;
+        _engine = null;
+        window.setTimeout(() => { try { dead.osc.stop(); dead.sub.stop(); } catch (_) { /* já parado */ } }, 600);
+      }
+    }
+  } catch (_) { /* ignore */ }
+}
+
+export function setFase4Siren(on: boolean, level = 0.5): void {
+  try {
+    const a = ac();
+    if (on && !_siren) {
+      const osc = a.createOscillator();
+      osc.type = 'triangle';
+      osc.frequency.value = 660;
+      const g = a.createGain();
+      g.gain.value = 0.0001;
+      osc.connect(g); g.connect(a.destination);
+      osc.start();
+      const state = { osc, gain: g, timer: 0, high: false };
+      state.timer = window.setInterval(() => {
+        state.high = !state.high;
+        try {
+          osc.frequency.setTargetAtTime(state.high ? 960 : 660, ac().currentTime, 0.03);
+        } catch (_) { /* ignore */ }
+      }, 380);
+      _siren = state;
+    }
+    if (_siren) {
+      _siren.gain.gain.setTargetAtTime(on ? 0.012 + level * 0.02 : 0.0001, a.currentTime, 0.2);
+      if (!on) {
+        const dead = _siren;
+        _siren = null;
+        window.clearInterval(dead.timer);
+        window.setTimeout(() => { try { dead.osc.stop(); } catch (_) { /* já parado */ } }, 700);
+      }
+    }
+  } catch (_) { /* ignore */ }
+}
+
+export function playFase4Skid(vol = 0.3): void {
+  try {
+    const a = ac();
+    const src = a.createBufferSource();
+    src.buffer = noise(0.55);
+    const filter = a.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(1900, a.currentTime);
+    filter.frequency.exponentialRampToValueAtTime(900, a.currentTime + 0.5);
+    filter.Q.value = 6;
+    src.connect(filter);
+    gain(filter, vol, 0.03, 0.5, a.currentTime);
+    src.start();
+  } catch (_) { /* ignore */ }
+}
+
+export function playFase4Horn(vol = 0.34): void {
+  try {
+    const a = ac();
+    for (const f of [392, 494]) {
+      const osc = a.createOscillator();
+      osc.type = 'square';
+      osc.frequency.value = f;
+      const filter = a.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.value = 1400;
+      osc.connect(filter);
+      gain(filter, vol * 0.5, 0.02, 0.42, a.currentTime);
+      osc.start();
+      osc.stop(a.currentTime + 0.5);
+    }
+  } catch (_) { /* ignore */ }
+}
