@@ -186,6 +186,9 @@ export interface Fase4cState {
   playerX: number;         // -1..1 dentro da pista
   speed: number;
   steer: number;           // inclinação visual -1..1
+  leanHold: number;        // tempo de direção forte sustentada (s)
+  leanVisual: number;      // 0 = sprite reto inclinado, 1 = sprite deitado
+  leanDir: number;         // lado do sprite deitado (-1 esquerda, 1 direita)
   braking: boolean;
   hp: number; deaths: number; invuln: number; shake: number;
   overtakes: number; crashes: number;
@@ -229,7 +232,7 @@ function buildTraffic(): Traffic[] {
 export function createFase4cState(): Fase4cState {
   const s: Fase4cState = {
     act: 'ride', t: 0,
-    position: 0, playerX: 0, speed: MAX_SPEED * 0.55, steer: 0, braking: false,
+    position: 0, playerX: 0, speed: MAX_SPEED * 0.55, steer: 0, leanHold: 0, leanVisual: 0, leanDir: 1, braking: false,
     hp: FASE4C_HP, deaths: 0, invuln: 0, shake: 0,
     overtakes: 0, crashes: 0,
     traffic: buildTraffic(),
@@ -327,6 +330,20 @@ export function updateFase4c(s: Fase4cState, input: Fase4Input, dtRaw: number):
   s.playerX -= dt * 1.8 * speedPct * speedPct * playerSeg.curve * CENTRIFUGAL;
   s.skyOffset += playerSeg.curve * speedPct * dt * 0.55;
 
+  // inclinação visual em dois estágios (só desenho; física acima intacta):
+  // curva média mora no sprite reto girado em graus; o sprite deitado só
+  // entra com direção forte SUSTENTADA (curva longa/demorada), com
+  // histerese na saída p/ não piscar entre os sprites.
+  const steerAbs = Math.abs(s.steer);
+  const correctingCurve = Math.abs(playerSeg.curve) >= 2 && s.steer * playerSeg.curve > 0;
+  const strongSteer = steerAbs >= 0.72 || (correctingCurve && steerAbs >= 0.62);
+  if (strongSteer && Math.sign(s.steer) === s.leanDir) s.leanHold += dt;
+  else if (strongSteer) { s.leanDir = Math.sign(s.steer); s.leanHold = dt; }
+  else s.leanHold = Math.max(0, s.leanHold - dt * 2.5);
+  const leanTarget = s.leanHold >= 0.75 ? 1 : (steerAbs < 0.45 || Math.sign(s.steer) !== s.leanDir ? 0 : s.leanVisual);
+  const leanRate = leanTarget > s.leanVisual ? 4.5 : 3.2;
+  s.leanVisual += Math.max(-leanRate * dt, Math.min(leanRate * dt, leanTarget - s.leanVisual));
+
   // aceleração: ↑ acelera, ↓ freia, soltar decai p/ cruzeiro
   s.braking = input.keys.down && s.speed > 100;
   if (input.keys.up) s.speed += 2300 * dt;
@@ -403,7 +420,7 @@ export function updateFase4c(s: Fase4cState, input: Fase4Input, dtRaw: number):
   }
 
   // posição do pneu traseiro relativa ao centro da moto (acompanha inclinação e escala)
-  const tireOffsetX = (Math.abs(s.steer) > 0.55 ? (s.steer > 0 ? -66 : 66) : -5) * BIKE_SCALE;
+  const tireOffsetX = (-5 + s.leanVisual * ((s.leanDir > 0 ? -66 : 66) + 5)) * BIKE_SCALE;
 
   // spray/poeira saindo da roda traseira no asfalto (ou terra no acostamento)
   if (s.speed > 550 && Math.random() < dt * (offroad ? 34 : 42) * Math.max(0.25, s.speedNorm)) {
@@ -422,10 +439,13 @@ export function updateFase4c(s: Fase4cState, input: Fase4Input, dtRaw: number):
   // fumaça dos dois canos de descarga (bocas acompanham o eixo da inclinação)
   if (s.speed > 900 && Math.random() < dt * 24) {
     const side = Math.random() < 0.5 ? -1 : 1;
-    let mouths: [number, number][] = [[-62, -76], [49, -76]];
-    if (Math.abs(s.steer) > 0.55) mouths = [[-82, -87], [-6, -56]];
-    if (Math.abs(s.steer) > 0.55 && s.steer < 0)
-      mouths = mouths.map(([dx, dy]) => [-dx, dy] as [number, number]);
+    const straightMouths: [number, number][] = [[-62, -76], [49, -76]];
+    let leanMouths: [number, number][] = [[-82, -87], [-6, -56]];
+    if (s.leanDir < 0) leanMouths = leanMouths.map(([dx, dy]) => [-dx, dy] as [number, number]);
+    const mouths = straightMouths.map(([dx, dy], i) => [
+      dx + (leanMouths[i][0] - dx) * s.leanVisual,
+      dy + (leanMouths[i][1] - dy) * s.leanVisual,
+    ] as [number, number]);
     const [mdx, mdy] = mouths[side < 0 ? 0 : 1];
     s.particles.push({ x: CANVAS_W / 2 + mdx * BIKE_SCALE + (Math.random() - 0.5) * 6, y: CANVAS_H + mdy * BIKE_SCALE,
       vx: side * 14 + (Math.random() - 0.5) * 20, vy: 130, life: 0.4,
@@ -1246,8 +1266,8 @@ export function drawFase4c(ctx: CanvasRenderingContext2D, s: Fase4cState): void 
   const pX = W / 2 + shakeX;
   const pY = H - 14 + bounce + shakeY;
   const pW = PLAYER_BIKE_W;
-  const leaning = Math.abs(s.steer) > 0.55;
-  const tireX = pX + (leaning ? (s.steer > 0 ? -66 : 66) : -5) * BIKE_SCALE;
+  const leaning = s.leanVisual > 0;
+  const tireX = pX + (-5 + s.leanVisual * ((s.leanDir > 0 ? -66 : 66) + 5)) * BIKE_SCALE;
   const wheelFrame = s.speed > 40 ? Math.floor(s.position * 0.0048) % 4 : 0;
 
   // facho do farol + sombra + rastro da roda no asfalto
@@ -1261,7 +1281,7 @@ export function drawFase4c(ctx: CanvasRenderingContext2D, s: Fase4cState): void 
   ctx.closePath(); ctx.fill();
   ctx.fillStyle = 'rgba(0,0,0,0.45)';
   ctx.beginPath();
-  ctx.ellipse(tireX + (leaning ? (s.steer > 0 ? 18 : -18) : 5) * BIKE_SCALE, pY - 2,
+  ctx.ellipse(tireX + (5 + s.leanVisual * ((s.leanDir > 0 ? 18 : -18) - 5)) * BIKE_SCALE, pY - 2,
     68 * BIKE_SCALE, 12 * BIKE_SCALE, 0, 0, Math.PI * 2);
   ctx.fill();
 
@@ -1271,10 +1291,23 @@ export function drawFase4c(ctx: CanvasRenderingContext2D, s: Fase4cState): void 
   ctx.save();
   ctx.globalAlpha = blink ? 0.45 : 1;
   if (leaning) {
-    drawSpr(`motoLean${wheelFrame}`, pX, pY, pW * 1.18 * (204 / 188), 0, s.steer < 0); // sprite deita p/ direita; espelha só p/ esquerda
-  } else {
+    // sprite deitado (~21° naturais) entra com rotação de compensação que
+    // some conforme leanVisual sobe: na troca ele casa com o ângulo do
+    // sprite reto inclinado (~14°) e deita o resto de forma progressiva,
+    // sem salto; na saída faz o caminho inverso. Pivô no pneu (tireX,pY).
     ctx.save();
-    ctx.translate(pX, pY); ctx.rotate(s.steer * 0.06); ctx.translate(-pX, -pY);
+    ctx.translate(tireX, pY);
+    ctx.rotate(s.leanDir * (s.leanVisual - 1) * 0.12);
+    ctx.translate(-tireX, -pY);
+    drawSpr(`motoLean${wheelFrame}`, pX, pY, pW * 1.18 * (204 / 188), 0, s.leanDir < 0); // sprite deita p/ direita; espelha só p/ esquerda
+    ctx.restore();
+  } else {
+    // estágio médio: sprite reto girando em graus ao redor do pneu —
+    // toque curto poucos graus, curva média ~11-14°, teto ~17° (antes o
+    // teto antes da troca era ~1,9°: 0,55 × 0,06 rad)
+    const tilt = Math.sign(s.steer) * 0.30 * Math.pow(Math.abs(s.steer), 1.35);
+    ctx.save();
+    ctx.translate(tireX, pY); ctx.rotate(tilt); ctx.translate(-tireX, -pY);
     drawSpr(`moto${wheelFrame}`, pX, pY, pW * (156 / 140), 0);
     ctx.restore();
   }
