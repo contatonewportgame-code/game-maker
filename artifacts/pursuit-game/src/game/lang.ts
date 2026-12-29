@@ -155,11 +155,10 @@ const EN: Record<string, string> = {
   'O PESO DO GATILHO': 'THE WEIGHT OF THE TRIGGER',
   'Jay e Palito atiram. O Prata, atrás da cobertura,': 'Jay and Palito shoot. Prata, behind cover,',
   'nunca matou ninguém — e a mão dele treme.': 'has never killed anyone — and his hand shakes.',
-  'Sobreviva ao beco. Jay anda atirando (C); X chama': 'Survive the alley. Jay runs and guns (C); X calls',
-  'o Palito já no início: rifle que atravessa cobertura,': 'Palito right from the start: a rifle that pierces cover,',
-  '5 tiros + 3 cartuchos — só a caixa do sniper repõe.': '5 shots + 3 cartridges — only the sniper box resupplies.',
-  'Capanga vivo bloqueia a passagem: tentar atravessar': 'A live henchman blocks the way: trying to cross',
-  'rende facada de 2 blocos. Jay e Palito têm HP próprio.': 'earns a knife hit for 2 blocks. Jay and Palito have separate HP.',
+  'C atira · X troca Jay/Palito · R recarrega': 'C shoots · X swaps Jay/Palito · R reloads',
+  '↑ mira p/ cima/diagonal · ↓ abaixa · Espaço pula': '↑ aims up/diagonal · ↓ crouches · Space jumps',
+  '↓+direção rola · F joga a faca (mouse mira)': '↓+direction rolls · F throws the knife (mouse aims)',
+  'Palito atira deitado (C/Espaço) e não pula.': 'Palito shoots prone (C/Space) and does not jump.',
   'Sai daqui!': 'Get out of here!',
 
   // Fase 3 — Jay/Palito jogáveis, Prata seguindo, cena do Dente
@@ -170,18 +169,22 @@ const EN: Record<string, string> = {
   'Alguém me lembra por que eu não virei vendedor de pastel?!':
     'Somebody remind me why I didn\'t just sell pastel for a living?!',
   'Agora o bicho vai pegar!': 'Now it gets real!',
-  'Ele deixou a 12 com 1 bala! Essa mata na hora!': 'He dropped the shotgun with 1 shell! This one kills instantly!',
-  'Ele deixou a 12 com 2 balas! Essa mata na hora!': 'He dropped the shotgun with 2 shells! This one kills instantly!',
-  'Ele deixou a 12 com 3 balas! Essa mata na hora!': 'He dropped the shotgun with 3 shells! This one kills instantly!',
   'Ele deixou a 12 com 1 bala!': 'He dropped the shotgun with 1 shell!',
   'Ele deixou a 12 com 2 balas!': 'He dropped the shotgun with 2 shells!',
   'Ele deixou a 12 com 3 balas!': 'He dropped the shotgun with 3 shells!',
-  'Ele deixou a metralhadora com 1 disparo! Um tiro atravessa os inimigos!': 'He dropped the submachine gun with 1 burst! One shot pierces through enemies!',
-  'Ele deixou a metralhadora com 2 disparos! Um tiro atravessa os inimigos!': 'He dropped the submachine gun with 2 bursts! One shot pierces through enemies!',
-  'Ele deixou a metralhadora com 3 disparos! Um tiro atravessa os inimigos!': 'He dropped the submachine gun with 3 bursts! One shot pierces through enemies!',
-  'Ele deixou a metralhadora com 1 disparo!': 'He dropped the submachine gun with 1 burst!',
-  'Ele deixou a metralhadora com 2 disparos!': 'He dropped the submachine gun with 2 bursts!',
-  'Ele deixou a metralhadora com 3 disparos!': 'He dropped the submachine gun with 3 bursts!',
+  'Ele deixou a metralhadora com 1 disparo!': 'He dropped the submachine gun with 1 shot!',
+  'Ele deixou a metralhadora com 2 disparos!': 'He dropped the submachine gun with 2 shots!',
+  'Ele deixou a metralhadora com 3 disparos!': 'He dropped the submachine gun with 3 shots!',
+  'INSTRUÇÃO': 'TIP',
+  '↑+direção mira na diagonal — capanga desprotegido na laje cai.':
+    '↑+direction aims diagonal — an exposed rooftop henchman falls.',
+  '↑ sobe a escada — protegido no telhado só cai no rifle do Palito.':
+    '↑ climbs the ladder — a covered rooftop henchman only falls to Palito\'s rifle.',
+  'Passe por cima da faca para recolher.': 'Run over the knife to pick it back up.',
+  'Passe por cima da munição para pegar (+5).': 'Run over the ammo to grab it (+5).',
+  '12: mata na hora. ↓ em cima dela para pegar.': '12-gauge: instant kill. ↓ on top of it to grab.',
+  'Metralhadora: um tiro atravessa os inimigos. ↓ em cima dela para pegar.':
+    'Submachine gun: one shot pierces enemies. ↓ on top of it to grab.',
   'Carro e caixas são sólidos — pula por cima, coluna alta só quebra no tiro!':
     'Car and crates are solid — go over them, tall stacks only break by shooting!',
   'APERTE C OU ESPAÇO COM O PONTO NO ALVO!': 'PRESS C OR SPACE WITH THE DOT ON TARGET!',
@@ -260,8 +263,8 @@ const EN: Record<string, string> = {
     'Deep ruins clear. Advance →, another rooftop ahead',
   'Telhado limpo. Avance →, o Dente está encurralado':
     'Rooftop clear. Advance →, Dente is cornered',
-  'Telhado! Resolvo na diagonal!':
-    'Rooftop! I\'ll take him diagonal!',
+  'Telhado! Deixa comigo!':
+    'Rooftop! Leave him to me!',
   'Encurralando o Dente… mas olha a retaguarda, Jay!':
     'Cornering Dente… but watch the rear, Jay!',
   'Eles não param de vir! Prata, atrás de mim!':
@@ -280,8 +283,8 @@ const EN: Record<string, string> = {
     'Ladder ↑ climbs · exposed rooftop henchman: Jay diagonal (↑+direction) · covered: Palito sniper (X) · street or roof to roof',
   'Trecho limpo. Avance →, com o Prata atrás':
     'Stretch clear. Advance →, Prata behind you',
-  'Escada! Sobe, Jay — telhado a telhado!':
-    'Ladder! Up, Jay — roof to roof!',
+  'Escada, Jay! Cuidado com esses doidos!':
+    'Ladder, Jay! Watch out for those maniacs!',
   'Últimos telhados. Depois é o beco do Dente, no chão.':
     'Last rooftops. Then it is Dente\'s alley, on the ground.',
   'Eles tão vindo!': 'They\'re coming!',
@@ -307,14 +310,14 @@ const EN: Record<string, string> = {
     'Ruins: rooftop — aim up/diagonal · grenade: change cover!',
   'Só laje: dois desprotegidos — mire p/ cima/diagonal ou passe sob fogo!':
     'Roof only: two exposed — aim up/diagonal or pass under fire!',
-  'Sem bala! Ainda tenho a faca — e a dos de pistola serve!':
-    'Out of bullets! Still got my knife — and pistol ammo works for me!',
-  'Dois na laje, Jay! Diagonal neles!': 'Two on the roof, Jay! Diagonal them!',
+  'Sem bala! Ainda tenho a faca!':
+    'Out of bullets! Still got my knife!',
+  'Dois na laje, Jay! Fogo neles!': 'Two on the roof, Jay! Fire on them!',
   'Ponte sem cobertura, Jay! E sniper na torre depois dela!':
     'Bridge with no cover, Jay! And a sniper on the tower after it!',
   'Acabou a 12! Volto pra pistola!': '12-gauge is dry! Back to the pistol!',
   'Acabou a metralhadora! Volto pra pistola!': 'Submachine gun is dry! Back to the pistol!',
-  'Minha faca! Pego de volta passando por cima!': 'My knife! I\'ll grab it back running over it!',
+  'Minha faca!': 'My knife!',
   'Cartucho novo! Cobre aí, Jay!': 'Fresh cartridge! Cover me, Jay!',
   'Acabou meu rifle, Jay! É contigo!': 'My rifle is dry, Jay! It\'s on you!',
   'Sem cartucho! Jay, assume!': 'No cartridge! Jay, take over!',
@@ -329,8 +332,8 @@ const EN: Record<string, string> = {
   'Cuidado! Sniper mirando — cobertura!': 'Careful! Sniper aiming — cover!',
   'Pra caixa!': 'To the crate!',
   'Eu falei pra sair daí!': 'I told you to move!',
-  'A munição dele serve pra mim. Pego passando por cima!':
-    'His ammo works for me. I\'ll grab it running over it!',
+  'A munição dele serve pra mim!':
+    'His ammo works for me!',
   'só a Jay · opcional': 'Jay only · optional',
   'PEGAR A 12': 'GRAB THE 12-GAUGE',
   'PEGAR A METRALHADORA': 'GRAB THE SUBMACHINE GUN',

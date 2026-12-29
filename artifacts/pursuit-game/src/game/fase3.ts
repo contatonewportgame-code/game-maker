@@ -607,7 +607,7 @@ export const FASE3_SEGMENTS: Fase3Segment[] = (() => {
       ? 'Ponte sem cobertura e SNIPER na torre — derrube ele e o Palito pega a caixa na base'
       : objetivos[type],
     balao: legacySeg === 9 ? 'Agora o bicho vai pegar!'
-      : legacySeg === 7 ? 'Escada! Sobe, Jay — telhado a telhado!'
+      : legacySeg === 7 ? 'Escada, Jay! Cuidado com esses doidos!'
       : legacySeg === 24 ? 'Último beco. O Dente tá logo ali — retaguarda, Palito!'
       : type === 'flanco' ? 'Encurralando o Dente… mas olha a retaguarda, Jay!'
       : type === 'granada' ? 'Eles não param de vir! Prata, atrás de mim!'
@@ -940,6 +940,7 @@ export interface Fase3State {
   invuln: number;
   dialogue: Fase3Dialogue | null;
   dialogueQueue: QueuedDialogue[];
+  instruction: { text: string; until: number } | null; // balão extra de instrução (Cris, 2026-12-28)
   enemyDialogues: Fase3Dialogue[]; // gritos simultâneos, no máximo 2
   characterVoices: boolean;
   pendingVoiceCues: Fase3VoiceCue[];
@@ -1273,7 +1274,7 @@ export function createFase3State(skipIntro = false, characterVoices = true): Fas
     shotsFired: 0, tiroteioT: 0,
     grenades: [], grenadeTimer: 10,
     segment: 1, flankWarned: false, flankTimer: 0, flankSpawned: false,
-    invuln: 0, dialogue: null, dialogueQueue: [], enemyDialogues: [], characterVoices: true,
+    invuln: 0, dialogue: null, dialogueQueue: [], enemyDialogues: [], characterVoices: true, instruction: null,
     pendingVoiceCues: [], voiceCueSeq: 0, voiceStopSeq: 0, openingSpeechShown: false, palitoGrenadeVoiceWarned: false,
     swapLineBags: { jay: [], palito: [] }, swapLineLast: { jay: -1, palito: -1 },
     jayPickupVoiceHeard: { shotgun: false, smg: false }, jayKnifeVoiceHeard: false, mixedAmmoBoxAvailable: false,
@@ -1428,6 +1429,13 @@ function startOpeningSpeech(s: Fase3State): void {
 }
 function comment(s: Fase3State, who: string, text: string, dur = 3.2): void {
   say(s, who, text, dur, 'comentario');
+}
+
+// Dica de comando NUNCA na boca do personagem (Cris, 2026-12-28):
+// balão extra de instrução, canal próprio no topo, sem voz e sem
+// esperar a fila de falas — aparece junto da fala que o motiva.
+function instruct(s: Fase3State, text: string, dur = 3.6): void {
+  s.instruction = { text, until: s.time + dur };
 }
 
 function dust(s: Fase3State, x: number, y: number, n: number, color = '#9a8f7d'): void {
@@ -1967,16 +1975,16 @@ function advanceTrecho(s: Fase3State, seg: number): void {
   }
   s.objective = s.activeHero === 'palito' ? PALITO_OBJETIVO : trechoObjetivo(seg);
   const d = segmentDef(seg);
-  if (seg === 2) say(s, 'Jay', 'Telhado! Resolvo na diagonal!', 3.2);
+  if (seg === 2) { say(s, 'Jay', 'Telhado! Deixa comigo!', 3.2); instruct(s, '↑+direção mira na diagonal — capanga desprotegido na laje cai.'); }
   else if (seg === 3) say(s, 'Palito', 'Encurralando o Dente… mas olha a retaguarda, Jay!', 3);
   else if (seg === 4) say(s, 'Jay', 'Eles não param de vir! Prata, atrás de mim!', 3);
-  else if (seg === 5) say(s, 'Palito', 'Dois na laje, Jay! Diagonal neles!', 3);
+  else if (seg === 5) { say(s, 'Palito', 'Dois na laje, Jay! Fogo neles!', 3); instruct(s, '↑+direção mira na diagonal — capanga desprotegido na laje cai.'); }
   else if (seg === SNIPER_SEG && !s.sniperKilled) {
     say(s, 'Palito', 'Ponte sem cobertura, Jay! E sniper na torre depois dela!', 3.4);
   } else if (seg === SNIPER_SEG && s.sniperAmmoBox) {
     say(s, 'Palito', 'A caixa de munição do sniper caiu na base da torre! É pra mim, preciso dela!', 3.4);
   }
-  else if (d?.balao) say(s, d.balaoQuem ?? 'Jay', d.balao, 3.2, d.balaoTipo ?? 'fala');
+  else if (d?.balao) { say(s, d.balaoQuem ?? 'Jay', d.balao, 3.2, d.balaoTipo ?? 'fala'); if (d.legacySeg === 7) instruct(s, '↑ sobe a escada — protegido no telhado só cai no rifle do Palito.'); }
 }
 
 // Cena automática do Dente (coreografia refeita a pedido do Cris em
@@ -2165,6 +2173,7 @@ export function updateFase3(
     }
   }
   s.checkpointNoticeT = Math.max(0, s.checkpointNoticeT - dt);
+  if (s.instruction && s.time > s.instruction.until) s.instruction = null;
 
   // Esc nas caixas de contexto pula direto p/ o tiroteio (como na Fase 2);
   // nos demais atos, Esc sai para o menu
@@ -2286,11 +2295,10 @@ const INTRO_TEXT: { kind: Fase3TextKind; title: string; lines: string[] }[] = [
       'Jay e Palito atiram. O Prata, atrás da cobertura,',
       'nunca matou ninguém — e a mão dele treme.',
       '',
-      'Sobreviva ao beco. Jay anda atirando (C); X chama',
-      'o Palito já no início: rifle que atravessa cobertura,',
-      '5 tiros + 3 cartuchos — só a caixa do sniper repõe.',
-      'Capanga vivo bloqueia a passagem: tentar atravessar',
-      'rende facada de 2 blocos. Jay e Palito têm HP próprio.',
+      'C atira · X troca Jay/Palito · R recarrega',
+      '↑ mira p/ cima/diagonal · ↓ abaixa · Espaço pula',
+      '↓+direção rola · F joga a faca (mouse mira)',
+      'Palito atira deitado (C/Espaço) e não pula.',
     ],
   },
 ];
@@ -3355,7 +3363,7 @@ function tryFire(
       // sem bala nenhuma: a faca é a última arma — botão de tiro
       // dispara ela reta na mira atual (Cris, 2026-12-25)
       if (p.kind === 'jay' && launchKnifeStraight(s, events, p)) return;
-      if (!s.dialogue && !s.jayKnifeVoiceHeard) say(s, 'Jay', 'Sem bala! Ainda tenho a faca — e a dos de pistola serve!', 2.2);
+      if (!s.dialogue && !s.jayKnifeVoiceHeard) say(s, 'Jay', 'Sem bala! Ainda tenho a faca!', 2.2);
       return;
     }
     startHeroReload(s, events, p);
@@ -3673,7 +3681,7 @@ function stickKnife(
   dust(s, x, y, 3, '#c9b896');
   if (!s.knifeHintShown && !s.dialogue) {
     s.knifeHintShown = true;
-    say(s, 'Jay', 'Minha faca! Pego de volta passando por cima!', 2.6);
+    say(s, 'Jay', 'Minha faca!', 2.2); instruct(s, 'Passe por cima da faca para recolher.');
   }
 }
 
@@ -3695,7 +3703,7 @@ function dropKnifeAfterWound(
   dust(s, x, y, 3, '#c9b896');
   if (!s.knifeHintShown && !s.dialogue) {
     s.knifeHintShown = true;
-    say(s, 'Jay', 'Minha faca! Pego de volta passando por cima!', 2.6);
+    say(s, 'Jay', 'Minha faca!', 2.2); instruct(s, 'Passe por cima da faca para recolher.');
   }
 }
 
@@ -7824,11 +7832,12 @@ function sayWeaponLeft(s: Fase3State, kind: 'shotgun' | 'smg', ammo: number): vo
   if (s.dialogue || s.knife.state === 'flying') return;
   const first = !s.jayPickupVoiceHeard[kind];
   const text = kind === 'shotgun'
-    ? first ? `Ele deixou a 12 com ${ammo} bala${ammo > 1 ? 's' : ''}! Essa mata na hora!`
-      : `Ele deixou a 12 com ${ammo} bala${ammo > 1 ? 's' : ''}!`
-    : first ? `Ele deixou a metralhadora com ${ammo} disparo${ammo > 1 ? 's' : ''}! Um tiro atravessa os inimigos!`
-      : `Ele deixou a metralhadora com ${ammo} disparo${ammo > 1 ? 's' : ''}!`;
+    ? `Ele deixou a 12 com ${ammo} bala${ammo > 1 ? 's' : ''}!`
+    : `Ele deixou a metralhadora com ${ammo} disparo${ammo > 1 ? 's' : ''}!`;
   say(s, 'Jay', text, first ? 3 : 2);
+  if (first) instruct(s, kind === 'shotgun'
+    ? '12: mata na hora. ↓ em cima dela para pegar.'
+    : 'Metralhadora: um tiro atravessa os inimigos. ↓ em cima dela para pegar.');
 }
 
 function hitEnemy(s: Fase3State, e: Enemy, events: Fase3Event[], from: Bullet['from'], kill = false, companion = false, dmg = 1): void {
@@ -7914,7 +7923,7 @@ function hitEnemy(s: Fase3State, e: Enemy, events: Fase3Event[], from: Bullet['f
       e.ammoDrop = true;
       if (!s.ammoHintShown && !s.dialogue) {
         s.ammoHintShown = true;
-        say(s, 'Jay', 'A munição dele serve pra mim. Pego passando por cima!', 2.6);
+        say(s, 'Jay', 'A munição dele serve pra mim!', 2.4); instruct(s, 'Passe por cima da munição para pegar (+5).');
       }
     }
   } else if (e.bridge && e.feetY >= GROUND_Y - 0.5) {
@@ -11487,6 +11496,30 @@ function drawCheckpointNotice(ctx: CanvasRenderingContext2D, s: Fase3State): voi
 function drawDialogue3(ctx: CanvasRenderingContext2D, s: Fase3State): void {
   if (s.dialogue) drawOneDialogue3(ctx, s, s.dialogue);
   for (const d of s.enemyDialogues) drawOneDialogue3(ctx, s, d);
+  drawInstruction3(ctx, s);
+}
+
+// INSTRUÇÃO: faixa própria no topo (verde-escura, selo INSTRUÇÃO),
+// separada da fala (navy junto de quem fala) e do comentário (roxo).
+function drawInstruction3(ctx: CanvasRenderingContext2D, s: Fase3State): void {
+  if (!s.instruction) return;
+  ctx.font = 'bold 12px monospace';
+  const lines = wrapText(ctx, t(s.instruction.text), 460);
+  const w = Math.min(CANVAS_W - 40, Math.max(...lines.map((l) => ctx.measureText(l).width)) + 30);
+  const h = 18 + lines.length * 17 + 14;
+  const bx = CANVAS_W / 2 - w / 2;
+  const by = s.dialogue?.kind === 'comentario' ? 52 + 62 : 52;
+  ctx.fillStyle = 'rgba(13,38,32,0.94)';
+  ctx.beginPath(); ctx.roundRect(bx, by, w, h, 8); ctx.fill();
+  ctx.strokeStyle = 'rgba(110,231,183,0.75)'; ctx.stroke();
+  ctx.fillStyle = 'rgba(167,243,208,0.9)';
+  ctx.font = 'bold 8px monospace';
+  ctx.textAlign = 'center';
+  ctx.fillText(t('INSTRUÇÃO'), CANVAS_W / 2, by + 13);
+  ctx.fillStyle = '#ecfdf5';
+  ctx.font = 'bold 12px monospace';
+  lines.forEach((ln, i) => ctx.fillText(ln, CANVAS_W / 2, by + 32 + i * 17));
+  ctx.textAlign = 'left';
 }
 function drawOneDialogue3(
   ctx: CanvasRenderingContext2D, s: Fase3State, dialogue: Fase3Dialogue,
