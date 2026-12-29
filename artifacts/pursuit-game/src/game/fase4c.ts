@@ -308,17 +308,23 @@ export function updateFase4c(s: Fase4cState, input: Fase4Input, dtRaw: number):
 
   const playerSeg = findSegment(s.position + PLAYER_Z);
   const speedPct = s.speed / MAX_SPEED;
-  const dx = dt * 2.9 * Math.max(0.25, speedPct);
 
-  // pilotagem: ←/→ posição na pista, força centrífuga empurra p/ fora
+  // pilotagem suave: a direção entra em rampa (toque curto = ajuste fino,
+  // sem atravessar a pista) e o deslocamento lateral tem teto menor, que
+  // cresce com a velocidade. s.steer é a direção efetiva -1..1: comanda o
+  // deslocamento e a inclinação do sprite de forma proporcional.
   let steerIn = 0;
-  if (input.keys.left) { s.playerX -= dx; steerIn -= 1; }
-  if (input.keys.right) { s.playerX += dx; steerIn += 1; }
-  s.playerX -= dx * speedPct * playerSeg.curve * CENTRIFUGAL;
-  // soltar ←/→ (ex.: segurando só ↑) volta a moto reta imediatamente, mesmo em curva
-  const steerLerp = steerIn === 0 ? 18 : 10;
-  s.steer += (steerIn - s.steer) * Math.min(1, dt * steerLerp);
+  if (input.keys.left) steerIn -= 1;
+  if (input.keys.right) steerIn += 1;
+  // rampa de entrada ~0,26s até a direção cheia; ao soltar, amortecimento
+  // mais rápido p/ moto voltar reta sem deslizar (retorno reto mantido)
+  const steerRate = steerIn === 0 ? 6.5 : 3.8;
+  s.steer += (steerIn - s.steer) * (1 - Math.exp(-dt * steerRate));
   if (steerIn === 0 && Math.abs(s.steer) < 0.02) s.steer = 0;
+  const latMax = 0.5 + 1.35 * speedPct; // meia-pistas/s: ~1,34 cruzeiro, 1,85 máx
+  s.playerX += s.steer * latMax * dt;
+  // força centrífuga empurra p/ fora da curva (proporcional à nova direção)
+  s.playerX -= dt * 1.8 * speedPct * speedPct * playerSeg.curve * CENTRIFUGAL;
   s.skyOffset += playerSeg.curve * speedPct * dt * 0.55;
 
   // aceleração: ↑ acelera, ↓ freia, soltar decai p/ cruzeiro
@@ -397,7 +403,7 @@ export function updateFase4c(s: Fase4cState, input: Fase4Input, dtRaw: number):
   }
 
   // posição do pneu traseiro relativa ao centro da moto (acompanha inclinação e escala)
-  const tireOffsetX = (Math.abs(s.steer) > 0.32 ? (s.steer > 0 ? -66 : 66) : -5) * BIKE_SCALE;
+  const tireOffsetX = (Math.abs(s.steer) > 0.55 ? (s.steer > 0 ? -66 : 66) : -5) * BIKE_SCALE;
 
   // spray/poeira saindo da roda traseira no asfalto (ou terra no acostamento)
   if (s.speed > 550 && Math.random() < dt * (offroad ? 34 : 42) * Math.max(0.25, s.speedNorm)) {
@@ -417,8 +423,8 @@ export function updateFase4c(s: Fase4cState, input: Fase4Input, dtRaw: number):
   if (s.speed > 900 && Math.random() < dt * 24) {
     const side = Math.random() < 0.5 ? -1 : 1;
     let mouths: [number, number][] = [[-62, -76], [49, -76]];
-    if (Math.abs(s.steer) > 0.32) mouths = [[-82, -87], [-6, -56]];
-    if (Math.abs(s.steer) > 0.32 && s.steer < 0)
+    if (Math.abs(s.steer) > 0.55) mouths = [[-82, -87], [-6, -56]];
+    if (Math.abs(s.steer) > 0.55 && s.steer < 0)
       mouths = mouths.map(([dx, dy]) => [-dx, dy] as [number, number]);
     const [mdx, mdy] = mouths[side < 0 ? 0 : 1];
     s.particles.push({ x: CANVAS_W / 2 + mdx * BIKE_SCALE + (Math.random() - 0.5) * 6, y: CANVAS_H + mdy * BIKE_SCALE,
@@ -1240,7 +1246,7 @@ export function drawFase4c(ctx: CanvasRenderingContext2D, s: Fase4cState): void 
   const pX = W / 2 + shakeX;
   const pY = H - 14 + bounce + shakeY;
   const pW = PLAYER_BIKE_W;
-  const leaning = Math.abs(s.steer) > 0.32;
+  const leaning = Math.abs(s.steer) > 0.55;
   const tireX = pX + (leaning ? (s.steer > 0 ? -66 : 66) : -5) * BIKE_SCALE;
   const wheelFrame = s.speed > 40 ? Math.floor(s.position * 0.0048) % 4 : 0;
 
