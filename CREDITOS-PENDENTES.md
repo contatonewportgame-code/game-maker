@@ -333,3 +333,23 @@ do repositório é a fonte durável para a futura tela de créditos finais.
   o timbre escolhido.
 - Estado: guardado aqui para os créditos finais; nenhuma linha
   nova na tela inicial sem o Cris pedir.
+
+### Diálogo do livro na cena da faca — vozes Theo (Prata) e Bia (Jay)
+
+- Obra: diálogo do cap. 4 depois que a Jay derruba o drone com a
+  faca, aprovado pelo Cris em 2026-12-28 — Prata: "Você... matou
+  ele. Direto assim."
+  (`/sounds/voices/fase2/prata-voce-matou-ele-elevenlabs-v1.mp3`,
+  primeira fala do Prata no jogo); Jay: "Ele já tava morto do
+  momento que ele viu a gente. Ele só não sabia disso ainda."
+  (`/sounds/voices/fase2/jay/jay-f2-ele-ja-tava-morto-elevenlabs-v1.mp3`).
+- Fonte: geradas via ElevenLabs na conta do Cris em 2026-12-28,
+  modelo `eleven_v4` — Prata na voz "Theo" (variante A escolhida
+  por ele entre duas prévias, reaproveitada sem custo novo), Jay
+  na voz "Bia - Confident - Professional" (a mesma das Fases 2
+  e 3), direção seca e fria.
+- Alterações: só aparo de silêncio das pontas e ganho para casar
+  com as demais vozes novas (~-16,4 LUFS); atuação e velocidade
+  intactas, playbackRate=1.
+- Estado: guardado aqui para os créditos finais; nenhuma linha
+  nova na tela inicial sem o Cris pedir.

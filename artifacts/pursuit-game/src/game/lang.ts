@@ -410,6 +410,8 @@ const EN: Record<string, string> = {
   'Cinco minutos, cinco pacotes. Cruz dourada eu pego, vermelhos são seus.': 'Five minutes, five packages. Gold crosses are mine, red ones are yours.',
   'Ele chamou reforço. O drone vem logo atrás — CORRE!': 'He called backup. The drone is right behind us — RUN!',
   'CORRE!': 'RUN!',
+  'Você... matou ele. Direto assim.': 'You... killed him. Just like that.',
+  'Ele já tava morto do momento que ele viu a gente. Ele só não sabia disso ainda.': "He was already dead the moment he saw us. He just didn't know it yet.",
   'Sem olho, sem caça. Anda.': 'No eye, no hunt. Move.',
   'Mochila cheia. Sai pelos fundos — agora.': 'Backpack full. Out the back — now.',
   'Espera a Jay — é ela quem sabe abrir essa porta.': 'Wait for Jay — she is the one who knows how to open this door.',

@@ -1282,13 +1282,19 @@ export default function Game() {
     "Ainda falta 1 pacote.": "/sounds/voices/fase2/jay/jay-f2-faltam-1-elevenlabs-v2.mp3",
     "Se continuar olhando, vai ser o próximo.": "/sounds/voices/fase2/jay/jay-f2-se-continuar-olhando-elevenlabs-v1.mp3",
     "Ele chamou reforço. O drone vem logo atrás — CORRE!": "/sounds/voices/fase2/jay/jay-f2-ele-chamou-reforco-elevenlabs-v1.mp3",
+    "Ele já tava morto do momento que ele viu a gente. Ele só não sabia disso ainda.": "/sounds/voices/fase2/jay/jay-f2-ele-ja-tava-morto-elevenlabs-v1.mp3",
     "Sem olho, sem caça. Anda.": "/sounds/voices/fase2/jay/jay-f2-sem-olho-elevenlabs-v1.mp3",
+  };
+  // Primeira fala do Prata (voz Theo, variante A aprovada, Cris 2026-12-28).
+  const FASE2_PRATA_VOICE_SRCS: Record<string, string> = {
+    "Você... matou ele. Direto assim.": "/sounds/voices/fase2/prata-voce-matou-ele-elevenlabs-v1.mp3",
   };
   const FASE2_VOICE_SRCS = [
     '/sounds/voices/fase2/jaleco-nao-por-favor-v3.mp3',
     '/sounds/voices/fase2/guarda-nao-se-mexa-v2.mp3',
     '/sounds/voices/fase2/guarda-preciso-reforcos-v1.mp3',
     ...Object.values(FASE2_JAY_VOICE_SRCS),
+    ...Object.values(FASE2_PRATA_VOICE_SRCS),
   ];
   const preloadFase2Voices = () => {
     if (!characterVoicesRef.current) return;
@@ -8370,9 +8376,9 @@ export default function Game() {
             spawnParticle: spawnParticleHelper,
           });
           handleFase2Events(events);
-          // Voz dos balões da Jay: drena os textos que o say() enfileirou
-          for (const text of f2.pendingJayVoices.splice(0)) {
-            const src = FASE2_JAY_VOICE_SRCS[text];
+          // Voz dos balões (Jay/Prata): drena os textos que o say() enfileirou
+          for (const text of f2.pendingSpeechVoices.splice(0)) {
+            const src = FASE2_JAY_VOICE_SRCS[text] ?? FASE2_PRATA_VOICE_SRCS[text];
             if (src) playFase2Voice(src);
           }
           if (f2.screen === 'paused') pauseDenteVoices(); else resumeDenteVoices();

@@ -170,8 +170,13 @@ const FACA_T = {
   impact: 1150,   // faca crava na lente
   fall: 1250,     // drone começa a cair girando
   dead: 2300,     // destroço no chão, faca cravada
-  line: 2450,     // fala da Jay
-  end: 3400,
+  // Diálogo do livro (cap. 4, Cris 2026-12-28): depois do drone
+  // caído, respiro, Prata em choque, Jay seca, e o "Sem olho"
+  // fecha como antes. Cena estendida só no trecho das falas.
+  prataLine: 2650, // "Você... matou ele. Direto assim." (3,51s)
+  jayReply: 6560,  // "Ele já tava morto..." (5,05s)
+  line: 12010,     // "Sem olho, sem caça. Anda."
+  end: 14910,
 } as const;
 const COUNTDOWN_MS = 5 * 60 * 1000;    // "cinco minutos, e a gente sai"
 
@@ -470,8 +475,8 @@ export interface Fase2State {
     hideMs: number; dashMs: number;
     mirror: { t: number; keys: Keys }[];
   };
-  speech: { text: string; until: number } | null;
-  pendingJayVoices: string[]; // textos de balão da Jay aguardando voz (Game drena)
+  speech: { text: string; until: number; speaker: 'jay' | 'prata' } | null;
+  pendingSpeechVoices: string[]; // textos de balão (Jay/Prata) aguardando voz (Game drena)
   speechTriggers: SpeechTrigger[];
   patrolDrone: { x: number; dir: 1 | -1 };   // patrulha do trecho 1
   guards: { x: number; dir: 1 | -1; min: number; max: number; shootMs: number }[];
@@ -526,7 +531,7 @@ export function createFase2State(
       x: 320, y: GY, wp: 0, facingRight: true, crouching: false, running: false,
       animTimer: 0, body: jayBody, stuckMs: 0, lastX: 320, falls: 0, hideMs: 0, dashMs: 0, mirror: [],
     },
-    speech: null, speechTriggers: makeSpeech(), pendingJayVoices: [],
+    speech: null, speechTriggers: makeSpeech(), pendingSpeechVoices: [],
     patrolDrone: { x: 2800, dir: 1 },
     radioMs: 0,
     guards: [
@@ -778,15 +783,22 @@ export const JAY_FASE2_VOICE_MS: Record<string, number> = {
   "Ainda falta 1 pacote.": 1634,
   "Se continuar olhando, vai ser o próximo.": 2869,
   "Ele chamou reforço. O drone vem logo atrás — CORRE!": 3147,
+  "Ele já tava morto do momento que ele viu a gente. Ele só não sabia disso ainda.": 5045,
   "Sem olho, sem caça. Anda.": 2417,
 };
 
-export function say(s: Fase2State, text: string, ms = 3200): void {
-  const voiceMs = JAY_FASE2_VOICE_MS[text];
-  s.speech = { text, until: s.time + Math.max(ms, voiceMs ? voiceMs + 300 : 0) };
-  // Balão da Jay com voz (Cris, 2026-12-28). "Espera a Jay..." é aviso
+// Primeira fala do Prata no jogo (Cris, 2026-12-28): voz Theo,
+// variante A aprovada na prévia.
+export const PRATA_FASE2_VOICE_MS: Record<string, number> = {
+  "Você... matou ele. Direto assim.": 3510,
+};
+
+export function say(s: Fase2State, text: string, ms = 3200, speaker: 'jay' | 'prata' = 'jay'): void {
+  const voiceMs = speaker === 'prata' ? PRATA_FASE2_VOICE_MS[text] : JAY_FASE2_VOICE_MS[text];
+  s.speech = { text, until: s.time + Math.max(ms, voiceMs ? voiceMs + 300 : 0), speaker };
+  // Balão com voz (Cris, 2026-12-28). "Espera a Jay..." é aviso
   // em terceira pessoa, não fala dela: fica só no balão.
-  if (voiceMs) s.pendingJayVoices.push(text);
+  if (voiceMs) s.pendingSpeechVoices.push(text);
 }
 
 /** Respawn no checkpoint do trecho, preservando pacotes/tempo/detectado. */
@@ -797,7 +809,7 @@ export function respawnAtCheckpoint(s: Fase2State): void {
   const tr = TRECHOS[s.checkpointTrecho];
   s.scripted = null; // morrer no meio de cena não deixa a cena rodando no respawn
   s.speech = null; // fala da cena anterior não vaza para o respawn
-  s.pendingJayVoices = [];
+  s.pendingSpeechVoices = [];
   s.knife = null;
   s.jay.mirror = [];
   const p = s.player;
@@ -1380,6 +1392,8 @@ function updateScripted(
         spawnP(s.drone.x + DRONE_W / 2, s.drone.y, 'rgba(90,90,95,0.9)');
       }
     }
+    if (prev < FACA_T.prataLine && sc.t >= FACA_T.prataLine) say(s, 'Você... matou ele. Direto assim.', 3800, 'prata');
+    if (prev < FACA_T.jayReply && sc.t >= FACA_T.jayReply) say(s, 'Ele já tava morto do momento que ele viu a gente. Ele só não sabia disso ainda.', 5300);
     if (prev < FACA_T.line && sc.t >= FACA_T.line) say(s, 'Sem olho, sem caça. Anda.', 3000);
     if (sc.t >= FACA_T.end) {
       s.scripted = null;
@@ -2608,7 +2622,7 @@ function drawWorld(ctx: CanvasRenderingContext2D, s: Fase2State, assets: Fase2Dr
     ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
   }
 
-  // Balão de fala da Jay
+  // Balão de fala (Jay ou Prata)
   if (s.speech && s.time < s.speech.until && s.screen === 'playing') {
     drawSpeech(ctx, s);
   }
@@ -3224,11 +3238,15 @@ function drawJayFallback(ctx: CanvasRenderingContext2D, s: Fase2State): void {
 
 function drawSpeech(ctx: CanvasRenderingContext2D, s: Fase2State): void {
   const text = t(s.speech!.text);
+  // Balão junto de quem fala: Jay ou Prata (primeira fala dele, 2026-12-28).
+  const spk = s.speech!.speaker === 'prata'
+    ? { x: s.player.x + PLAYER_W / 2, y: s.player.y + PLAYER_H }
+    : { x: s.jay.x, y: s.jay.y };
   ctx.font = 'bold 12px monospace';
   const w = Math.min(CANVAS_W - 40, ctx.measureText(text).width + 26);
-  let bx = s.jay.x - s.camera.x - w / 2;
+  let bx = spk.x - s.camera.x - w / 2;
   bx = Math.max(10, Math.min(CANVAS_W - w - 10, bx));
-  const by = Math.max(56, s.jay.y - s.camera.y - 198); // acima da cabeça, sem tapar
+  const by = Math.max(56, spk.y - s.camera.y - 198); // acima da cabeça, sem tapar
   ctx.fillStyle = 'rgba(10,13,24,0.92)';
   ctx.beginPath();
   ctx.roundRect(bx, by, w, 32, 8);
@@ -3236,7 +3254,7 @@ function drawSpeech(ctx: CanvasRenderingContext2D, s: Fase2State): void {
   ctx.strokeStyle = 'rgba(200,160,75,0.75)';
   ctx.stroke();
   ctx.beginPath();
-  const tailX = Math.max(bx + 14, Math.min(bx + w - 14, s.jay.x - s.camera.x));
+  const tailX = Math.max(bx + 14, Math.min(bx + w - 14, spk.x - s.camera.x));
   ctx.moveTo(tailX - 6, by + 32);
   ctx.lineTo(tailX + 6, by + 32);
   ctx.lineTo(tailX, by + 42);
