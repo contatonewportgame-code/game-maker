@@ -224,6 +224,10 @@ import {
   createFase4State, updateFase4, drawFase4,
   type Fase4State, type Fase4Event,
 } from './fase4';
+import {
+  createFase4bState, updateFase4b, drawFase4b,
+  type Fase4bState,
+} from './fase4b';
 import type { Fase3VoiceCue } from './fase3';
 import { GamepadInput, applyPadKeys, emptyPadKeys, type PadKeys } from './gamepad';
 
@@ -1042,6 +1046,9 @@ export default function Game() {
   // Fase 3 (cap. 5) — estado próprio, mesmo padrão da fase 2
   const fase3Ref = useRef<Fase3State | null>(null);
   const fase4Ref = useRef<Fase4State | null>(null);
+  // Exemplo de câmera 3/4 da Fase 4 (?fase4=1&cam=34): estado próprio,
+  // fora da seleção; a Fase 4 lateral segue padrão e intocada.
+  const fase4bRef = useRef<Fase4bState | null>(null);
   const fase3MusicRef = useRef<'battleground' | 'dente' | 'silenced'>('battleground');
   // Mira manual do Palito sniper (Fase 3): mouse/cursor no canvas,
   // clique p/ atirar, analógico direito do controle.
@@ -3033,6 +3040,7 @@ export default function Game() {
     stopFase2Ambient();
     const f4 = createFase4State(warp);
     fase4Ref.current = f4;
+    fase4bRef.current = null;
     storyMenuOpenRef.current = false;
     editorTestModeRef.current = false;
     stopDogAmbient();
@@ -3041,6 +3049,31 @@ export default function Game() {
     setFase4Engine(false);
     setFase4Siren(false);
     if (warp && warp !== 'abertura' && !menuMutedRef.current) {
+      setMusicType('battleground');
+      startBeat();
+    }
+    gsRef.current = {
+      ...makeInitialState('story'),
+      gamePhase: 'fase4',
+    };
+  }, [makeInitialState, clearKeys]);
+
+  // Exemplo 3/4 da Fase 4 (comparação de câmera, fora da seleção):
+  // mesmo gamePhase 'fase4' p/ reusar pausa/touch/som; estado em
+  // fase4b.ts. A lateral continua padrão (backup-fase4-lateral).
+  const startFase4b = useCallback(() => {
+    stopDenteVoices();
+    stopFase2Ambient();
+    fase4Ref.current = null;
+    fase4bRef.current = createFase4bState();
+    storyMenuOpenRef.current = false;
+    editorTestModeRef.current = false;
+    stopDogAmbient();
+    clearKeys();
+    stopBeat();
+    setFase4Engine(false);
+    setFase4Siren(false);
+    if (!menuMutedRef.current) {
       setMusicType('battleground');
       startBeat();
     }
@@ -3090,16 +3123,17 @@ export default function Game() {
     try { params = new URLSearchParams(window.location.search); } catch { return; }
     if (params.get('fase4') !== '1') return;
     const warp = params.get('act') ?? params.get('x');
+    const cam34 = params.get('cam') === '34';
     let waited = 0;
     const id = window.setInterval(() => {
       waited += 100;
       if (levelPatchLoadedRef.current || waited >= 3000) {
         window.clearInterval(id);
-        startFase4(warp);
+        if (cam34) startFase4b(); else startFase4(warp);
       }
     }, 100);
     return () => window.clearInterval(id);
-  }, [startFase4]);
+  }, [startFase4, startFase4b]);
 
   // ── Corrida 1v1 ao vivo — handlers e fluxo da sala ─────────────────────
   // O servidor é o árbitro: largada (startsAt), resultado e W.O. vêm dele.
@@ -7370,6 +7404,7 @@ export default function Game() {
             resumeDenteVoices();
           } else if (pausedFromRef.current === 'fase4') {
             fase4Ref.current = null;
+            fase4bRef.current = null;
             setFase4Engine(false);
             setFase4Siren(false);
             menuFocusRef.current = 0;
@@ -8659,7 +8694,9 @@ export default function Game() {
       } else if (gs.gamePhase === 'fase4') {
         // ── Fase 4 (cap. 8) — estado/update próprios em fase4.ts ──
         const f4 = fase4Ref.current;
-        if (f4 && escJustPressed.current && f4.act === 'ride') {
+        const f4b = fase4bRef.current;
+        if ((f4 || f4b) && escJustPressed.current
+          && (f4 ? f4.act === 'ride' : f4b!.act === 'ride')) {
           // ESC = pausa igual à Fase 1/3: congela onde está, menu de
           // pausa por cima; retoma exato. Nas caixas/cena o ESC pula.
           escJustPressed.current = false;
@@ -8672,23 +8709,28 @@ export default function Game() {
           setFase4Engine(false);
           setFase4Siren(false);
           stopLongWeaponSounds(); gs.gamePhase = 'paused';
-        } else if (f4) {
-          const { action, events } = updateFase4(f4, {
+        } else if (f4 || f4b) {
+          const input4 = {
             keys,
             confirm: spaceJustPressed.current || enterJustPressed.current,
             esc: escJustPressed.current,
             reload: rJustPressed.current,
             click: fase2ClickRef.current,
-          }, dt / 1000);
+          };
+          const { action, events } = f4b
+            ? updateFase4b(f4b, input4, dt / 1000)
+            : updateFase4(f4!, input4, dt / 1000);
           handleFase4Events(events);
-          setFase4Engine(f4.engineOn && !menuMutedRef.current, f4.speedNorm);
-          setFase4Siren(f4.sirenOn && !menuMutedRef.current,
-            f4.act === 'final' ? 0.85 : 0.55);
-          gs.screenShake = f4.shake;
+          const st4 = (f4b ?? f4)!;
+          setFase4Engine(st4.engineOn && !menuMutedRef.current, st4.speedNorm);
+          setFase4Siren(st4.sirenOn && !menuMutedRef.current,
+            f4 && f4.act === 'final' ? 0.85 : 0.55);
+          gs.screenShake = st4.shake;
           if (action === 'restart') {
-            startFase4();
+            if (f4b) startFase4b(); else startFase4();
           } else if (action === 'menu') {
             fase4Ref.current = null;
+            fase4bRef.current = null;
             setFase4Engine(false);
             setFase4Siren(false);
             menuFocusRef.current = 0;
@@ -9273,6 +9315,8 @@ export default function Game() {
           pneuFase1: standingTireImgRef.current,
           pneuRolando: rollingTireImgRef.current,
         });
+      } else if ((gs.gamePhase === 'fase4' || (gs.gamePhase === 'paused' && pausedFromRef.current === 'fase4')) && fase4bRef.current) {
+        drawFase4b(ctx, fase4bRef.current);
       } else if ((gs.gamePhase === 'fase4' || (gs.gamePhase === 'paused' && pausedFromRef.current === 'fase4')) && fase4Ref.current) {
         drawFase4(ctx, fase4Ref.current, {
           prataIdle: idleImgRef.current,
