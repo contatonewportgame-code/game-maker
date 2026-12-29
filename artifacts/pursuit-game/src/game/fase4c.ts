@@ -701,7 +701,8 @@ function drawTorre(p: PropCtx): void {
 
 function drawPainel(p: PropCtx, neon: string, alt: string): void {
   // painel publicitário com neon contido (único lugar com cor neon)
-  const flicker = hash(Math.floor(p.t * 9) + p.seed * 31) > 0.94 ? 0.55 : 1;
+  // zumbido elétrico sutil só de perto, p/ não parecer sprite piscando no horizonte
+  const flicker = p.w > 40 && hash(Math.floor(p.t * 9) + p.seed * 31) > 0.94 ? 0.55 : 1;
   // postes de sustentação + galpão baixo atrás
   pr(p, -0.52, -0.34, 1.04, 0.34, '#262126');
   pr(p, -0.52, -0.34, 1.04, 0.03, '#383037');
@@ -712,15 +713,16 @@ function drawPainel(p: PropCtx, neon: string, alt: string): void {
   pr(p, -0.5, -0.96, 1.0, 0.54, '#101018');
   const ctx = p.ctx;
   ctx.save();
-  ctx.globalAlpha = flicker;
+  const baseA = ctx.globalAlpha;
+  ctx.globalAlpha = baseA * flicker;
   // moldura neon (brilho em camadas, sem shadowBlur p/ performance)
   for (const [lw, a] of [[0.030, 0.20], [0.016, 0.55], [0.008, 1]] as [number, number][]) {
     ctx.strokeStyle = neon;
-    ctx.globalAlpha = flicker * a;
+    ctx.globalAlpha = baseA * flicker * a;
     ctx.lineWidth = Math.max(1, lw * p.w);
     ctx.strokeRect(p.x - 0.465 * p.w, p.y - 0.925 * p.w, 0.93 * p.w, 0.47 * p.w);
   }
-  ctx.globalAlpha = flicker;
+  ctx.globalAlpha = baseA * flicker;
   // marca neon geométrica (losango + barras de texto do anúncio)
   ctx.strokeStyle = neon;
   ctx.lineWidth = Math.max(1, 0.013 * p.w);
@@ -799,22 +801,15 @@ function drawSceneryProp(ctx: CanvasRenderingContext2D, kind: string,
   flip: boolean, t: number, seed: number): void {
   if (destW < 2) return;
   ctx.save();
+  // recorta no horizonte/crista em coords de tela p/ nada vazar abaixo da pista
+  if (clipY && clipY < destY) {
+    ctx.beginPath();
+    ctx.rect(0, 0, CANVAS_W, clipY);
+    ctx.clip();
+  }
   if (flip) { ctx.translate(destX, 0); ctx.scale(-1, 1); ctx.translate(-destX, 0); }
   const p: PropCtx = { ctx, x: destX, y: destY, w: destW, clipY, t, seed };
-  if (destW < 22 && kind !== 'cerca') {
-    // longe: só silhueta (performance; detalhe não lê nesse tamanho)
-    const hgt = kind === 'chamine' ? 2.0 : kind === 'torre' ? 1.9
-      : kind === 'caixa' ? 1.7 : kind === 'posteInd' ? 2.3
-        : kind.startsWith('painel') ? 0.96 : 0.62;
-    pr(p, -0.5, -hgt, 1.0, hgt, kind === 'posteInd' ? '#2e323b' : '#211d24');
-    if (kind.startsWith('painel')) {
-      ctx.strokeStyle = kind === 'painelRosa' ? NEON_ROSA : NEON_AZUL;
-      ctx.lineWidth = 1;
-      ctx.strokeRect(destX - destW * 0.46, destY - destW * 0.92, destW * 0.92, destW * 0.46);
-    }
-    ctx.restore();
-    return;
-  }
+  // mantém a silhueta real desde longe (evita troca brusca de bloco largo p/ poste/torre)
   if (kind === 'fabrica') drawFabrica(p);
   else if (kind === 'galpao') drawGalpao(p);
   else if (kind === 'chamine') drawChamine(p);
@@ -1069,23 +1064,31 @@ export function drawFase4c(ctx: CanvasRenderingContext2D, s: Fase4cState): void 
   let maxy = H;
   let x = 0;
   let dx = -(baseSeg.curve * basePct);
-  const drawn: Segment[] = [];
+  const projected: { seg: Segment; n: number }[] = [];
 
   for (let n = 0; n < DRAW_DIST; n++) {
-    const seg = segments[Math.min(segments.length - 1, baseSeg.index + n)];
-    seg.fog = Math.exp(-0.028 * n) ;
+    if (baseSeg.index + n >= segments.length) break;
+    const seg = segments[baseSeg.index + n];
+    seg.fog = Math.exp(-0.028 * n);
     seg.clip = maxy;
     project(seg.p1, s.playerX * ROAD_W - x, playerY + CAM_H, s.position);
     project(seg.p2, s.playerX * ROAD_W - x - dx, playerY + CAM_H, s.position);
     x += dx; dx += seg.curve;
     seg.p1.screen.x += shakeX; seg.p2.screen.x += shakeX;
     seg.p1.screen.y += shakeY; seg.p2.screen.y += shakeY;
-    if (seg.p1.camera.z <= CAM_DEPTH || seg.p2.screen.y >= seg.p1.screen.y
-      || seg.p2.screen.y >= maxy) continue;
-    drawn.push(seg);
+    if (seg.p1.camera.z <= CAM_DEPTH) continue;
+    // guarda TODOS os segmentos projetados (mesmo se a fatia de asfalto tiver 0px
+    // ou estiver atrás de crista): evita veículos e cenário piscarem liga/desliga
+    projected.push({ seg, n });
+    if (seg.p2.screen.y >= seg.p1.screen.y || seg.p2.screen.y >= maxy) continue;
     const rumble = Math.floor(seg.index / RUMBLE) % 2 === 0;
     const x1 = seg.p1.screen.x; const y1 = seg.p1.screen.y; const w1 = seg.p1.screen.w;
     const x2 = seg.p2.screen.x; const y2 = seg.p2.screen.y; const w2 = seg.p2.screen.w;
+    const clipRoad = y1 > maxy;
+    if (clipRoad) {
+      ctx.save();
+      ctx.beginPath(); ctx.rect(0, 0, W, maxy); ctx.clip();
+    }
     // chão: pátio industrial escuro dos dois lados (terra/concreto)
     ctx.fillStyle = rumble ? '#1c1618' : '#181215';
     ctx.fillRect(0, y2, W, y1 - y2);
@@ -1123,20 +1126,23 @@ export function drawFase4c(ctx: CanvasRenderingContext2D, s: Fase4cState): void 
       ctx.fillStyle = `rgba(16,17,30,${(1 - seg.fog) * 0.82})`;
       ctx.fillRect(0, y2, W, y1 - y2);
     }
-    maxy = y1;
+    if (clipRoad) ctx.restore();
+    maxy = y2;
   }
 
   const img = getAtlas();
   const drawSpr = (kind: string, destX: number, destY: number, destW: number,
     clipY: number, flip = false, alpha = 1) => {
     const r = ATLAS_RECTS[kind];
-    if (!img || !r || destW < 2) return;
+    if (!img || !r || destW < 2 || alpha <= 0.01) return;
     const destH = destW * r[3] / r[2];
     const clipH = clipY ? Math.max(0, destY - clipY) : 0;
     if (clipH >= destH) return;
     ctx.save();
     ctx.globalAlpha = alpha;
-    ctx.imageSmoothingEnabled = false;
+    // suaviza só sprites bem reduzidos ao longe (tira cintilação de pixel);
+    // de perto e na moto segue pixel art nítido
+    ctx.imageSmoothingEnabled = destW < 72;
     if (flip) {
       ctx.translate(destX, 0); ctx.scale(-1, 1);
       ctx.drawImage(img, r[0], r[1], r[2], r[3] * (1 - clipH / destH),
@@ -1153,6 +1159,7 @@ export function drawFase4c(ctx: CanvasRenderingContext2D, s: Fase4cState): void 
   const passBehind: { kind: Traffic['kind']; x: number; y: number; w: number; clip: number; alpha: number }[] = [];
 
   const drawTrafficCar = (car: Traffic, seg: Segment, alpha = 1) => {
+    if (alpha <= 0.01) return;
     const pct = (car.z % SEG) / SEG;
     const cScale = seg.p1.screen.scale
       + (seg.p2.screen.scale - seg.p1.screen.scale) * pct;
@@ -1160,55 +1167,73 @@ export function drawFase4c(ctx: CanvasRenderingContext2D, s: Fase4cState): void 
       + cScale * car.offset * ROAD_W * W / 2;
     const cY = seg.p1.screen.y + (seg.p2.screen.y - seg.p1.screen.y) * pct;
     const destW = cScale * (SPRITE_W[car.kind] ?? 680) * W / 2;
-    ctx.save();
-    ctx.globalAlpha = alpha;
-    ctx.fillStyle = 'rgba(0,0,0,0.4)';
-    ctx.beginPath();
-    ctx.ellipse(cX, cY - 1, destW * 0.44, Math.max(1, destW * 0.06), 0, 0, Math.PI * 2);
-    ctx.fill();
-    // reflexo das lanternas no asfalto molhado
-    ctx.fillStyle = 'rgba(255,60,50,0.16)';
-    ctx.fillRect(cX - destW * 0.36, cY, destW * 0.16, destW * 0.22);
-    ctx.fillRect(cX + destW * 0.20, cY, destW * 0.16, destW * 0.22);
-    ctx.restore();
+    if (!seg.clip || cY <= seg.clip) {
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = 'rgba(0,0,0,0.4)';
+      ctx.beginPath();
+      ctx.ellipse(cX, cY - 1, destW * 0.44, Math.max(1, destW * 0.06), 0, 0, Math.PI * 2);
+      ctx.fill();
+      // reflexo das lanternas no asfalto molhado
+      ctx.fillStyle = 'rgba(255,60,50,0.16)';
+      ctx.fillRect(cX - destW * 0.36, cY, destW * 0.16, destW * 0.22);
+      ctx.fillRect(cX + destW * 0.20, cY, destW * 0.16, destW * 0.22);
+      ctx.restore();
+    }
     drawSpr(car.kind, cX, cY, destW, seg.clip, false, alpha);
   };
 
-  for (let n = drawn.length - 1; n >= 0; n--) {
-    const seg = drawn[n];
+  for (let i = projected.length - 1; i >= 0; i--) {
+    const { seg, n } = projected[i];
+    // surge suave da névoa do horizonte entre n=88 e n=68 (sem pop-in brusco)
+    const distAlpha = n <= 68 ? 1 : Math.max(0, (88 - n) / 20);
+    if (distAlpha <= 0.01) continue;
     const scale = seg.p1.screen.scale;
     if (seg.p1.camera.z >= PLAYER_Z * 0.55) {
       for (const spr of seg.sprites) {
         if (spr.kind === 'portico') {
+          ctx.save();
+          ctx.globalAlpha = distAlpha;
           drawPortico(ctx, seg.p1.screen.x, seg.p1.screen.y,
             seg.p1.screen.w, scale, seg.clip, s.t, seg.index);
+          ctx.restore();
           continue;
         }
         const destW = scale * (SPRITE_W[spr.kind] ?? 900) * W / 2;
         const destX = seg.p1.screen.x + scale * spr.offset * ROAD_W * W / 2;
         const destY = seg.p1.screen.y;
-        // sombra no chão (cerca não projeta elipse)
-        if (spr.kind !== 'cerca') {
+        const onRoad = !seg.clip || destY <= seg.clip;
+        // sombra no chão (cerca não projeta elipse; respeita crista de ladeira)
+        if (spr.kind !== 'cerca' && onRoad) {
+          ctx.save();
+          ctx.globalAlpha = distAlpha;
           ctx.fillStyle = 'rgba(0,0,0,0.35)';
           ctx.beginPath();
           ctx.ellipse(destX, destY - 1, destW * 0.42, Math.max(1, destW * 0.05), 0, 0, Math.PI * 2);
           ctx.fill();
+          ctx.restore();
         }
         if (SCENERY_KINDS.has(spr.kind)) {
           // reflexo do neon no asfalto molhado, contido e puxando p/ a pista
-          if (spr.kind === 'painelRosa' || spr.kind === 'painelAzul') {
+          if ((spr.kind === 'painelRosa' || spr.kind === 'painelAzul') && onRoad) {
             const neon = spr.kind === 'painelRosa'
               ? 'rgba(255,46,136,0.08)' : 'rgba(34,200,255,0.08)';
             const dir = spr.offset < 0 ? 1 : -1;
+            ctx.save();
+            ctx.globalAlpha = distAlpha;
             polygon(ctx,
               destX - destW * 0.30, destY, destX + destW * 0.30, destY,
               destX + dir * destW * 0.42, destY + destW * 0.55,
               destX + dir * destW * 0.02, destY + destW * 0.55, neon);
+            ctx.restore();
           }
+          ctx.save();
+          ctx.globalAlpha = distAlpha;
           drawSceneryProp(ctx, spr.kind, destX, destY, destW, seg.clip,
             spr.offset < 0, s.t, seg.index);
+          ctx.restore();
         } else {
-          drawSpr(spr.kind, destX, destY, destW, seg.clip);
+          drawSpr(spr.kind, destX, destY, destW, seg.clip, false, distAlpha);
         }
       }
     }
@@ -1216,13 +1241,18 @@ export function drawFase4c(ctx: CanvasRenderingContext2D, s: Fase4cState): void 
     const z = seg.index * SEG;
     if (z >= feiraStart && z < feiraEnd && seg.index % 8 === 0) {
       const yTop = seg.p1.screen.y - scale * 1500 * H / 2;
-      ctx.fillStyle = 'rgba(255,205,110,0.9)';
-      for (let i = 0; i <= 10; i++) {
-        const t = i / 10;
-        const lx = seg.p1.screen.x + (t - 0.5) * 2 * seg.p1.screen.w * 1.5;
-        const ly = yTop + Math.sin(t * Math.PI) * scale * 260 * H / 2;
-        const r = Math.max(1, scale * 26 * W / 2);
-        ctx.beginPath(); ctx.arc(lx, ly, r, 0, Math.PI * 2); ctx.fill();
+      if (!seg.clip || yTop <= seg.clip) {
+        ctx.save();
+        ctx.globalAlpha = distAlpha;
+        ctx.fillStyle = 'rgba(255,205,110,0.9)';
+        for (let k = 0; k <= 10; k++) {
+          const t = k / 10;
+          const lx = seg.p1.screen.x + (t - 0.5) * 2 * seg.p1.screen.w * 1.5;
+          const ly = yTop + Math.sin(t * Math.PI) * scale * 260 * H / 2;
+          const r = Math.max(1, scale * 26 * W / 2);
+          ctx.beginPath(); ctx.arc(lx, ly, r, 0, Math.PI * 2); ctx.fill();
+        }
+        ctx.restore();
       }
     }
     // trânsito neste segmento (nunca estoura gigante entre a moto e a lente da câmera)
@@ -1245,11 +1275,13 @@ export function drawFase4c(ctx: CanvasRenderingContext2D, s: Fase4cState): void 
         }
         continue;
       }
-      drawTrafficCar(car, seg, 1);
+      drawTrafficCar(car, seg, distAlpha);
     }
     // faixa de chegada
     if (seg.index === Math.floor(finishZ / SEG)) {
       const yTop = seg.p1.screen.y - seg.p1.screen.scale * 1900 * H / 2;
+      ctx.save();
+      ctx.globalAlpha = distAlpha;
       ctx.fillStyle = 'rgba(200,160,75,0.9)';
       ctx.fillRect(seg.p1.screen.x - seg.p1.screen.w * 1.25, yTop,
         seg.p1.screen.w * 2.5, Math.max(3, seg.p1.screen.scale * 130 * H / 2));
@@ -1259,6 +1291,7 @@ export function drawFase4c(ctx: CanvasRenderingContext2D, s: Fase4cState): void 
       ctx.fillText(tt('CHEGADA', 'FINISH'), seg.p1.screen.x,
         yTop + seg.p1.screen.scale * 105 * H / 2);
       ctx.textAlign = 'left';
+      ctx.restore();
     }
   }
 
