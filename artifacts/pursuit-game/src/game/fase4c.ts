@@ -482,7 +482,7 @@ function getAtlas(): HTMLImageElement | null {
 // largura no mundo (unidades da pista) por sprite de beira/trânsito —
 // escalada em tamanho real comparada à moto com 2 pessoas (168×264 px em PLAYER_Z)
 const SPRITE_W: Record<string, number> = {
-  barraca: 850, onibus: 1120, carro: 820, taxi: 760,
+  barraca: 850, onibus: 1120, carro: 870, taxi: 760,
   fabrica: 2950, galpao: 2750, chamine: 1200, caixa: 1300, torre: 1050,
   painelRosa: 1900, painelAzul: 1900, cerca: 950, posteInd: 430,
 };
