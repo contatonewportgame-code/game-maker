@@ -726,6 +726,8 @@ interface SkyAssets {
   far: HTMLCanvasElement;
   mid: HTMLCanvasElement;
   near: HTMLCanvasElement;
+  forestFar: HTMLCanvasElement;
+  forestNear: HTMLCanvasElement;
   chimneys: { x: number; y: number; layer: 1 | 2; seed: number }[];
   beacons: { x: number; y: number; layer: 0 | 1 | 2; seed: number }[];
 }
@@ -888,12 +890,340 @@ function buildSkyAssets(): SkyAssets {
     }
   }
 
-  return { far, mid, near, chimneys, beacons };
+  // 4) Camadas da Borda Oeste da Zona Verde (morros cobertos de mata + copas densas)
+  const [forestFar, ffCtx] = mkCanvas(SKY_TILE_W, SKY_TILE_H);
+  const [forestNear, fnCtx] = mkCanvas(SKY_TILE_W, SKY_TILE_H);
+  ffCtx.fillStyle = '#0c181d';
+  ffCtx.beginPath();
+  ffCtx.moveTo(0, SKY_TILE_H);
+  for (let x = 0; x <= SKY_TILE_W; x += 18) {
+    const hill = 68 + Math.sin(x * Math.PI * 2 / SKY_TILE_W) * 28
+      + Math.sin(x * Math.PI * 4 / SKY_TILE_W + 1.3) * 16;
+    ffCtx.lineTo(x, SKY_TILE_H - hill);
+  }
+  ffCtx.lineTo(SKY_TILE_W, SKY_TILE_H);
+  ffCtx.closePath();
+  ffCtx.fill();
+  // silhueta serrilhada de árvores densas no topo dos morros próximos
+  fnCtx.fillStyle = '#112224';
+  fnCtx.beginPath();
+  fnCtx.moveTo(0, SKY_TILE_H);
+  for (let x = 0; x <= SKY_TILE_W; x += 12) {
+    const ridge = 44 + Math.sin(x * Math.PI * 4 / SKY_TILE_W + 0.5) * 18
+      + hash(x * 7 + 19) * 24;
+    fnCtx.lineTo(x, SKY_TILE_H - ridge);
+  }
+  fnCtx.lineTo(SKY_TILE_W, SKY_TILE_H);
+  fnCtx.closePath();
+  fnCtx.fill();
+  // destaque discreto de névoa fria nas copas
+  fnCtx.fillStyle = 'rgba(110,185,175,0.10)';
+  for (let x = 6; x < SKY_TILE_W; x += 28) {
+    const rH = 38 + hash(x * 13) * 24;
+    fnCtx.fillRect(x, SKY_TILE_H - rH, 14, 3);
+  }
+
+  return { far, mid, near, forestFar, forestNear, chimneys, beacons };
+}
+
+// ── Novos props do Capítulo 8 (Posto, Feira, Parque, Beco, Zona Verde) ──
+function buildPosto(): HTMLCanvasElement {
+  const [c, ctx] = mkCanvas(156, 128);
+  // marquise antiga de posto de combustível
+  r(ctx, 8, 22, 140, 18, '#282534');
+  r(ctx, 8, 22, 140, 4, '#433e54');
+  neonBar(ctx, 12, 36, 132, 3, NEON_AMBAR);
+  drawPixelText(ctx, 'POSTO 24H', 34, 26, 2, '#ffe8b8', NEON_AMBAR);
+  // pilares + bombas velhas
+  for (const px of [24, 122]) r(ctx, px, 40, 10, 88, '#323646');
+  r(ctx, 44, 72, 68, 56, '#1f1d28');
+  drawIndustrialWindows(ctx, 50, 80, 3, 1, 14, 14, 20, 16, 404);
+  for (const bx of [22, 118]) {
+    r(ctx, bx - 4, 96, 18, 32, '#8a2b34');
+    r(ctx, bx, 101, 10, 8, '#9cf4ff');
+  }
+  ditherRust(ctx, 10, 42, 136, 80, 409);
+  return c;
+}
+
+function buildArvoreParque(): HTMLCanvasElement {
+  const [c, ctx] = mkCanvas(116, 148);
+  // tronco escuro com casca texturizada
+  r(ctx, 50, 74, 16, 74, '#2a1f1d');
+  r(ctx, 52, 74, 5, 74, '#3d2e29');
+  r(ctx, 44, 138, 28, 10, '#231a18');
+  // copa cheia em camadas de verde-azulado noturno
+  const blobs: [number, number, number, string][] = [
+    [58, 52, 38, '#102423'],
+    [34, 62, 26, '#132a28'],
+    [82, 60, 26, '#0e1f20'],
+    [58, 36, 30, '#183732'],
+    [42, 46, 22, '#1e443d'],
+    [72, 44, 20, '#142f2c'],
+  ];
+  for (const [bx, by, br, col] of blobs) {
+    ctx.fillStyle = col;
+    ctx.beginPath(); ctx.arc(bx, by, br, 0, Math.PI * 2); ctx.fill();
+  }
+  // folhas iluminadas pelo luar/postes no topo
+  ctx.fillStyle = 'rgba(95,180,165,0.28)';
+  for (let i = 0; i < 18; i++) {
+    const fx = 28 + hash(i * 17 + 3) * 58;
+    const fy = 18 + hash(i * 29 + 5) * 34;
+    ctx.fillRect(Math.round(fx), Math.round(fy), 5, 3);
+  }
+  return c;
+}
+
+function buildBanco(): HTMLCanvasElement {
+  const [c, ctx] = mkCanvas(96, 56);
+  // pés de ferro fundido
+  for (const px of [12, 76]) {
+    r(ctx, px, 22, 6, 34, '#20242e');
+    r(ctx, px - 2, 34, 10, 4, '#373e4f');
+  }
+  // ripas de madeira molhada
+  r(ctx, 8, 16, 80, 6, '#563928');
+  r(ctx, 8, 25, 80, 6, '#482f21');
+  r(ctx, 6, 36, 84, 7, '#64432e');
+  r(ctx, 6, 36, 84, 2, '#876044');
+  return c;
+}
+
+function buildFonte(): HTMLCanvasElement {
+  const [c, ctx] = mkCanvas(136, 112);
+  // bacia de pedra iluminada
+  r(ctx, 10, 82, 116, 30, '#2e3340');
+  r(ctx, 6, 78, 124, 8, '#464e62');
+  // água brilhando ciano
+  r(ctx, 16, 80, 104, 6, '#28b8d4');
+  // pedestal central + prato superior
+  r(ctx, 56, 42, 24, 42, '#3b4254');
+  r(ctx, 34, 44, 68, 10, '#4c566c');
+  r(ctx, 60, 26, 16, 20, '#465066');
+  // arcos d'água luminosos
+  ctx.strokeStyle = 'rgba(130,245,255,0.75)';
+  ctx.lineWidth = 2.5;
+  for (const sx of [-1, 1]) {
+    ctx.beginPath();
+    ctx.moveTo(68, 26);
+    ctx.quadraticCurveTo(68 + sx * 24, 8, 68 + sx * 42, 80);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(68 + sx * 16, 48);
+    ctx.quadraticCurveTo(68 + sx * 36, 44, 68 + sx * 48, 82);
+    ctx.stroke();
+  }
+  const gl = ctx.createRadialGradient(68, 68, 6, 68, 68, 56);
+  gl.addColorStop(0, 'rgba(36,230,255,0.28)');
+  gl.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = gl;
+  ctx.fillRect(10, 14, 116, 94);
+  return c;
+}
+
+function buildPipoca(): HTMLCanvasElement {
+  const [c, ctx] = mkCanvas(92, 104);
+  // rodas do carrinho
+  for (const wx of [22, 66]) {
+    ctx.fillStyle = '#181a22';
+    ctx.beginPath(); ctx.arc(wx, 92, 11, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#6c768a'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(wx, 92, 7, 0, Math.PI * 2); ctx.stroke();
+  }
+  // corpo vermelho listrado
+  r(ctx, 14, 52, 62, 38, '#b82532');
+  for (let x = 20; x < 72; x += 12) r(ctx, x, 52, 5, 38, '#e8dfd0');
+  // vitrine iluminada cheia de pipoca amarela/branca
+  r(ctx, 16, 20, 58, 32, '#222836');
+  r(ctx, 20, 24, 50, 24, '#363226');
+  for (let i = 0; i < 24; i++) {
+    const px = 22 + hash(i * 11) * 44;
+    const py = 32 + hash(i * 23) * 14;
+    r(ctx, px, py, 4, 4, i % 2 === 0 ? '#fff2b0' : '#ffd25a');
+  }
+  // toldo + luz quente
+  r(ctx, 10, 12, 70, 10, '#d4303e');
+  for (let x = 14; x < 76; x += 14) r(ctx, x, 12, 7, 10, '#f4efe6');
+  const gl = ctx.createRadialGradient(45, 34, 4, 45, 34, 34);
+  gl.addColorStop(0, 'rgba(255,220,120,0.34)');
+  gl.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = gl;
+  ctx.fillRect(10, 6, 70, 58);
+  return c;
+}
+
+function buildParedeBeco(): HTMLCanvasElement {
+  const [c, ctx] = mkCanvas(132, 184);
+  // paredão opressivo de concreto descascado no beco
+  r(ctx, 4, 4, 124, 180, '#221e28');
+  r(ctx, 4, 4, 124, 5, '#383346');
+  r(ctx, 102, 4, 26, 180, 'rgba(0,0,0,0.34)');
+  ditherRust(ctx, 8, 12, 116, 168, 515, 'rgba(98,58,42,0.52)');
+  // rachaduras + canos verticais + unidade de AC
+  r(ctx, 18, 6, 6, 178, '#343b4a');
+  r(ctx, 20, 6, 2, 178, '#4f5a70');
+  r(ctx, 84, 54, 26, 18, '#2d3340');
+  r(ctx, 88, 58, 12, 10, '#141820');
+  // janelas grades/escurecidas
+  drawIndustrialWindows(ctx, 36, 26, 2, 2, 16, 16, 24, 34, 521);
+  // lâmpada amarela fraca de beco + halo
+  r(ctx, 56, 106, 8, 5, '#ffcf78');
+  const gl = ctx.createRadialGradient(60, 110, 2, 60, 110, 28);
+  gl.addColorStop(0, 'rgba(255,195,95,0.34)');
+  gl.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = gl;
+  ctx.beginPath(); ctx.arc(60, 110, 28, 0, Math.PI * 2); ctx.fill();
+  // pichação sutil do símbolo fantasma na parede (aceno ao livro!)
+  ctx.fillStyle = 'rgba(210,235,255,0.45)';
+  ctx.beginPath();
+  ctx.arc(54, 146, 9, Math.PI, 0);
+  ctx.lineTo(63, 160); ctx.lineTo(59, 156); ctx.lineTo(54, 160);
+  ctx.lineTo(49, 156); ctx.lineTo(45, 160);
+  ctx.closePath(); ctx.fill();
+  r(ctx, 50, 144, 3, 3, '#14121b');
+  r(ctx, 56, 144, 3, 3, '#14121b');
+  return c;
+}
+
+function buildLixo(): HTMLCanvasElement {
+  const [c, ctx] = mkCanvas(88, 56);
+  // latão de metal tombado + sacos pretos empilhados
+  r(ctx, 50, 26, 28, 28, '#3d4554');
+  r(ctx, 50, 32, 28, 2, '#222732');
+  r(ctx, 50, 42, 28, 2, '#222732');
+  const bags: [number, number, number, number][] = [
+    [26, 42, 18, 13], [44, 44, 16, 11], [34, 30, 14, 12], [16, 46, 13, 10],
+  ];
+  for (const [bx, by, rx, ry] of bags) {
+    ctx.fillStyle = '#14161e';
+    ctx.beginPath(); ctx.ellipse(bx, by, rx, ry, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = 'rgba(130,150,185,0.28)';
+    ctx.beginPath(); ctx.ellipse(bx - rx * 0.25, by - ry * 0.3, rx * 0.35, ry * 0.22, -0.3, 0, Math.PI * 2); ctx.fill();
+  }
+  return c;
+}
+
+function buildCaixote(): HTMLCanvasElement {
+  const [c, ctx] = mkCanvas(84, 62);
+  // caixote de madeira da feira cheio de frutas coloridas
+  r(ctx, 10, 22, 64, 40, '#6e4728');
+  r(ctx, 10, 22, 64, 5, '#8f5f36');
+  r(ctx, 10, 38, 64, 4, '#52341d');
+  r(ctx, 10, 56, 64, 6, '#462c18');
+  for (const px of [10, 68]) r(ctx, px, 22, 6, 40, '#5a3920');
+  // frutas no topo (laranjas, maçãs, limões)
+  const fruits: [number, number, string][] = [
+    [22, 19, '#ff8a22'], [34, 16, '#e63232'], [46, 18, '#ffd438'],
+    [58, 19, '#55c446'], [28, 22, '#ff6822'], [42, 22, '#e63232'], [54, 22, '#ff9c2a'],
+  ];
+  for (const [fx, fy, col] of fruits) {
+    ctx.fillStyle = col;
+    ctx.beginPath(); ctx.arc(fx, fy, 7, 0, Math.PI * 2); ctx.fill();
+  }
+  return c;
+}
+
+function buildArvoreMata(): HTMLCanvasElement {
+  const [c, ctx] = mkCanvas(132, 196);
+  // árvore alta e densa da Borda da Zona Verde
+  r(ctx, 56, 92, 20, 104, '#241c1a');
+  r(ctx, 58, 92, 6, 104, '#362a26');
+  // cipós pendurados
+  ctx.strokeStyle = '#1b3a30';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(34, 78); ctx.quadraticCurveTo(30, 114, 36, 146);
+  ctx.moveTo(96, 82); ctx.quadraticCurveTo(100, 116, 92, 152);
+  ctx.stroke();
+  const canopy: [number, number, number, string][] = [
+    [66, 68, 46, '#0d2220'],
+    [34, 78, 30, '#0f2826'],
+    [98, 76, 30, '#0a1c1c'],
+    [66, 44, 38, '#13312c'],
+    [46, 56, 26, '#183e36'],
+    [86, 54, 26, '#102a26'],
+    [66, 24, 24, '#1b473d'],
+  ];
+  for (const [bx, by, br, col] of canopy) {
+    ctx.fillStyle = col;
+    ctx.beginPath(); ctx.arc(bx, by, br, 0, Math.PI * 2); ctx.fill();
+  }
+  // toque úmido do luar nas copas
+  ctx.fillStyle = 'rgba(115,210,190,0.22)';
+  for (let i = 0; i < 20; i++) {
+    ctx.fillRect(Math.round(30 + hash(i * 19) * 70), Math.round(14 + hash(i * 31) * 44), 6, 3);
+  }
+  return c;
+}
+
+function buildMato(): HTMLCanvasElement {
+  const [c, ctx] = mkCanvas(112, 64);
+  // matagal alto e samambaias na beira da Zona Verde
+  for (let i = 0; i < 11; i++) {
+    const bx = 10 + i * 9;
+    const bh = 28 + Math.floor(hash(i * 23 + 7) * 32);
+    const lean = (hash(i * 13) - 0.5) * 18;
+    ctx.fillStyle = i % 3 === 0 ? '#112c27' : i % 3 === 1 ? '#173b33' : '#0d211f';
+    ctx.beginPath();
+    ctx.moveTo(bx - 7, 64);
+    ctx.lineTo(bx + lean, 64 - bh);
+    ctx.lineTo(bx + 8, 64);
+    ctx.closePath();
+    ctx.fill();
+  }
+  return c;
+}
+
+function buildPlacaZonaVerde(): HTMLCanvasElement {
+  const [c, ctx] = mkCanvas(104, 128);
+  // placa metálica oficial na entrada da Zona Verde
+  for (const px of [24, 74]) r(ctx, px, 56, 6, 72, '#3a414f');
+  r(ctx, 8, 12, 88, 52, '#162824');
+  r(ctx, 10, 14, 84, 48, '#0f1e1b');
+  hazardStripes(ctx, 10, 14, 84, 6);
+  hazardStripes(ctx, 10, 56, 84, 6);
+  drawPixelText(ctx, 'ZONA VERDE', 15, 26, 1.9, '#b8ffe0', '#20d898');
+  drawPixelText(ctx, 'RESTRITO', 21, 41, 1.9, '#ffd870');
+  return c;
+}
+
+function buildPeixe(): HTMLCanvasElement {
+  // peixe prateado/azul em pixel art que voa da feira e acerta o capacete da Jay!
+  const [c, ctx] = mkCanvas(56, 28);
+  // cauda
+  ctx.fillStyle = '#5a8ab0';
+  ctx.beginPath();
+  ctx.moveTo(12, 14); ctx.lineTo(2, 4); ctx.lineTo(5, 14); ctx.lineTo(2, 24);
+  ctx.closePath(); ctx.fill();
+  // corpo
+  ctx.fillStyle = '#8ec2e6';
+  ctx.beginPath();
+  ctx.ellipse(30, 14, 21, 9, 0, 0, Math.PI * 2);
+  ctx.fill();
+  // dorso azul-escuro + barriga clara
+  ctx.fillStyle = '#3b6488';
+  ctx.beginPath();
+  ctx.ellipse(30, 10, 18, 4.5, 0, Math.PI, 0);
+  ctx.fill();
+  ctx.fillStyle = '#dceeff';
+  ctx.beginPath();
+  ctx.ellipse(31, 17, 16, 4, 0, 0, Math.PI);
+  ctx.fill();
+  // barbatana + olho + escamas
+  r(ctx, 26, 3, 8, 4, '#4c7ba3');
+  r(ctx, 43, 10, 4, 4, '#ffffff');
+  r(ctx, 45, 11, 2, 2, '#0c1018');
+  r(ctx, 22, 12, 2, 2, '#eef8ff');
+  r(ctx, 28, 13, 2, 2, '#eef8ff');
+  r(ctx, 34, 12, 2, 2, '#eef8ff');
+  return c;
 }
 
 // ── Cache preguiçoso das texturas offscreen ──────────────────────────────
 interface SceneryCache {
   props: Record<string, HTMLCanvasElement>;
+  peixe: HTMLCanvasElement;
   sky: SkyAssets;
 }
 let cache: SceneryCache | null = null;
@@ -916,7 +1246,19 @@ function getCache(): SceneryCache | null {
         cerca: buildCerca(),
         posteInd: buildPosteInd(false),
         posteCiano: buildPosteInd(true),
+        posto: buildPosto(),
+        arvoreParque: buildArvoreParque(),
+        banco: buildBanco(),
+        fonte: buildFonte(),
+        pipoca: buildPipoca(),
+        paredeBeco: buildParedeBeco(),
+        lixo: buildLixo(),
+        caixote: buildCaixote(),
+        arvoreMata: buildArvoreMata(),
+        mato: buildMato(),
+        placaZonaVerde: buildPlacaZonaVerde(),
       },
+      peixe: buildPeixe(),
       sky: buildSkyAssets(),
     };
   }
@@ -926,7 +1268,9 @@ function getCache(): SceneryCache | null {
 export const SCENERY_KINDS = new Set([
   'fabrica', 'galpao', 'megatorre', 'chamine', 'caixa', 'torre',
   'painelRosa', 'painelAzul', 'painelHolo', 'container', 'cerca',
-  'posteInd', 'posteCiano',
+  'posteInd', 'posteCiano', 'posto', 'arvoreParque', 'banco', 'fonte',
+  'pipoca', 'paredeBeco', 'lixo', 'caixote', 'arvoreMata', 'mato',
+  'placaZonaVerde',
 ]);
 
 // ── Fumaça volumétrica suave (sem "bolinhas" enfileiradas) ───────────────
@@ -954,12 +1298,13 @@ function drawSoftPlume(ctx: CanvasRenderingContext2D, x: number, y: number,
   ctx.restore();
 }
 
-// ── Céu Cyberpunk Industrial + Holofotes + 3 Camadas de Parallax ─────────
+// ── Céu Dinâmico: Cinéria Cyberpunk Industrial ↔ Borda Úmida da Zona Verde ─
 export function drawCyberpunkSky(ctx: CanvasRenderingContext2D, W: number, H: number,
-  skyOffset: number, t: number): void {
+  skyOffset: number, t: number, forestMix = 0): void {
   const horizonY = Math.round(H * 0.62);
+  const cityAlpha = Math.max(0, 1 - forestMix);
 
-  // 1) Gradiente noturno poluído com brilho quente/magenta baixo no horizonte
+  // 1) Gradiente noturno: mistura suave entre smog magenta de Cinéria e neblina azul-verde da mata
   const sky = ctx.createLinearGradient(0, 0, 0, horizonY);
   sky.addColorStop(0, '#05060f');
   sky.addColorStop(0.38, '#0c0d22');
@@ -968,6 +1313,18 @@ export function drawCyberpunkSky(ctx: CanvasRenderingContext2D, W: number, H: nu
   sky.addColorStop(1, '#49253b');
   ctx.fillStyle = sky;
   ctx.fillRect(0, 0, W, H);
+  if (forestMix > 0.01) {
+    ctx.save();
+    ctx.globalAlpha = forestMix;
+    const fSky = ctx.createLinearGradient(0, 0, 0, horizonY);
+    fSky.addColorStop(0, '#040910');
+    fSky.addColorStop(0.42, '#08151d');
+    fSky.addColorStop(0.78, '#10262c');
+    fSky.addColorStop(1, '#1c3b3c');
+    ctx.fillStyle = fSky;
+    ctx.fillRect(0, 0, W, H);
+    ctx.restore();
+  }
 
   // 2) Estrelas bem sutis no alto (acima do smog)
   ctx.fillStyle = 'rgba(210,225,255,0.45)';
@@ -982,8 +1339,8 @@ export function drawCyberpunkSky(ctx: CanvasRenderingContext2D, W: number, H: nu
   const moonX = W * 0.80 - ((skyOffset * 12) % 80);
   const moonY = 56;
   const mHalo = ctx.createRadialGradient(moonX, moonY, 10, moonX, moonY, 68);
-  mHalo.addColorStop(0, 'rgba(255,220,210,0.34)');
-  mHalo.addColorStop(0.45, 'rgba(170,115,180,0.12)');
+  mHalo.addColorStop(0, forestMix > 0.5 ? 'rgba(190,235,230,0.32)' : 'rgba(255,220,210,0.34)');
+  mHalo.addColorStop(0.45, forestMix > 0.5 ? 'rgba(90,175,165,0.14)' : 'rgba(170,115,180,0.12)');
   mHalo.addColorStop(1, 'rgba(0,0,0,0)');
   ctx.fillStyle = mHalo;
   ctx.beginPath(); ctx.arc(moonX, moonY, 68, 0, Math.PI * 2); ctx.fill();
@@ -993,103 +1350,136 @@ export function drawCyberpunkSky(ctx: CanvasRenderingContext2D, W: number, H: nu
   ctx.beginPath(); ctx.arc(moonX - 5, moonY - 3, 4, 0, Math.PI * 2); ctx.fill();
   ctx.beginPath(); ctx.arc(moonX + 5, moonY + 4, 5, 0, Math.PI * 2); ctx.fill();
 
-  // 4) Faixas lentas de nuvens de smog refletindo poluição luminosa
+  // 4) Faixas lentas de nuvens / neblina alta
   for (let cI = 0; cI < 5; cI++) {
     const cx = ((cI * 260 - (skyOffset * 18 + t * 5)) % (W + 320) + (W + 320)) % (W + 320) - 160;
     const cy = 76 + (cI % 3) * 34;
     const cw = 180 + (cI % 2) * 90;
     const cg = ctx.createLinearGradient(cx, cy - 16, cx, cy + 16);
     cg.addColorStop(0, 'rgba(16,14,32,0)');
-    cg.addColorStop(0.55, 'rgba(32,24,48,0.42)');
-    cg.addColorStop(1, 'rgba(140,68,110,0.14)');
+    cg.addColorStop(0.55, forestMix > 0.5 ? 'rgba(20,44,48,0.42)' : 'rgba(32,24,48,0.42)');
+    cg.addColorStop(1, forestMix > 0.5 ? 'rgba(85,155,145,0.15)' : 'rgba(140,68,110,0.14)');
     ctx.fillStyle = cg;
     ctx.beginPath();
     ctx.ellipse(cx, cy, cw, 16, 0, 0, Math.PI * 2);
     ctx.fill();
   }
 
-  // 5) Holofotes cyberpunk varrendo o céu atrás do skyline
-  const beams = [
-    { frac: 0.22, col: 'rgba(65,225,255,0.085)', spd: 0.42, phase: 0.2, swing: 0.36 },
-    { frac: 0.56, col: 'rgba(255,75,165,0.075)', spd: 0.33, phase: 2.1, swing: 0.40 },
-    { frac: 0.84, col: 'rgba(95,215,255,0.075)', spd: 0.48, phase: 4.0, swing: 0.34 },
-  ];
-  for (const b of beams) {
-    const bx = W * b.frac - ((skyOffset * 28) % 160);
-    const by = horizonY + 8;
-    const ang = -Math.PI / 2 + Math.sin(t * b.spd + b.phase) * b.swing;
-    const len = H * 0.85;
-    const spread = 0.095;
-    const grad = ctx.createLinearGradient(bx, by, bx + Math.cos(ang) * len, by + Math.sin(ang) * len);
-    grad.addColorStop(0, b.col);
-    grad.addColorStop(0.7, b.col.replace(/0\.0\d+/, '0.025'));
-    grad.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.fillStyle = grad;
-    ctx.beginPath();
-    ctx.moveTo(bx - 5, by);
-    ctx.lineTo(bx + 5, by);
-    ctx.lineTo(bx + Math.cos(ang + spread) * len, by + Math.sin(ang + spread) * len);
-    ctx.lineTo(bx + Math.cos(ang - spread) * len, by + Math.sin(ang - spread) * len);
-    ctx.closePath();
-    ctx.fill();
+  // 5) Holofotes cyberpunk (suavizam ao se afastar de Cinéria rumo à Zona Verde)
+  if (cityAlpha > 0.05) {
+    ctx.save();
+    ctx.globalAlpha = cityAlpha;
+    const beams = [
+      { frac: 0.22, col: 'rgba(65,225,255,0.085)', spd: 0.42, phase: 0.2, swing: 0.36 },
+      { frac: 0.56, col: 'rgba(255,75,165,0.075)', spd: 0.33, phase: 2.1, swing: 0.40 },
+      { frac: 0.84, col: 'rgba(95,215,255,0.075)', spd: 0.48, phase: 4.0, swing: 0.34 },
+    ];
+    for (const b of beams) {
+      const bx = W * b.frac - ((skyOffset * 28) % 160);
+      const by = horizonY + 8;
+      const ang = -Math.PI / 2 + Math.sin(t * b.spd + b.phase) * b.swing;
+      const len = H * 0.85;
+      const spread = 0.095;
+      const grad = ctx.createLinearGradient(bx, by, bx + Math.cos(ang) * len, by + Math.sin(ang) * len);
+      grad.addColorStop(0, b.col);
+      grad.addColorStop(0.7, b.col.replace(/0\.0\d+/, '0.025'));
+      grad.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.moveTo(bx - 5, by);
+      ctx.lineTo(bx + 5, by);
+      ctx.lineTo(bx + Math.cos(ang + spread) * len, by + Math.sin(ang + spread) * len);
+      ctx.lineTo(bx + Math.cos(ang - spread) * len, by + Math.sin(ang - spread) * len);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
   }
 
-  // 6) 3 camadas pré-renderizadas de skyline em parallax
+  // 6) Camadas pré-renderizadas de skyline (Cinéria ↔ Morros/Mata da Zona Verde)
   const c = getCache();
   if (!c) return;
   const { sky: sk } = c;
-  const layers: { img: HTMLCanvasElement; speed: number; baseY: number; idx: 0 | 1 | 2 }[] = [
-    { img: sk.far, speed: 24, baseY: Math.round(H * 0.56), idx: 0 },
-    { img: sk.mid, speed: 56, baseY: Math.round(H * 0.59), idx: 1 },
-    { img: sk.near, speed: 96, baseY: Math.round(H * 0.62), idx: 2 },
-  ];
 
   ctx.save();
   ctx.imageSmoothingEnabled = false;
-  for (const l of layers) {
-    const off = ((skyOffset * l.speed) % SKY_TILE_W + SKY_TILE_W) % SKY_TILE_W;
-    const drawY = l.baseY - SKY_TILE_H + 22;
-    for (let x = -off; x < W + SKY_TILE_W; x += SKY_TILE_W) {
-      ctx.drawImage(l.img, Math.round(x), drawY);
-      // fumaça orgânica saindo das chaminés desta camada
-      for (const ch of sk.chimneys) {
-        if (ch.layer !== l.idx) continue;
-        const cx = x + ch.x;
-        if (cx < -60 || cx > W + 60) continue;
-        drawSoftPlume(ctx, cx, drawY + ch.y, l.idx === 1 ? 12 : 16, t, ch.seed, 0.9);
+  if (cityAlpha > 0.02) {
+    ctx.globalAlpha = cityAlpha;
+    const layers: { img: HTMLCanvasElement; speed: number; baseY: number; idx: 0 | 1 | 2 }[] = [
+      { img: sk.far, speed: 24, baseY: Math.round(H * 0.56), idx: 0 },
+      { img: sk.mid, speed: 56, baseY: Math.round(H * 0.59), idx: 1 },
+      { img: sk.near, speed: 96, baseY: Math.round(H * 0.62), idx: 2 },
+    ];
+    for (const l of layers) {
+      const off = ((skyOffset * l.speed) % SKY_TILE_W + SKY_TILE_W) % SKY_TILE_W;
+      const drawY = l.baseY - SKY_TILE_H + 22;
+      for (let x = -off; x < W + SKY_TILE_W; x += SKY_TILE_W) {
+        ctx.drawImage(l.img, Math.round(x), drawY);
+        for (const ch of sk.chimneys) {
+          if (ch.layer !== l.idx) continue;
+          const cx = x + ch.x;
+          if (cx < -60 || cx > W + 60) continue;
+          drawSoftPlume(ctx, cx, drawY + ch.y, l.idx === 1 ? 12 : 16, t, ch.seed, 0.9 * cityAlpha);
+        }
+        for (const bc of sk.beacons) {
+          if (bc.layer !== l.idx) continue;
+          const bx = x + bc.x;
+          if (bx < -10 || bx > W + 10) continue;
+          const on = Math.floor(t * 1.4 + bc.seed) % 2 === 0;
+          ctx.fillStyle = on ? '#ff3a3a' : '#5e1a22';
+          ctx.fillRect(Math.round(bx - 1), Math.round(drawY + bc.y - 1), 3, 3);
+        }
       }
-      // luzes de aviação piscando no topo das torres/guindastes
-      for (const bc of sk.beacons) {
-        if (bc.layer !== l.idx) continue;
-        const bx = x + bc.x;
-        if (bx < -10 || bx > W + 10) continue;
-        const on = Math.floor(t * 1.4 + bc.seed) % 2 === 0;
-        ctx.fillStyle = on ? '#ff3a3a' : '#5e1a22';
-        ctx.fillRect(Math.round(bx - 1), Math.round(drawY + bc.y - 1), 3, 3);
+      if (l.idx < 2) {
+        const haze = ctx.createLinearGradient(0, l.baseY - 70, 0, l.baseY + 12);
+        haze.addColorStop(0, 'rgba(34,20,44,0)');
+        haze.addColorStop(1, l.idx === 0 ? 'rgba(56,28,56,0.34)' : 'rgba(28,18,40,0.36)');
+        ctx.fillStyle = haze;
+        ctx.fillRect(0, l.baseY - 70, W, 82);
       }
     }
-    // véu de névoa atmosférica entre as camadas (dá profundidade real)
-    if (l.idx < 2) {
-      const haze = ctx.createLinearGradient(0, l.baseY - 70, 0, l.baseY + 12);
-      haze.addColorStop(0, 'rgba(34,20,44,0)');
-      haze.addColorStop(1, l.idx === 0 ? 'rgba(56,28,56,0.34)' : 'rgba(28,18,40,0.36)');
-      ctx.fillStyle = haze;
-      ctx.fillRect(0, l.baseY - 70, W, 82);
+  }
+
+  // Morros + mata fechada + neblina descendo na Borda da Zona Verde
+  if (forestMix > 0.02) {
+    ctx.globalAlpha = forestMix;
+    const fLayers = [
+      { img: sk.forestFar, speed: 30, baseY: Math.round(H * 0.59) },
+      { img: sk.forestNear, speed: 74, baseY: Math.round(H * 0.63) },
+    ];
+    for (const fl of fLayers) {
+      const off = ((skyOffset * fl.speed) % SKY_TILE_W + SKY_TILE_W) % SKY_TILE_W;
+      const drawY = fl.baseY - SKY_TILE_H + 22;
+      for (let x = -off; x < W + SKY_TILE_W; x += SKY_TILE_W) {
+        ctx.drawImage(fl.img, Math.round(x), drawY);
+      }
     }
+    // neblina úmida baixa descendo dos morros da Zona Verde
+    const mist = ctx.createLinearGradient(0, horizonY - 58, 0, horizonY + 16);
+    mist.addColorStop(0, 'rgba(130,195,185,0)');
+    mist.addColorStop(0.55, 'rgba(110,170,165,0.22)');
+    mist.addColorStop(1, 'rgba(22,42,44,0.88)');
+    ctx.fillStyle = mist;
+    ctx.fillRect(0, horizonY - 58, W, 74);
   }
   ctx.restore();
 
   // 7) Brilho raso de smog/neon no horizonte fundindo cidade e pista
-  const hGlow = ctx.createLinearGradient(0, horizonY - 40, 0, horizonY + 18);
-  hGlow.addColorStop(0, 'rgba(24,18,36,0)');
-  hGlow.addColorStop(0.6, 'rgba(50,24,52,0.32)');
-  hGlow.addColorStop(1, 'rgba(18,16,28,0.85)');
-  ctx.fillStyle = hGlow;
-  ctx.fillRect(0, horizonY - 40, W, 58);
+  if (cityAlpha > 0.05) {
+    ctx.save();
+    ctx.globalAlpha = cityAlpha;
+    const hGlow = ctx.createLinearGradient(0, horizonY - 40, 0, horizonY + 18);
+    hGlow.addColorStop(0, 'rgba(24,18,36,0)');
+    hGlow.addColorStop(0.6, 'rgba(50,24,52,0.32)');
+    hGlow.addColorStop(1, 'rgba(18,16,28,0.85)');
+    ctx.fillStyle = hGlow;
+    ctx.fillRect(0, horizonY - 40, W, 58);
+    ctx.restore();
+  }
 }
 
 // ── Desenho dos props pré-renderizados + efeitos dinâmicos (luz/vapor) ───
-const NO_FLIP_KINDS = new Set(['painelRosa', 'painelAzul', 'painelHolo']);
+const NO_FLIP_KINDS = new Set(['painelRosa', 'painelAzul', 'painelHolo', 'posto', 'placaZonaVerde']);
 
 export function drawSceneryProp(ctx: CanvasRenderingContext2D, kind: string,
   destX: number, destY: number, destW: number, clipY: number,
@@ -1208,10 +1598,10 @@ export function drawSceneryProp(ctx: CanvasRenderingContext2D, kind: string,
   ctx.restore();
 }
 
-// ── Pórtico de leitor de placa cyberpunk (treliça + painel LED + scanners) ─
+// ── Pórtico de leitor de placa cyberpunk (1 faixa com scanner vermelho ativo)
 export function drawPortico(ctx: CanvasRenderingContext2D, cx: number, baseY: number,
   roadHalfW: number, scale: number, clipY: number, t: number, seed: number,
-  refW: number, canvasH: number): void {
+  refW: number, canvasH: number, activeLane: -1 | 0 | 1 = 1): void {
   const postX = roadHalfW * 1.24;
   const topY = baseY - scale * 1650 * canvasH / 2;
   const beamH = Math.max(3, scale * 220 * canvasH / 2);
@@ -1226,10 +1616,8 @@ export function drawPortico(ctx: CanvasRenderingContext2D, cx: number, baseY: nu
     ctx.fillRect(px - postW / 2, topY, postW, bot - topY);
     ctx.fillStyle = '#363d50';
     ctx.fillRect(px - postW / 2, topY, Math.max(1, postW * 0.25), bot - topY);
-    // fita neon vertical no pilar
     ctx.fillStyle = sx < 0 ? NEON_CIANO : NEON_ROSA;
     ctx.fillRect(px - sx * postW * 0.15, topY + beamH, Math.max(1, postW * 0.16), Math.max(0, bot - topY - beamH));
-    // treliça diagonal
     ctx.strokeStyle = 'rgba(105,120,148,0.65)';
     ctx.lineWidth = Math.max(1, postW * 0.22);
     for (let i = 0; i < 5; i++) {
@@ -1242,14 +1630,13 @@ export function drawPortico(ctx: CanvasRenderingContext2D, cx: number, baseY: nu
     }
   }
 
-  // viga superior pesada + caixa escura de LED
+  // viga superior pesada + painel central de LED
   ctx.fillStyle = '#1b1f2b';
   ctx.fillRect(cx - postX - postW * 0.4, topY, postX * 2 + postW * 0.8, beamH);
   ctx.fillStyle = '#363e52';
   ctx.fillRect(cx - postX, topY, postX * 2, Math.max(1, beamH * 0.18));
   ctx.fillRect(cx - postX, topY + beamH * 0.82, postX * 2, Math.max(1, beamH * 0.18));
 
-  // painel central de LED na viga (pisca sutilmente em ciano/vermelho)
   const signW = postX * 0.86;
   const signH = beamH * 0.62;
   ctx.fillStyle = '#090a12';
@@ -1261,42 +1648,56 @@ export function drawPortico(ctx: CanvasRenderingContext2D, cx: number, baseY: nu
     ctx.fillStyle = '#b4f8ff';
     ctx.font = `bold ${Math.max(6, Math.round(signH * 0.68))}px monospace`;
     ctx.textAlign = 'center';
-    ctx.fillText('ORDEM // SCANNER', cx, topY + beamH * 0.19 + signH * 0.74);
+    ctx.fillText('LEITOR DE PLACA', cx, topY + beamH * 0.19 + signH * 0.74);
     ctx.textAlign = 'left';
   }
 
-  // 3 câmeras/leitores de placa + feixe de scanner discreto para o asfalto
+  // 3 câmeras/leitores: a faixa ativa dispara feixe vermelho forte até o asfalto (desvie!)
   const camW = Math.max(2.5, scale * 160 * refW / 2);
   const camH = Math.max(2, scale * 115 * canvasH / 2);
-  for (const fx of [-0.56, 0, 0.56]) {
-    const px = cx + fx * roadHalfW;
+  const lanes: (-1 | 0 | 1)[] = [-1, 0, 1];
+  for (const lane of lanes) {
+    const px = cx + lane * 0.62 * roadHalfW;
     const cy = topY + beamH;
-    // feixe laser sutil descendo da câmera
-    const scanH = Math.min(bot - (cy + camH), (bot - cy) * 0.45);
-    if (scanH > 8 && camW > 6) {
-      const scanOn = Math.floor(t * 2.4 + seed + fx * 5) % 2 === 0;
+    const isHot = lane === activeLane;
+    const scanH = Math.min(bot - (cy + camH), (bot - cy) * (isHot ? 0.96 : 0.34));
+    if (scanH > 6 && camW > 5) {
+      const pulse = 0.75 + Math.sin(t * 9 + seed) * 0.25;
       const sg = ctx.createLinearGradient(px, cy + camH, px, cy + camH + scanH);
-      sg.addColorStop(0, scanOn ? 'rgba(255,48,88,0.22)' : 'rgba(24,230,255,0.18)');
-      sg.addColorStop(1, 'rgba(0,0,0,0)');
+      if (isHot) {
+        sg.addColorStop(0, `rgba(255,36,68,${0.44 * pulse})`);
+        sg.addColorStop(0.75, `rgba(255,36,68,${0.20 * pulse})`);
+        sg.addColorStop(1, `rgba(255,36,68,${0.06 * pulse})`);
+      } else {
+        sg.addColorStop(0, 'rgba(24,230,255,0.12)');
+        sg.addColorStop(1, 'rgba(0,0,0,0)');
+      }
       ctx.fillStyle = sg;
       ctx.beginPath();
-      ctx.moveTo(px - camW * 0.25, cy + camH);
-      ctx.lineTo(px + camW * 0.25, cy + camH);
-      ctx.lineTo(px + camW * 1.15, cy + camH + scanH);
-      ctx.lineTo(px - camW * 1.15, cy + camH + scanH);
+      ctx.moveTo(px - camW * 0.3, cy + camH);
+      ctx.lineTo(px + camW * 0.3, cy + camH);
+      ctx.lineTo(px + (isHot ? roadHalfW * 0.32 : camW * 0.95), cy + camH + scanH);
+      ctx.lineTo(px - (isHot ? roadHalfW * 0.32 : camW * 0.95), cy + camH + scanH);
       ctx.closePath();
       ctx.fill();
+      if (isHot && bot <= (clipY || bot)) {
+        // marcação vermelha no chão da faixa escaneada
+        ctx.fillStyle = `rgba(255,40,68,${0.32 * pulse})`;
+        ctx.fillRect(px - roadHalfW * 0.28, bot - Math.max(2, camH * 0.16), roadHalfW * 0.56, Math.max(2, camH * 0.22));
+      }
     }
     ctx.fillStyle = '#171b24';
     ctx.fillRect(px - camW / 2, cy, camW, camH);
-    ctx.fillStyle = '#3e4658';
-    ctx.fillRect(px - camW / 2, cy, camW, camH * 0.24);
+    ctx.fillStyle = isHot ? '#82202c' : '#3e4658';
+    ctx.fillRect(px - camW / 2, cy, camW, camH * 0.26);
     ctx.fillStyle = '#09101a';
     ctx.beginPath();
     ctx.arc(px, cy + camH * 0.62, Math.max(1, camW * 0.22), 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = Math.floor(t * 2.5 + seed + fx * 3) % 2 === 0 ? '#ff3a44' : '#7a1c24';
-    ctx.fillRect(px + camW * 0.26, cy + camH * 0.14, Math.max(1, camW * 0.15), Math.max(1, camW * 0.15));
+    ctx.fillStyle = isHot
+      ? (Math.floor(t * 7 + seed) % 2 === 0 ? '#ff2a44' : '#ff9898')
+      : '#287a8c';
+    ctx.fillRect(px + camW * 0.24, cy + camH * 0.14, Math.max(1, camW * 0.18), Math.max(1, camW * 0.18));
   }
 }
 
@@ -1365,4 +1766,96 @@ export function drawOverheadPipeBridge(ctx: CanvasRenderingContext2D, cx: number
   ctx.fillStyle = NEON_CIANO;
   ctx.fillRect(cx - postX * 0.55, topY + h * 0.42, dot * 2, Math.max(1, dot * 0.55));
   ctx.fillRect(cx + postX * 0.55 - dot * 2, topY + h * 0.42, dot * 2, Math.max(1, dot * 0.55));
+}
+
+// ── Peixe voando na feira rumo ao capacete da Jay ────────────────────────
+export function drawFlyingFish(ctx: CanvasRenderingContext2D, x: number, y: number,
+  angle: number, scale = 1): void {
+  const c = getCache();
+  if (!c) return;
+  const sp = c.peixe;
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(angle);
+  ctx.imageSmoothingEnabled = false;
+  const w = sp.width * scale;
+  const h = sp.height * scale;
+  ctx.drawImage(sp, -w / 2, -h / 2, w, h);
+  ctx.restore();
+}
+
+// ── Muro do Beco Sem Saída ("Sem Volta") fechando o final da fase ────────
+export function drawDeadEndWall(ctx: CanvasRenderingContext2D, cx: number, baseY: number,
+  roadHalfW: number, scale: number, clipY: number, canvasH: number, sirenIntensity = 0, t = 0): void {
+  const wallW = roadHalfW * 2.45;
+  const wallH = Math.max(8, scale * 1550 * canvasH / 2);
+  const topY = baseY - wallH;
+  const bot = Math.min(baseY, clipY || baseY);
+  if (bot <= topY) return;
+  const x0 = cx - wallW / 2;
+
+  ctx.save();
+  // paredão de concreto escuro de beco sem saída
+  ctx.fillStyle = '#1b1822';
+  ctx.fillRect(x0, topY, wallW, bot - topY);
+  ctx.fillStyle = '#2d2838';
+  ctx.fillRect(x0, topY, wallW, Math.max(2, wallH * 0.06));
+  // juntas de placas de concreto + manchas
+  ctx.fillStyle = 'rgba(0,0,0,0.32)';
+  for (let i = 1; i <= 3; i++) {
+    ctx.fillRect(x0 + wallW * (i / 4), topY, Math.max(1, wallW * 0.008), bot - topY);
+  }
+  ctx.fillRect(x0, topY + wallH * 0.52, wallW, Math.max(1, wallH * 0.02));
+  // faixa de aviso "SEM SAÍDA" / arame farpado no topo
+  if (wallW > 45) {
+    ctx.fillStyle = '#100f16';
+    const sw = wallW * 0.42;
+    const sh = Math.max(8, wallH * 0.16);
+    ctx.fillRect(cx - sw / 2, topY + wallH * 0.24, sw, sh);
+    ctx.strokeStyle = '#c8343c';
+    ctx.lineWidth = Math.max(1, wallH * 0.014);
+    ctx.strokeRect(cx - sw / 2, topY + wallH * 0.24, sw, sh);
+    ctx.fillStyle = '#e8c8b0';
+    ctx.font = `bold ${Math.max(7, Math.round(sh * 0.58))}px monospace`;
+    ctx.textAlign = 'center';
+    ctx.fillText('SEM SAÍDA', cx, topY + wallH * 0.24 + sh * 0.70);
+    ctx.textAlign = 'left';
+  }
+  // reflexo dramático do giroflex azul/vermelho da viatura blindada atrás de vocês
+  if (sirenIntensity > 0.01) {
+    const redOn = Math.floor(t * 7.5) % 2 === 0;
+    const g = ctx.createRadialGradient(
+      cx + (redOn ? -wallW * 0.18 : wallW * 0.18), topY + wallH * 0.5, 4,
+      cx, topY + wallH * 0.5, wallW * 0.72
+    );
+    g.addColorStop(0, redOn
+      ? `rgba(255,35,60,${0.48 * sirenIntensity})`
+      : `rgba(30,150,255,${0.48 * sirenIntensity})`);
+    g.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(x0, topY, wallW, bot - topY);
+  }
+  ctx.restore();
+}
+
+// ── Linhas de velocidade estilo Akira/arcade em alta velocidade ou salto ─
+export function drawSpeedLines(ctx: CanvasRenderingContext2D, W: number, H: number,
+  intensity: number, t: number): void {
+  if (intensity <= 0.02) return;
+  const cx = W / 2;
+  const cy = H * 0.54;
+  ctx.save();
+  ctx.strokeStyle = `rgba(185,225,255,${0.26 * intensity})`;
+  ctx.lineWidth = 1.5;
+  for (let i = 0; i < 16; i++) {
+    const ang = (i / 16) * Math.PI * 2 + Math.sin(i * 3.1) * 0.08;
+    const ph = (t * 4.5 + hash(i * 17)) % 1;
+    const r0 = Math.min(W, H) * (0.34 + ph * 0.25);
+    const r1 = r0 + 55 + intensity * 65;
+    ctx.beginPath();
+    ctx.moveTo(cx + Math.cos(ang) * r0, cy + Math.sin(ang) * r0);
+    ctx.lineTo(cx + Math.cos(ang) * r1, cy + Math.sin(ang) * r1);
+    ctx.stroke();
+  }
+  ctx.restore();
 }

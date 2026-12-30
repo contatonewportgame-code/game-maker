@@ -16,6 +16,9 @@ import {
   drawSceneryProp,
   drawPortico,
   drawOverheadPipeBridge,
+  drawFlyingFish,
+  drawDeadEndWall,
+  drawSpeedLines,
 } from './fase4cScenery';
 
 function tt(pt: string, en: string): string {
@@ -41,6 +44,8 @@ const BIKE_SCALE = PLAYER_BIKE_W / 168;
 const SPR_REF_W = 700;
 const MAX_CAR_SCALE = CAM_DEPTH / PLAYER_Z; // teto p/ carro não inflar ao passar pela lente
 
+type Zone = 'cineria' | 'feira' | 'parque' | 'escada' | 'beco' | 'zonaverde' | 'becofinal';
+
 interface Pt {
   world: { x: number; y: number; z: number };
   camera: { x: number; y: number; z: number };
@@ -48,8 +53,10 @@ interface Pt {
 }
 interface Segment {
   index: number; curve: number;
+  zone: Zone; widthMult: number;
+  scannerLane?: -1 | 0 | 1;
   p1: Pt; p2: Pt;
-  sprites: { kind: string; offset: number }[];
+  sprites: { kind: string; offset: number; solid?: boolean }[];
   fog: number; clip: number;
 }
 interface Traffic {
@@ -58,15 +65,22 @@ interface Traffic {
 }
 interface Particle { x: number; y: number; vx: number; vy: number; life: number; color: string; size: number }
 interface Dialogue { who: string; text: string; until: number; kind: 'fala' | 'instrucao' }
+interface Callout { text: string; color: string; until: number }
 
 const segments: Segment[] = [];
 let trackLength = 0;
-let feiraStart = 0; let feiraEnd = 0; let finishZ = 0;
+let feiraStart = 0; let feiraEnd = 0;
+let parqueStart = 0; let parqueEnd = 0;
+let escadaStart = 0; let escadaEnd = 0;
+let becoStart = 0; let becoEnd = 0;
+let zonaVerdeStart = 0; let zonaVerdeEnd = 0;
+let becoFinalStart = 0; let finishZ = 0;
+let busGap1Z = 0; let busGap2Z = 0;
 
 function lastY(): number {
   return segments.length === 0 ? 0 : segments[segments.length - 1].p2.world.y;
 }
-function addSegment(curve: number, y: number): void {
+function addSegment(curve: number, y: number, zone: Zone, widthMult: number): void {
   const n = segments.length;
   const mk = (yy: number, z: number): Pt => ({
     world: { x: 0, y: yy, z },
@@ -74,7 +88,7 @@ function addSegment(curve: number, y: number): void {
     screen: { x: 0, y: 0, w: 0, scale: 0 },
   });
   segments.push({
-    index: n, curve,
+    index: n, curve, zone, widthMult,
     p1: mk(lastY(), n * SEG),
     p2: mk(y, (n + 1) * SEG),
     sprites: [], fog: 0, clip: 0,
@@ -83,18 +97,23 @@ function addSegment(curve: number, y: number): void {
 const easeIn = (a: number, b: number, t: number) => a + (b - a) * t * t;
 const easeInOut = (a: number, b: number, t: number) =>
   a + (b - a) * (-Math.cos(t * Math.PI) / 2 + 0.5);
-function addRoad(enter: number, hold: number, leave: number, curve: number, y: number): void {
+function addRoad(enter: number, hold: number, leave: number, curve: number, y: number,
+  zone: Zone = 'cineria', widthMult = 1): void {
   const startY = lastY();
   const endY = startY + y * SEG;
   const total = enter + hold + leave;
+  const prevW = segments.length ? segments[segments.length - 1].widthMult : widthMult;
   for (let n = 0; n < enter; n++) {
-    addSegment(easeIn(0, curve, n / enter), easeInOut(startY, endY, n / total));
+    const tW = Math.min(1, n / Math.max(1, Math.min(enter, 16)));
+    addSegment(easeIn(0, curve, n / enter), easeInOut(startY, endY, n / total),
+      zone, easeInOut(prevW, widthMult, tW));
   }
   for (let n = 0; n < hold; n++) {
-    addSegment(curve, easeInOut(startY, endY, (enter + n) / total));
+    addSegment(curve, easeInOut(startY, endY, (enter + n) / total), zone, widthMult);
   }
   for (let n = 0; n < leave; n++) {
-    addSegment(easeInOut(curve, 0, n / leave), easeInOut(startY, endY, (enter + hold + n) / total));
+    addSegment(easeInOut(curve, 0, n / leave), easeInOut(startY, endY, (enter + hold + n) / total),
+      zone, widthMult);
   }
 }
 function hash(n: number): number {
@@ -103,30 +122,45 @@ function hash(n: number): number {
 }
 function buildTrack(): void {
   if (segments.length) return;
-  addRoad(45, 50, 45, 0, 0);            // largada em avenida
-  addRoad(50, 50, 50, 2.2, 16);         // curva direita subindo
-  addRoad(35, 35, 35, 0, -10);
-  addRoad(45, 50, 45, -3, 0);           // curva esquerda
+  // Ato 1: Posto antigo + Avenidas cyberpunk de Cinéria + 1º corte entre ônibus
+  addRoad(40, 50, 40, 0, 0, 'cineria', 1.0);            // largada saindo do posto antigo
+  addRoad(45, 45, 45, 2.3, 16, 'cineria', 1.0);         // curva direita subindo
+  addRoad(35, 40, 35, 0, -12, 'cineria', 1.0);          // descida + 1º corte entre ônibus
+  busGap1Z = (segments.length - 50) * SEG;
+  addRoad(40, 45, 40, -3.5, 0, 'cineria', 1.0);         // curva fechada esquerda -> esconde esquina da Feira
+  // Ato 2: A Feira movimentada (frutas voando, caixotes e o peixe no capacete da Jay)
   feiraStart = segments.length * SEG;
-  addRoad(55, 75, 55, 0, 0);            // feira na beira da rua
+  addRoad(35, 95, 35, 0.3, 0, 'feira', 0.78);
   feiraEnd = segments.length * SEG;
-  addRoad(45, 50, 45, 3.8, 22);         // curva forte subindo
-  addRoad(40, 40, 40, -2.5, -20);       // descendo
-  addRoad(45, 50, 45, 0, 0);            // 1º corte entre dois ônibus
-  addRoad(50, 55, 50, -3.5, 12);        // curva esquerda subindo
-  addRoad(40, 45, 40, 3, -14);          // S descendo
-  addRoad(45, 55, 45, -2, 8);           // trecho de avenida rápida
-  addRoad(45, 55, 45, 3.6, 18);         // subida forte
-  addRoad(40, 40, 40, -3.2, -22);       // descida rápida
-  addRoad(45, 50, 45, 0, 0);            // 2º corte entre dois ônibus
-  addRoad(50, 55, 50, -3.8, 10);
-  addRoad(60, 70, 60, 0, -10);          // reta final longa
+  // Volta às avenidas rápidas de Cinéria + 2º corte entre ônibus
+  addRoad(40, 45, 40, 3.6, 20, 'cineria', 1.0);         // curva forte direita subindo
+  addRoad(35, 40, 35, -2.4, -18, 'cineria', 1.0);       // descida rápida
+  addRoad(40, 45, 40, 0, 0, 'cineria', 1.0);            // reta larga + 2º corte entre ônibus
+  busGap2Z = (segments.length - 55) * SEG;
+  addRoad(35, 40, 35, -3.6, 6, 'cineria', 1.0);         // curva fechada esquerda -> entra no Parque
+  // Ato 3: Parque urbano (árvores, bancos, fonte, carrinho de pipoca) + Escadaria com salto!
+  parqueStart = segments.length * SEG;
+  addRoad(30, 80, 30, 0.8, 4, 'parque', 0.80);
+  parqueEnd = segments.length * SEG;
+  escadaStart = segments.length * SEG;
+  addRoad(18, 36, 18, 0, -24, 'escada', 0.68);          // escadaria descendo -> moto no ar!
+  escadaEnd = segments.length * SEG;
+  // Ato 4: Beco estreito (paredões colados, sacos de lixo estourando)
+  becoStart = segments.length * SEG;
+  addRoad(30, 90, 30, 3.2, 0, 'beco', 0.56);
+  becoEnd = segments.length * SEG;
+  // Ato 5: Borda Oeste da Zona Verde (matagal alto, árvores densas, morros, neblina úmida)
+  zonaVerdeStart = segments.length * SEG;
+  addRoad(40, 50, 40, -2.6, 14, 'zonaverde', 0.92);
+  addRoad(40, 50, 40, 3.2, 16, 'zonaverde', 0.92);
+  addRoad(35, 45, 35, -3.0, -18, 'zonaverde', 0.92);
+  zonaVerdeEnd = segments.length * SEG;
+  // Ato 6: Curva final entrando no Beco Sem Saída ("Sem Volta")
+  becoFinalStart = segments.length * SEG;
+  addRoad(35, 75, 25, 2.8, 0, 'becofinal', 0.58);
   trackLength = segments.length * SEG;
-  finishZ = trackLength - 30 * SEG;
-  // cenário de beira: Cinéria cyberpunk industrial (fábricas, galpões,
-  // megatorres neon, outdoors legíveis, totens holográficos, contêineres,
-  // chaminés, caixas d'água, torres de vigilância, cercas, postes de aço),
-  // barracas na feira, pórticos de leitor e pontes aéreas de dutos
+  finishZ = trackLength - 24 * SEG;
+
   const ciclo = [
     'fabrica', 'painelRosa', 'galpao', 'megatorre', 'chamine', 'painelHolo',
     'fabrica', 'painelAzul', 'caixa', 'galpao', 'torre', 'megatorre',
@@ -139,26 +173,18 @@ function buildTrack(): void {
         : kind.startsWith('painel') ? 2.60 + hash(i) * 0.28
           : kind === 'megatorre' ? 3.25 + hash(i) * 0.45
             : 2.85 + hash(i) * 0.50;
+
+  let porticoIdx = 0;
+  const scannerLanes: (-1 | 0 | 1)[] = [1, -1, 0, 1, -1];
+
   for (let i = 0; i < segments.length; i++) {
     const seg = segments[i];
     const z = i * SEG;
-    const inFeira = z >= feiraStart && z < feiraEnd;
-    if (inFeira) {
-      if (i % 4 === 0) seg.sprites.push({ kind: 'barraca', offset: -2.05 });
-      if (i % 4 === 2) seg.sprites.push({ kind: 'barraca', offset: 2.05 });
-      if (i % 9 === 0) seg.sprites.push({ kind: 'posteInd', offset: -1.35 });
-      if (i % 9 === 5) seg.sprites.push({ kind: 'posteInd', offset: 1.35 });
-      // fundo industrial cyberpunk atrás das barracas, feira segue na beira
-      if (i % 12 === 6) {
-        const kind = ciclo[Math.floor(i / 12) % ciclo.length];
-        seg.sprites.push({ kind, offset: -offsetDe(kind, i) - 0.4 });
-      }
-      if (i % 12 === 0 && i > 0) {
-        const kind = ciclo[(Math.floor(i / 12) + 5) % ciclo.length];
-        seg.sprites.push({ kind, offset: offsetDe(kind, i) + 0.4 });
-      }
-    } else {
-      if (i % 6 === 0) {
+
+    if (seg.zone === 'cineria') {
+      // posto antigo na largada (onde roubaram a moto)
+      if (i === 8 || i === 18) seg.sprites.push({ kind: 'posto', offset: -2.55 });
+      if (i > 22 && i % 6 === 0) {
         const kind = ciclo[Math.floor(i / 6) % ciclo.length];
         seg.sprites.push({ kind, offset: -offsetDe(kind, i) });
       }
@@ -166,19 +192,76 @@ function buildTrack(): void {
         const kind = ciclo[(Math.floor(i / 6) + 5) % ciclo.length];
         seg.sprites.push({ kind, offset: offsetDe(kind, i * 3) });
       }
-      // contêineres empilhados pontuais perto da mureta (densidade industrial)
       if (i % 18 === 9) seg.sprites.push({ kind: 'container', offset: -2.28 });
       if (i % 18 === 15) seg.sprites.push({ kind: 'container', offset: 2.28 });
-      // postes alternando luz de sódio e LED ciano inclinando sobre a pista
       if (i % 10 === 0) seg.sprites.push({ kind: i % 30 === 0 ? 'posteCiano' : 'posteInd', offset: -1.32 });
       if (i % 10 === 5) seg.sprites.push({ kind: i % 30 === 15 ? 'posteCiano' : 'posteInd', offset: 1.32 });
-      // mureta + cerca de alambrado contínua dos dois lados (decorativa)
       if (i % 3 === 0) seg.sprites.push({ kind: 'cerca', offset: -1.86 });
       if (i % 3 === 1) seg.sprites.push({ kind: 'cerca', offset: 1.86 });
-      // pontes aéreas de dutos/cabos cruzando alto sobre a avenida
       if (i % 115 === 65 && i % 97 !== 40) seg.sprites.push({ kind: 'viadutoCabo', offset: 0 });
+      // pórtico de leitor de placa com 1 faixa escaneada (vermelho)
+      if (i > 30 && i % 97 === 40) {
+        seg.scannerLane = scannerLanes[porticoIdx++ % scannerLanes.length];
+        seg.sprites.push({ kind: 'portico', offset: 0 });
+      }
+    } else if (seg.zone === 'feira') {
+      if (i % 4 === 0) seg.sprites.push({ kind: 'barraca', offset: -1.42 });
+      if (i % 4 === 2) seg.sprites.push({ kind: 'barraca', offset: 1.42 });
+      if (i % 10 === 0) seg.sprites.push({ kind: 'posteInd', offset: -1.10 });
+      if (i % 10 === 5) seg.sprites.push({ kind: 'posteInd', offset: 1.10 });
+      // caixotes de fruta desviáveis no caminho da feira
+      const localI = Math.floor((z - feiraStart) / SEG);
+      if (localI === 36) seg.sprites.push({ kind: 'caixote', offset: -0.34, solid: true });
+      if (localI === 82) seg.sprites.push({ kind: 'caixote', offset: 0.34, solid: true });
+      if (localI === 128) seg.sprites.push({ kind: 'caixote', offset: -0.18, solid: true });
+      // fundo industrial atrás das barracas
+      if (i % 12 === 6) {
+        const kind = ciclo[Math.floor(i / 12) % ciclo.length];
+        seg.sprites.push({ kind, offset: -offsetDe(kind, i) - 0.5 });
+      }
+      if (i % 12 === 0) {
+        const kind = ciclo[(Math.floor(i / 12) + 5) % ciclo.length];
+        seg.sprites.push({ kind, offset: offsetDe(kind, i) + 0.5 });
+      }
+    } else if (seg.zone === 'parque') {
+      const localI = Math.floor((z - parqueStart) / SEG);
+      if (i % 4 === 0) seg.sprites.push({ kind: 'arvoreParque', offset: -1.55 - hash(i) * 0.55 });
+      if (i % 4 === 2) seg.sprites.push({ kind: 'arvoreParque', offset: 1.55 + hash(i * 3) * 0.55 });
+      if (i % 9 === 1) seg.sprites.push({ kind: 'banco', offset: -1.15 });
+      if (i % 9 === 6) seg.sprites.push({ kind: 'banco', offset: 1.15 });
+      if (i % 12 === 0) seg.sprites.push({ kind: 'posteInd', offset: -1.10 });
+      if (i % 12 === 6) seg.sprites.push({ kind: 'posteInd', offset: 1.10 });
+      if (localI === 44) seg.sprites.push({ kind: 'fonte', offset: -1.45 });
+      if (localI === 78) seg.sprites.push({ kind: 'pipoca', offset: 0.56 });
+      if (localI === 106) seg.sprites.push({ kind: 'fonte', offset: 1.45 });
+    } else if (seg.zone === 'escada') {
+      if (i % 6 === 0) seg.sprites.push({ kind: 'posteCiano', offset: -1.02 });
+      if (i % 6 === 3) seg.sprites.push({ kind: 'posteCiano', offset: 1.02 });
+      if (i % 10 === 0) seg.sprites.push({ kind: 'paredeBeco', offset: -1.95 });
+      if (i % 10 === 5) seg.sprites.push({ kind: 'paredeBeco', offset: 1.95 });
+    } else if (seg.zone === 'beco') {
+      const localI = Math.floor((z - becoStart) / SEG);
+      if (i % 4 === 0) seg.sprites.push({ kind: 'paredeBeco', offset: -1.32 });
+      if (i % 4 === 2) seg.sprites.push({ kind: 'paredeBeco', offset: 1.32 });
+      if (i % 7 === 1) seg.sprites.push({ kind: 'lixo', offset: -0.78 });
+      if (i % 7 === 4) seg.sprites.push({ kind: 'lixo', offset: 0.78 });
+      if (localI === 52) seg.sprites.push({ kind: 'lixo', offset: 0.24, solid: true });
+      if (localI === 104) seg.sprites.push({ kind: 'lixo', offset: -0.24, solid: true });
+    } else if (seg.zone === 'zonaverde') {
+      const localI = Math.floor((z - zonaVerdeStart) / SEG);
+      if (localI === 6) seg.sprites.push({ kind: 'placaZonaVerde', offset: 1.42 });
+      if (i % 3 === 0) seg.sprites.push({ kind: 'arvoreMata', offset: -1.65 - hash(i) * 0.85 });
+      if (i % 3 === 1) seg.sprites.push({ kind: 'arvoreMata', offset: 1.65 + hash(i * 5) * 0.85 });
+      if (i % 2 === 0) seg.sprites.push({ kind: 'mato', offset: -1.26 - hash(i * 7) * 0.22 });
+      if (i % 2 === 1) seg.sprites.push({ kind: 'mato', offset: 1.26 + hash(i * 11) * 0.22 });
+      if (i % 16 === 0) seg.sprites.push({ kind: 'posteInd', offset: -1.22 });
+      if (i % 16 === 8) seg.sprites.push({ kind: 'posteInd', offset: 1.22 });
+    } else if (seg.zone === 'becofinal') {
+      if (i % 4 === 0) seg.sprites.push({ kind: 'paredeBeco', offset: -1.32 });
+      if (i % 4 === 2) seg.sprites.push({ kind: 'paredeBeco', offset: 1.32 });
+      if (i % 8 === 1) seg.sprites.push({ kind: 'lixo', offset: -0.82 });
+      if (i % 8 === 5) seg.sprites.push({ kind: 'lixo', offset: 0.82 });
     }
-    if (i % 97 === 40) seg.sprites.push({ kind: 'portico', offset: 0 });
   }
 }
 buildTrack();
@@ -188,14 +271,14 @@ function findSegment(z: number): Segment {
   const i = Math.max(0, Math.min(segments.length - 1, Math.floor(z / SEG)));
   return segments[i];
 }
-function project(p: Pt, camX: number, camY: number, camZ: number): void {
+function project(p: Pt, camX: number, camY: number, camZ: number, widthMult = 1): void {
   p.camera.x = p.world.x - camX;
   p.camera.y = p.world.y - camY;
   p.camera.z = p.world.z - camZ;
   p.screen.scale = CAM_DEPTH / Math.max(1, p.camera.z);
   p.screen.x = Math.round(CANVAS_W / 2 + p.screen.scale * p.camera.x * CANVAS_W / 2);
   p.screen.y = Math.round(CANVAS_H / 2 - p.screen.scale * p.camera.y * CANVAS_H / 2);
-  p.screen.w = Math.round(p.screen.scale * ROAD_W * CANVAS_W / 2);
+  p.screen.w = Math.round(p.screen.scale * ROAD_W * widthMult * CANVAS_W / 2);
 }
 const overlap = (x1: number, w1: number, x2: number, w2: number, pct = 1) => {
   const half1 = w1 * pct / 2; const half2 = w2 * pct / 2;
@@ -204,21 +287,28 @@ const overlap = (x1: number, w1: number, x2: number, w2: number, pct = 1) => {
 
 // ── Estado ──────────────────────────────────────────────────────────────
 export interface Fase4cState {
-  act: 'ride' | 'cartao';
+  act: 'ride' | 'ending' | 'cartao';
   t: number;
   position: number;        // z da câmera
-  playerX: number;         // -1..1 dentro da pista
+  playerX: number;         // posição lateral (em meias-pistas de ROAD_W)
   speed: number;
   steer: number;           // inclinação visual -1..1
   leanHold: number;        // tempo de direção forte sustentada (s)
   leanVisual: number;      // 0 = sprite reto inclinado, 1 = sprite deitado
   leanDir: number;         // lado do sprite deitado (-1 esquerda, 1 direita)
   braking: boolean;
+  jumpH: number;           // altura do salto na escadaria (px)
+  jumpV: number;           // velocidade vertical do salto (px/s)
+  fishT: number;           // >0: animação do peixe voando da feira no capacete da Jay
+  forestMix: number;       // 0 = Cinéria cyberpunk, 1 = Borda da Zona Verde
+  endingT: number;         // cronômetro da cena final no beco sem saída
   hp: number; deaths: number; invuln: number; shake: number;
-  overtakes: number; crashes: number;
+  overtakes: number; crashes: number; nearMisses: number;
+  scannersDodged: number; scannerHits: number;
   traffic: Traffic[];
   particles: Particle[];
   dialogue: Dialogue | null; dialogueQueue: Dialogue[];
+  callout: Callout | null;
   beats: Set<string>;
   engineOn: boolean; sirenOn: boolean; speedNorm: number;
   skyOffset: number; hintT: number; finishT: number;
@@ -226,30 +316,42 @@ export interface Fase4cState {
 }
 
 function buildTraffic(): Traffic[] {
-  const L = trackLength;
-  const mk = (frac: number, offset: number, kind: Traffic['kind'], speed: number): Traffic => ({
-    z: frac * L, offset, kind, speed,
+  const mkZ = (z: number, offset: number, kind: Traffic['kind'], speed: number): Traffic => ({
+    z, offset, kind, speed,
     w: kind === 'onibus' ? 0.56 : kind === 'taxi' ? 0.38 : 0.41,
     passed: false,
   });
+  // Trânsito posicionado só nos trechos de avenida (Cinéria 1, Cinéria 2 e Zona Verde)
+  const cin1Span = feiraStart;
+  const cin2Start = feiraEnd;
+  const cin2Span = parqueStart - feiraEnd;
+  const zvSpan = zonaVerdeEnd - zonaVerdeStart;
   return [
-    mk(0.035, -0.52, 'carro', 1750), mk(0.065, 0.48, 'taxi', 1920),
-    mk(0.10, 0.08, 'carro', 2200), mk(0.135, -0.55, 'onibus', 1760),
-    mk(0.17, 0.52, 'carro', 1740), mk(0.205, -0.22, 'taxi', 2150),
-    mk(0.24, 0.55, 'carro', 1880), mk(0.275, -0.48, 'carro', 2240),
-    mk(0.31, 0.14, 'onibus', 1720), mk(0.345, -0.52, 'taxi', 1760),
-    mk(0.38, 0.45, 'carro', 2100), mk(0.41, -0.15, 'carro', 1950),
-    // 1º corte entre dois ônibus: vão no meio
-    mk(0.445, -0.58, 'onibus', 1720), mk(0.445, 0.58, 'onibus', 1720),
-    mk(0.485, 0.35, 'taxi', 2180), mk(0.52, -0.45, 'carro', 1820),
-    mk(0.555, 0.05, 'carro', 2220), mk(0.59, -0.54, 'onibus', 1740),
-    mk(0.625, 0.50, 'carro', 1760), mk(0.66, -0.18, 'taxi', 2120),
-    mk(0.695, 0.54, 'carro', 1860), mk(0.73, -0.46, 'carro', 2200),
-    // 2º corte entre dois ônibus
-    mk(0.78, -0.58, 'onibus', 1720), mk(0.78, 0.58, 'onibus', 1720),
-    mk(0.825, -0.30, 'taxi', 2080), mk(0.86, 0.44, 'carro', 1820),
-    mk(0.895, -0.50, 'carro', 2150), mk(0.925, 0.15, 'taxi', 1920),
-    mk(0.955, -0.38, 'carro', 1750), mk(0.975, 0.46, 'carro', 2050),
+    // Ato 1 — Avenidas de Cinéria + 1º corte entre dois ônibus
+    mkZ(cin1Span * 0.14, -0.52, 'carro', 1680),
+    mkZ(cin1Span * 0.24, 0.48, 'taxi', 1840),
+    mkZ(cin1Span * 0.35, 0.06, 'carro', 2020),
+    mkZ(cin1Span * 0.46, -0.54, 'onibus', 1620),
+    mkZ(cin1Span * 0.56, 0.50, 'carro', 1740),
+    mkZ(busGap1Z - 3500, -0.58, 'onibus', 1500),
+    mkZ(busGap1Z - 3500, 0.58, 'onibus', 1500),
+    mkZ(cin1Span * 0.80, -0.22, 'taxi', 1800),
+    // Ato 2b — Avenidas rápidas pós-Feira + 2º corte entre dois ônibus
+    mkZ(cin2Start + cin2Span * 0.14, 0.46, 'carro', 1760),
+    mkZ(cin2Start + cin2Span * 0.26, -0.48, 'taxi', 1880),
+    mkZ(cin2Start + cin2Span * 0.38, 0.12, 'carro', 1980),
+    mkZ(cin2Start + cin2Span * 0.48, -0.52, 'onibus', 1650),
+    mkZ(busGap2Z - 4200, -0.58, 'onibus', 1500),
+    mkZ(busGap2Z - 4200, 0.58, 'onibus', 1500),
+    mkZ(cin2Start + cin2Span * 0.72, 0.42, 'taxi', 1820),
+    mkZ(cin2Start + cin2Span * 0.83, -0.35, 'carro', 1780),
+    // Ato 5 — Estrada escura na Borda Oeste da Zona Verde
+    mkZ(zonaVerdeStart + zvSpan * 0.12, -0.44, 'carro', 1600),
+    mkZ(zonaVerdeStart + zvSpan * 0.26, 0.44, 'taxi', 1680),
+    mkZ(zonaVerdeStart + zvSpan * 0.42, -0.10, 'carro', 1760),
+    mkZ(zonaVerdeStart + zvSpan * 0.56, 0.46, 'onibus', 1520),
+    mkZ(zonaVerdeStart + zvSpan * 0.70, -0.42, 'carro', 1680),
+    mkZ(zonaVerdeStart + zvSpan * 0.82, 0.34, 'taxi', 1640),
   ];
 }
 
@@ -257,23 +359,32 @@ export function createFase4cState(): Fase4cState {
   const s: Fase4cState = {
     act: 'ride', t: 0,
     position: 0, playerX: 0, speed: MAX_SPEED * 0.55, steer: 0, leanHold: 0, leanVisual: 0, leanDir: 1, braking: false,
+    jumpH: 0, jumpV: 0, fishT: 0, forestMix: 0, endingT: 0,
     hp: FASE4C_HP, deaths: 0, invuln: 0, shake: 0,
-    overtakes: 0, crashes: 0,
+    overtakes: 0, crashes: 0, nearMisses: 0, scannersDodged: 0, scannerHits: 0,
     traffic: buildTraffic(),
-    particles: [], dialogue: null, dialogueQueue: [], beats: new Set(),
+    particles: [], dialogue: null, dialogueQueue: [], callout: null, beats: new Set(),
     engineOn: true, sirenOn: false, speedNorm: 0.55,
     skyOffset: 0, hintT: 9, finishT: 0, leitorFlash: 0,
   };
   say(s, '', tt('←/→ PILOTAM · ↑ ACELERA · ↓ FREIA · ESC PAUSA',
-    '←/→ STEER · ↑ ACCELERATE · ↓ BRAKE · ESC PAUSES'), 5, 'instrucao');
-  say(s, 'Prata', tt('Corta pelo trânsito, Jay! Sem olhar pra trás!', 'Cut through the traffic, Jay! Don\'t look back!'), 2.4);
-  say(s, 'Jay', tt('Tô firme! Pega o corredor!', 'I have got a grip! Take the gap!'), 2.2);
+    '←/→ STEER · ↑ ACCELERATE · ↓ BRAKE · ESC PAUSES'), 4.2, 'instrucao');
+  say(s, 'Prata', tt('Cuidado com os leitores de placa! Evita o feixe vermelho!',
+    'Watch out for plate scanners! Dodge the red beam!'), 2.6);
+  say(s, 'Jay', tt('A gente corre como fantasmas. Invisíveis. Leves. E certeiros.',
+    'We run like ghosts. Invisible. Light. And sharp.'), 2.6);
   return s;
 }
 
 function say(s: Fase4cState, who: string, text: string, dur = 2.6,
   kind: Dialogue['kind'] = 'fala'): void {
   s.dialogueQueue.push({ who, text, until: dur, kind });
+}
+function sayNow(s: Fase4cState, who: string, text: string, dur = 2.5): void {
+  s.dialogue = { who, text, until: dur, kind: 'fala' };
+}
+function popCallout(s: Fase4cState, text: string, color = '#ffd968', dur = 1.25): void {
+  s.callout = { text, color, until: dur };
 }
 function burst(s: Fase4cState, x: number, y: number, color: string, n = 10, spd = 170): void {
   for (let i = 0; i < n; i++) {
@@ -312,13 +423,53 @@ export function updateFase4c(s: Fase4cState, input: Fase4Input, dtRaw: number):
     s.dialogue.until -= dt;
     if (s.dialogue.until <= 0) s.dialogue = null;
   }
+  if (s.callout) {
+    s.callout.until -= dt;
+    if (s.callout.until <= 0) s.callout = null;
+  }
   for (const p of s.particles) {
     p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 420 * dt; p.life -= dt;
   }
   s.particles = s.particles.filter((p) => p.life > 0);
 
+  // cena final cinematográfica do Capítulo 8 no beco sem saída ("Sem Volta")
+  if (s.act === 'ending') {
+    s.endingT += dt;
+    s.braking = s.speed > 40;
+    s.speed = Math.max(0, s.speed - 3800 * dt);
+    s.speedNorm = s.speed / MAX_SPEED;
+    s.engineOn = s.speed > 80;
+    s.steer += (0 - s.steer) * Math.min(1, dt * 8);
+    s.leanVisual = Math.max(0, s.leanVisual - dt * 4);
+    s.playerX += (0 - s.playerX) * Math.min(1, dt * 3);
+    s.position = Math.min(finishZ - PLAYER_Z + 5 * SEG, s.position + s.speed * dt);
+    // giroflex + sirene entram depois do silêncio de "motor desligado"
+    s.sirenOn = s.endingT >= 1.5 && s.endingT < 5.6;
+    if (!s.beats.has('end1') && s.endingT >= 0.45) {
+      s.beats.add('end1');
+      sayNow(s, 'Prata', tt('Isso... isso tudo... não tem mais volta, né?',
+        'This... all of this... there is no way back, is there?'), 2.1);
+    }
+    if (!s.beats.has('end2') && s.endingT >= 2.2) {
+      s.beats.add('end2');
+      s.shake = Math.max(s.shake, 4);
+      sayNow(s, 'Jay', tt('Já não tinha desde o primeiro drone. — CLANK!',
+        'There was none since the first drone. — CLANK!'), 2.1);
+    }
+    if (!s.beats.has('end3') && s.endingT >= 4.2) {
+      s.beats.add('end3');
+      sayNow(s, 'Jay', tt('Fantasmas... até o fim.', 'Ghosts... until the end.'), 2.4);
+    }
+    if (s.endingT >= 6.4 || input.confirm || input.esc || input.click) {
+      s.act = 'cartao';
+      s.sirenOn = false;
+      s.engineOn = false;
+    }
+    return { action: 'none', events };
+  }
+
   if (s.act === 'cartao') {
-    s.engineOn = false; s.braking = false; s.speedNorm = 0;
+    s.engineOn = false; s.sirenOn = false; s.braking = false; s.speedNorm = 0;
     s.speed = Math.max(0, s.speed - 2600 * dt);
     s.position = Math.min(trackLength - PLAYER_Z - SEG, s.position + s.speed * dt);
     if (input.confirm) return { action: 'restart', events };
@@ -336,30 +487,22 @@ export function updateFase4c(s: Fase4cState, input: Fase4Input, dtRaw: number):
   const playerSeg = findSegment(s.position + PLAYER_Z);
   const speedPct = s.speed / MAX_SPEED;
 
-  // pilotagem suave: a direção entra em rampa (toque curto = ajuste fino,
-  // sem atravessar a pista) e o deslocamento lateral tem teto menor, que
-  // cresce com a velocidade. s.steer é a direção efetiva -1..1: comanda o
-  // deslocamento e a inclinação do sprite de forma proporcional.
+  // transição suave do céu/neblina entre Cinéria (0) e Borda da Zona Verde (1)
+  const wantForest = playerSeg.zone === 'zonaverde' ? 1 : playerSeg.zone === 'becofinal' ? 0.35 : 0;
+  s.forestMix += (wantForest - s.forestMix) * Math.min(1, dt * 1.4);
+
+  // pilotagem suave (mantida intacta: rampa + 2 estágios de inclinação)
   let steerIn = 0;
   if (input.keys.left) steerIn -= 1;
   if (input.keys.right) steerIn += 1;
-  // rampa de entrada ~0,26s até a direção cheia; ao soltar, amortecimento
-  // mais rápido p/ moto voltar reta sem deslizar (retorno reto mantido)
   const steerRate = steerIn === 0 ? 6.5 : 3.8;
   s.steer += (steerIn - s.steer) * (1 - Math.exp(-dt * steerRate));
   if (steerIn === 0 && Math.abs(s.steer) < 0.02) s.steer = 0;
-  const latMax = 0.5 + 1.35 * speedPct; // meia-pistas/s: ~1,34 cruzeiro, 1,85 máx
+  const latMax = 0.5 + 1.35 * speedPct;
   s.playerX += s.steer * latMax * dt;
-  // força centrífuga empurra p/ fora da curva (proporcional à nova direção)
   s.playerX -= dt * 1.8 * speedPct * speedPct * playerSeg.curve * CENTRIFUGAL;
   s.skyOffset += playerSeg.curve * speedPct * dt * 0.55;
 
-  // inclinação visual em dois estágios, meio-termo (só desenho; física
-  // acima intacta): curva média mora no sprite reto girado em graus; o
-  // sprite deitado entra com direção forte sustentada por ~0,4s (antes
-  // 0,75s atrasava demais — só inclinava mais no final da pista; antes
-  // disso entrava em qualquer virada média), com histerese na saída p/
-  // não piscar entre os sprites.
   const steerAbs = Math.abs(s.steer);
   const correctingCurve = Math.abs(playerSeg.curve) >= 2 && s.steer * playerSeg.curve > 0;
   const strongSteer = steerAbs >= 0.62 || (correctingCurve && steerAbs >= 0.55);
@@ -378,9 +521,19 @@ export function updateFase4c(s: Fase4cState, input: Fase4Input, dtRaw: number):
     const cruise = MAX_SPEED * 0.62;
     s.speed += (cruise - s.speed) * Math.min(1, dt * 0.35);
   }
-  // acostamento/calçada: freia e treme
-  const offroad = Math.abs(s.playerX) > 1;
-  if (offroad && s.speed > MAX_SPEED * 0.32) {
+  // acostamento/calçada respeita a largura real da zona (beco/escada têm paredes/corrimão!)
+  const roadEdge = playerSeg.widthMult;
+  const tightWalls = playerSeg.zone === 'beco' || playerSeg.zone === 'becofinal' || playerSeg.zone === 'escada';
+  const offroad = Math.abs(s.playerX) > roadEdge;
+  if (tightWalls && Math.abs(s.playerX) > roadEdge * 0.94) {
+    // raspão no muro do beco / corrimão da escadaria
+    s.playerX = Math.sign(s.playerX) * roadEdge * 0.94;
+    s.shake = Math.max(s.shake, 3.2);
+    if (s.speed > MAX_SPEED * 0.4) {
+      s.speed -= 1800 * dt;
+      if (Math.random() < dt * 26) burst(s, CANVAS_W / 2 + Math.sign(s.playerX) * 42, CANVAS_H - 95, '#ffbe55', 2, 160);
+    }
+  } else if (offroad && s.speed > MAX_SPEED * 0.32 && s.jumpH <= 1) {
     s.speed -= 3400 * dt;
     s.shake = Math.max(s.shake, 2.6);
   }
@@ -390,39 +543,149 @@ export function updateFase4c(s: Fase4cState, input: Fase4Input, dtRaw: number):
   s.speedNorm = s.speed / MAX_SPEED;
   s.engineOn = true;
 
-  const playerZPos = s.position + PLAYER_Z;
-
-  // leitor de placa: flash ao passar na faixa dele
-  for (const spr of playerSeg.sprites) {
-    if (spr.kind === 'portico' && s.playerX > 0.55 && !s.beats.has(`leitor${playerSeg.index}`)) {
-      s.beats.add(`leitor${playerSeg.index}`);
-      s.leitorFlash = 0.22;
-      events.push('leitor');
+  // física do salto da escadaria ("Moto no ar. Quase voaram.")
+  if (s.jumpH > 0 || s.jumpV > 0) {
+    s.jumpH += s.jumpV * dt;
+    s.jumpV -= 1280 * dt;
+    if (s.jumpH <= 0) {
+      s.jumpH = 0; s.jumpV = 0;
+      s.shake = Math.max(s.shake, 6.5);
+      burst(s, CANVAS_W / 2, CANVAS_H - 22, '#ffd060', 14, 210);
+      events.push('crash');
     }
   }
-  // colisão com cenário de beira (poste/barraca/prédio industrial;
-  // cerca e pórtico são decorativos, sem colisão)
-  if (Math.abs(s.playerX) > 1.38) {
+
+  // animação do peixe voando da feira e acertando o capacete vermelho da Jay
+  if (s.fishT > 0) {
+    const prevFish = s.fishT;
+    s.fishT += dt;
+    if (prevFish < 0.56 && s.fishT >= 0.56) {
+      // impacto no capacete da Jay!
+      s.shake = Math.max(s.shake, 5.5);
+      burst(s, CANVAS_W / 2 + 12, CANVAS_H - 150, '#9ce8ff', 14, 180);
+      burst(s, CANVAS_W / 2 + 12, CANVAS_H - 150, '#e6f6ff', 8, 120);
+      popCallout(s, tt('PLAF! PEIXE NA JAY!', 'SLAP! FISH HIT JAY!'), '#8ce6ff', 1.4);
+      sayNow(s, 'Jay', tt('Eu vou matar você!', 'I am going to kill you!'), 2.1);
+      say(s, 'Prata', tt('Se não morrerem antes, pode matar à vontade!',
+        'If they do not kill us first, be my guest!'), 2.5);
+    }
+    if (s.fishT > 1.35) s.fishT = 0;
+  }
+
+  const playerZPos = s.position + PLAYER_Z;
+
+  // leitor de placa jogável: verifica se cruzou na faixa do feixe vermelho
+  for (const spr of playerSeg.sprites) {
+    if (spr.kind === 'portico' && !s.beats.has(`leitor${playerSeg.index}`)) {
+      s.beats.add(`leitor${playerSeg.index}`);
+      const lane = playerSeg.scannerLane ?? 1;
+      const laneCenter = lane * 0.62;
+      if (Math.abs(s.playerX - laneCenter) < 0.34) {
+        s.leitorFlash = 0.28;
+        s.scannerHits += 1;
+        s.shake = Math.max(s.shake, 4.5);
+        events.push('leitor');
+        popCallout(s, tt('PLACA ESCANEADA!', 'PLATE SCANNED!'), '#ff4466', 1.4);
+      } else {
+        s.scannersDodged += 1;
+        popCallout(s, tt('PASSOU COMO FANTASMA!', 'GHOST PASS!'), '#44f0ff', 1.15);
+      }
+    }
+  }
+
+  // obstáculos dentro da pista (caixotes da feira e sacos de lixo no beco) + carrinho de pipoca
+  for (const spr of playerSeg.sprites) {
+    if (spr.kind === 'pipoca' && !s.beats.has(`pipoca${playerSeg.index}`)) {
+      s.beats.add(`pipoca${playerSeg.index}`);
+      for (let k = 0; k < 22; k++) {
+        s.particles.push({
+          x: CANVAS_W * 0.64 + (Math.random() - 0.5) * 90,
+          y: CANVAS_H - 95 - Math.random() * 55,
+          vx: (Math.random() - 0.7) * 260,
+          vy: -140 - Math.random() * 210,
+          life: 0.75 + Math.random() * 0.5,
+          color: k % 2 === 0 ? '#fff7d4' : '#ffd866',
+          size: 4 + Math.random() * 3,
+        });
+      }
+      popCallout(s, tt('CARRINHO DE PIPOCA!', 'POPCORN CART!'), '#ffe480', 1.2);
+    }
+    if (spr.solid && s.jumpH < 24 && !s.beats.has(`obs${playerSeg.index}`)) {
+      if (Math.abs(s.playerX - spr.offset) < 0.26) {
+        s.beats.add(`obs${playerSeg.index}`);
+        s.shake = Math.max(s.shake, 6);
+        s.speed *= 0.68;
+        events.push('crash');
+        const col = spr.kind === 'caixote' ? '#ff9030' : '#7a8499';
+        burst(s, CANVAS_W / 2, CANVAS_H - 70, col, 18, 240);
+        if (spr.kind === 'caixote') burst(s, CANVAS_W / 2, CANVAS_H - 85, '#e83838', 10, 210);
+      }
+    }
+  }
+
+  // colisão com cenário de beira (cerca, pórtico, viaduto, mato e paredes já tratadas acima)
+  if (Math.abs(s.playerX) > roadEdge + 0.36 && !tightWalls) {
     for (const spr of playerSeg.sprites) {
-      if (spr.kind === 'cerca' || spr.kind === 'portico' || spr.kind === 'viadutoCabo') continue;
+      if (spr.kind === 'cerca' || spr.kind === 'portico' || spr.kind === 'viadutoCabo'
+        || spr.kind === 'mato' || spr.solid) continue;
       if (Math.sign(spr.offset) === Math.sign(s.playerX)
         && Math.abs(Math.abs(spr.offset) - Math.abs(s.playerX)) < 0.30
         && s.speed > MAX_SPEED * 0.3) {
         damage(s, events);
         s.speed *= 0.42;
-        s.playerX = Math.sign(s.playerX) * 1.05;
+        s.playerX = Math.sign(s.playerX) * Math.max(0.5, roadEdge * 0.9);
         break;
       }
     }
   }
 
-  // trânsito: anda, ultrapassagem conta, colisão machuca
+  // partículas de ambiente por zona (frutas voando na feira, papéis no beco)
+  if (playerSeg.zone === 'feira' && s.speed > 1200 && Math.random() < dt * 16) {
+    const side = Math.random() < 0.5 ? -1 : 1;
+    const fruitCols = ['#ff8822', '#e83232', '#ffd838', '#52c848'];
+    s.particles.push({
+      x: CANVAS_W / 2 + side * (160 + Math.random() * 140),
+      y: CANVAS_H - 120 - Math.random() * 70,
+      vx: side * (60 + Math.random() * 120),
+      vy: -90 - Math.random() * 150,
+      life: 0.55 + Math.random() * 0.35,
+      color: fruitCols[Math.floor(Math.random() * fruitCols.length)],
+      size: 4 + Math.random() * 3,
+    });
+  } else if (playerSeg.zone === 'beco' && s.speed > 1200 && Math.random() < dt * 10) {
+    const side = Math.random() < 0.5 ? -1 : 1;
+    s.particles.push({
+      x: CANVAS_W / 2 + side * (110 + Math.random() * 90),
+      y: CANVAS_H - 60 - Math.random() * 60,
+      vx: -side * (35 + Math.random() * 60),
+      vy: -70 - Math.random() * 90,
+      life: 0.55,
+      color: Math.random() < 0.5 ? '#c8ccd4' : '#787f8e',
+      size: 3 + Math.random() * 2.5,
+    });
+  }
+
+  // trânsito: anda apenas em zonas de estrada (Cinéria e Zona Verde), com detecção de RASPÃO!
   for (const car of s.traffic) {
-    car.z += car.speed * dt;
+    const carSeg = findSegment(car.z);
+    if (carSeg.zone === 'cineria' || carSeg.zone === 'zonaverde') {
+      const nextSeg = findSegment(car.z + car.speed * dt + 600);
+      if (nextSeg.zone === 'cineria' || nextSeg.zone === 'zonaverde') {
+        car.z += car.speed * dt;
+      }
+    }
+    const curCarSeg = findSegment(car.z);
+    if (curCarSeg.zone !== 'cineria' && curCarSeg.zone !== 'zonaverde') continue;
     if (!car.passed && car.z < playerZPos - 80) {
       car.passed = true; s.overtakes += 1;
+      // raspão em alta velocidade!
+      const latGap = Math.abs(s.playerX - car.offset) - car.w * 0.5;
+      if (latGap > 0.04 && latGap < 0.28 && s.speedNorm > 0.55 && s.invuln <= 0) {
+        s.nearMisses += 1;
+        popCallout(s, car.kind === 'onibus' ? tt('POR POUCO!', 'CLOSE CALL!') : tt('RASPÃO!', 'NEAR MISS!'), '#5ef2ff', 0.95);
+      }
     }
-    if (Math.abs(car.z - playerZPos) < 260
+    if (s.jumpH < 30 && Math.abs(car.z - playerZPos) < 260
       && overlap(s.playerX, 0.14, car.offset, car.w, 0.86)) {
       if (s.speed > car.speed + 700) damage(s, events);
       else if (s.invuln <= 0) { events.push('crash'); s.shake = Math.max(s.shake, 5); }
@@ -430,26 +693,69 @@ export function updateFase4c(s: Fase4cState, input: Fase4Input, dtRaw: number):
       s.playerX += (s.playerX < car.offset ? -1 : 1) * dt * 3.4;
     }
   }
-  if (!s.beats.has('onibus1') && playerZPos > trackLength * 0.415) {
+
+  // ── Beats narrativos fiéis ao Capítulo 8 – Sem Volta ──
+  if (!s.beats.has('mapaMental') && playerZPos > 165 * SEG) {
+    s.beats.add('mapaMental');
+    sayNow(s, 'Prata', tt('Isso aqui é um caos com mapa mental!', 'This is chaos with a mental map!'), 2.3);
+    say(s, 'Jay', tt('Então desliga e só sente a estrada, Prata!', 'Then shut it off and just feel the road, Prata!'), 2.4);
+  }
+  if (!s.beats.has('onibus1') && playerZPos > busGap1Z - 38 * SEG) {
     s.beats.add('onibus1');
-    say(s, 'Prata', tt('Entre os ônibus, Jay! Segura!', 'Between the buses, Jay! Hold on!'), 2.4);
+    sayNow(s, 'Prata', tt('Entre os ônibus, Jay! Segura!', 'Between the buses, Jay! Hold on!'), 2.2);
     events.push('horn');
   }
-  if (!s.beats.has('onibus2') && playerZPos > trackLength * 0.75) {
-    s.beats.add('onibus2');
-    say(s, 'Jay', tt('Mais dois ônibus na frente — vai pelo meio!', 'Two more buses ahead — take the middle!'), 2.4);
-    events.push('horn');
+  if (!s.beats.has('onibus1pos') && playerZPos > busGap1Z + 22 * SEG) {
+    s.beats.add('onibus1pos');
+    sayNow(s, 'Jay', tt('Foi por pouco, idiota!', 'That was close, idiot!'), 2.0);
+    say(s, 'Prata', tt('Mas foi o suficiente!', 'But it was enough!'), 2.0);
   }
-  if (!s.beats.has('feira') && playerZPos > feiraStart && playerZPos < feiraEnd) {
+  if (!s.beats.has('feira') && playerZPos > feiraStart + 8 * SEG) {
     s.beats.add('feira');
-    say(s, 'Jay', tt('A feira! Não entra, só passa!', 'The market! Do not go in, just pass!'), 2.2);
+    sayNow(s, 'Jay', tt('Entrou na feira?! Desvia dos caixotes!', 'Into the market?! Dodge the crates!'), 2.2);
+  }
+  if (!s.beats.has('peixe') && playerZPos > feiraStart + (feiraEnd - feiraStart) * 0.48) {
+    s.beats.add('peixe');
+    s.fishT = 0.01;
+  }
+  if (!s.beats.has('onibus2') && playerZPos > busGap2Z - 42 * SEG) {
+    s.beats.add('onibus2');
+    sayNow(s, 'Jay', tt('Mais dois ônibus na frente — vai pelo meio!', 'Two more buses ahead — take the middle!'), 2.3);
+    events.push('horn');
+  }
+  if (!s.beats.has('parque') && playerZPos > parqueStart + 8 * SEG) {
+    s.beats.add('parque');
+    sayNow(s, 'Prata', tt('Corta pelo parque! SEGUROU!', 'Cut through the park! HOLD ON!'), 2.0);
+    say(s, 'Jay', tt('AGORA VAI!', 'GO NOW!'), 1.8);
+  }
+  if (!s.beats.has('escadaSalto') && playerZPos > escadaStart + 10 * SEG) {
+    s.beats.add('escadaSalto');
+    if (s.speedNorm > 0.30) {
+      s.jumpV = 420 + 200 * s.speedNorm;
+      popCallout(s, tt('MOTO NO AR!', 'AIRBORNE!'), '#ff58c8', 1.5);
+    }
+    sayNow(s, 'Jay', tt('ESCADARIA?! ISSO É LOUCURA!', 'STAIRS?! THIS IS INSANE!'), 2.3);
+  }
+  if (!s.beats.has('beco') && playerZPos > becoStart + 10 * SEG) {
+    s.beats.add('beco');
+    sayNow(s, 'Prata', tt('Beco estreito — cuidado com as paredes e o lixo!',
+      'Narrow alley — watch the walls and trash!'), 2.3);
+  }
+  if (!s.beats.has('zonaVerde') && playerZPos > zonaVerdeStart + 12 * SEG) {
+    s.beats.add('zonaVerde');
+    sayNow(s, 'Jay', tt('Borda oeste da Zona Verde... neblina descendo dos morros.',
+      'West edge of the Green Zone... mist rolling off the hills.'), 2.8);
+  }
+  if (!s.beats.has('becoFinal') && playerZPos > becoFinalStart + 12 * SEG) {
+    s.beats.add('becoFinal');
+    sayNow(s, 'Prata', tt('Espera... beco sem saída! Respira...', 'Wait... dead-end alley! Breathe...'), 2.2);
   }
 
   // posição do pneu traseiro relativa ao centro da moto (acompanha inclinação e escala)
   const tireOffsetX = (-5 + s.leanVisual * ((s.leanDir > 0 ? -66 : 66) + 5)) * BIKE_SCALE;
 
-  // spray/poeira saindo da roda traseira no asfalto (ou terra no acostamento)
-  if (s.speed > 550 && Math.random() < dt * (offroad ? 34 : 42) * Math.max(0.25, s.speedNorm)) {
+  // spray/poeira saindo da roda traseira no asfalto (só quando está no chão!)
+  if (s.jumpH <= 1 && s.speed > 550 && Math.random() < dt * (offroad ? 34 : 42) * Math.max(0.25, s.speedNorm)) {
     const dir = (Math.random() < 0.5 ? -1 : 1);
     s.particles.push({
       x: CANVAS_W / 2 + tireOffsetX + dir * (5 + Math.random() * 7),
@@ -462,7 +768,7 @@ export function updateFase4c(s: Fase4cState, input: Fase4Input, dtRaw: number):
     });
   }
 
-  // fumaça dos dois canos de descarga (bocas acompanham o eixo da inclinação)
+  // fumaça dos dois canos de descarga (bocas acompanham o eixo da inclinação e o salto)
   if (s.speed > 900 && Math.random() < dt * 24) {
     const side = Math.random() < 0.5 ? -1 : 1;
     const straightMouths: [number, number][] = [[-62, -76], [49, -76]];
@@ -473,13 +779,14 @@ export function updateFase4c(s: Fase4cState, input: Fase4Input, dtRaw: number):
       dy + (leanMouths[i][1] - dy) * s.leanVisual,
     ] as [number, number]);
     const [mdx, mdy] = mouths[side < 0 ? 0 : 1];
-    s.particles.push({ x: CANVAS_W / 2 + mdx * BIKE_SCALE + (Math.random() - 0.5) * 6, y: CANVAS_H + mdy * BIKE_SCALE,
+    s.particles.push({ x: CANVAS_W / 2 + mdx * BIKE_SCALE + (Math.random() - 0.5) * 6, y: CANVAS_H + mdy * BIKE_SCALE - s.jumpH,
       vx: side * 14 + (Math.random() - 0.5) * 20, vy: 130, life: 0.4,
       color: 'rgba(170,170,180,0.45)', size: 3.5 });
   }
 
-  if (playerZPos >= finishZ) {
-    s.act = 'cartao'; s.finishT = s.t;
+  if (playerZPos >= finishZ - 8 * SEG) {
+    s.act = 'ending'; s.endingT = 0; s.finishT = s.t;
+    s.dialogue = null; s.dialogueQueue = [];
     events.push('finish', 'musicStop');
   }
   return { action: 'none', events };
@@ -506,6 +813,9 @@ const SPRITE_W: Record<string, number> = {
   fabrica: 3100, galpao: 2850, megatorre: 2150, chamine: 1300, caixa: 1350,
   torre: 1150, painelRosa: 2050, painelAzul: 2050, painelHolo: 1150,
   container: 1500, cerca: 1050, posteInd: 520, posteCiano: 520,
+  posto: 2550, arvoreParque: 1450, banco: 720, fonte: 1380, pipoca: 780,
+  paredeBeco: 2350, lixo: 660, caixote: 460, arvoreMata: 2050, mato: 1250,
+  placaZonaVerde: 1050,
 };
 
 
@@ -572,8 +882,8 @@ export function drawFase4c(ctx: CanvasRenderingContext2D, s: Fase4cState): void 
   const shakeX = s.shake > 0 ? (Math.random() - 0.5) * s.shake : 0;
   const shakeY = s.shake > 0 ? (Math.random() - 0.5) * s.shake * 0.6 : 0;
 
-  // céu noturno cyberpunk industrial + holofotes + 3 camadas de skyline em parallax
-  drawCyberpunkSky(ctx, W, H, s.skyOffset, s.t);
+  // céu dinâmico: Cinéria cyberpunk industrial ↔ Borda úmida da Zona Verde
+  drawCyberpunkSky(ctx, W, H, s.skyOffset, s.t, s.forestMix);
 
   const baseSeg = findSegment(s.position);
   const basePct = (s.position % SEG) / SEG;
@@ -581,6 +891,7 @@ export function drawFase4c(ctx: CanvasRenderingContext2D, s: Fase4cState): void 
   const playerPct = ((s.position + PLAYER_Z) % SEG) / SEG;
   const playerY = playerSeg.p1.world.y
     + (playerSeg.p2.world.y - playerSeg.p1.world.y) * playerPct;
+  const camY = playerY + CAM_H + s.jumpH * 3.8;
   let maxy = H;
   let x = 0;
   let dx = -(baseSeg.curve * basePct);
@@ -589,19 +900,19 @@ export function drawFase4c(ctx: CanvasRenderingContext2D, s: Fase4cState): void 
   for (let n = 0; n < DRAW_DIST; n++) {
     if (baseSeg.index + n >= segments.length) break;
     const seg = segments[baseSeg.index + n];
-    seg.fog = Math.exp(-0.028 * n);
+    const nextW = segments[Math.min(segments.length - 1, seg.index + 1)].widthMult;
+    seg.fog = Math.exp(-(0.028 + s.forestMix * 0.010) * n);
     seg.clip = maxy;
-    project(seg.p1, s.playerX * ROAD_W - x, playerY + CAM_H, s.position);
-    project(seg.p2, s.playerX * ROAD_W - x - dx, playerY + CAM_H, s.position);
+    project(seg.p1, s.playerX * ROAD_W - x, camY, s.position, seg.widthMult);
+    project(seg.p2, s.playerX * ROAD_W - x - dx, camY, s.position, nextW);
     x += dx; dx += seg.curve;
     seg.p1.screen.x += shakeX; seg.p2.screen.x += shakeX;
     seg.p1.screen.y += shakeY; seg.p2.screen.y += shakeY;
     if (seg.p1.camera.z <= CAM_DEPTH) continue;
-    // guarda TODOS os segmentos projetados (mesmo se a fatia de asfalto tiver 0px
-    // ou estiver atrás de crista): evita veículos e cenário piscarem liga/desliga
     projected.push({ seg, n });
     if (seg.p2.screen.y >= seg.p1.screen.y || seg.p2.screen.y >= maxy) continue;
     const rumble = Math.floor(seg.index / RUMBLE) % 2 === 0;
+    const stepAlt = seg.index % 2 === 0;
     const x1 = seg.p1.screen.x; const y1 = seg.p1.screen.y; const w1 = seg.p1.screen.w;
     const x2 = seg.p2.screen.x; const y2 = seg.p2.screen.y; const w2 = seg.p2.screen.w;
     const clipRoad = y1 > maxy;
@@ -609,71 +920,137 @@ export function drawFase4c(ctx: CanvasRenderingContext2D, s: Fase4cState): void 
       ctx.save();
       ctx.beginPath(); ctx.rect(0, 0, W, maxy); ctx.clip();
     }
-    // chão: pátio industrial de concreto escuro dos dois lados
-    ctx.fillStyle = rumble ? '#161320' : '#12101a';
-    ctx.fillRect(0, y2, W, y1 - y2);
-    // calçada/acostamento industrial de concreto + guia metálica
-    const sw1 = w1 * 1.48; const sw2 = w2 * 1.48;
-    polygon(ctx, x1 - sw1, y1, x1 - w1, y1, x2 - w2, y2, x2 - sw2, y2,
-      rumble ? '#201d2b' : '#1b1825');
-    polygon(ctx, x1 + w1, y1, x1 + sw1, y1, x2 + sw2, y2, x2 + w2, y2,
-      rumble ? '#201d2b' : '#1b1825');
-    // guia/zebra da borda da pista (carmesim escuro e concreto claro)
-    const rw1 = w1 * 0.085; const rw2 = w2 * 0.085;
-    polygon(ctx, x1 - w1 - rw1, y1, x1 - w1, y1, x2 - w2, y2, x2 - w2 - rw2, y2,
-      rumble ? '#8e1f38' : '#b8b4c0');
-    polygon(ctx, x1 + w1 + rw1, y1, x1 + w1, y1, x2 + w2, y2, x2 + w2 + rw2, y2,
-      rumble ? '#8e1f38' : '#b8b4c0');
-    // asfalto molhado escuro
-    polygon(ctx, x1 - w1, y1, x1 + w1, y1, x2 + w2, y2, x2 - w2, y2,
-      rumble ? '#1d1b26' : '#1a1822');
-    // reflexo especular úmido do céu/horizonte no corredor central
-    polygon(ctx, x1 - w1 * 0.36, y1, x1 + w1 * 0.36, y1, x2 + w2 * 0.36, y2, x2 - w2 * 0.36, y2,
-      'rgba(100,132,208,0.065)');
-    polygon(ctx, x1 - w1 * 0.14, y1, x1 + w1 * 0.14, y1, x2 + w2 * 0.14, y2, x2 - w2 * 0.14, y2,
-      'rgba(185,95,165,0.045)');
-    // poças com reflexo neon úmido (ciano, rosa e âmbar alternando ao longo da avenida)
-    if (seg.index % 7 === 2 || seg.index % 7 === 3) {
-      const side = Math.floor(seg.index / 7) % 2 === 0 ? -1 : 1;
-      const tone = Math.floor(seg.index / 7) % 3;
-      const neon = tone === 0
-        ? 'rgba(255,42,138,0.12)'
-        : tone === 1 ? 'rgba(24,230,255,0.12)' : 'rgba(255,175,65,0.09)';
-      const core = tone === 0
-        ? 'rgba(255,110,185,0.10)'
-        : tone === 1 ? 'rgba(130,245,255,0.10)' : 'rgba(255,215,130,0.08)';
-      polygon(ctx,
-        x1 + side * w1 * 0.96, y1, x1 + side * w1 * 0.56, y1,
-        x2 + side * w2 * 0.56, y2, x2 + side * w2 * 0.96, y2, neon);
-      polygon(ctx,
-        x1 + side * w1 * 0.86, y1, x1 + side * w1 * 0.70, y1,
-        x2 + side * w2 * 0.70, y2, x2 + side * w2 * 0.86, y2, core);
-    }
-    // linhas contínuas finas das bordas do asfalto
-    const ew1 = Math.max(1, w1 * 0.012); const ew2 = Math.max(1, w2 * 0.012);
-    polygon(ctx, x1 - w1 + ew1, y1, x1 - w1 + ew1 * 2.2, y1,
-      x2 - w2 + ew2 * 2.2, y2, x2 - w2 + ew2, y2, 'rgba(185,205,235,0.34)');
-    polygon(ctx, x1 + w1 - ew1 * 2.2, y1, x1 + w1 - ew1, y1,
-      x2 + w2 - ew2, y2, x2 + w2 - ew2 * 2.2, y2, 'rgba(185,205,235,0.34)');
-    // faixas tracejadas entre pistas
-    if (rumble) {
-      const lw1 = Math.max(1, w1 * 0.018); const lw2 = Math.max(1, w2 * 0.018);
-      for (const laneX of [-1 / 3, 1 / 3]) {
-        polygon(ctx, x1 + w1 * laneX - lw1, y1, x1 + w1 * laneX + lw1, y1,
-          x2 + w2 * laneX + lw2, y2, x2 + w2 * laneX - lw2, y2,
-          'rgba(232,224,200,0.68)');
+
+    const zKind = seg.zone;
+    if (zKind === 'parque') {
+      // grama noturna do parque + alameda de pedra
+      ctx.fillStyle = rumble ? '#10221c' : '#0c1b17';
+      ctx.fillRect(0, y2, W, y1 - y2);
+      const rw1 = w1 * 0.08; const rw2 = w2 * 0.08;
+      polygon(ctx, x1 - w1 - rw1, y1, x1 - w1, y1, x2 - w2, y2, x2 - w2 - rw2, y2, '#4a4e5c');
+      polygon(ctx, x1 + w1 + rw1, y1, x1 + w1, y1, x2 + w2, y2, x2 + w2 + rw2, y2, '#4a4e5c');
+      polygon(ctx, x1 - w1, y1, x1 + w1, y1, x2 + w2, y2, x2 - w2, y2,
+        rumble ? '#2b2a34' : '#25242d');
+      polygon(ctx, x1 - w1 * 0.28, y1, x1 + w1 * 0.28, y1, x2 + w2 * 0.28, y2, x2 - w2 * 0.28, y2,
+        'rgba(120,210,195,0.055)');
+    } else if (zKind === 'escada') {
+      // escadaria de pedestres: degraus largos alternando luz/sombra + corrimãos metálicos
+      ctx.fillStyle = '#14131c';
+      ctx.fillRect(0, y2, W, y1 - y2);
+      polygon(ctx, x1 - w1, y1, x1 + w1, y1, x2 + w2, y2, x2 - w2, y2,
+        stepAlt ? '#363544' : '#21202b');
+      // linha de quina clara do degrau
+      polygon(ctx, x1 - w1, y1, x1 + w1, y1, x2 + w2, y2 + (y1 - y2) * 0.72, x2 - w2, y2 + (y1 - y2) * 0.72,
+        stepAlt ? 'rgba(180,205,235,0.18)' : 'rgba(0,0,0,0.22)');
+      // corrimãos de aço dos dois lados
+      const rw1 = w1 * 0.11; const rw2 = w2 * 0.11;
+      polygon(ctx, x1 - w1 - rw1, y1, x1 - w1, y1, x2 - w2, y2, x2 - w2 - rw2, y2,
+        stepAlt ? '#5e6b84' : '#32394a');
+      polygon(ctx, x1 + w1 + rw1, y1, x1 + w1, y1, x2 + w2, y2, x2 + w2 + rw2, y2,
+        stepAlt ? '#5e6b84' : '#32394a');
+    } else if (zKind === 'feira') {
+      // calçamento escuro de feira molhado + reflexo quente das luzes
+      ctx.fillStyle = rumble ? '#18141c' : '#141018';
+      ctx.fillRect(0, y2, W, y1 - y2);
+      const rw1 = w1 * 0.08; const rw2 = w2 * 0.08;
+      polygon(ctx, x1 - w1 - rw1, y1, x1 - w1, y1, x2 - w2, y2, x2 - w2 - rw2, y2, '#3a3442');
+      polygon(ctx, x1 + w1 + rw1, y1, x1 + w1, y1, x2 + w2, y2, x2 + w2 + rw2, y2, '#3a3442');
+      polygon(ctx, x1 - w1, y1, x1 + w1, y1, x2 + w2, y2, x2 - w2, y2,
+        stepAlt ? '#27222c' : '#211c26');
+      polygon(ctx, x1 - w1 * 0.45, y1, x1 + w1 * 0.45, y1, x2 + w2 * 0.45, y2, x2 - w2 * 0.45, y2,
+        'rgba(255,190,95,0.065)');
+    } else if (zKind === 'beco' || zKind === 'becofinal') {
+      // beco estreito e úmido entre paredões de concreto
+      ctx.fillStyle = '#0e0c14';
+      ctx.fillRect(0, y2, W, y1 - y2);
+      const rw1 = w1 * 0.14; const rw2 = w2 * 0.14;
+      polygon(ctx, x1 - w1 - rw1, y1, x1 - w1, y1, x2 - w2, y2, x2 - w2 - rw2, y2, '#2a2634');
+      polygon(ctx, x1 + w1 + rw1, y1, x1 + w1, y1, x2 + w2, y2, x2 + w2 + rw2, y2, '#2a2634');
+      polygon(ctx, x1 - w1, y1, x1 + w1, y1, x2 + w2, y2, x2 - w2, y2,
+        rumble ? '#1c1a24' : '#18161f');
+      polygon(ctx, x1 - w1 * 0.25, y1, x1 + w1 * 0.25, y1, x2 + w2 * 0.25, y2, x2 - w2 * 0.25, y2,
+        'rgba(95,125,175,0.06)');
+    } else if (zKind === 'zonaverde') {
+      // estrada escura na borda da mata com terra/capim úmido e faixa amarela central
+      ctx.fillStyle = rumble ? '#0d1d1a' : '#0a1715';
+      ctx.fillRect(0, y2, W, y1 - y2);
+      const sw1 = w1 * 1.26; const sw2 = w2 * 1.26;
+      polygon(ctx, x1 - sw1, y1, x1 - w1, y1, x2 - w2, y2, x2 - sw2, y2,
+        rumble ? '#1d221e' : '#171c19');
+      polygon(ctx, x1 + w1, y1, x1 + sw1, y1, x2 + sw2, y2, x2 + w2, y2,
+        rumble ? '#1d221e' : '#171c19');
+      polygon(ctx, x1 - w1, y1, x1 + w1, y1, x2 + w2, y2, x2 - w2, y2,
+        rumble ? '#181d22' : '#151a1f');
+      polygon(ctx, x1 - w1 * 0.34, y1, x1 + w1 * 0.34, y1, x2 + w2 * 0.34, y2, x2 - w2 * 0.34, y2,
+        'rgba(90,175,165,0.06)');
+      if (rumble) {
+        const lw1 = Math.max(1, w1 * 0.018); const lw2 = Math.max(1, w2 * 0.018);
+        polygon(ctx, x1 - lw1, y1, x1 + lw1, y1, x2 + lw2, y2, x2 - lw2, y2,
+          'rgba(232,195,88,0.68)');
       }
-      // olhos-de-gato luminosos guiando nas curvas fortes
-      if (Math.abs(seg.curve) > 1.2) {
-        const side = seg.curve > 0 ? -1 : 1;
-        const mw = Math.max(1.5, w1 * 0.024);
-        ctx.fillStyle = 'rgba(255,180,55,0.75)';
-        ctx.fillRect(x1 + side * w1 * 1.03 - mw / 2, y1 - 2, mw, Math.max(1.5, (y1 - y2) * 0.6));
+    } else {
+      // Cinéria cyberpunk industrial: concreto + guia + asfalto molhado + poças neon
+      ctx.fillStyle = rumble ? '#161320' : '#12101a';
+      ctx.fillRect(0, y2, W, y1 - y2);
+      const sw1 = w1 * 1.48; const sw2 = w2 * 1.48;
+      polygon(ctx, x1 - sw1, y1, x1 - w1, y1, x2 - w2, y2, x2 - sw2, y2,
+        rumble ? '#201d2b' : '#1b1825');
+      polygon(ctx, x1 + w1, y1, x1 + sw1, y1, x2 + sw2, y2, x2 + w2, y2,
+        rumble ? '#201d2b' : '#1b1825');
+      const rw1 = w1 * 0.085; const rw2 = w2 * 0.085;
+      polygon(ctx, x1 - w1 - rw1, y1, x1 - w1, y1, x2 - w2, y2, x2 - w2 - rw2, y2,
+        rumble ? '#8e1f38' : '#b8b4c0');
+      polygon(ctx, x1 + w1 + rw1, y1, x1 + w1, y1, x2 + w2, y2, x2 + w2 + rw2, y2,
+        rumble ? '#8e1f38' : '#b8b4c0');
+      polygon(ctx, x1 - w1, y1, x1 + w1, y1, x2 + w2, y2, x2 - w2, y2,
+        rumble ? '#1d1b26' : '#1a1822');
+      polygon(ctx, x1 - w1 * 0.36, y1, x1 + w1 * 0.36, y1, x2 + w2 * 0.36, y2, x2 - w2 * 0.36, y2,
+        'rgba(100,132,208,0.065)');
+      polygon(ctx, x1 - w1 * 0.14, y1, x1 + w1 * 0.14, y1, x2 + w2 * 0.14, y2, x2 - w2 * 0.14, y2,
+        'rgba(185,95,165,0.045)');
+      if (seg.index % 7 === 2 || seg.index % 7 === 3) {
+        const side = Math.floor(seg.index / 7) % 2 === 0 ? -1 : 1;
+        const tone = Math.floor(seg.index / 7) % 3;
+        const neon = tone === 0
+          ? 'rgba(255,42,138,0.12)'
+          : tone === 1 ? 'rgba(24,230,255,0.12)' : 'rgba(255,175,65,0.09)';
+        const core = tone === 0
+          ? 'rgba(255,110,185,0.10)'
+          : tone === 1 ? 'rgba(130,245,255,0.10)' : 'rgba(255,215,130,0.08)';
+        polygon(ctx,
+          x1 + side * w1 * 0.96, y1, x1 + side * w1 * 0.56, y1,
+          x2 + side * w2 * 0.56, y2, x2 + side * w2 * 0.96, y2, neon);
+        polygon(ctx,
+          x1 + side * w1 * 0.86, y1, x1 + side * w1 * 0.70, y1,
+          x2 + side * w2 * 0.70, y2, x2 + side * w2 * 0.86, y2, core);
+      }
+      const ew1 = Math.max(1, w1 * 0.012); const ew2 = Math.max(1, w2 * 0.012);
+      polygon(ctx, x1 - w1 + ew1, y1, x1 - w1 + ew1 * 2.2, y1,
+        x2 - w2 + ew2 * 2.2, y2, x2 - w2 + ew2, y2, 'rgba(185,205,235,0.34)');
+      polygon(ctx, x1 + w1 - ew1 * 2.2, y1, x1 + w1 - ew1, y1,
+        x2 + w2 - ew2, y2, x2 + w2 - ew2 * 2.2, y2, 'rgba(185,205,235,0.34)');
+      if (rumble) {
+        const lw1 = Math.max(1, w1 * 0.018); const lw2 = Math.max(1, w2 * 0.018);
+        for (const laneX of [-1 / 3, 1 / 3]) {
+          polygon(ctx, x1 + w1 * laneX - lw1, y1, x1 + w1 * laneX + lw1, y1,
+            x2 + w2 * laneX + lw2, y2, x2 + w2 * laneX - lw2, y2,
+            'rgba(232,224,200,0.68)');
+        }
+        if (Math.abs(seg.curve) > 1.2) {
+          const side = seg.curve > 0 ? -1 : 1;
+          const mw = Math.max(1.5, w1 * 0.024);
+          ctx.fillStyle = 'rgba(255,180,55,0.75)';
+          ctx.fillRect(x1 + side * w1 * 1.03 - mw / 2, y1 - 2, mw, Math.max(1.5, (y1 - y2) * 0.6));
+        }
       }
     }
-    // névoa atmosférica casando com o brilho baixo do horizonte
+
+    // névoa atmosférica: púrpura em Cinéria, neblina fria verde-azulada na Zona Verde
     if (seg.fog < 0.92) {
-      ctx.fillStyle = `rgba(28,19,40,${(1 - seg.fog) * 0.85})`;
+      const fogCol = zKind === 'zonaverde'
+        ? `rgba(22,42,44,${(1 - seg.fog) * 0.88})`
+        : `rgba(28,19,40,${(1 - seg.fog) * 0.85})`;
+      ctx.fillStyle = fogCol;
       ctx.fillRect(0, y2, W, y1 - y2);
     }
     if (clipRoad) ctx.restore();
@@ -757,10 +1134,11 @@ export function drawFase4c(ctx: CanvasRenderingContext2D, s: Fase4cState): void 
           ctx.save();
           ctx.globalAlpha = distAlpha;
           drawPortico(ctx, seg.p1.screen.x, seg.p1.screen.y,
-            seg.p1.screen.w, scale, seg.clip, s.t, seg.index, SPR_REF_W, H);
+            seg.p1.screen.w, scale, seg.clip, s.t, seg.index, SPR_REF_W, H, seg.scannerLane ?? 1);
           ctx.restore();
           continue;
         }
+        if (spr.solid && s.beats.has(`obs${seg.index}`)) continue;
         if (spr.kind === 'viadutoCabo') {
           ctx.save();
           ctx.globalAlpha = distAlpha;
@@ -830,91 +1208,93 @@ export function drawFase4c(ctx: CanvasRenderingContext2D, s: Fase4cState): void 
         ctx.restore();
       }
     }
-    // trânsito neste segmento (nunca estoura gigante entre a moto e a lente da câmera)
-    for (const car of s.traffic) {
-      if (Math.floor(car.z / SEG) !== seg.index) continue;
-      if (car.z < playerZPos - 200) continue;
-      if (car.z < playerZPos) {
-        const fade = Math.max(0, 1 - (playerZPos - car.z) / 200);
-        const pct = (car.z % SEG) / SEG;
-        const cScale = seg.p1.screen.scale + (seg.p2.screen.scale - seg.p1.screen.scale) * pct;
-        const cX = seg.p1.screen.x + (seg.p2.screen.x - seg.p1.screen.x) * pct
-          + cScale * car.offset * ROAD_W * W / 2;
-        const cY = seg.p1.screen.y + (seg.p2.screen.y - seg.p1.screen.y) * pct;
-        const destW = Math.min(cScale, MAX_CAR_SCALE) * (SPRITE_W[car.kind] ?? 680) * SPR_REF_W / 2;
-        // se está ao lado da moto, passa à frente; se colado no eixo da moto, fica atrás e some rápido
-        if (Math.abs(cX - W / 2) > 95) {
-          passBehind.push({ kind: car.kind, x: cX, y: cY, w: destW, clip: seg.clip, alpha: fade });
-        } else {
-          drawTrafficCar(car, seg, fade * 0.6);
+    // trânsito neste segmento (apenas em trechos de estrada; nunca estoura gigante)
+    if (seg.zone === 'cineria' || seg.zone === 'zonaverde') {
+      for (const car of s.traffic) {
+        if (Math.floor(car.z / SEG) !== seg.index) continue;
+        if (car.z < playerZPos - 200) continue;
+        if (car.z < playerZPos) {
+          const fade = Math.max(0, 1 - (playerZPos - car.z) / 200);
+          const pct = (car.z % SEG) / SEG;
+          const cScale = seg.p1.screen.scale + (seg.p2.screen.scale - seg.p1.screen.scale) * pct;
+          const cX = seg.p1.screen.x + (seg.p2.screen.x - seg.p1.screen.x) * pct
+            + cScale * car.offset * ROAD_W * W / 2;
+          const cY = seg.p1.screen.y + (seg.p2.screen.y - seg.p1.screen.y) * pct;
+          const destW = Math.min(cScale, MAX_CAR_SCALE) * (SPRITE_W[car.kind] ?? 680) * SPR_REF_W / 2;
+          if (Math.abs(cX - W / 2) > 95) {
+            passBehind.push({ kind: car.kind, x: cX, y: cY, w: destW, clip: seg.clip, alpha: fade });
+          } else {
+            drawTrafficCar(car, seg, fade * 0.6);
+          }
+          continue;
         }
-        continue;
+        drawTrafficCar(car, seg, distAlpha);
       }
-      drawTrafficCar(car, seg, distAlpha);
     }
-    // faixa de chegada
+    // Muro de concreto do Beco Sem Saída ("Sem Volta") fechando o final da fase
     if (seg.index === Math.floor(finishZ / SEG)) {
-      const yTop = seg.p1.screen.y - seg.p1.screen.scale * 1900 * H / 2;
+      const sirenInt = s.act === 'ending' && s.endingT >= 1.5
+        ? Math.min(1, (s.endingT - 1.5) / 0.8)
+        : 0;
       ctx.save();
       ctx.globalAlpha = distAlpha;
-      ctx.fillStyle = 'rgba(200,160,75,0.9)';
-      ctx.fillRect(seg.p1.screen.x - seg.p1.screen.w * 1.25, yTop,
-        seg.p1.screen.w * 2.5, Math.max(3, seg.p1.screen.scale * 130 * H / 2));
-      ctx.font = `bold ${Math.max(9, seg.p1.screen.scale * 260 * H / 2)}px monospace`;
-      ctx.textAlign = 'center';
-      ctx.fillStyle = '#141114';
-      ctx.fillText(tt('CHEGADA', 'FINISH'), seg.p1.screen.x,
-        yTop + seg.p1.screen.scale * 105 * H / 2);
-      ctx.textAlign = 'left';
+      drawDeadEndWall(ctx, seg.p1.screen.x, seg.p1.screen.y,
+        seg.p1.screen.w, seg.p1.screen.scale, seg.clip, H, sirenInt, s.t);
       ctx.restore();
     }
   }
 
-  // ── moto do jogador ──
-  const bounce = Math.sin(s.t * 31) * 1.6 * s.speedNorm
-    + (Math.abs(s.playerX) > 1 ? Math.sin(s.t * 47) * 2.4 : 0);
+  // linhas de velocidade estilo Akira/arcade em alta velocidade ou no salto da escadaria
+  const speedStreak = s.jumpH > 4
+    ? Math.min(1, 0.55 + s.jumpH / 90)
+    : s.speedNorm > 0.80 ? (s.speedNorm - 0.80) / 0.20 * 0.65 : 0;
+  drawSpeedLines(ctx, W, H, speedStreak, s.t);
+
+  // ── moto do jogador (com suporte ao salto no ar da escadaria!) ──
+  const bounce = s.jumpH > 0 ? 0
+    : Math.sin(s.t * 31) * 1.6 * s.speedNorm
+      + (Math.abs(s.playerX) > playerSeg.widthMult ? Math.sin(s.t * 47) * 2.4 : 0);
   const pX = W / 2 + shakeX;
-  const pY = H - 14 + bounce + shakeY;
+  const groundY = H - 14 + bounce + shakeY;
+  const pY = groundY - s.jumpH;
   const pW = PLAYER_BIKE_W;
   const leaning = s.leanVisual > 0;
   const tireX = pX + (-5 + s.leanVisual * ((s.leanDir > 0 ? -66 : 66) + 5)) * BIKE_SCALE;
   const wheelFrame = s.speed > 40 ? Math.floor(s.position * 0.0048) % 4 : 0;
 
-  // facho do farol + sombra + rastro da roda no asfalto
-  const beam = ctx.createLinearGradient(0, pY - 130 * BIKE_SCALE, 0, H * 0.42);
-  beam.addColorStop(0, 'rgba(255,230,160,0.20)');
-  beam.addColorStop(1, 'rgba(255,230,160,0)');
-  ctx.fillStyle = beam;
+  // facho do farol (apaga quando o motor desliga no beco sem saída) + sombra no chão + rastro
+  if (s.engineOn || s.speed > 40) {
+    const beam = ctx.createLinearGradient(0, pY - 130 * BIKE_SCALE, 0, H * 0.42);
+    beam.addColorStop(0, 'rgba(255,230,160,0.20)');
+    beam.addColorStop(1, 'rgba(255,230,160,0)');
+    ctx.fillStyle = beam;
+    ctx.beginPath();
+    ctx.moveTo(pX - 13, pY - 118 * BIKE_SCALE); ctx.lineTo(pX + 13, pY - 118 * BIKE_SCALE);
+    ctx.lineTo(pX + 190 + s.steer * 90, H * 0.40); ctx.lineTo(pX - 190 + s.steer * 90, H * 0.40);
+    ctx.closePath(); ctx.fill();
+  }
+  const shadowScale = Math.max(0.45, 1 - s.jumpH / 160);
+  ctx.fillStyle = `rgba(0,0,0,${0.45 * shadowScale})`;
   ctx.beginPath();
-  ctx.moveTo(pX - 13, pY - 118 * BIKE_SCALE); ctx.lineTo(pX + 13, pY - 118 * BIKE_SCALE);
-  ctx.lineTo(pX + 190 + s.steer * 90, H * 0.40); ctx.lineTo(pX - 190 + s.steer * 90, H * 0.40);
-  ctx.closePath(); ctx.fill();
-  ctx.fillStyle = 'rgba(0,0,0,0.45)';
-  ctx.beginPath();
-  ctx.ellipse(tireX + (5 + s.leanVisual * ((s.leanDir > 0 ? 18 : -18) - 5)) * BIKE_SCALE, pY - 2,
-    68 * BIKE_SCALE, 12 * BIKE_SCALE, 0, 0, Math.PI * 2);
+  ctx.ellipse(tireX + (5 + s.leanVisual * ((s.leanDir > 0 ? 18 : -18) - 5)) * BIKE_SCALE, groundY - 2,
+    68 * BIKE_SCALE * shadowScale, 12 * BIKE_SCALE * shadowScale, 0, 0, Math.PI * 2);
   ctx.fill();
 
-  drawTireAsphaltWake(ctx, tireX, pY, s.position, s.speedNorm, s.braking);
+  if (s.jumpH <= 2) {
+    drawTireAsphaltWake(ctx, tireX, groundY, s.position, s.speedNorm, s.braking);
+  }
 
   const blink = s.invuln > 0 && Math.floor(s.t * 14) % 2 === 0;
   ctx.save();
   ctx.globalAlpha = blink ? 0.45 : 1;
   if (leaning) {
-    // sprite deitado (~21° naturais) entra com rotação de compensação que
-    // some conforme leanVisual sobe: na troca ele casa com o ângulo do
-    // sprite reto inclinado (~14°) e deita o resto de forma progressiva,
-    // sem salto; na saída faz o caminho inverso. Pivô no pneu (tireX,pY).
     ctx.save();
     ctx.translate(tireX, pY);
     ctx.rotate(s.leanDir * (s.leanVisual - 1) * 0.12);
     ctx.translate(-tireX, -pY);
-    drawSpr(`motoLean${wheelFrame}`, pX, pY, pW * 1.18 * (204 / 188), 0, s.leanDir < 0); // sprite deita p/ direita; espelha só p/ esquerda
+    drawSpr(`motoLean${wheelFrame}`, pX, pY, pW * 1.18 * (204 / 188), 0, s.leanDir < 0);
     ctx.restore();
   } else {
-    // estágio médio: sprite reto girando em graus ao redor do pneu —
-    // toque curto poucos graus, curva média ~11-14°, teto ~17° (antes o
-    // teto antes da troca era ~1,9°: 0,55 × 0,06 rad)
     const tilt = Math.sign(s.steer) * 0.30 * Math.pow(Math.abs(s.steer), 1.35);
     ctx.save();
     ctx.translate(tireX, pY); ctx.rotate(tilt); ctx.translate(-tireX, -pY);
@@ -923,13 +1303,30 @@ export function drawFase4c(ctx: CanvasRenderingContext2D, s: Fase4cState): void 
   }
   ctx.restore();
 
+  // Peixe voando da feira e acertando o capacete vermelho da Jay!
+  if (s.fishT > 0) {
+    const hitX = pX + 12;
+    const hitY = pY - 144 * BIKE_SCALE;
+    if (s.fishT < 0.56) {
+      const k = s.fishT / 0.56;
+      const fx = W * 0.84 + (hitX - W * 0.84) * k;
+      const fy = H * 0.48 + (hitY - H * 0.48) * k - Math.sin(k * Math.PI) * 95;
+      drawFlyingFish(ctx, fx, fy, -0.4 + k * 7.5, 0.55 + k * 0.75);
+    } else {
+      const k = (s.fishT - 0.56) / 0.79;
+      const fx = hitX - k * 210;
+      const fy = hitY - Math.sin(Math.min(1, k * 1.4) * Math.PI) * 55 + k * k * 260;
+      drawFlyingFish(ctx, fx, fy, 7.1 - k * 10, 1.3 - k * 0.3);
+    }
+  }
+
   // carros ultrapassados nas laterais passando pela câmera
   for (const pc of passBehind) {
     drawSpr(pc.kind, pc.x, pc.y, pc.w, pc.clip, false, pc.alpha);
   }
   // flash do leitor de placa
   if (s.leitorFlash > 0) {
-    ctx.fillStyle = `rgba(255,255,240,${s.leitorFlash * 1.6})`;
+    ctx.fillStyle = `rgba(255,95,110,${s.leitorFlash * 1.5})`;
     ctx.fillRect(0, 0, W, H);
   }
   for (const p of s.particles) {
@@ -939,6 +1336,45 @@ export function drawFase4c(ctx: CanvasRenderingContext2D, s: Fase4cState): void 
   }
   ctx.globalAlpha = 1;
 
+  // iluminação dramática do giroflex + névoa do gás do adianto na cena final ("Sem Volta")
+  if (s.act === 'ending') {
+    if (s.endingT >= 1.5) {
+      const pulse = Math.min(1, (s.endingT - 1.5) / 0.8);
+      const redOn = Math.floor(s.t * 7.5) % 2 === 0;
+      const g = ctx.createLinearGradient(0, 0, W, 0);
+      g.addColorStop(0, redOn ? `rgba(255,28,55,${0.26 * pulse})` : `rgba(28,140,255,${0.24 * pulse})`);
+      g.addColorStop(0.5, 'rgba(0,0,0,0)');
+      g.addColorStop(1, redOn ? `rgba(28,140,255,${0.22 * pulse})` : `rgba(255,28,55,${0.26 * pulse})`);
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, W, H);
+    }
+    if (s.endingT >= 3.6) {
+      const gas = Math.min(0.88, (s.endingT - 3.6) / 2.6);
+      const gg = ctx.createRadialGradient(W / 2, H / 2, 40, W / 2, H / 2, W * 0.65);
+      gg.addColorStop(0, `rgba(215,230,242,${gas * 0.55})`);
+      gg.addColorStop(1, `rgba(180,205,220,${gas})`);
+      ctx.fillStyle = gg;
+      ctx.fillRect(0, 0, W, H);
+    }
+  }
+
+  // callout arcade flutuante (RASPÃO!, MOTO NO AR!, PASSOU COMO FANTASMA!, etc.)
+  if (s.callout && s.act === 'ride') {
+    const a = Math.min(1, s.callout.until * 2.2);
+    ctx.save();
+    ctx.globalAlpha = a;
+    ctx.font = 'bold 18px monospace';
+    ctx.textAlign = 'center';
+    const cy = H * 0.34 - (1.25 - Math.min(1.25, s.callout.until)) * 22;
+    ctx.fillStyle = 'rgba(8,10,18,0.82)';
+    const tw = ctx.measureText(s.callout.text).width + 26;
+    ctx.beginPath(); ctx.roundRect(W / 2 - tw / 2, cy - 20, tw, 30, 7); ctx.fill();
+    ctx.strokeStyle = s.callout.color; ctx.lineWidth = 1.5; ctx.stroke();
+    ctx.fillStyle = s.callout.color;
+    ctx.fillText(s.callout.text, W / 2, cy + 1);
+    ctx.restore();
+  }
+
   drawHUD4c(ctx, s);
   drawDialogue4c(ctx, s);
   if (s.act === 'cartao') drawCard4c(ctx, s);
@@ -946,13 +1382,14 @@ export function drawFase4c(ctx: CanvasRenderingContext2D, s: Fase4cState): void 
 
 function objectiveText(s: Fase4cState): string {
   const z = s.position + PLAYER_Z;
-  if (z < feiraStart) return tt('CORTE O TRÂNSITO — ULTRAPASSE OS CARROS', 'WEAVE THROUGH TRAFFIC — OVERTAKE CARS');
-  if (z < feiraEnd) return tt('FEIRA NA BEIRA DA RUA — NÃO SAIA DA PISTA', 'MARKET ROADSIDE — STAY ON THE ROAD');
-  if (z < trackLength * 0.42) return tt('LADEIRAS E CURVAS — SEGURE A MOTO', 'HILLS AND CURVES — HOLD THE BIKE');
-  if (z < trackLength * 0.48) return tt('CORTE ENTRE OS DOIS ÔNIBUS', 'CUT BETWEEN THE TWO BUSES');
-  if (z < trackLength * 0.74) return tt('AVENIDA ABERTA — MANTENHA O EMBALO', 'OPEN AVENUE — KEEP THE SPEED');
-  if (z < trackLength * 0.82) return tt('CORTE ENTRE OS ÔNIBUS — ATENÇÃO', 'CUT BETWEEN THE BUSES — WATCH OUT');
-  return tt('RETA FINAL — CHEGADA À FRENTE', 'FINAL STRETCH — FINISH AHEAD');
+  if (z < feiraStart) return tt('CINÉRIA — EVITE OS LEITORES DE PLACA', 'CINERIA — DODGE THE PLATE SCANNERS');
+  if (z < feiraEnd) return tt('A FEIRA — DESVIE DOS CAIXOTES E BARRACAS', 'THE MARKET — DODGE CRATES AND STALLS');
+  if (z < parqueStart) return tt('AVENIDAS DE CINÉRIA — CORTE O TRÂNSITO', 'CINERIA AVENUES — WEAVE THROUGH TRAFFIC');
+  if (z < escadaStart) return tt('CORTA PELO PARQUE — MANTENHA O EMBALO', 'CUT THROUGH THE PARK — KEEP MOMENTUM');
+  if (z < becoStart) return tt('ESCADARIA — ACELERE PARA SALTAR!', 'STAIRCASE — FULL THROTTLE TO JUMP!');
+  if (z < zonaVerdeStart) return tt('BECO ESTREITO — CUIDADO COM AS PAREDES', 'NARROW ALLEY — WATCH THE WALLS');
+  if (z < becoFinalStart) return tt('BORDA OESTE DA ZONA VERDE — NEBLINA', 'WEST EDGE OF GREEN ZONE — MIST AHEAD');
+  return tt('BECO SEM SAÍDA — SEM VOLTA', 'DEAD-END ALLEY — NO WAY BACK');
 }
 
 function drawHUD4c(ctx: CanvasRenderingContext2D, s: Fase4cState): void {
@@ -1069,11 +1506,15 @@ function drawCard4c(ctx: CanvasRenderingContext2D, s: Fase4cState): void {
   ctx.font = '13px monospace'; ctx.fillStyle = 'rgba(216,208,200,0.85)';
   const mins = Math.floor(s.finishT / 60);
   const secs = Math.floor(s.finishT % 60).toString().padStart(2, '0');
-  ctx.fillText(tt(`Tempo ${mins}:${secs} · ultrapassagens ${s.overtakes} · batidas ${s.crashes} · quedas ${s.deaths}`,
-    `Time ${mins}:${secs} · overtakes ${s.overtakes} · crashes ${s.crashes} · falls ${s.deaths}`),
-    CANVAS_W / 2, y + 118);
-  ctx.fillText(tt('Só pista: curvas, ladeiras e corte no trânsito.',
-    'Road only: curves, hills and weaving through traffic.'), CANVAS_W / 2, y + 142);
+  ctx.fillText(tt(`Tempo ${mins}:${secs} · ultrapassagens ${s.overtakes} · raspões ${s.nearMisses}`,
+    `Time ${mins}:${secs} · overtakes ${s.overtakes} · near misses ${s.nearMisses}`),
+    CANVAS_W / 2, y + 114);
+  ctx.fillText(tt(`Leitores burlados ${s.scannersDodged} · batidas ${s.crashes} · quedas ${s.deaths}`,
+    `Scanners dodged ${s.scannersDodged} · crashes ${s.crashes} · falls ${s.deaths}`),
+    CANVAS_W / 2, y + 134);
+  ctx.fillStyle = 'rgba(200,160,75,0.85)';
+  ctx.fillText(tt('"Fantasmas... até o fim." — Continua no Cap. 9: O Senhor',
+    '"Ghosts... until the end." — Continued in Ch. 9: The Lord'), CANVAS_W / 2, y + 158);
   const btn = (cy: number, label: string) => {
     ctx.beginPath(); ctx.roundRect(CANVAS_W / 2 - 150, cy, 300, 44, 10);
     ctx.fillStyle = 'rgba(200,160,75,0.16)'; ctx.fill();
