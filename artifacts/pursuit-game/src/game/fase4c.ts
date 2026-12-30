@@ -28,6 +28,10 @@ const MAX_SPEED = 6200;          // mundo/s (~180 km/h no velocímetro)
 const CENTRIFUGAL = 0.15;
 const PLAYER_BIKE_W = 120;       // largura da moto + Prata e Jay na tela (núcleo 140×220)
 const BIKE_SCALE = PLAYER_BIKE_W / 168;
+// largura de referência (px) p/ TAMANHO dos veículos/objetos — trava a escala
+// proporcional à moto fixa (120px) e à altura 500px em qualquer largura de janela
+const SPR_REF_W = 700;
+const MAX_CAR_SCALE = CAM_DEPTH / PLAYER_Z; // teto p/ carro não inflar ao passar pela lente
 
 interface Pt {
   world: { x: number; y: number; z: number };
@@ -828,7 +832,7 @@ function drawPortico(ctx: CanvasRenderingContext2D, cx: number, baseY: number,
   const postX = roadHalfW * 1.22;
   const topY = baseY - scale * 1580 * CANVAS_H / 2;
   const beamH = Math.max(2, scale * 190 * CANVAS_H / 2);
-  const postW = Math.max(1.5, scale * 90 * CANVAS_W / 2);
+  const postW = Math.max(1.5, scale * 90 * SPR_REF_W / 2);
   const bot = Math.min(baseY, clipY || baseY);
   if (bot <= topY) return;
   ctx.fillStyle = '#262a32';
@@ -865,7 +869,7 @@ function drawPortico(ctx: CanvasRenderingContext2D, cx: number, baseY: number,
     ctx.stroke();
   }
   // câmeras/leitores pendurados + luzinhas vermelhas
-  const camW = Math.max(2, scale * 150 * CANVAS_W / 2);
+  const camW = Math.max(2, scale * 150 * SPR_REF_W / 2);
   const camH = Math.max(2, scale * 110 * CANVAS_H / 2);
   for (const fx of [-0.55, 0, 0.55]) {
     const px = cx + fx * roadHalfW;
@@ -1166,7 +1170,7 @@ export function drawFase4c(ctx: CanvasRenderingContext2D, s: Fase4cState): void 
     const cX = seg.p1.screen.x + (seg.p2.screen.x - seg.p1.screen.x) * pct
       + cScale * car.offset * ROAD_W * W / 2;
     const cY = seg.p1.screen.y + (seg.p2.screen.y - seg.p1.screen.y) * pct;
-    const destW = cScale * (SPRITE_W[car.kind] ?? 680) * W / 2;
+    const destW = Math.min(cScale, MAX_CAR_SCALE) * (SPRITE_W[car.kind] ?? 680) * SPR_REF_W / 2;
     if (!seg.clip || cY <= seg.clip) {
       ctx.save();
       ctx.globalAlpha = alpha;
@@ -1199,7 +1203,7 @@ export function drawFase4c(ctx: CanvasRenderingContext2D, s: Fase4cState): void 
           ctx.restore();
           continue;
         }
-        const destW = scale * (SPRITE_W[spr.kind] ?? 900) * W / 2;
+        const destW = scale * (SPRITE_W[spr.kind] ?? 900) * SPR_REF_W / 2;
         const destX = seg.p1.screen.x + scale * spr.offset * ROAD_W * W / 2;
         const destY = seg.p1.screen.y;
         const onRoad = !seg.clip || destY <= seg.clip;
@@ -1249,7 +1253,7 @@ export function drawFase4c(ctx: CanvasRenderingContext2D, s: Fase4cState): void 
           const t = k / 10;
           const lx = seg.p1.screen.x + (t - 0.5) * 2 * seg.p1.screen.w * 1.5;
           const ly = yTop + Math.sin(t * Math.PI) * scale * 260 * H / 2;
-          const r = Math.max(1, scale * 26 * W / 2);
+          const r = Math.max(1, scale * 26 * SPR_REF_W / 2);
           ctx.beginPath(); ctx.arc(lx, ly, r, 0, Math.PI * 2); ctx.fill();
         }
         ctx.restore();
@@ -1266,7 +1270,7 @@ export function drawFase4c(ctx: CanvasRenderingContext2D, s: Fase4cState): void 
         const cX = seg.p1.screen.x + (seg.p2.screen.x - seg.p1.screen.x) * pct
           + cScale * car.offset * ROAD_W * W / 2;
         const cY = seg.p1.screen.y + (seg.p2.screen.y - seg.p1.screen.y) * pct;
-        const destW = cScale * (SPRITE_W[car.kind] ?? 680) * W / 2;
+        const destW = Math.min(cScale, MAX_CAR_SCALE) * (SPRITE_W[car.kind] ?? 680) * SPR_REF_W / 2;
         // se está ao lado da moto, passa à frente; se colado no eixo da moto, fica atrás e some rápido
         if (Math.abs(cX - W / 2) > 95) {
           passBehind.push({ kind: car.kind, x: cX, y: cY, w: destW, clip: seg.clip, alpha: fade });
