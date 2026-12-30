@@ -20,6 +20,7 @@ import {
   drawDeadEndWall,
   drawSpeedLines,
 } from './fase4cScenery';
+import { VEHICLE_LENGTH, drawVehicle3DBody } from './fase4cVehicles';
 
 function tt(pt: string, en: string): string {
   return getLang() === 'en' ? en : pt;
@@ -39,6 +40,15 @@ const MAX_SPEED = 6200;          // mundo/s (~180 km/h no velocímetro)
 const CENTRIFUGAL = 0.15;
 const PLAYER_BIKE_W = 120;       // largura da moto + Prata e Jay na tela (núcleo 140×220)
 const BIKE_SCALE = PLAYER_BIKE_W / 168;
+// pivô exato do pneu traseiro e casamento de escala/ângulo entre moto (156×220) e motoLean (204×220)
+const MOTO_SCALE = PLAYER_BIKE_W / 140;
+const MOTO_LEAN_SCALE = MOTO_SCALE * 0.907;
+const MOTO_PIVOT_DX = (156 / 2 - 73.5) * MOTO_SCALE;
+const MOTO_LEAN_PIVOT_DX = (204 / 2 - 34.0) * MOTO_LEAN_SCALE;
+const MOTO_LEAN_BAKED_RAD = (29.0 * Math.PI) / 180;
+const MAX_LEAN_RAD = (30.5 * Math.PI) / 180;
+const LEAN_BLEND_START = (16.0 * Math.PI) / 180;
+const LEAN_BLEND_END = (23.0 * Math.PI) / 180;
 // largura de referência (px) p/ TAMANHO dos veículos/objetos — trava a escala
 // proporcional à moto fixa (120px) e à altura 500px em qualquer largura de janela
 const SPR_REF_W = 700;
@@ -292,10 +302,8 @@ export interface Fase4cState {
   position: number;        // z da câmera
   playerX: number;         // posição lateral (em meias-pistas de ROAD_W)
   speed: number;
-  steer: number;           // inclinação visual -1..1
-  leanHold: number;        // tempo de direção forte sustentada (s)
-  leanVisual: number;      // 0 = sprite reto inclinado, 1 = sprite deitado
-  leanDir: number;         // lado do sprite deitado (-1 esquerda, 1 direita)
+  steer: number;           // direção suave -1..1
+  leanAngle: number;       // ângulo contínuo de inclinação em radianos (-MAX_LEAN_RAD..+MAX_LEAN_RAD)
   braking: boolean;
   jumpH: number;           // altura do salto na escadaria (px)
   jumpV: number;           // velocidade vertical do salto (px/s)
@@ -358,7 +366,7 @@ function buildTraffic(): Traffic[] {
 export function createFase4cState(): Fase4cState {
   const s: Fase4cState = {
     act: 'ride', t: 0,
-    position: 0, playerX: 0, speed: MAX_SPEED * 0.55, steer: 0, leanHold: 0, leanVisual: 0, leanDir: 1, braking: false,
+    position: 0, playerX: 0, speed: MAX_SPEED * 0.55, steer: 0, leanAngle: 0, braking: false,
     jumpH: 0, jumpV: 0, fishT: 0, forestMix: 0, endingT: 0,
     hp: FASE4C_HP, deaths: 0, invuln: 0, shake: 0,
     overtakes: 0, crashes: 0, nearMisses: 0, scannersDodged: 0, scannerHits: 0,
@@ -440,7 +448,7 @@ export function updateFase4c(s: Fase4cState, input: Fase4Input, dtRaw: number):
     s.speedNorm = s.speed / MAX_SPEED;
     s.engineOn = s.speed > 80;
     s.steer += (0 - s.steer) * Math.min(1, dt * 8);
-    s.leanVisual = Math.max(0, s.leanVisual - dt * 4);
+    s.leanAngle += (0 - s.leanAngle) * Math.min(1, dt * 8);
     s.playerX += (0 - s.playerX) * Math.min(1, dt * 3);
     s.position = Math.min(finishZ - PLAYER_Z + 5 * SEG, s.position + s.speed * dt);
     // giroflex + sirene entram depois do silêncio de "motor desligado"
@@ -503,15 +511,12 @@ export function updateFase4c(s: Fase4cState, input: Fase4Input, dtRaw: number):
   s.playerX -= dt * 1.8 * speedPct * speedPct * playerSeg.curve * CENTRIFUGAL;
   s.skyOffset += playerSeg.curve * speedPct * dt * 0.55;
 
-  const steerAbs = Math.abs(s.steer);
-  const correctingCurve = Math.abs(playerSeg.curve) >= 2 && s.steer * playerSeg.curve > 0;
-  const strongSteer = steerAbs >= 0.62 || (correctingCurve && steerAbs >= 0.55);
-  if (strongSteer && Math.sign(s.steer) === s.leanDir) s.leanHold += dt;
-  else if (strongSteer) { s.leanDir = Math.sign(s.steer); s.leanHold = dt; }
-  else s.leanHold = Math.max(0, s.leanHold - dt * 2.5);
-  const leanTarget = s.leanHold >= 0.4 ? 1 : (steerAbs < 0.45 || Math.sign(s.steer) !== s.leanDir ? 0 : s.leanVisual);
-  const leanRate = leanTarget > s.leanVisual ? 4.5 : 3.2;
-  s.leanVisual += Math.max(-leanRate * dt, Math.min(leanRate * dt, leanTarget - s.leanVisual));
+  // inclinação contínua e uniforme (sem pausa nem degrau seco entre poses)
+  const curveBoost = Math.abs(playerSeg.curve) >= 2 && s.steer * playerSeg.curve > 0 ? 1.08 : 1.0;
+  const targetAngle = Math.max(-MAX_LEAN_RAD, Math.min(MAX_LEAN_RAD, s.steer * MAX_LEAN_RAD * curveBoost));
+  const leanRate = steerIn === 0 ? 7.8 : 5.4;
+  s.leanAngle += (targetAngle - s.leanAngle) * (1 - Math.exp(-dt * leanRate));
+  if (steerIn === 0 && Math.abs(s.leanAngle) < 0.004) s.leanAngle = 0;
 
   // aceleração: ↑ acelera, ↓ freia, soltar decai p/ cruzeiro
   s.braking = input.keys.down && s.speed > 100;
@@ -685,12 +690,16 @@ export function updateFase4c(s: Fase4cState, input: Fase4Input, dtRaw: number):
         popCallout(s, car.kind === 'onibus' ? tt('POR POUCO!', 'CLOSE CALL!') : tt('RASPÃO!', 'NEAR MISS!'), '#5ef2ff', 0.95);
       }
     }
-    if (s.jumpH < 30 && Math.abs(car.z - playerZPos) < 260
+    const carLen = VEHICLE_LENGTH[car.kind];
+    if (s.jumpH < 30 && playerZPos >= car.z - 220 && playerZPos <= car.z + carLen * 0.86
       && overlap(s.playerX, 0.14, car.offset, car.w, 0.86)) {
-      if (s.speed > car.speed + 700) damage(s, events);
-      else if (s.invuln <= 0) { events.push('crash'); s.shake = Math.max(s.shake, 5); }
-      s.speed = Math.min(s.speed, car.speed * 0.55);
-      s.playerX += (s.playerX < car.offset ? -1 : 1) * dt * 3.4;
+      const rearImpact = playerZPos <= car.z + 260;
+      if (rearImpact && s.speed > car.speed + 700) damage(s, events);
+      else if (rearImpact && s.invuln <= 0) { events.push('crash'); s.shake = Math.max(s.shake, 5); }
+      else { s.shake = Math.max(s.shake, 2.5); }
+      if (rearImpact) s.speed = Math.min(s.speed, car.speed * 0.55);
+      else s.speed = Math.max(car.speed * 0.85, s.speed - 900 * dt);
+      s.playerX += (s.playerX < car.offset ? -1 : 1) * dt * 4.0;
     }
   }
 
@@ -751,14 +760,11 @@ export function updateFase4c(s: Fase4cState, input: Fase4Input, dtRaw: number):
     sayNow(s, 'Prata', tt('Espera... beco sem saída! Respira...', 'Wait... dead-end alley! Breathe...'), 2.2);
   }
 
-  // posição do pneu traseiro relativa ao centro da moto (acompanha inclinação e escala)
-  const tireOffsetX = (-5 + s.leanVisual * ((s.leanDir > 0 ? -66 : 66) + 5)) * BIKE_SCALE;
-
-  // spray/poeira saindo da roda traseira no asfalto (só quando está no chão!)
+  // spray/poeira saindo da roda traseira no asfalto (pneu sempre ancorado em CANVAS_W / 2)
   if (s.jumpH <= 1 && s.speed > 550 && Math.random() < dt * (offroad ? 34 : 42) * Math.max(0.25, s.speedNorm)) {
     const dir = (Math.random() < 0.5 ? -1 : 1);
     s.particles.push({
-      x: CANVAS_W / 2 + tireOffsetX + dir * (5 + Math.random() * 7),
+      x: CANVAS_W / 2 + dir * (5 + Math.random() * 7),
       y: CANVAS_H - 16 - Math.random() * 4,
       vx: dir * (28 + Math.random() * 45) - s.steer * 25,
       vy: 140 + s.speedNorm * 130,
@@ -768,20 +774,20 @@ export function updateFase4c(s: Fase4cState, input: Fase4Input, dtRaw: number):
     });
   }
 
-  // fumaça dos dois canos de descarga (bocas acompanham o eixo da inclinação e o salto)
+  // fumaça dos dois canos de descarga (bocas rotacionam exatamente em torno do pneu traseiro)
   if (s.speed > 900 && Math.random() < dt * 24) {
     const side = Math.random() < 0.5 ? -1 : 1;
-    const straightMouths: [number, number][] = [[-62, -76], [49, -76]];
-    let leanMouths: [number, number][] = [[-82, -87], [-6, -56]];
-    if (s.leanDir < 0) leanMouths = leanMouths.map(([dx, dy]) => [-dx, dy] as [number, number]);
-    const mouths = straightMouths.map(([dx, dy], i) => [
-      dx + (leanMouths[i][0] - dx) * s.leanVisual,
-      dy + (leanMouths[i][1] - dy) * s.leanVisual,
-    ] as [number, number]);
-    const [mdx, mdy] = mouths[side < 0 ? 0 : 1];
-    s.particles.push({ x: CANVAS_W / 2 + mdx * BIKE_SCALE + (Math.random() - 0.5) * 6, y: CANVAS_H + mdy * BIKE_SCALE - s.jumpH,
+    const lx = (side < 0 ? -39 : 40) * MOTO_SCALE;
+    const ly = -56 * MOTO_SCALE;
+    const ca = Math.cos(s.leanAngle); const sa = Math.sin(s.leanAngle);
+    const rx = lx * ca - ly * sa;
+    const ry = lx * sa + ly * ca;
+    s.particles.push({
+      x: CANVAS_W / 2 + rx + (Math.random() - 0.5) * 5,
+      y: CANVAS_H - 14 + ry - s.jumpH,
       vx: side * 14 + (Math.random() - 0.5) * 20, vy: 130, life: 0.4,
-      color: 'rgba(170,170,180,0.45)', size: 3.5 });
+      color: 'rgba(170,170,180,0.45)', size: 3.5,
+    });
   }
 
   if (playerZPos >= finishZ - 8 * SEG) {
@@ -1083,7 +1089,8 @@ export function drawFase4c(ctx: CanvasRenderingContext2D, s: Fase4cState): void 
 
   // sprites de beira + trânsito à frente da moto, do fundo p/ frente
   const playerZPos = s.position + PLAYER_Z;
-  const passBehind: { kind: Traffic['kind']; x: number; y: number; w: number; clip: number; alpha: number }[] = [];
+  const maxProjIdx = Math.min(segments.length - 1, baseSeg.index + DRAW_DIST - 1);
+  const passBehind: { car: Traffic; seg: Segment; alpha: number }[] = [];
 
   const drawTrafficCar = (car: Traffic, seg: Segment, alpha = 1) => {
     if (alpha <= 0.01) return;
@@ -1093,14 +1100,55 @@ export function drawFase4c(ctx: CanvasRenderingContext2D, s: Fase4cState): void 
     const cX = seg.p1.screen.x + (seg.p2.screen.x - seg.p1.screen.x) * pct
       + cScale * car.offset * ROAD_W * W / 2;
     const cY = seg.p1.screen.y + (seg.p2.screen.y - seg.p1.screen.y) * pct;
-    const destW = Math.min(cScale, MAX_CAR_SCALE) * (SPRITE_W[car.kind] ?? 680) * SPR_REF_W / 2;
+    const sprWorldW = SPRITE_W[car.kind] ?? 680;
+    const rearScale = Math.min(cScale, MAX_CAR_SCALE);
+    const destW = rearScale * sprWorldW * SPR_REF_W / 2;
+    const r = ATLAS_RECTS[car.kind];
+    const destH = r ? destW * r[3] / r[2] : destW;
+
+    // projeção da frente do veículo (z + comprimento real) para volume 2.5D com lateral/teto/rodas
+    const frontZ = car.z + VEHICLE_LENGTH[car.kind];
+    const frontSegIdx = Math.floor(frontZ / SEG);
+    let drew3D = false;
+    if (frontSegIdx >= baseSeg.index && frontSegIdx <= maxProjIdx) {
+      const fSeg = segments[frontSegIdx];
+      if (fSeg.p1.camera.z > CAM_DEPTH) {
+        const fPct = (frontZ - frontSegIdx * SEG) / SEG;
+        const fScaleRaw = fSeg.p1.screen.scale
+          + (fSeg.p2.screen.scale - fSeg.p1.screen.scale) * fPct;
+        if (fScaleRaw > 0 && fScaleRaw < cScale) {
+          const fX = fSeg.p1.screen.x + (fSeg.p2.screen.x - fSeg.p1.screen.x) * fPct
+            + fScaleRaw * car.offset * ROAD_W * W / 2;
+          const fY = fSeg.p1.screen.y + (fSeg.p2.screen.y - fSeg.p1.screen.y) * fPct;
+          if (fY <= cY + 6) {
+            const frontScale = Math.min(fScaleRaw, rearScale * 0.94);
+            const frontW = frontScale * sprWorldW * SPR_REF_W / 2;
+            const frontH = r ? frontW * r[3] / r[2] : frontW;
+            drawVehicle3DBody(ctx, {
+              kind: car.kind,
+              rx: cX, ry: cY, rw: destW, rh: destH,
+              fx: fX, fy: fY, fw: frontW, fh: frontH,
+              zRatio: cScale / Math.max(1e-6, fScaleRaw),
+              clipY: seg.clip,
+              alpha,
+              carZ: car.z,
+              canvasW: W,
+            });
+            drew3D = true;
+          }
+        }
+      }
+    }
+
     if (!seg.clip || cY <= seg.clip) {
       ctx.save();
       ctx.globalAlpha = alpha;
-      ctx.fillStyle = 'rgba(0,0,0,0.46)';
-      ctx.beginPath();
-      ctx.ellipse(cX, cY - 1, destW * 0.45, Math.max(1, destW * 0.065), 0, 0, Math.PI * 2);
-      ctx.fill();
+      if (!drew3D) {
+        ctx.fillStyle = 'rgba(0,0,0,0.46)';
+        ctx.beginPath();
+        ctx.ellipse(cX, cY - 1, destW * 0.45, Math.max(1, destW * 0.065), 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
       // reflexo úmido suave das lanternas no asfalto molhado (sem caixas quadradas)
       const refH = Math.max(4, destW * 0.24);
       const rg = ctx.createLinearGradient(0, cY - 1, 0, cY + refH);
@@ -1212,17 +1260,15 @@ export function drawFase4c(ctx: CanvasRenderingContext2D, s: Fase4cState): void 
     if (seg.zone === 'cineria' || seg.zone === 'zonaverde') {
       for (const car of s.traffic) {
         if (Math.floor(car.z / SEG) !== seg.index) continue;
-        if (car.z < playerZPos - 200) continue;
+        if (car.z < playerZPos - 340) continue;
         if (car.z < playerZPos) {
-          const fade = Math.max(0, 1 - (playerZPos - car.z) / 200);
+          const fade = Math.max(0, 1 - (playerZPos - car.z) / 340);
           const pct = (car.z % SEG) / SEG;
           const cScale = seg.p1.screen.scale + (seg.p2.screen.scale - seg.p1.screen.scale) * pct;
           const cX = seg.p1.screen.x + (seg.p2.screen.x - seg.p1.screen.x) * pct
             + cScale * car.offset * ROAD_W * W / 2;
-          const cY = seg.p1.screen.y + (seg.p2.screen.y - seg.p1.screen.y) * pct;
-          const destW = Math.min(cScale, MAX_CAR_SCALE) * (SPRITE_W[car.kind] ?? 680) * SPR_REF_W / 2;
-          if (Math.abs(cX - W / 2) > 95) {
-            passBehind.push({ kind: car.kind, x: cX, y: cY, w: destW, clip: seg.clip, alpha: fade });
+          if (Math.abs(cX - W / 2) > 90) {
+            passBehind.push({ car, seg, alpha: fade });
           } else {
             drawTrafficCar(car, seg, fade * 0.6);
           }
@@ -1257,27 +1303,30 @@ export function drawFase4c(ctx: CanvasRenderingContext2D, s: Fase4cState): void 
   const pX = W / 2 + shakeX;
   const groundY = H - 14 + bounce + shakeY;
   const pY = groundY - s.jumpH;
-  const pW = PLAYER_BIKE_W;
-  const leaning = s.leanVisual > 0;
-  const tireX = pX + (-5 + s.leanVisual * ((s.leanDir > 0 ? -66 : 66) + 5)) * BIKE_SCALE;
+  const tireX = pX; // pneu traseiro cravado no centro em toda a curva (sem pulo lateral)
   const wheelFrame = s.speed > 40 ? Math.floor(s.position * 0.0048) % 4 : 0;
+  const leanSin = Math.sin(s.leanAngle);
+  const leanCos = Math.cos(s.leanAngle);
 
-  // facho do farol (apaga quando o motor desliga no beco sem saída) + sombra no chão + rastro
+  // facho do farol (acompanha o arco da inclinação e apaga no beco sem saída) + sombra + rastro
   if (s.engineOn || s.speed > 40) {
-    const beam = ctx.createLinearGradient(0, pY - 130 * BIKE_SCALE, 0, H * 0.42);
+    const headX = pX + leanSin * 118 * BIKE_SCALE;
+    const headY = pY - leanCos * 118 * BIKE_SCALE;
+    const beam = ctx.createLinearGradient(0, headY - 12 * BIKE_SCALE, 0, H * 0.42);
     beam.addColorStop(0, 'rgba(255,230,160,0.20)');
     beam.addColorStop(1, 'rgba(255,230,160,0)');
     ctx.fillStyle = beam;
     ctx.beginPath();
-    ctx.moveTo(pX - 13, pY - 118 * BIKE_SCALE); ctx.lineTo(pX + 13, pY - 118 * BIKE_SCALE);
+    ctx.moveTo(headX - 13, headY); ctx.lineTo(headX + 13, headY);
     ctx.lineTo(pX + 190 + s.steer * 90, H * 0.40); ctx.lineTo(pX - 190 + s.steer * 90, H * 0.40);
     ctx.closePath(); ctx.fill();
   }
   const shadowScale = Math.max(0.45, 1 - s.jumpH / 160);
   ctx.fillStyle = `rgba(0,0,0,${0.45 * shadowScale})`;
   ctx.beginPath();
-  ctx.ellipse(tireX + (5 + s.leanVisual * ((s.leanDir > 0 ? 18 : -18) - 5)) * BIKE_SCALE, groundY - 2,
-    68 * BIKE_SCALE * shadowScale, 12 * BIKE_SCALE * shadowScale, 0, 0, Math.PI * 2);
+  ctx.ellipse(tireX + leanSin * 34 * BIKE_SCALE, groundY - 2,
+    (68 + Math.abs(leanSin) * 22) * BIKE_SCALE * shadowScale,
+    12 * BIKE_SCALE * shadowScale, 0, 0, Math.PI * 2);
   ctx.fill();
 
   if (s.jumpH <= 2) {
@@ -1285,23 +1334,28 @@ export function drawFase4c(ctx: CanvasRenderingContext2D, s: Fase4cState): void 
   }
 
   const blink = s.invuln > 0 && Math.floor(s.t * 14) % 2 === 0;
-  ctx.save();
-  ctx.globalAlpha = blink ? 0.45 : 1;
-  if (leaning) {
+  const baseAlpha = blink ? 0.45 : 1;
+  // transição contínua ancorada no pneu traseiro (moto ↔ motoLean com escala e ângulo casados)
+  const leanRaw = s.leanAngle > LEAN_BLEND_START
+    ? Math.min(1, (s.leanAngle - LEAN_BLEND_START) / (LEAN_BLEND_END - LEAN_BLEND_START))
+    : 0;
+  const leanBlend = leanRaw * leanRaw * (3 - 2 * leanRaw);
+  const drawPivotedBike = (kind: string, drawDx: number, destW: number, rotRad: number, alpha: number) => {
     ctx.save();
     ctx.translate(tireX, pY);
-    ctx.rotate(s.leanDir * (s.leanVisual - 1) * 0.12);
+    ctx.rotate(rotRad);
     ctx.translate(-tireX, -pY);
-    drawSpr(`motoLean${wheelFrame}`, pX, pY, pW * 1.18 * (204 / 188), 0, s.leanDir < 0);
+    drawSpr(kind, tireX + drawDx, pY, destW, 0, false, alpha);
     ctx.restore();
-  } else {
-    const tilt = Math.sign(s.steer) * 0.30 * Math.pow(Math.abs(s.steer), 1.35);
-    ctx.save();
-    ctx.translate(tireX, pY); ctx.rotate(tilt); ctx.translate(-tireX, -pY);
-    drawSpr(`moto${wheelFrame}`, pX, pY, pW * (156 / 140), 0);
-    ctx.restore();
+  };
+  if (leanBlend < 1) {
+    drawPivotedBike(`moto${wheelFrame}`, MOTO_PIVOT_DX, 156 * MOTO_SCALE,
+      s.leanAngle, baseAlpha * (1 - leanBlend * leanBlend));
   }
-  ctx.restore();
+  if (leanBlend > 0) {
+    drawPivotedBike(`motoLean${wheelFrame}`, MOTO_LEAN_PIVOT_DX, 204 * MOTO_LEAN_SCALE,
+      s.leanAngle - MOTO_LEAN_BAKED_RAD, baseAlpha * leanBlend);
+  }
 
   // Peixe voando da feira e acertando o capacete vermelho da Jay!
   if (s.fishT > 0) {
@@ -1320,9 +1374,9 @@ export function drawFase4c(ctx: CanvasRenderingContext2D, s: Fase4cState): void 
     }
   }
 
-  // carros ultrapassados nas laterais passando pela câmera
+  // carros ultrapassados nas laterais passando pela câmera (com volume 2.5D completo)
   for (const pc of passBehind) {
-    drawSpr(pc.kind, pc.x, pc.y, pc.w, pc.clip, false, pc.alpha);
+    drawTrafficCar(pc.car, pc.seg, pc.alpha);
   }
   // flash do leitor de placa
   if (s.leitorFlash > 0) {
@@ -1468,21 +1522,31 @@ function drawDialogue4c(ctx: CanvasRenderingContext2D, s: Fase4cState): void {
   const label = d.kind === 'instrucao' ? tt('INSTRUÇÃO', 'INSTRUCTION') : d.who.toUpperCase();
   const w = Math.min(CANVAS_W - 40, Math.max(ctx.measureText(d.text).width,
     ctx.measureText(label).width) + 34);
-  const h = 52;
-  const bx = CANVAS_W / 2 - w / 2;
-  const by = d.kind === 'instrucao' ? 112 : CANVAS_H - h - 118;
+  const h = 48;
+  // Sempre na parte superior da tela (no céu, nunca bloqueando a pista ou a moto):
+  // em telas largas encaixa no topo entre os painéis do HUD; em telas estreitas fica logo abaixo do HUD, ainda no céu.
+  const hudLeftEnd = 320;
+  const hudRightStart = CANVAS_W - 188;
+  const gapW = hudRightStart - hudLeftEnd;
+  let bx = CANVAS_W / 2 - w / 2;
+  let by = 108;
+  if (w <= gapW) {
+    by = 14;
+    if (bx < hudLeftEnd) bx = hudLeftEnd + (gapW - w) / 2;
+    else if (bx + w > hudRightStart) bx = hudLeftEnd + (gapW - w) / 2;
+  }
   ctx.beginPath(); ctx.roundRect(bx, by, w, h, 9);
-  ctx.fillStyle = d.kind === 'instrucao' ? 'rgba(10,38,22,0.94)' : 'rgba(13,18,38,0.94)';
+  ctx.fillStyle = d.kind === 'instrucao' ? 'rgba(10,38,22,0.92)' : 'rgba(13,18,38,0.92)';
   ctx.fill();
   ctx.strokeStyle = d.kind === 'instrucao' ? 'rgba(94,233,150,0.8)' : 'rgba(200,160,75,0.8)';
   ctx.lineWidth = 1.6; ctx.stroke();
   ctx.textAlign = 'left';
   ctx.font = 'bold 9px monospace';
   ctx.fillStyle = d.kind === 'instrucao' ? '#5ee996' : '#c8a04b';
-  ctx.fillText(label, bx + 16, by + 17);
+  ctx.fillText(label, bx + 16, by + 16);
   ctx.font = 'bold 13px monospace';
   ctx.fillStyle = '#f0e6d2';
-  ctx.fillText(d.text, bx + 16, by + 38);
+  ctx.fillText(d.text, bx + 16, by + 35);
   ctx.restore();
 }
 
