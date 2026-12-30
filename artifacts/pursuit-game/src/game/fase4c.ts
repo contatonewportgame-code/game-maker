@@ -21,6 +21,13 @@ import {
   drawSpeedLines,
 } from './fase4cScenery';
 import { VEHICLE_LENGTH, drawVehicle3DBody } from './fase4cVehicles';
+import {
+  type ChaseState,
+  createChaseState,
+  updateChase,
+  drawChase,
+  remainingChaseThreats,
+} from './fase4cChase';
 
 function tt(pt: string, en: string): string {
   return getLang() === 'en' ? en : pt;
@@ -64,7 +71,7 @@ interface Pt {
 interface Segment {
   index: number; curve: number;
   zone: Zone; widthMult: number;
-  scannerLane?: -1 | 0 | 1;
+  scannerLane?: -1 | 0 | 1 | 'all';
   p1: Pt; p2: Pt;
   sprites: { kind: string; offset: number; solid?: boolean }[];
   fog: number; clip: number;
@@ -186,6 +193,8 @@ function buildTrack(): void {
 
   let porticoIdx = 0;
   const scannerLanes: (-1 | 0 | 1)[] = [1, -1, 0, 1, -1];
+  // Radar obrigatório cobrindo TODA a pista logo antes de entrar na 2ª parte (A Feira)
+  const totalGateIdx = Math.floor(feiraStart / SEG) - 18;
 
   for (let i = 0; i < segments.length; i++) {
     const seg = segments[i];
@@ -208,9 +217,13 @@ function buildTrack(): void {
       if (i % 10 === 5) seg.sprites.push({ kind: i % 30 === 15 ? 'posteCiano' : 'posteInd', offset: 1.32 });
       if (i % 3 === 0) seg.sprites.push({ kind: 'cerca', offset: -1.86 });
       if (i % 3 === 1) seg.sprites.push({ kind: 'cerca', offset: 1.86 });
-      if (i % 115 === 65 && i % 97 !== 40) seg.sprites.push({ kind: 'viadutoCabo', offset: 0 });
-      // pórtico de leitor de placa com 1 faixa escaneada (vermelho)
-      if (i > 30 && i % 97 === 40) {
+      if (i % 115 === 65 && i % 97 !== 40 && i !== totalGateIdx) seg.sprites.push({ kind: 'viadutoCabo', offset: 0 });
+      // pórtico de bloqueio total obrigatório (cobre todas as faixas antes da Feira)
+      if (i === totalGateIdx) {
+        seg.scannerLane = 'all';
+        seg.sprites.push({ kind: 'portico', offset: 0 });
+      } else if (i > 30 && i % 97 === 40 && Math.abs(i - totalGateIdx) > 65) {
+        // pórticos desviáveis (1 faixa em vermelho — se errar, aciona ronda policial)
         seg.scannerLane = scannerLanes[porticoIdx++ % scannerLanes.length];
         seg.sprites.push({ kind: 'portico', offset: 0 });
       }
@@ -297,7 +310,7 @@ const overlap = (x1: number, w1: number, x2: number, w2: number, pct = 1) => {
 
 // ── Estado ──────────────────────────────────────────────────────────────
 export interface Fase4cState {
-  act: 'ride' | 'ending' | 'cartao';
+  act: 'ride' | 'chase' | 'ending' | 'cartao';
   t: number;
   position: number;        // z da câmera
   playerX: number;         // posição lateral (em meias-pistas de ROAD_W)
@@ -310,6 +323,8 @@ export interface Fase4cState {
   fishT: number;           // >0: animação do peixe voando da feira no capacete da Jay
   forestMix: number;       // 0 = Cinéria cyberpunk, 1 = Borda da Zona Verde
   endingT: number;         // cronômetro da cena final no beco sem saída
+  chase: ChaseState | null;
+  chaseRounds: number;     // quantas rondas policiais já foram acionadas
   hp: number; deaths: number; invuln: number; shake: number;
   overtakes: number; crashes: number; nearMisses: number;
   scannersDodged: number; scannerHits: number;
@@ -368,6 +383,7 @@ export function createFase4cState(): Fase4cState {
     act: 'ride', t: 0,
     position: 0, playerX: 0, speed: MAX_SPEED * 0.55, steer: 0, leanAngle: 0, braking: false,
     jumpH: 0, jumpV: 0, fishT: 0, forestMix: 0, endingT: 0,
+    chase: null, chaseRounds: 0,
     hp: FASE4C_HP, deaths: 0, invuln: 0, shake: 0,
     overtakes: 0, crashes: 0, nearMisses: 0, scannersDodged: 0, scannerHits: 0,
     traffic: buildTraffic(),
@@ -439,6 +455,40 @@ export function updateFase4c(s: Fase4cState, input: Fase4Input, dtRaw: number):
     p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 420 * dt; p.life -= dt;
   }
   s.particles = s.particles.filter((p) => p.life > 0);
+
+  // ── Ronda de perseguição policial com câmera de frente (Jay atira nos pneus + drone) ──
+  if (s.act === 'chase' && s.chase) {
+    s.engineOn = true;
+    s.speedNorm = 0.85;
+    const remBefore = remainingChaseThreats(s.chase);
+    s.sirenOn = remBefore.cruisers > 0;
+    const done = updateChase(s.chase, input, dt, s.invuln, events, {
+      onDamage: () => damage(s, events),
+      onDialogue: (who, text, dur) => sayNow(s, who, text, dur),
+      onCallout: (text, color, dur) => popCallout(s, text, color, dur),
+      onShake: (amt) => { s.shake = Math.max(s.shake, amt); },
+    });
+    if (done) {
+      const wasFinalGate = s.chase.isFinalGate;
+      s.chase = null;
+      s.act = 'ride';
+      s.sirenOn = false;
+      s.invuln = 1.8;
+      s.steer = 0;
+      s.leanAngle = 0;
+      s.playerX = 0;
+      if (wasFinalGate) {
+        // Radar final obrigatório vencido -> câmera volta atrás já entrando na 2ª parte (A Feira)!
+        s.position = feiraStart - PLAYER_Z + 2 * SEG;
+        s.speed = Math.max(s.speed, MAX_SPEED * 0.65);
+      } else {
+        // Radar desviável vencido -> continua na avenida de onde parou
+        s.position += 3 * SEG;
+        s.speed = Math.max(s.speed, MAX_SPEED * 0.60);
+      }
+    }
+    return { action: 'none', events };
+  }
 
   // cena final cinematográfica do Capítulo 8 no beco sem saída ("Sem Volta")
   if (s.act === 'ending') {
@@ -579,18 +629,37 @@ export function updateFase4c(s: Fase4cState, input: Fase4Input, dtRaw: number):
 
   const playerZPos = s.position + PLAYER_Z;
 
-  // leitor de placa jogável: verifica se cruzou na faixa do feixe vermelho
-  for (const spr of playerSeg.sprites) {
-    if (spr.kind === 'portico' && !s.beats.has(`leitor${playerSeg.index}`)) {
-      s.beats.add(`leitor${playerSeg.index}`);
-      const lane = playerSeg.scannerLane ?? 1;
-      const laneCenter = lane * 0.62;
-      if (Math.abs(s.playerX - laneCenter) < 0.34) {
+  // leitor de placa jogável: verifica janela de 2 segmentos (nunca pula em frame lento)
+  for (let si = Math.max(0, playerSeg.index - 1); si <= playerSeg.index; si++) {
+    const segCheck = segments[si];
+    for (const spr of segCheck.sprites) {
+      if (spr.kind !== 'portico' || s.beats.has(`leitor${segCheck.index}`)) continue;
+      s.beats.add(`leitor${segCheck.index}`);
+      const lane = segCheck.scannerLane ?? 1;
+      const isTotal = lane === 'all';
+      const scanned = isTotal || Math.abs(s.playerX - lane * 0.62) < 0.34;
+      if (scanned) {
         s.leitorFlash = 0.28;
         s.scannerHits += 1;
-        s.shake = Math.max(s.shake, 4.5);
-        events.push('leitor');
-        popCallout(s, tt('PLACA ESCANEADA!', 'PLATE SCANNED!'), '#ff4466', 1.4);
+        s.shake = Math.max(s.shake, 5.5);
+        events.push('leitor', 'siren');
+        s.chaseRounds += 1;
+        s.act = 'chase';
+        s.chase = createChaseState(isTotal, s.chaseRounds, s.playerX);
+        s.sirenOn = true;
+        popCallout(s,
+          isTotal
+            ? tt('BLOQUEIO TOTAL! POLÍCIA NA COLA!', 'FULL ROADBLOCK! POLICE INCOMING!')
+            : tt('PLACA ESCANEADA! POLÍCIA NA COLA!', 'PLATE SCANNED! POLICE INCOMING!'),
+          '#ff3858', 1.6);
+        sayNow(s, 'Prata',
+          isTotal
+            ? tt('Bloqueio na pista inteira! Lá vêm eles — atira só nos pneus, Jay!',
+              'Full-road scanner! Here they come — shoot the tires only, Jay!')
+            : tt('O radar pegou a placa! Polícia atrás — mira nos pneus, não mata eles!',
+              'Scanner tagged our plate! Cops behind — shoot the tires, do not kill them!'),
+          3.0);
+        return { action: 'none', events };
       } else {
         s.scannersDodged += 1;
         popCallout(s, tt('PASSOU COMO FANTASMA!', 'GHOST PASS!'), '#44f0ff', 1.15);
@@ -887,6 +956,29 @@ export function drawFase4c(ctx: CanvasRenderingContext2D, s: Fase4cState): void 
   const W = CANVAS_W; const H = CANVAS_H;
   const shakeX = s.shake > 0 ? (Math.random() - 0.5) * s.shake : 0;
   const shakeY = s.shake > 0 ? (Math.random() - 0.5) * s.shake * 0.6 : 0;
+
+  // Modo câmera de frente: perseguição policial 2.5D (mouse atira nos pneus + drone, ←/→ desvia)
+  if (s.act === 'chase' && s.chase) {
+    drawChase(ctx, s.chase, s.t, s.invuln, shakeX, shakeY);
+    if (s.callout) {
+      const a = Math.min(1, s.callout.until * 2.2);
+      ctx.save();
+      ctx.globalAlpha = a;
+      ctx.font = 'bold 17px monospace';
+      ctx.textAlign = 'center';
+      const cy = H * 0.24 - (1.25 - Math.min(1.25, s.callout.until)) * 18;
+      ctx.fillStyle = 'rgba(8,10,18,0.84)';
+      const tw = ctx.measureText(s.callout.text).width + 24;
+      ctx.beginPath(); ctx.roundRect(W / 2 - tw / 2, cy - 18, tw, 28, 7); ctx.fill();
+      ctx.strokeStyle = s.callout.color; ctx.lineWidth = 1.5; ctx.stroke();
+      ctx.fillStyle = s.callout.color;
+      ctx.fillText(s.callout.text, W / 2, cy + 1);
+      ctx.restore();
+    }
+    drawHUD4c(ctx, s);
+    drawDialogue4c(ctx, s);
+    return;
+  }
 
   // céu dinâmico: Cinéria cyberpunk industrial ↔ Borda úmida da Zona Verde
   drawCyberpunkSky(ctx, W, H, s.skyOffset, s.t, s.forestMix);
@@ -1435,6 +1527,9 @@ export function drawFase4c(ctx: CanvasRenderingContext2D, s: Fase4cState): void 
 }
 
 function objectiveText(s: Fase4cState): string {
+  if (s.act === 'chase') {
+    return tt('PERSEGUIÇÃO — ATIRE NOS PNEUS E DRONE!', 'PURSUIT — SHOOT THE TIRES AND DRONE!');
+  }
   const z = s.position + PLAYER_Z;
   if (z < feiraStart) return tt('CINÉRIA — EVITE OS LEITORES DE PLACA', 'CINERIA — DODGE THE PLATE SCANNERS');
   if (z < feiraEnd) return tt('A FEIRA — DESVIE DOS CAIXOTES E BARRACAS', 'THE MARKET — DODGE CRATES AND STALLS');
@@ -1482,27 +1577,40 @@ function drawHUD4c(ctx: CanvasRenderingContext2D, s: Fase4cState): void {
   ctx.fillRect(PX + 14, PY + 76, PW - 28, 5);
   ctx.fillStyle = '#c8a04b';
   ctx.fillRect(PX + 14, PY + 76, (PW - 28) * prog, 5);
-  // ultrapassagens + velocímetro
+  // ultrapassagens + velocímetro (ou contador de ameaças na perseguição policial)
   const AW = 168; const AX = CANVAS_W - AW - 10;
   ctx.beginPath(); ctx.roundRect(AX, PY, AW, 92, 8);
   ctx.fillStyle = grad; ctx.fill();
-  ctx.strokeStyle = 'rgba(200,160,75,0.45)'; ctx.stroke();
-  ctx.font = 'bold 9px monospace';
-  ctx.fillStyle = 'rgba(216,208,200,0.75)';
-  ctx.fillText(tt('ULTRAPASSAGENS', 'OVERTAKES'), AX + 12, PY + 14);
-  ctx.font = 'bold 20px monospace';
-  ctx.fillStyle = '#f0e6d2';
-  ctx.fillText(`${s.overtakes}`, AX + 12, PY + 38);
-  ctx.font = 'bold 13px monospace';
-  ctx.fillStyle = 'rgba(216,208,200,0.6)';
-  ctx.fillText(`/ ${s.traffic.length}`, AX + 48, PY + 38);
-  const kmh = Math.round(s.speedNorm * 180);
-  ctx.font = 'bold 24px monospace';
-  ctx.fillStyle = kmh > 150 ? '#ff8a70' : '#f0e6d2';
-  ctx.fillText(`${kmh}`, AX + 12, PY + 72);
-  ctx.font = 'bold 10px monospace';
-  ctx.fillStyle = 'rgba(216,208,200,0.6)';
-  ctx.fillText('km/h', AX + 74, PY + 76);
+  ctx.strokeStyle = s.act === 'chase' ? 'rgba(255,68,96,0.75)' : 'rgba(200,160,75,0.45)';
+  ctx.stroke();
+  if (s.act === 'chase' && s.chase) {
+    const rem = remainingChaseThreats(s.chase);
+    ctx.font = 'bold 9px monospace';
+    ctx.fillStyle = '#ff6a80';
+    ctx.fillText(tt('RONDA POLICIAL', 'POLICE PURSUIT'), AX + 12, PY + 16);
+    ctx.font = 'bold 13px monospace';
+    ctx.fillStyle = rem.cruisers > 0 ? '#f0e6d2' : '#5ee996';
+    ctx.fillText(tt(`VIATURAS: ${rem.cruisers}`, `CRUISERS: ${rem.cruisers}`), AX + 12, PY + 42);
+    ctx.fillStyle = rem.drones > 0 ? '#6ef4ff' : '#5ee996';
+    ctx.fillText(tt(`DRONES:   ${rem.drones}`, `DRONES:   ${rem.drones}`), AX + 12, PY + 68);
+  } else {
+    ctx.font = 'bold 9px monospace';
+    ctx.fillStyle = 'rgba(216,208,200,0.75)';
+    ctx.fillText(tt('ULTRAPASSAGENS', 'OVERTAKES'), AX + 12, PY + 14);
+    ctx.font = 'bold 20px monospace';
+    ctx.fillStyle = '#f0e6d2';
+    ctx.fillText(`${s.overtakes}`, AX + 12, PY + 38);
+    ctx.font = 'bold 13px monospace';
+    ctx.fillStyle = 'rgba(216,208,200,0.6)';
+    ctx.fillText(`/ ${s.traffic.length}`, AX + 48, PY + 38);
+    const kmh = Math.round(s.speedNorm * 180);
+    ctx.font = 'bold 24px monospace';
+    ctx.fillStyle = kmh > 150 ? '#ff8a70' : '#f0e6d2';
+    ctx.fillText(`${kmh}`, AX + 12, PY + 72);
+    ctx.font = 'bold 10px monospace';
+    ctx.fillStyle = 'rgba(216,208,200,0.6)';
+    ctx.fillText('km/h', AX + 74, PY + 76);
+  }
   ctx.textBaseline = 'alphabetic';
   if (s.hintT > 0 && s.act === 'ride') {
     ctx.font = 'bold 11px monospace'; ctx.textAlign = 'center';

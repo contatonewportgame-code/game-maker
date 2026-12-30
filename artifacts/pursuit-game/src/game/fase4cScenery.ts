@@ -1601,7 +1601,8 @@ export function drawSceneryProp(ctx: CanvasRenderingContext2D, kind: string,
 // ── Pórtico de leitor de placa cyberpunk (1 faixa com scanner vermelho ativo)
 export function drawPortico(ctx: CanvasRenderingContext2D, cx: number, baseY: number,
   roadHalfW: number, scale: number, clipY: number, t: number, seed: number,
-  refW: number, canvasH: number, activeLane: -1 | 0 | 1 = 1): void {
+  refW: number, canvasH: number, activeLane: -1 | 0 | 1 | 'all' = 1): void {
+  const isTotal = activeLane === 'all';
   const postX = roadHalfW * 1.24;
   const topY = baseY - scale * 1650 * canvasH / 2;
   const beamH = Math.max(3, scale * 220 * canvasH / 2);
@@ -1639,17 +1640,32 @@ export function drawPortico(ctx: CanvasRenderingContext2D, cx: number, baseY: nu
 
   const signW = postX * 0.86;
   const signH = beamH * 0.62;
-  ctx.fillStyle = '#090a12';
+  ctx.fillStyle = isTotal ? '#1c060c' : '#090a12';
   ctx.fillRect(cx - signW / 2, topY + beamH * 0.19, signW, signH);
-  ctx.strokeStyle = NEON_CIANO;
+  ctx.strokeStyle = isTotal ? (Math.floor(t * 7) % 2 === 0 ? '#ff2a48' : '#ff8a96') : NEON_CIANO;
   ctx.lineWidth = Math.max(1, beamH * 0.08);
   ctx.strokeRect(cx - signW / 2, topY + beamH * 0.19, signW, signH);
   if (signH >= 7) {
-    ctx.fillStyle = '#b4f8ff';
+    ctx.fillStyle = isTotal ? '#ffd0d8' : '#b4f8ff';
     ctx.font = `bold ${Math.max(6, Math.round(signH * 0.68))}px monospace`;
     ctx.textAlign = 'center';
-    ctx.fillText('LEITOR DE PLACA', cx, topY + beamH * 0.19 + signH * 0.74);
+    ctx.fillText(isTotal ? 'BLOQUEIO TOTAL' : 'LEITOR DE PLACA', cx, topY + beamH * 0.19 + signH * 0.74);
     ctx.textAlign = 'left';
+  }
+
+  // Cortina laser vermelha cobrindo a pista inteira no bloqueio total obrigatório
+  if (isTotal && bot - (topY + beamH) > 8) {
+    const pulseAll = 0.72 + Math.sin(t * 11) * 0.28;
+    const cg = ctx.createLinearGradient(0, topY + beamH, 0, bot);
+    cg.addColorStop(0, `rgba(255,32,64,${0.36 * pulseAll})`);
+    cg.addColorStop(0.75, `rgba(255,28,58,${0.18 * pulseAll})`);
+    cg.addColorStop(1, `rgba(255,28,58,${0.32 * pulseAll})`);
+    ctx.fillStyle = cg;
+    ctx.fillRect(cx - roadHalfW * 1.12, topY + beamH, roadHalfW * 2.24, bot - (topY + beamH));
+    if (bot <= (clipY || bot)) {
+      ctx.fillStyle = `rgba(255,44,72,${0.55 * pulseAll})`;
+      ctx.fillRect(cx - roadHalfW * 1.12, bot - Math.max(2.5, beamH * 0.14), roadHalfW * 2.24, Math.max(2.5, beamH * 0.16));
+    }
   }
 
   // 3 câmeras/leitores: a faixa ativa dispara feixe vermelho forte até o asfalto (desvie!)
@@ -1659,7 +1675,7 @@ export function drawPortico(ctx: CanvasRenderingContext2D, cx: number, baseY: nu
   for (const lane of lanes) {
     const px = cx + lane * 0.62 * roadHalfW;
     const cy = topY + beamH;
-    const isHot = lane === activeLane;
+    const isHot = isTotal || lane === activeLane;
     const scanH = Math.min(bot - (cy + camH), (bot - cy) * (isHot ? 0.96 : 0.34));
     if (scanH > 6 && camW > 5) {
       const pulse = 0.75 + Math.sin(t * 9 + seed) * 0.25;

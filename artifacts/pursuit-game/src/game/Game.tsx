@@ -5014,8 +5014,8 @@ export default function Game() {
 
     const onCanvasMouseMove = (e: MouseEvent) => {
       const gs = gsRef.current;
-      // Fase 3: o cursor do mouse é a mira do Palito sniper
-      if (gs?.gamePhase === 'fase3') {
+      // Fase 3 / Fase 4 (mira do mouse na perseguição policial): atualiza cursor no canvas
+      if (gs?.gamePhase === 'fase3' || gs?.gamePhase === 'fase4') {
         const canvas = canvasRef.current;
         if (canvas) {
           const rect = canvas.getBoundingClientRect();
@@ -5023,7 +5023,7 @@ export default function Game() {
             x: (e.clientX - rect.left) * (CANVAS_W / rect.width),
             y: (e.clientY - rect.top) * (CANVAS_H / rect.height),
           };
-          fase3MouseMovedRef.current = true;
+          if (gs.gamePhase === 'fase3') fase3MouseMovedRef.current = true;
         }
         return;
       }
@@ -5475,7 +5475,7 @@ export default function Game() {
           x: (e.clientX - rect.left) * (CANVAS_W / rect.width),
           y: (e.clientY - rect.top) * (CANVAS_H / rect.height),
         };
-        if (gs.gamePhase === 'fase3') {
+        if (gs.gamePhase === 'fase3' || gs.gamePhase === 'fase4') {
           fase3AimRef.current = fase2ClickRef.current;
           // quem atira é o pointerdown de mouse/caneta (onPointerDown
           // do canvas, botão segurado = gatilho); aqui só a mira e o
@@ -8737,7 +8737,7 @@ export default function Game() {
         const f4b = fase4bRef.current;
         const f4c = fase4cRef.current;
         if ((f4 || f4b || f4c) && escJustPressed.current
-          && (f4 ? f4.act === 'ride' : f4b ? f4b.act === 'ride' : f4c!.act === 'ride')) {
+          && (f4 ? f4.act === 'ride' : f4b ? f4b.act === 'ride' : (f4c!.act === 'ride' || f4c!.act === 'chase'))) {
           // ESC = pausa igual à Fase 1/3: congela onde está, menu de
           // pausa por cima; retoma exato. Nas caixas/cena o ESC pula.
           escJustPressed.current = false;
@@ -8747,6 +8747,7 @@ export default function Game() {
           spaceJustPressed.current = false;
           enterJustPressed.current = false;
           pausedFromRef.current = 'fase4';
+          if (canvasRef.current) canvasRef.current.style.cursor = '';
           setFase4Engine(false);
           setFase4Siren(false);
           stopLongWeaponSounds(); gs.gamePhase = 'paused';
@@ -8757,6 +8758,7 @@ export default function Game() {
             esc: escJustPressed.current,
             reload: rJustPressed.current,
             click: fase2ClickRef.current,
+            mouse: fase3AimRef.current,
           };
           const { action, events } = f4c
             ? updateFase4c(f4c, input4, dt / 1000)
@@ -8764,14 +8766,19 @@ export default function Game() {
               ? updateFase4b(f4b, input4, dt / 1000)
               : updateFase4(f4!, input4, dt / 1000);
           handleFase4Events(events);
+          if (canvasRef.current) {
+            canvasRef.current.style.cursor = f4c && f4c.act === 'chase' ? 'none' : '';
+          }
           const st4 = (f4c ?? f4b ?? f4)!;
           setFase4Engine(st4.engineOn && !menuMutedRef.current, st4.speedNorm);
           setFase4Siren(st4.sirenOn && !menuMutedRef.current,
             f4 && f4.act === 'final' ? 0.85 : 0.55);
           gs.screenShake = st4.shake;
           if (action === 'restart') {
+            if (canvasRef.current) canvasRef.current.style.cursor = '';
             if (f4c) startFase4c(); else if (f4b) startFase4b(); else startFase4();
           } else if (action === 'menu') {
+            if (canvasRef.current) canvasRef.current.style.cursor = '';
             fase4Ref.current = null;
             fase4bRef.current = null;
             fase4cRef.current = null;

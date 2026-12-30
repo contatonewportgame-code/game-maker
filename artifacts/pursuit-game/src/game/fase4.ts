@@ -25,6 +25,7 @@ export interface Fase4Input {
   esc: boolean;
   reload: boolean;
   click: { x: number; y: number } | null;
+  mouse?: { x: number; y: number } | null;
 }
 
 export interface Fase4DrawAssets {
