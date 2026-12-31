@@ -7,7 +7,12 @@
 import { CANVAS_W, CANVAS_H } from './constants';
 import { getLang } from './lang';
 import type { Fase4Event, Fase4Input } from './fase4';
-import { drawCyberpunkSky, drawSpeedLines } from './fase4cScenery';
+import {
+  drawCyberpunkSky,
+  drawSceneryProp,
+  drawOverheadPipeBridge,
+  drawSpeedLines,
+} from './fase4cScenery';
 
 function tt(pt: string, en: string): string {
   return getLang() === 'en' ? en : pt;
@@ -88,6 +93,7 @@ export interface ChaseState {
   roundNum: number;      // nº da ronda nesta tentativa
   t: number;
   scroll: number;
+  worldPos: number;      // posição z invertida na avenida de Cinéria (decrementa => cenário recua!)
   introT: number;        // transição de entrada da câmera
   clearT: number;        // pausa curta celebrando a última ameaça cair antes de voltar
   playerX: number;       // -0.82..+0.82
@@ -112,18 +118,45 @@ export interface ChaseCallbacks {
   onShake: (amount: number) => void;
 }
 
+// Mesmos parâmetros da câmera/pista de Cinéria em fase4c.ts (continuidade 100% idêntica!)
+const SEG = 200;
+const RUMBLE = 3;
+const DRAW_DIST = 90;
 const ROAD_W = 2000;
 const CAM_H = 1150;
 const CAM_DEPTH = 0.84;
+const PLAYER_Z = CAM_H * CAM_DEPTH; // 966
 const SPR_REF_W = 700;
 const CRUISER_LEN = 440;
 
+const CHASE_SPRITE_W: Record<string, number> = {
+  fabrica: 3100, galpao: 2850, megatorre: 2150, chamine: 1300, caixa: 1350,
+  torre: 1150, painelRosa: 2050, painelAzul: 2050, painelHolo: 1150,
+  container: 1500, cerca: 1050, posteInd: 520, posteCiano: 520,
+};
+const CINERIA_CYCLE = [
+  'fabrica', 'painelRosa', 'galpao', 'megatorre', 'chamine', 'painelHolo',
+  'fabrica', 'painelAzul', 'caixa', 'galpao', 'torre', 'megatorre',
+  'painelRosa', 'fabrica', 'painelAzul', 'galpao',
+];
+function hashChase(n: number): number {
+  const x = Math.sin(n * 127.1 + 311.7) * 43758.5453;
+  return x - Math.floor(x);
+}
+function offsetDeChase(kind: string, i: number): number {
+  if (kind === 'chamine' || kind === 'caixa' || kind === 'torre') return 3.35 + hashChase(i) * 0.45;
+  if (kind === 'painelHolo') return 2.18 + hashChase(i) * 0.20;
+  if (kind.startsWith('painel')) return 2.60 + hashChase(i) * 0.28;
+  if (kind === 'megatorre') return 3.25 + hashChase(i) * 0.45;
+  return 2.85 + hashChase(i) * 0.50;
+}
+
 function projChase(z: number, offset: number, playerX: number, W: number, H: number) {
-  const hor = H * 0.44;
-  const scale = CAM_DEPTH / Math.max(240, z);
-  const x = W / 2 + scale * (offset - playerX * 0.35) * ROAD_W * W / 2;
-  const y = hor + scale * CAM_H * H / 2;
-  return { x, y, scale };
+  const scale = CAM_DEPTH / Math.max(1, z);
+  const x = W / 2 + scale * (offset - playerX) * ROAD_W * W / 2;
+  const y = H / 2 + scale * CAM_H * H / 2;
+  const w = scale * ROAD_W * W / 2;
+  return { x, y, w, scale };
 }
 
 export function createChaseState(isFinalGate: boolean, roundNum: number, initialPlayerX: number): ChaseState {
@@ -162,6 +195,7 @@ export function createChaseState(isFinalGate: boolean, roundNum: number, initial
     roundNum,
     t: 0,
     scroll: 0,
+    worldPos: 1_000_000,
     introT: 0.36,
     clearT: 0,
     playerX: Math.max(-0.75, Math.min(0.75, initialPlayerX)),
@@ -218,6 +252,8 @@ export function updateChase(
   const H = CANVAS_H;
   c.t += dt;
   c.scroll += dt * 15.5;
+  c.worldPos -= 4800 * dt; // decrementa posição z => pista/prédios de Cinéria recuam no horizonte!
+  if (c.worldPos < 40_000) c.worldPos += 960_000;
   if (c.introT > 0) c.introT = Math.max(0, c.introT - dt);
   if (c.fireCd > 0) c.fireCd = Math.max(0, c.fireCd - dt);
   if (c.muzzleT > 0) c.muzzleT = Math.max(0, c.muzzleT - dt);
@@ -228,7 +264,7 @@ export function updateChase(
     c.aimY = Math.max(12, Math.min(H - 12, input.mouse.y));
   }
 
-  // Controle lateral da moto com ←/→ (ou A/D)
+  // Controle lateral da moto com ←/→ (ou A/D) — mesma sensação da câmera de costas
   let steerIn = 0;
   if (input.keys.left) steerIn -= 1;
   if (input.keys.right) steerIn += 1;
@@ -239,8 +275,8 @@ export function updateChase(
   const targetLean = c.steer * 0.28;
   c.leanAngle += (targetLean - c.leanAngle) * (1 - Math.exp(-dt * 8));
 
-  // Posição da moto na tela (primeiro plano, mesma escala da câmera de costas)
-  const bikeX = W / 2 + c.playerX * Math.min(W * 0.34, 340);
+  // Posição da moto na tela: centralizada em W / 2 igual ao modo normal (pista desloca sob ela!)
+  const bikeX = W / 2;
   const bikeY = H - 14;
   const bikeH = 182;
   const bikeW = bikeH * (108 / 225);
@@ -387,7 +423,7 @@ export function updateChase(
         d.boltT = 0.22;
         events.push('leitor');
         // Verifica se a moto ainda está na faixa travada pelo feixe do drone
-        const boltX = W / 2 + d.lockOffset * Math.min(W * 0.34, 340);
+        const boltX = projChase(PLAYER_Z, d.lockOffset, c.playerX, W, H).x;
         spawnBurst(c, boltX, bikeY - 22, '#38e8ff', 12, 180, 260);
         if (Math.abs(c.playerX - d.lockOffset) < 0.24 && invuln <= 0) {
           cb.onDamage();
@@ -398,7 +434,8 @@ export function updateChase(
       }
     }
 
-    d.scrX = W / 2 + d.xNorm * Math.min(W * 0.42, 420);
+    const droneProjX = projChase(1600, d.xNorm, c.playerX, W, H).x;
+    d.scrX = Math.max(85, Math.min(W - 85, droneProjX));
     d.scrY = H * d.yFrac;
     d.scrW = 138;
     d.scrH = d.scrW * (162 / 300);
@@ -733,98 +770,206 @@ export function drawChase(
 ): void {
   const W = CANVAS_W;
   const H = CANVAS_H;
-  const hor = H * 0.44;
   const img = getChaseAtlas();
 
-  // 1. Céu cyberpunk industrial de Cinéria (mesmo estilo da Fase 4!)
-  drawCyberpunkSky(ctx, W, H, -c.playerX * 120 + c.t * 18, t, 0);
+  // 1. Céu cyberpunk industrial de Cinéria (idêntico ao modo normal!)
+  drawCyberpunkSky(ctx, W, H, -c.playerX * 80, t, 0);
+
+  // 2. Pista pseudo-3D idêntica à avenida de Cinéria (mesmos 90 segmentos, horizonte H/2,
+  //    calçadas, guias, poças neon, faixas tracejadas, névoa púrpura e prédios/outdoors!)
+  const baseIdx = Math.floor(c.worldPos / SEG);
+  const basePct = (c.worldPos - baseIdx * SEG) / SEG;
+  interface ChaseSegProj {
+    n: number; segIdx: number; z1: number; z2: number;
+    x1: number; y1: number; w1: number; scale1: number;
+    x2: number; y2: number; w2: number;
+    clip: number;
+  }
+  const projected: ChaseSegProj[] = [];
+  let maxy = H;
+
+  for (let n = 0; n < DRAW_DIST; n++) {
+    const segIdx = baseIdx + n;
+    const z1 = (n - basePct) * SEG;
+    const z2 = z1 + SEG;
+    if (z1 <= CAM_DEPTH) continue;
+    const p1 = projChase(z1, 0, c.playerX, W, H);
+    const p2 = projChase(z2, 0, c.playerX, W, H);
+    const x1 = Math.round(p1.x) + shakeX;
+    const y1 = Math.round(p1.y) + shakeY;
+    const x2 = Math.round(p2.x) + shakeX;
+    const y2 = Math.round(p2.y) + shakeY;
+    const w1 = Math.round(p1.w);
+    const w2 = Math.round(p2.w);
+    const clip = maxy;
+    projected.push({ n, segIdx, z1, z2, x1, y1, w1, scale1: p1.scale, x2, y2, w2, clip });
+    if (y2 >= y1 || y2 >= maxy) continue;
+
+    const rumble = Math.floor(segIdx / RUMBLE) % 2 === 0;
+    const clipRoad = y1 > maxy;
+    if (clipRoad) {
+      ctx.save();
+      ctx.beginPath(); ctx.rect(0, 0, W, maxy); ctx.clip();
+    }
+
+    // Cinéria cyberpunk industrial: concreto + guia + asfalto molhado + poças neon
+    ctx.fillStyle = rumble ? '#161320' : '#12101a';
+    ctx.fillRect(0, y2, W, y1 - y2);
+    const sw1 = w1 * 1.48; const sw2 = w2 * 1.48;
+    fillQuad(ctx, x1 - sw1, y1, x1 - w1, y1, x2 - w2, y2, x2 - sw2, y2,
+      rumble ? '#201d2b' : '#1b1825');
+    fillQuad(ctx, x1 + w1, y1, x1 + sw1, y1, x2 + sw2, y2, x2 + w2, y2,
+      rumble ? '#201d2b' : '#1b1825');
+    const rw1 = w1 * 0.085; const rw2 = w2 * 0.085;
+    fillQuad(ctx, x1 - w1 - rw1, y1, x1 - w1, y1, x2 - w2, y2, x2 - w2 - rw2, y2,
+      rumble ? '#8e1f38' : '#b8b4c0');
+    fillQuad(ctx, x1 + w1 + rw1, y1, x1 + w1, y1, x2 + w2, y2, x2 + w2 + rw2, y2,
+      rumble ? '#8e1f38' : '#b8b4c0');
+    fillQuad(ctx, x1 - w1, y1, x1 + w1, y1, x2 + w2, y2, x2 - w2, y2,
+      rumble ? '#1d1b26' : '#1a1822');
+    fillQuad(ctx, x1 - w1 * 0.36, y1, x1 + w1 * 0.36, y1, x2 + w2 * 0.36, y2, x2 - w2 * 0.36, y2,
+      'rgba(100,132,208,0.065)');
+    fillQuad(ctx, x1 - w1 * 0.14, y1, x1 + w1 * 0.14, y1, x2 + w2 * 0.14, y2, x2 - w2 * 0.14, y2,
+      'rgba(185,95,165,0.045)');
+    if (segIdx % 7 === 2 || segIdx % 7 === 3) {
+      const side = Math.floor(segIdx / 7) % 2 === 0 ? -1 : 1;
+      const tone = Math.floor(segIdx / 7) % 3;
+      const neon = tone === 0
+        ? 'rgba(255,42,138,0.12)'
+        : tone === 1 ? 'rgba(24,230,255,0.12)' : 'rgba(255,175,65,0.09)';
+      const core = tone === 0
+        ? 'rgba(255,110,185,0.10)'
+        : tone === 1 ? 'rgba(130,245,255,0.10)' : 'rgba(255,215,130,0.08)';
+      fillQuad(ctx,
+        x1 + side * w1 * 0.96, y1, x1 + side * w1 * 0.56, y1,
+        x2 + side * w2 * 0.56, y2, x2 + side * w2 * 0.96, y2, neon);
+      fillQuad(ctx,
+        x1 + side * w1 * 0.86, y1, x1 + side * w1 * 0.70, y1,
+        x2 + side * w2 * 0.70, y2, x2 + side * w2 * 0.86, y2, core);
+    }
+    const ew1 = Math.max(1, w1 * 0.012); const ew2 = Math.max(1, w2 * 0.012);
+    fillQuad(ctx, x1 - w1 + ew1, y1, x1 - w1 + ew1 * 2.2, y1,
+      x2 - w2 + ew2 * 2.2, y2, x2 - w2 + ew2, y2, 'rgba(185,205,235,0.34)');
+    fillQuad(ctx, x1 + w1 - ew1 * 2.2, y1, x1 + w1 - ew1, y1,
+      x2 + w2 - ew2, y2, x2 + w2 - ew2 * 2.2, y2, 'rgba(185,205,235,0.34)');
+    if (rumble) {
+      const lw1 = Math.max(1, w1 * 0.018); const lw2 = Math.max(1, w2 * 0.018);
+      for (const laneX of [-1 / 3, 1 / 3]) {
+        fillQuad(ctx, x1 + w1 * laneX - lw1, y1, x1 + w1 * laneX + lw1, y1,
+          x2 + w2 * laneX + lw2, y2, x2 + w2 * laneX - lw2, y2,
+          'rgba(232,224,200,0.68)');
+      }
+    }
+    const fog = Math.exp(-0.028 * n);
+    if (fog < 0.92) {
+      ctx.fillStyle = `rgba(28,19,40,${(1 - fog) * 0.85})`;
+      ctx.fillRect(0, y2, W, y1 - y2);
+    }
+    if (clipRoad) ctx.restore();
+    maxy = y2;
+  }
+
+  // 3. Cenário lateral de Cinéria + Viaturas 2.5D ordenados do fundo p/ frente (depth-sorted!)
+  const visibleCruisers = c.cruisers
+    .filter((v) => v.state !== 'pending' && v.state !== 'gone')
+    .sort((a, b) => b.z - a.z);
+  const drawnCruisers = new Set<number>();
+
+  const drawPropOnSeg = (ps: ChaseSegProj, kind: string, offset: number, distAlpha: number) => {
+    const destW = ps.scale1 * (CHASE_SPRITE_W[kind] ?? 900) * SPR_REF_W / 2;
+    const destX = ps.x1 + ps.scale1 * offset * ROAD_W * W / 2;
+    const destY = ps.y1;
+    const onRoad = !ps.clip || destY <= ps.clip;
+    if (kind !== 'cerca' && onRoad) {
+      ctx.save();
+      ctx.globalAlpha = distAlpha;
+      ctx.fillStyle = 'rgba(0,0,0,0.38)';
+      ctx.beginPath();
+      ctx.ellipse(destX, destY - 1, destW * 0.42, Math.max(1, destW * 0.05), 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+    if ((kind === 'painelRosa' || kind === 'painelAzul'
+      || kind === 'painelHolo' || kind === 'megatorre') && onRoad) {
+      const isPink = kind === 'painelRosa' || kind === 'megatorre';
+      const dir = offset < 0 ? 1 : -1;
+      const refH = destW * 0.58;
+      ctx.save();
+      ctx.globalAlpha = distAlpha;
+      const ng = ctx.createLinearGradient(0, destY, 0, destY + refH);
+      ng.addColorStop(0, isPink ? 'rgba(255,42,138,0.16)' : 'rgba(24,230,255,0.16)');
+      ng.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = ng;
+      ctx.beginPath();
+      ctx.moveTo(destX - destW * 0.30, destY);
+      ctx.lineTo(destX + destW * 0.30, destY);
+      ctx.lineTo(destX + dir * destW * 0.55, destY + refH);
+      ctx.lineTo(destX + dir * destW * 0.04, destY + refH);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+    drawSceneryProp(ctx, kind, destX, destY, destW, ps.clip,
+      offset < 0, t, ps.segIdx, distAlpha);
+  };
+
+  for (let i = projected.length - 1; i >= 0; i--) {
+    const ps = projected[i];
+    const distAlpha = ps.n <= 68 ? 1 : Math.max(0, (88 - ps.n) / 20);
+    if (distAlpha <= 0.01) continue;
+    const si = ps.segIdx;
+
+    if (ps.z1 >= PLAYER_Z * 0.55) {
+      if (si % 6 === 0) {
+        const kind = CINERIA_CYCLE[Math.floor(si / 6) % CINERIA_CYCLE.length];
+        drawPropOnSeg(ps, kind, -offsetDeChase(kind, si), distAlpha);
+      }
+      if (si % 6 === 3) {
+        const kind = CINERIA_CYCLE[(Math.floor(si / 6) + 5) % CINERIA_CYCLE.length];
+        drawPropOnSeg(ps, kind, offsetDeChase(kind, si * 3), distAlpha);
+      }
+      if (si % 18 === 9) drawPropOnSeg(ps, 'container', -2.28, distAlpha);
+      if (si % 18 === 15) drawPropOnSeg(ps, 'container', 2.28, distAlpha);
+      if (si % 10 === 0) drawPropOnSeg(ps, si % 30 === 0 ? 'posteCiano' : 'posteInd', -1.32, distAlpha);
+      if (si % 10 === 5) drawPropOnSeg(ps, si % 30 === 15 ? 'posteCiano' : 'posteInd', 1.32, distAlpha);
+      if (si % 3 === 0) drawPropOnSeg(ps, 'cerca', -1.86, distAlpha);
+      if (si % 3 === 1) drawPropOnSeg(ps, 'cerca', 1.86, distAlpha);
+      if (si % 115 === 65) {
+        ctx.save();
+        ctx.globalAlpha = distAlpha;
+        drawOverheadPipeBridge(ctx, ps.x1, ps.y1, ps.w1, ps.scale1, ps.clip, t, si, H);
+        ctx.restore();
+      }
+    }
+
+    // Desenha viaturas cuja profundidade cai neste segmento (oclusão 3D real com o cenário!)
+    for (const v of visibleCruisers) {
+      if (!drawnCruisers.has(v.id) && v.z >= ps.z1 && v.z < ps.z2) {
+        drawnCruisers.add(v.id);
+        ctx.save();
+        ctx.translate(shakeX, shakeY);
+        drawPoliceCruiser25D(ctx, v, c.playerX, t, W, H, img);
+        ctx.restore();
+      }
+    }
+  }
+  // Qualquer viatura muito próxima (ou muito distante) que ficou fora da faixa de segmentos
+  for (const v of visibleCruisers) {
+    if (!drawnCruisers.has(v.id)) {
+      ctx.save();
+      ctx.translate(shakeX, shakeY);
+      drawPoliceCruiser25D(ctx, v, c.playerX, t, W, H, img);
+      ctx.restore();
+    }
+  }
 
   ctx.save();
   ctx.translate(shakeX, shakeY);
 
-  // 2. Estrada molhada rolando PARA TRÁS (fluxo óptico invertido: sai da câmera -> horizonte!)
-  ctx.fillStyle = '#12101a';
-  ctx.fillRect(0, hor, W, H - hor);
-  const roadL = W / 2 - 22 - c.playerX * 36;
-  const roadR = W / 2 + 22 - c.playerX * 36;
-  const botL = -W * 0.08 - c.playerX * 220;
-  const botR = W * 1.08 - c.playerX * 220;
-
-  // Calçadas + guias + asfalto escuro molhado
-  fillQuad(ctx, roadL - 18, hor, roadL, hor, botL, H, botL - 140, H, '#1b1825');
-  fillQuad(ctx, roadR, hor, roadR + 18, hor, botR + 140, H, botR, H, '#1b1825');
-  fillQuad(ctx, roadL, hor, roadR, hor, botR, H, botL, H, '#1a1824');
-  // Brilho úmido central no asfalto
-  fillQuad(ctx, roadL + (roadR - roadL) * 0.30, hor, roadL + (roadR - roadL) * 0.70, hor,
-    botL + (botR - botL) * 0.72, H, botL + (botR - botL) * 0.28, H, 'rgba(95,128,204,0.075)');
-
-  // Faixas tracejadas, zebras e postes recuando em direção ao horizonte (sensação real de câmera invertida!)
-  const strips = 18;
-  for (let i = 0; i < strips; i++) {
-    // Decrementa com c.scroll => objetos correm da base da tela para o horizonte!
-    const raw0 = ((i - (c.scroll % 1) + strips) % strips) / strips;
-    const raw1 = Math.min(1, raw0 + 0.55 / strips);
-    if (raw1 <= raw0) continue;
-    const p0 = raw0 * raw0;
-    const p1 = raw1 * raw1;
-    const y0 = hor + (H - hor) * p0;
-    const y1 = hor + (H - hor) * p1;
-    const l0 = roadL + (botL - roadL) * p0;
-    const r0 = roadR + (botR - roadR) * p0;
-    const l1 = roadL + (botL - roadL) * p1;
-    const r1 = roadR + (botR - roadR) * p1;
-    const isRed = (i + Math.floor(c.scroll)) % 2 === 0;
-    const curb0 = Math.max(2, (r0 - l0) * 0.04);
-    const curb1 = Math.max(2, (r1 - l1) * 0.04);
-    const cCol = isRed ? '#8e1f38' : '#b4b0be';
-    fillQuad(ctx, l0 - curb0, y0, l0, y0, l1, y1, l1 - curb1, y1, cCol);
-    fillQuad(ctx, r0, y0, r0 + curb0, y0, r1 + curb1, y1, r1, y1, cCol);
-
-    if (isRed) {
-      for (const lf of [0.33, 0.67]) {
-        const lx0 = l0 + (r0 - l0) * lf;
-        const lx1 = l1 + (r1 - l1) * lf;
-        const lw0 = Math.max(1, (r0 - l0) * 0.008);
-        const lw1 = Math.max(1.2, (r1 - l1) * 0.008);
-        fillQuad(ctx, lx0 - lw0, y0, lx0 + lw0, y0, lx1 + lw1, y1, lx1 - lw1, y1, 'rgba(220,224,240,0.48)');
-      }
-    }
-
-    // Postes e filetes neon nas laterais recuando
-    if ((i + Math.floor(c.scroll)) % 3 === 0 && p0 > 0.03) {
-      const ph = 18 + p0 * 175;
-      const pw = Math.max(2, 2 + p0 * 6);
-      for (const sx of [-1, 1]) {
-        const px = sx < 0 ? l0 - curb0 * 2.1 : r0 + curb0 * 2.1;
-        ctx.fillStyle = '#242938';
-        ctx.fillRect(px - pw / 2, y0 - ph, pw, ph);
-        // lâmpada quente ou ciano
-        const lampX = px - sx * (6 + p0 * 26);
-        ctx.fillStyle = '#323a4e';
-        ctx.fillRect(Math.min(px, lampX), y0 - ph, Math.abs(lampX - px), Math.max(1.5, pw * 0.45));
-        const glowR = 8 + p0 * 26;
-        const lg = ctx.createRadialGradient(lampX, y0 - ph + 2, 1, lampX, y0 - ph + 2, glowR);
-        const isCyan = (i + Math.floor(c.scroll)) % 6 === 0;
-        lg.addColorStop(0, isCyan ? 'rgba(60,235,255,0.65)' : 'rgba(255,205,125,0.65)');
-        lg.addColorStop(1, 'rgba(0,0,0,0)');
-        ctx.fillStyle = lg;
-        ctx.fillRect(lampX - glowR, y0 - ph - glowR, glowR * 2, glowR * 2);
-      }
-    }
-  }
-
-  // 3. Viaturas 2.5D perseguindo ao fundo (ordenadas da mais longe para a mais próxima)
-  const visibleCruisers = c.cruisers
-    .filter((v) => v.state !== 'pending' && v.state !== 'gone')
-    .sort((a, b) => b.z - a.z);
-  for (const v of visibleCruisers) {
-    drawPoliceCruiser25D(ctx, v, c.playerX, t, W, H, img);
-  }
-
   // 4. Drones policiais no ar + laser de mira no asfalto
   for (const d of c.drones) {
     if (d.state === 'pending' || d.state === 'gone') continue;
-    const lockX = W / 2 + d.lockOffset * Math.min(W * 0.34, 340);
+    const lockX = projChase(PLAYER_Z, d.lockOffset, c.playerX, W, H).x;
     // Feixe vermelho de rastreamento ou disparo elétrico
     if (d.state === 'lockOn') {
       const pulse = 0.65 + Math.sin(t * 24) * 0.35;
@@ -878,8 +1023,8 @@ export function drawChase(
   // Linhas de velocidade arcade nas bordas
   drawSpeedLines(ctx, W, H, 0.55, t);
 
-  // 5. Primeiro plano: Moto de frente (Prata + Jay mirando para trás com a pistola!)
-  const bikeX = W / 2 + c.playerX * Math.min(W * 0.34, 340);
+  // 5. Primeiro plano: Moto de frente (centralizada em W/2 igual ao modo normal!)
+  const bikeX = W / 2;
   const bounce = Math.sin(t * 32) * 1.5;
   const bikeY = H - 14 + bounce;
   const bikeH = 182;
