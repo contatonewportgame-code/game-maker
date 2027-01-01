@@ -373,20 +373,20 @@ function getCruiserMetrics(
 export function createChaseState(isFinalGate: boolean, roundNum: number, initialPlayerX: number): ChaseState {
   const sideA = roundNum % 2 === 1 ? -0.52 : 0.52;
   const sideB = -sideA;
-  // Onda inicial: 2 viaturas + 1 drone intercalados com intervalo bem curto
-  // (se demorar para derrubar o primeiro, os outros chegam e acumulam!)
+  // Onda: as 2 viaturas surgem bem lá do fundo do horizonte e vêm se aproximando aos poucos;
+  // o drone aparece por último (assim que as viaturas caem ou no final da onda)!
   const cruisers: PoliceCruiser[] = [
     {
       id: 1, spawnAt: 0.0, state: 'chase',
-      z: 2850, offset: sideA, targetOffset: sideA, steerVel: 0, weaveSeed: 1.3,
+      z: 7400, offset: sideA, targetOffset: sideA, steerVel: 0, weaveSeed: 1.3,
       tireHpL: 2, tireHpR: 2, hitFlash: 0, ramCd: 2.8, ramT: 0,
       skidRot: 0, skidYaw: 0, skidYawVel: 0, skidTime: 0, skidDir: 1, skidVx: 0, skidVz: 0,
       scrX: 0, scrY: 0, scrW: 0, scrH: 0,
       tireLX: 0, tireLY: 0, tireRX: 0, tireRY: 0, tireRad: 22,
     },
     {
-      id: 2, spawnAt: 2.5, state: 'pending',
-      z: 3000, offset: sideB, targetOffset: sideB, steerVel: 0, weaveSeed: 4.1,
+      id: 2, spawnAt: 1.8, state: 'pending',
+      z: 7900, offset: sideB, targetOffset: sideB, steerVel: 0, weaveSeed: 4.1,
       tireHpL: 2, tireHpR: 2, hitFlash: 0, ramCd: 2.6, ramT: 0,
       skidRot: 0, skidYaw: 0, skidYawVel: 0, skidTime: 0, skidDir: -1, skidVx: 0, skidVz: 0,
       scrX: 0, scrY: 0, scrW: 0, scrH: 0,
@@ -395,9 +395,9 @@ export function createChaseState(isFinalGate: boolean, roundNum: number, initial
   ];
   const drones: PoliceDrone[] = [
     {
-      id: 1, spawnAt: 4.6, state: 'pending',
-      xNorm: 0.28 * (roundNum % 2 === 1 ? 1 : -1), yFrac: 0.30,
-      hp: 3, hitFlash: 0, attackCd: 2.1, lockT: 0, lockOffset: 0, boltT: 0,
+      id: 1, spawnAt: 11.5, state: 'pending',
+      xNorm: 0.28 * (roundNum % 2 === 1 ? 1 : -1), yFrac: -0.14,
+      hp: 3, hitFlash: 0, attackCd: 2.4, lockT: 0, lockOffset: 0, boltT: 0,
       fallVy: 0, fallRot: 0,
       scrX: 0, scrY: 0, scrW: 0, scrH: 0,
     },
@@ -670,18 +670,30 @@ export function updateChase(
 
     if (v.state === 'skidOut') {
       // Derrapagem realista no plano da pista:
-      // 1) Gira horizontalmente no asfalto passando pelos 13 ângulos 360° (ZERO giro 2D flutuando!)
-      // 2) Desacelera o giro e o deslize lateral por atrito até parar atravessada no acostamento
+      // 1) Gira horizontalmente no asfalto passando pelos ângulos reais (ZERO giro 2D flutuando!)
+      // 2) Trava o giro antes de cruzar ±180° para NUNCA espelhar/inverter o sprite ao parar!
       // 3) Enquanto freia até parar, fica para trás em perspectiva até sumir no horizonte!
       v.skidTime += dt;
-      v.skidYaw += v.skidYawVel * dt;
-      while (v.skidYaw > 180) v.skidYaw -= 360;
-      while (v.skidYaw <= -180) v.skidYaw += 360;
-      v.skidYawVel *= Math.exp(-dt * 1.95);
-      if (Math.abs(v.skidYawVel) < 8) v.skidYawVel = 0;
+      if (v.skidYawVel !== 0) {
+        const nextYaw = v.skidYaw + v.skidYawVel * dt;
+        // Impede cruzar a costura traseira (±180°) onde o sprite espelharia de repente:
+        // o pneu morde o asfalto/meio-fio e trava a viatura firme na direção que estava girando!
+        if (nextYaw >= 152 && v.skidYawVel > 0) {
+          v.skidYaw = 152;
+          v.skidYawVel = 0;
+        } else if (nextYaw <= -152 && v.skidYawVel < 0) {
+          v.skidYaw = -152;
+          v.skidYawVel = 0;
+        } else {
+          v.skidYaw = nextYaw;
+          v.skidYawVel *= Math.exp(-dt * 1.95);
+          if (Math.abs(v.skidYawVel) < 22) v.skidYawVel = 0;
+        }
+      }
 
-      // Sutil rolagem física da suspensão na derrapagem (máx ±6°, nunca de cabeça para baixo!)
-      v.skidRot = Math.max(-0.11, Math.min(0.11, (v.skidYawVel / 340) * 0.095));
+      // Sutil rolagem física da suspensão na derrapagem (máx ±6°, assenta suave ao parar!)
+      const targetRoll = Math.max(-0.11, Math.min(0.11, (v.skidYawVel / 340) * 0.095));
+      v.skidRot += (targetRoll - v.skidRot) * Math.min(1, dt * 10);
 
       // Desliza lateralmente até encostar/parar no acostamento
       v.skidVx *= Math.exp(-dt * 2.05);
@@ -723,11 +735,15 @@ export function updateChase(
           grav: spark ? 260 : -32,
         });
       }
-      if (v.z > 4300) v.state = 'gone';
+      if (v.z > 6400) v.state = 'gone';
     } else if (v.state === 'chase') {
-      // Aproxima nas faixas laterais (1520..1720) mostrando bem o volume 2.5D e os pneus livres
+      // Vem surgindo lá do fundo do horizonte bem mais devagar e constante até encostar na zona de combate
       const desiredZ = v.id === 1 ? 1520 : 1700;
-      v.z += (desiredZ - v.z) * Math.min(1, dt * 1.7);
+      if (v.z > desiredZ + 120) {
+        v.z = Math.max(desiredZ, v.z - 1220 * dt);
+      } else {
+        v.z += (desiredZ - v.z) * Math.min(1, dt * 1.6);
+      }
       const other = c.cruisers.find((o) => o.id !== v.id && (o.state === 'chase' || o.state === 'ramTelegraph' || o.state === 'ramLunge'));
       let wantOff: number;
       if (other) {
@@ -741,7 +757,7 @@ export function updateChase(
       v.targetOffset = Math.max(-0.78, Math.min(0.78, wantOff));
       v.offset += (v.targetOffset - v.offset) * Math.min(1, dt * 2.1);
 
-      v.ramCd -= dt;
+      if (v.z < 2050) v.ramCd -= dt;
       if (v.ramCd <= 0 && v.z < 1820) {
         v.state = 'ramTelegraph';
         v.ramT = 0.85;
@@ -791,13 +807,17 @@ export function updateChase(
     v.tireRad = met.tireRad;
   }
 
-  // ── Atualiza Drones ──
+  // ── Atualiza Drones (aparece por último: quando as viaturas caem ou no final da onda!) ──
+  const activeCruisersLeft = c.cruisers.filter(
+    (v) => v.state === 'pending' || v.state === 'chase' || v.state === 'ramTelegraph' || v.state === 'ramLunge',
+  ).length;
   for (const d of c.drones) {
     if (d.hitFlash > 0) d.hitFlash = Math.max(0, d.hitFlash - dt);
     if (d.boltT > 0) d.boltT = Math.max(0, d.boltT - dt);
     if (d.state === 'pending') {
-      if (c.t >= d.spawnAt) {
+      if (activeCruisersLeft === 0 || c.t >= d.spawnAt) {
         d.state = 'hover';
+        d.yFrac = -0.14; // desce suavemente do céu noturno!
         cb.onCallout(tt('DRONE ACIMA! DERRUBE-O!', 'DRONE OVERHEAD! SHOOT IT DOWN!'), '#38e8ff', 1.25);
       }
       continue;
@@ -815,8 +835,9 @@ export function updateChase(
     } else if (d.state === 'hover') {
       const wantX = c.playerX * 0.72 + Math.sin(c.t * 1.9 + d.id) * 0.34;
       d.xNorm += (Math.max(-0.74, Math.min(0.74, wantX)) - d.xNorm) * Math.min(1, dt * 2.2);
-      d.yFrac = 0.29 + Math.sin(c.t * 3.2) * 0.028;
-      d.attackCd -= dt;
+      const wantY = 0.29 + Math.sin(c.t * 3.2) * 0.028;
+      d.yFrac += (wantY - d.yFrac) * Math.min(1, dt * 2.6);
+      if (d.yFrac > 0.20) d.attackCd -= dt;
       if (d.attackCd <= 0) {
         d.state = 'lockOn';
         d.lockT = 0.92;
@@ -1388,8 +1409,9 @@ function drawPoliceCruiser25D(
 ): void {
   const m = getCruiserMetrics(v, playerX, W, H);
   const { spec, flip, x, y, w, h, cx, cy } = m;
-  const fadeStart = v.state === 'skidOut' ? 3050 : 2500;
-  const alpha = v.z > fadeStart ? Math.max(0, 1 - (v.z - fadeStart) / 950) : 1;
+  const fadeStart = v.state === 'skidOut' ? 4600 : 6600;
+  const fadeSpan = v.state === 'skidOut' ? 1800 : 1900;
+  const alpha = v.z > fadeStart ? Math.max(0, 1 - (v.z - fadeStart) / fadeSpan) : 1;
   if (alpha <= 0.02 || w < 4) return;
 
   const mapX = (fx: number) => x + (flip ? 1 - fx : fx) * w;
@@ -1498,8 +1520,8 @@ function drawPoliceCruiser25D(
   ctx.fillStyle = sg;
   ctx.fillRect(sx - w * 0.55, sy - h * 0.55, w * 1.1, h * 1.1);
 
-  // Indicadores discretos nos dois pneus dianteiros exatamente sobre o ângulo atual
-  if ((v.state === 'chase' || v.state === 'ramTelegraph' || v.state === 'ramLunge') && w > 38) {
+  // Indicadores discretos nos dois pneus dianteiros quando a viatura já entrou no alcance de tiro
+  if ((v.state === 'chase' || v.state === 'ramTelegraph' || v.state === 'ramLunge') && w > 64) {
     const pulse = 0.55 + Math.sin(t * 8 + v.id) * 0.35;
     const tires: [number, number, number][] = [
       [m.tireLX, m.tireLY, v.tireHpL],
