@@ -325,6 +325,8 @@ export interface Fase4cState {
   endingT: number;         // cronômetro da cena final no beco sem saída
   chase: ChaseState | null;
   chaseRounds: number;     // quantas rondas policiais já foram acionadas
+  chaseCooldown: number;   // tempo de folga após vencer uma ronda antes de outra por batida
+  pendingChaseT: number;   // pausa curta (0.65s) após batida para sentir a desaceleração antes de virar a câmera
   hp: number; deaths: number; invuln: number; shake: number;
   overtakes: number; crashes: number; nearMisses: number;
   scannersDodged: number; scannerHits: number;
@@ -383,7 +385,7 @@ export function createFase4cState(): Fase4cState {
     act: 'ride', t: 0,
     position: 0, playerX: 0, speed: MAX_SPEED * 0.55, steer: 0, leanAngle: 0, braking: false,
     jumpH: 0, jumpV: 0, fishT: 0, forestMix: 0, endingT: 0,
-    chase: null, chaseRounds: 0,
+    chase: null, chaseRounds: 0, chaseCooldown: 0, pendingChaseT: 0,
     hp: FASE4C_HP, deaths: 0, invuln: 0, shake: 0,
     overtakes: 0, crashes: 0, nearMisses: 0, scannersDodged: 0, scannerHits: 0,
     traffic: buildTraffic(),
@@ -432,6 +434,16 @@ function damage(s: Fase4cState, events: Fase4Event[]): void {
   }
 }
 
+function scheduleCrashChase(s: Fase4cState, events: Fase4Event[]): void {
+  if (s.act !== 'ride' || s.chaseCooldown > 0 || s.pendingChaseT > 0) return;
+  // Não interrompe já nos metros finais antes do beco sem saída
+  if (s.position + PLAYER_Z > finishZ - 14 * SEG) return;
+  s.pendingChaseT = 0.65;
+  s.sirenOn = true;
+  events.push('siren');
+  popCallout(s, tt('ATRASOU! POLÍCIA ALCANÇANDO!', 'SLOWED DOWN! COPS CATCHING UP!'), '#ff4458', 1.35);
+}
+
 export function updateFase4c(s: Fase4cState, input: Fase4Input, dtRaw: number):
   { action: 'none' | 'restart' | 'menu'; events: Fase4Event[] } {
   const events: Fase4Event[] = [];
@@ -439,9 +451,10 @@ export function updateFase4c(s: Fase4cState, input: Fase4Input, dtRaw: number):
   s.t += dt;
   s.shake = Math.max(0, s.shake - dt * 26);
   s.invuln = Math.max(0, s.invuln - dt);
+  s.chaseCooldown = Math.max(0, s.chaseCooldown - dt);
   s.hintT = Math.max(0, s.hintT - dt);
   s.leitorFlash = Math.max(0, s.leitorFlash - dt);
-  s.sirenOn = false;
+  s.sirenOn = s.pendingChaseT > 0;
   if (!s.dialogue && s.dialogueQueue.length) s.dialogue = s.dialogueQueue.shift()!;
   if (s.dialogue) {
     s.dialogue.until -= dt;
@@ -455,6 +468,23 @@ export function updateFase4c(s: Fase4cState, input: Fase4Input, dtRaw: number):
     p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 420 * dt; p.life -= dt;
   }
   s.particles = s.particles.filter((p) => p.life > 0);
+
+  // Transição após batida que atrasou a moto -> polícia alcança e vira a câmera de frente!
+  if (s.act === 'ride' && s.pendingChaseT > 0) {
+    s.pendingChaseT = Math.max(0, s.pendingChaseT - dt);
+    if (s.pendingChaseT <= 0) {
+      s.chaseRounds += 1;
+      s.act = 'chase';
+      s.chase = createChaseState(false, s.chaseRounds, s.playerX);
+      s.sirenOn = true;
+      popCallout(s, tt('POLÍCIA NA COLA! ATIRE NOS PNEUS!', 'POLICE ON YOUR TAIL! SHOOT THE TIRES!'), '#ff3858', 1.5);
+      sayNow(s, 'Prata',
+        tt('Essa batida atrasou a gente — a polícia encostou! Mira nos pneus, Jay!',
+          'That crash slowed us down — cops caught up! Shoot the tires, Jay!'),
+        2.8);
+      return { action: 'none', events };
+    }
+  }
 
   // ── Ronda de perseguição policial com câmera de frente (Jay atira nos pneus + drone) ──
   if (s.act === 'chase' && s.chase) {
@@ -473,7 +503,9 @@ export function updateFase4c(s: Fase4cState, input: Fase4Input, dtRaw: number):
       s.chase = null;
       s.act = 'ride';
       s.sirenOn = false;
-      s.invuln = 1.8;
+      s.invuln = 2.0;
+      s.chaseCooldown = 6.5;
+      s.pendingChaseT = 0;
       s.steer = 0;
       s.leanAngle = 0;
       s.playerX = 0;
@@ -644,6 +676,7 @@ export function updateFase4c(s: Fase4cState, input: Fase4Input, dtRaw: number):
         s.shake = Math.max(s.shake, 5.5);
         events.push('leitor', 'siren');
         s.chaseRounds += 1;
+        s.pendingChaseT = 0;
         s.act = 'chase';
         s.chase = createChaseState(isTotal, s.chaseRounds, s.playerX);
         s.sirenOn = true;
@@ -693,6 +726,7 @@ export function updateFase4c(s: Fase4cState, input: Fase4Input, dtRaw: number):
         const col = spr.kind === 'caixote' ? '#ff9030' : '#7a8499';
         burst(s, CANVAS_W / 2, CANVAS_H - 70, col, 18, 240);
         if (spr.kind === 'caixote') burst(s, CANVAS_W / 2, CANVAS_H - 85, '#e83838', 10, 210);
+        scheduleCrashChase(s, events);
       }
     }
   }
@@ -708,6 +742,7 @@ export function updateFase4c(s: Fase4cState, input: Fase4Input, dtRaw: number):
         damage(s, events);
         s.speed *= 0.42;
         s.playerX = Math.sign(s.playerX) * Math.max(0.5, roadEdge * 0.9);
+        scheduleCrashChase(s, events);
         break;
       }
     }
@@ -766,8 +801,10 @@ export function updateFase4c(s: Fase4cState, input: Fase4Input, dtRaw: number):
       if (rearImpact && s.speed > car.speed + 700) damage(s, events);
       else if (rearImpact && s.invuln <= 0) { events.push('crash'); s.shake = Math.max(s.shake, 5); }
       else { s.shake = Math.max(s.shake, 2.5); }
-      if (rearImpact) s.speed = Math.min(s.speed, car.speed * 0.55);
-      else s.speed = Math.max(car.speed * 0.85, s.speed - 900 * dt);
+      if (rearImpact) {
+        s.speed = Math.min(s.speed, car.speed * 0.55);
+        scheduleCrashChase(s, events);
+      } else s.speed = Math.max(car.speed * 0.85, s.speed - 900 * dt);
       s.playerX += (s.playerX < car.offset ? -1 : 1) * dt * 4.0;
     }
   }
