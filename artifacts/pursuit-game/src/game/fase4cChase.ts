@@ -92,6 +92,14 @@ export interface PoliceDrone {
   boltT: number;         // clarão do disparo elétrico no asfalto
   fallVy: number;
   fallRot: number;
+  // Física 3D em perspectiva quando derrubado (cai, quica no asfalto e se afasta na pista!)
+  crashZ: number;
+  crashVz: number;
+  crashH: number;
+  crashVh: number;
+  crashVx: number;
+  bounces: number;
+  groundY: number;
   scrX: number; scrY: number; scrW: number; scrH: number;
 }
 
@@ -399,6 +407,7 @@ export function createChaseState(isFinalGate: boolean, roundNum: number, initial
       xNorm: 0.28 * (roundNum % 2 === 1 ? 1 : -1), yFrac: -0.14,
       hp: 3, hitFlash: 0, attackCd: 2.4, lockT: 0, lockOffset: 0, boltT: 0,
       fallVy: 0, fallRot: 0,
+      crashZ: 1600, crashVz: 0, crashH: 600, crashVh: 0, crashVx: 0, bounces: 0, groundY: CANVAS_H * 0.72,
       scrX: 0, scrY: 0, scrW: 0, scrH: 0,
     },
   ];
@@ -807,6 +816,50 @@ export function updateChase(
     v.tireRad = met.tireRad;
   }
 
+  // ── Colisão em cadeia entre viaturas (bônus ×2 se uma viatura derrapando/parada
+  //    fechar o caminho da outra que está vindo atrás!) ──
+  for (const a of c.cruisers) {
+    if (a.state !== 'skidOut') continue;
+    for (const b of c.cruisers) {
+      if (b.id === a.id) continue;
+      if (b.state !== 'chase' && b.state !== 'ramTelegraph' && b.state !== 'ramLunge') continue;
+      // Checa sobreposição física na pista (profundidade Z e faixa lateral)
+      if (Math.abs(a.z - b.z) < 430 && Math.abs(a.offset - b.offset) < 0.48) {
+        const preMet = getCruiserMetrics(b, c.playerX, W, H);
+        const preDeg = [0, 10, 18, 35, 50, 85, 135][preMet.angIdx];
+        const pushDir = b.offset >= a.offset ? 1 : -1;
+
+        b.state = 'skidOut';
+        b.tireHpL = 0;
+        b.tireHpR = 0;
+        b.hitFlash = 0.22;
+        b.skidTime = 0;
+        b.skidYaw = preMet.flip ? -preDeg : preDeg;
+        b.skidDir = pushDir;
+        b.skidYawVel = pushDir * 355;
+        b.skidVx = pushDir * 1.15;
+        b.skidVz = Math.max(240, a.skidVz * 0.85);
+        b.skidRot = pushDir * 0.10;
+        // Separa fisicamente os chassis para não atravessar um pelo outro
+        if (b.z >= a.z - 60) b.z = Math.max(b.z, a.z + 210);
+        else a.z = Math.max(a.z, b.z + 210);
+        a.skidVz = Math.min(1850, a.skidVz + 220);
+        a.skidVx += -pushDir * 0.32;
+
+        const midX = (a.scrX + b.scrX) * 0.5;
+        const midY = (a.scrY + b.scrY) * 0.5 - Math.min(a.scrH, b.scrH) * 0.32;
+        events.push('skid', 'carDown');
+        cb.onShake(10.5);
+        spawnBurst(c, midX, midY, '#ffaa38', 24, 320, 290);
+        spawnBurst(c, midX, midY, '#ffffff', 12, 220, 210);
+        spawnBurst(c, midX, midY, 'rgba(225,232,244,0.85)', 14, 180, -50);
+        addFloater(c, midX, midY - 26, tt('BÔNUS ×2 — BATIDA EM CADEIA!', '×2 BONUS — CHAIN PILEUP!'), '#ffe05c');
+        cb.onCallout(tt('BATIDA EM CADEIA! BÔNUS ×2!', 'CHAIN PILEUP! ×2 BONUS!'), '#ffe05c', 1.6);
+        cb.onDialogue('Jay', tt('Dois de uma vez! Bela batida!', 'Two for one! Nice pileup!'), 2.1);
+      }
+    }
+  }
+
   // ── Atualiza Drones (aparece por último: quando as viaturas caem ou no final da onda!) ──
   const activeCruisersLeft = c.cruisers.filter(
     (v) => v.state === 'pending' || v.state === 'chase' || v.state === 'ramTelegraph' || v.state === 'ramLunge',
@@ -825,13 +878,58 @@ export function updateChase(
     if (d.state === 'gone') continue;
 
     if (d.state === 'down') {
-      d.fallVy += 680 * dt;
-      d.yFrac += (d.fallVy * dt) / H;
-      d.fallRot += 7.5 * dt;
-      if (Math.random() < dt * 36) {
-        spawnBurst(c, d.scrX, d.scrY, Math.random() < 0.5 ? '#38e8ff' : '#ff9838', 1, 90, 120);
+      // Queda 3D real: cai em direção ao asfalto, quica soltando faíscas e escorrega se afastando na pista!
+      d.crashVh -= 1780 * dt;
+      d.crashH += d.crashVh * dt;
+      d.crashVz = Math.min(1880, d.crashVz + (d.bounces > 0 ? 960 : 500) * dt);
+      d.crashZ += d.crashVz * dt;
+      d.xNorm = Math.max(-1.18, Math.min(1.18, d.xNorm + d.crashVx * dt));
+      d.crashVx *= Math.exp(-dt * 1.45);
+      const spinSpeed = d.bounces === 0 ? 8.5 : Math.max(0.8, 6.2 * Math.exp(-d.bounces * 0.72));
+      d.fallRot += spinSpeed * dt;
+
+      const pCrash = projChase(d.crashZ, d.xNorm, c.playerX, W, H);
+      d.scrX = pCrash.x;
+      d.groundY = pCrash.y;
+      d.scrW = Math.max(10, Math.min(148, pCrash.scale * 755 * SPR_REF_W / 2));
+      d.scrH = d.scrW * (162 / 300);
+
+      if (d.crashH <= 0) {
+        d.crashH = 0;
+        if (d.bounces < 3 && Math.abs(d.crashVh) > 135) {
+          d.bounces += 1;
+          d.crashVh = Math.abs(d.crashVh) * 0.46;
+          d.crashVz += 250;
+          events.push('hit');
+          if (d.bounces === 1) cb.onShake(4.2);
+          spawnBurst(c, pCrash.x, pCrash.y - 3, '#ff9d3b', 14, 240, 260);
+          spawnBurst(c, pCrash.x, pCrash.y - 3, '#4ef2ff', 10, 200, 220);
+          spawnBurst(c, pCrash.x, pCrash.y - 4, 'rgba(215,225,240,0.75)', 7, 110, -40);
+        } else {
+          d.crashVh = 0;
+        }
       }
-      if (d.yFrac > 0.95) d.state = 'gone';
+
+      d.scrY = pCrash.y - pCrash.scale * d.crashH * H * 0.5 - d.scrH * 0.34;
+
+      if (Math.random() < dt * (d.crashH < 15 ? 40 : 28) && d.scrW > 12) {
+        const spark = Math.random() < 0.45;
+        c.particles.push({
+          x: d.scrX + (Math.random() - 0.5) * d.scrW * 0.4,
+          y: d.scrY,
+          vx: (Math.random() - 0.5) * 90,
+          vy: spark ? (-40 - Math.random() * 60) : (-28 - Math.random() * 35),
+          life: spark ? 0.34 : 0.55,
+          maxLife: spark ? 0.34 : 0.55,
+          color: spark
+            ? (Math.random() < 0.5 ? '#4ef2ff' : '#ff9838')
+            : 'rgba(135,145,165,0.58)',
+          size: spark ? (2 + Math.random() * 2.5) : (4.5 + Math.random() * 5),
+          grav: spark ? 260 : -28,
+        });
+      }
+      if (d.crashZ > 6400) d.state = 'gone';
+      continue;
     } else if (d.state === 'hover') {
       const wantX = c.playerX * 0.72 + Math.sin(c.t * 1.9 + d.id) * 0.34;
       d.xNorm += (Math.max(-0.74, Math.min(0.74, wantX)) - d.xNorm) * Math.min(1, dt * 2.2);
@@ -897,6 +995,14 @@ export function updateChase(
         if (d.hp <= 0) {
           d.state = 'down';
           d.fallVy = -110;
+          d.crashZ = 1600;
+          const p0 = projChase(d.crashZ, d.xNorm, c.playerX, W, H);
+          d.groundY = p0.y;
+          d.crashH = Math.max(120, (p0.y - d.scrY - d.scrH * 0.34) / Math.max(1e-6, p0.scale * H * 0.5));
+          d.crashVh = 140;
+          d.crashVz = 320;
+          d.crashVx = (d.xNorm >= 0 ? 1 : -1) * 0.24;
+          d.bounces = 0;
           events.push('droneDown');
           cb.onShake(6.5);
           spawnBurst(c, d.scrX, d.scrY, '#ff9838', 22, 290, 280);
@@ -999,7 +1105,7 @@ export function updateChase(
       );
     }
     c.clearT += dt;
-    if (c.clearT >= 1.25) return true;
+    if (c.clearT >= 1.85) return true;
   }
 
   return false;
@@ -1820,13 +1926,31 @@ export function drawChase(
       ctx.stroke();
     }
 
+    const droneAlpha = d.state === 'down' && d.crashZ > 4600
+      ? Math.max(0, 1 - (d.crashZ - 4600) / 1800)
+      : 1;
+    if (droneAlpha <= 0.02) continue;
+
+    // Sombra dinâmica no asfalto acompanhando a altura e cada quique do drone derrubado!
+    if (d.state === 'down') {
+      const hFactor = Math.max(0.28, 1 - d.crashH / 750);
+      ctx.save();
+      ctx.globalAlpha = droneAlpha * (0.22 + hFactor * 0.42);
+      ctx.fillStyle = '#05060c';
+      ctx.beginPath();
+      ctx.ellipse(d.scrX, d.groundY, d.scrW * (0.24 + hFactor * 0.24), Math.max(2, d.scrW * 0.08 * hFactor), 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
     ctx.save();
+    ctx.globalAlpha = droneAlpha;
     ctx.translate(d.scrX, d.scrY);
     if (d.state === 'down') ctx.rotate(d.fallRot);
     else ctx.rotate(Math.sin(t * 4.5 + d.id) * 0.08);
     if (img) {
       const r = CHASE_RECTS.drone;
-      ctx.imageSmoothingEnabled = false;
+      ctx.imageSmoothingEnabled = d.scrW < 64;
       ctx.drawImage(img, r[0], r[1], r[2], r[3], -d.scrW / 2, -d.scrH / 2, d.scrW, d.scrH);
     }
     // Barrinha de HP discreta acima do drone
