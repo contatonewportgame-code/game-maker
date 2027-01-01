@@ -139,6 +139,9 @@ export interface ChaseState {
   recoil: number;        // 0..1: recuo da mão/pistola a cada tiro
   fireCd: number;
   muzzleT: number;
+  crashT: number;        // >0: animação de queda da moto no asfalto ao levar investida (perde 1 vida!)
+  crashDir: number;      // -1 ou +1: lado em que a moto tomba
+  shockT: number;        // >0: efeito elétrico ciano ao levar choque do raio do drone (perde HP!)
   nonLethalWarned: boolean;
   cruisers: PoliceCruiser[];
   drones: PoliceDrone[];
@@ -150,6 +153,7 @@ export interface ChaseState {
 
 export interface ChaseCallbacks {
   onDamage: () => void;
+  onRamCrash: () => void;
   onDialogue: (who: string, text: string, dur?: number) => void;
   onCallout: (text: string, color: string, dur?: number) => void;
   onShake: (amount: number) => void;
@@ -431,6 +435,9 @@ export function createChaseState(isFinalGate: boolean, roundNum: number, initial
     recoil: 0,
     fireCd: 0,
     muzzleT: 0,
+    crashT: 0,
+    crashDir: 1,
+    shockT: 0,
     nonLethalWarned: false,
     cruisers,
     drones,
@@ -611,13 +618,30 @@ export function updateChase(
   const W = CANVAS_W;
   const H = CANVAS_H;
   c.t += dt;
-  c.scroll += dt * 15.5;
-  c.worldPos -= 4800 * dt; // decrementa posição z => pista/prédios de Cinéria recuam no horizonte!
+  const scrollScale = c.crashT > 0 ? Math.max(0.18, c.crashT / 1.35) : 1.0;
+  c.scroll += dt * 15.5 * scrollScale;
+  c.worldPos -= 4800 * dt * scrollScale; // decrementa posição z => pista/prédios de Cinéria recuam no horizonte!
   if (c.worldPos < 40_000) c.worldPos += 960_000;
   if (c.introT > 0) c.introT = Math.max(0, c.introT - dt);
   if (c.fireCd > 0) c.fireCd = Math.max(0, c.fireCd - dt);
   if (c.muzzleT > 0) c.muzzleT = Math.max(0, c.muzzleT - dt);
   if (c.recoil > 0) c.recoil = Math.max(0, c.recoil - dt * 9.5);
+  if (c.shockT > 0) c.shockT = Math.max(0, c.shockT - dt);
+  if (c.crashT > 0) {
+    c.crashT = Math.max(0, c.crashT - dt);
+    // Faíscas e fumaça da moto arrastando no asfalto durante a queda
+    if (c.crashT > 0.25 && Math.random() < dt * 42) {
+      c.particles.push({
+        x: W / 2 + c.crashDir * (14 + Math.random() * 34),
+        y: H - 24 - Math.random() * 20,
+        vx: -c.crashDir * (60 + Math.random() * 90),
+        vy: -35 - Math.random() * 70,
+        life: 0.36, maxLife: 0.36,
+        color: Math.random() < 0.55 ? '#ffaa38' : 'rgba(220,228,240,0.72)',
+        size: 3 + Math.random() * 4, grav: 240,
+      });
+    }
+  }
 
   // Mira do mouse
   if (input.mouse) {
@@ -625,10 +649,12 @@ export function updateChase(
     c.aimY = Math.max(12, Math.min(H - 12, input.mouse.y));
   }
 
-  // Controle lateral da moto com ←/→ (ou A/D) — mesma sensação da câmera de costas
+  // Controle lateral da moto com ←/→ (ou A/D) — travado durante a queda no asfalto
   let steerIn = 0;
-  if (input.keys.left) steerIn -= 1;
-  if (input.keys.right) steerIn += 1;
+  if (c.crashT <= 0) {
+    if (input.keys.left) steerIn -= 1;
+    if (input.keys.right) steerIn += 1;
+  }
   const steerRate = steerIn === 0 ? 7.0 : 5.2;
   c.steer += (steerIn - c.steer) * (1 - Math.exp(-dt * steerRate));
   if (steerIn === 0 && Math.abs(c.steer) < 0.02) c.steer = 0;
@@ -766,8 +792,8 @@ export function updateChase(
       v.targetOffset = Math.max(-0.78, Math.min(0.78, wantOff));
       v.offset += (v.targetOffset - v.offset) * Math.min(1, dt * 2.1);
 
-      if (v.z < 2050) v.ramCd -= dt;
-      if (v.ramCd <= 0 && v.z < 1820) {
+      if (v.z < 2050 && c.crashT <= 0) v.ramCd -= dt;
+      if (v.ramCd <= 0 && v.z < 1820 && c.crashT <= 0) {
         v.state = 'ramTelegraph';
         v.ramT = 0.85;
         v.targetOffset = Math.max(-0.72, Math.min(0.72, c.playerX));
@@ -784,15 +810,31 @@ export function updateChase(
     } else if (v.state === 'ramLunge') {
       v.ramT -= dt;
       v.z = Math.max(960, v.z - 1100 * dt);
-      // Checa impacto se a viatura encostar na moto e o jogador não desviou
-      if (v.z < 1100 && Math.abs(v.offset - c.playerX) < 0.28) {
-        if (invuln <= 0) {
-          cb.onDamage();
-          cb.onCallout(tt('ENCURRALADO! DESVIE!', 'RAMMED! DODGE!'), '#ff4455', 1.1);
+      // Investida atingiu a moto: Prata e Jay caem no asfalto e perdem 1 VIDA!
+      if (v.z < 1120 && Math.abs(v.offset - c.playerX) < 0.30) {
+        if (invuln <= 0 && c.crashT <= 0) {
+          c.crashT = 1.35;
+          c.crashDir = v.offset <= c.playerX ? 1 : -1;
+          cb.onRamCrash();
+          cb.onShake(13);
+          spawnBurst(c, bikeX, bikeY - 48, '#ff9838', 24, 300, 290);
+          spawnBurst(c, bikeX, bikeY - 40, '#ffffff', 12, 220, 200);
+          spawnBurst(c, bikeX, bikeY - 26, 'rgba(225,232,244,0.82)', 14, 170, -40);
+          addFloater(c, bikeX, bikeY - 135, tt('DERRUBADOS! -1 VIDA', 'KNOCKED DOWN! -1 LIFE'), '#ff4455');
+          cb.onCallout(tt('ATROPELADOS! -1 VIDA!', 'RAMMED! -1 LIFE!'), '#ff334d', 1.45);
+          // Recua todas as viaturas ativas para dar espaço quando eles se levantarem
+          for (const other of c.cruisers) {
+            if (other.state === 'chase' || other.state === 'ramTelegraph' || other.state === 'ramLunge') {
+              other.state = 'chase';
+              other.z = Math.max(other.z, 2350);
+              other.ramCd = 3.6;
+            }
+          }
+        } else {
+          v.state = 'chase';
+          v.z = 1820;
+          v.ramCd = 3.2;
         }
-        v.state = 'chase';
-        v.z = 1720;
-        v.ramCd = 3.2;
       } else if (v.ramT <= 0) {
         v.state = 'chase';
         v.ramCd = 2.9;
@@ -949,10 +991,14 @@ export function updateChase(
         events.push('leitor');
         // Verifica se a moto ainda está na faixa travada pelo feixe do drone
         const boltX = projChase(PLAYER_Z, d.lockOffset, c.playerX, W, H).x;
-        spawnBurst(c, boltX, bikeY - 22, '#38e8ff', 12, 180, 260);
-        if (Math.abs(c.playerX - d.lockOffset) < 0.24 && invuln <= 0) {
+        spawnBurst(c, boltX, bikeY - 22, '#38e8ff', 14, 200, 260);
+        if (Math.abs(c.playerX - d.lockOffset) < 0.28 && invuln <= 0 && c.crashT <= 0) {
+          c.shockT = 0.48;
           cb.onDamage();
-          cb.onCallout(tt('ATINGIDO PELO DRONE!', 'HIT BY DRONE!'), '#ff4466', 1.1);
+          cb.onShake(7.5);
+          spawnBurst(c, bikeX, bikeY - 78, '#7af6ff', 16, 220, 180);
+          addFloater(c, bikeX, bikeY - 128, tt('CHOQUE! -1 HP', 'SHOCK! -1 HP'), '#5cf4ff');
+          cb.onCallout(tt('ATINGIDO PELO RAIO! -1 HP', 'HIT BY DRONE BEAM! -1 HP'), '#42ecff', 1.25);
         }
         d.state = 'hover';
         d.attackCd = 2.7;
@@ -968,7 +1014,7 @@ export function updateChase(
 
   // ── Disparo da Jay com clique do mouse ──
   const clicked = input.click;
-  if (clicked && c.fireCd <= 0 && c.clearT <= 0) {
+  if (clicked && c.fireCd <= 0 && c.clearT <= 0 && c.crashT <= 0) {
     const mx = clicked.x;
     const my = clicked.y;
     c.aimX = mx;
@@ -1961,29 +2007,40 @@ export function drawChase(
 
   // 5. Primeiro plano: Moto de frente estilo Metal Slug + Jay virada 180° para trás
   //    com capacete vermelho real, tranças animadas e braço articulado seguindo o mouse!
-  const bikeX = W / 2;
-  const bounce = Math.sin(t * 32) * 1.5;
-  const bikeY = H - 14 + bounce;
+  let fallProg = 0;
+  if (c.crashT > 0) {
+    // Tomba rápido nos primeiros 0.30s e fica deslizando caída no asfalto até reiniciar a fase
+    const elapsed = 1.35 - c.crashT;
+    fallProg = Math.min(1, elapsed / 0.30);
+  }
+  const crashSlideX = fallProg * c.crashDir * 36;
+  const crashDropY = fallProg * 16;
+  const crashRot = fallProg * c.crashDir * 1.34; // ~77° tombada no asfalto!
+
+  const bikeX = W / 2 + crashSlideX;
+  const bounce = c.crashT > 0 ? Math.sin(t * 50) * (fallProg * 2.4) : Math.sin(t * 32) * 1.5;
+  const bikeY = H - 14 + bounce + crashDropY;
   const sc = MOTO_FRONT_SCALE;
   const bikeW = 156 * sc;
   const bikeH = 220 * sc;
   const wheelFrame = Math.floor(c.scroll * 2.4) % 4;
   const armGeom = computeJayArmGeom(c, bikeX, bikeY);
 
-  // Sombra no asfalto sob a moto
+  // Sombra no asfalto sob a moto (alonga quando a moto tomba no chão)
   ctx.fillStyle = 'rgba(0,0,0,0.48)';
   ctx.beginPath();
-  ctx.ellipse(bikeX + Math.sin(c.leanAngle) * 16, bikeY - 2, 52, 11, 0, 0, Math.PI * 2);
+  ctx.ellipse(bikeX + Math.sin(c.leanAngle + crashRot) * 24, bikeY - 2,
+    52 + fallProg * 36, 11 + fallProg * 6, 0, 0, Math.PI * 2);
   ctx.fill();
 
-  const blink = invuln > 0 && Math.floor(t * 14) % 2 === 0;
+  const blink = c.crashT <= 0 && invuln > 0 && Math.floor(t * 14) % 2 === 0;
   ctx.save();
   ctx.globalAlpha = blink ? 0.45 : 1;
   ctx.translate(bikeX, bikeY);
-  ctx.rotate(c.leanAngle);
+  ctx.rotate(c.leanAngle + crashRot);
 
   // Camada 1 (mais atrás): braço nu + pistola da Jay mirando PARA TRÁS em direção ao mouse
-  drawJayRearAimArm(ctx, armGeom);
+  if (c.crashT <= 0) drawJayRearAimArm(ctx, armGeom);
 
   // Clarão do tiro saindo exatamente da ponta do cano da pistola em profundidade
   if (c.muzzleT > 0) {
@@ -2037,8 +2094,8 @@ export function drawChase(
   ctx.restore();
 
   // Clarão do farol dianteiro da moto vindo em direção à câmera
-  const hlX = bikeX + Math.sin(c.leanAngle) * 74;
-  const hlY = bikeY - Math.cos(c.leanAngle) * 74;
+  const hlX = bikeX + Math.sin(c.leanAngle + crashRot) * 74;
+  const hlY = bikeY - Math.cos(c.leanAngle + crashRot) * 74;
   const hlg = ctx.createRadialGradient(hlX, hlY, 4, hlX, hlY, 46);
   hlg.addColorStop(0, 'rgba(255,244,195,0.58)');
   hlg.addColorStop(0.45, 'rgba(255,220,130,0.18)');
@@ -2047,6 +2104,34 @@ export function drawChase(
   ctx.beginPath();
   ctx.arc(hlX, hlY, 46, 0, Math.PI * 2);
   ctx.fill();
+
+  // Arcos elétricos ciano ao redor da moto quando atingida pelo raio do drone (-1 HP)
+  if (c.shockT > 0) {
+    ctx.save();
+    ctx.strokeStyle = `rgba(110,248,255,${Math.min(1, c.shockT * 2.6)})`;
+    ctx.lineWidth = 2.4;
+    for (let k = 0; k < 4; k++) {
+      const a0 = t * 18 + k * 1.6;
+      const sx0 = bikeX + Math.cos(a0) * 34;
+      const sy0 = bikeY - 82 + Math.sin(a0) * 52;
+      const sx1 = bikeX + Math.cos(a0 + 1.2) * 44;
+      const sy1 = bikeY - 82 + Math.sin(a0 + 1.2) * 60;
+      const mx = (sx0 + sx1) * 0.5 + (Math.random() - 0.5) * 18;
+      const my = (sy0 + sy1) * 0.5 + (Math.random() - 0.5) * 18;
+      ctx.beginPath();
+      ctx.moveTo(sx0, sy0); ctx.lineTo(mx, my); ctx.lineTo(sx1, sy1);
+      ctx.stroke();
+    }
+    ctx.fillStyle = `rgba(72,238,255,${c.shockT * 0.28})`;
+    ctx.fillRect(0, 0, W, H);
+    ctx.restore();
+  }
+
+  // Flash vermelho de impacto quando a investida da viatura derruba a moto (-1 VIDA)
+  if (c.crashT > 1.0) {
+    ctx.fillStyle = `rgba(255,36,56,${(c.crashT - 1.0) * 0.95})`;
+    ctx.fillRect(0, 0, W, H);
+  }
 
   // 6. Traçantes das balas, partículas e textos flutuantes
   for (const tr of c.tracers) {

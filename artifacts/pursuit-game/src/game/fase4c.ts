@@ -34,6 +34,7 @@ function tt(pt: string, en: string): string {
 }
 
 export const FASE4C_HP = 5;
+export const FASE4C_LIVES = 3;
 
 // ── Pista por segmentos ─────────────────────────────────────────────────
 const SEG = 200;                 // comprimento do segmento (mundo)
@@ -310,7 +311,7 @@ const overlap = (x1: number, w1: number, x2: number, w2: number, pct = 1) => {
 
 // ── Estado ──────────────────────────────────────────────────────────────
 export interface Fase4cState {
-  act: 'ride' | 'chase' | 'ending' | 'cartao';
+  act: 'ride' | 'chase' | 'ending' | 'cartao' | 'gameover';
   t: number;
   position: number;        // z da câmera
   playerX: number;         // posição lateral (em meias-pistas de ROAD_W)
@@ -327,7 +328,9 @@ export interface Fase4cState {
   chaseRounds: number;     // quantas rondas policiais já foram acionadas
   chaseCooldown: number;   // tempo de folga após vencer uma ronda antes de outra por batida
   pendingChaseT: number;   // pausa curta (0.65s) após batida para sentir a desaceleração antes de virar a câmera
-  hp: number; deaths: number; invuln: number; shake: number;
+  hp: number; lives: number; deaths: number; invuln: number; shake: number;
+  pendingGameOver: boolean;
+  pendingRespawn: boolean;
   overtakes: number; crashes: number; nearMisses: number;
   scannersDodged: number; scannerHits: number;
   traffic: Traffic[];
@@ -386,7 +389,7 @@ export function createFase4cState(): Fase4cState {
     position: 0, playerX: 0, speed: MAX_SPEED * 0.55, steer: 0, leanAngle: 0, braking: false,
     jumpH: 0, jumpV: 0, fishT: 0, forestMix: 0, endingT: 0,
     chase: null, chaseRounds: 0, chaseCooldown: 0, pendingChaseT: 0,
-    hp: FASE4C_HP, deaths: 0, invuln: 0, shake: 0,
+    hp: FASE4C_HP, lives: FASE4C_LIVES, deaths: 0, invuln: 0, shake: 0, pendingGameOver: false, pendingRespawn: false,
     overtakes: 0, crashes: 0, nearMisses: 0, scannersDodged: 0, scannerHits: 0,
     traffic: buildTraffic(),
     particles: [], dialogue: null, dialogueQueue: [], callout: null, beats: new Set(),
@@ -422,15 +425,59 @@ function burst(s: Fase4cState, x: number, y: number, color: string, n = 10, spd 
 }
 
 function damage(s: Fase4cState, events: Fase4Event[]): void {
-  if (s.invuln > 0 || s.act !== 'ride') return;
-  s.hp -= 1; s.invuln = 1.6; s.shake = 9; s.crashes += 1;
+  if (s.invuln > 0 || (s.act !== 'ride' && s.act !== 'chase')) return;
+  s.hp = Math.max(0, s.hp - 1);
+  s.invuln = 1.6;
+  s.shake = Math.max(s.shake, 9);
+  s.crashes += 1;
   events.push('hit', 'crash');
   burst(s, CANVAS_W / 2, CANVAS_H - 120, '#ffb060', 16, 240);
   if (s.hp <= 0) {
+    s.lives = Math.max(0, s.lives - 1);
     s.deaths += 1;
     events.push('death');
-    // sem softlock: continua na pista com HP cheio
-    s.hp = FASE4C_HP; s.invuln = 2.2; s.speed = MAX_SPEED * 0.35;
+    if (s.lives <= 0) {
+      s.act = 'gameover';
+      s.engineOn = false;
+      s.sirenOn = false;
+    } else {
+      s.hp = FASE4C_HP;
+      s.invuln = 2.4;
+      s.speed = MAX_SPEED * 0.35;
+      popCallout(s, tt('HP ZERADO! -1 VIDA', 'HP DEPLETED! -1 LIFE'), '#ff334d', 1.4);
+    }
+  }
+}
+
+function respawnStageKeepingLives(s: Fase4cState): void {
+  const keepLives = s.lives;
+  const keepDeaths = s.deaths;
+  const fresh = createFase4cState();
+  Object.assign(s, fresh, {
+    lives: keepLives,
+    deaths: keepDeaths,
+    invuln: 1.6,
+  });
+  popCallout(s,
+    tt(`REINICIANDO — ${keepLives} ${keepLives === 1 ? 'VIDA RESTANTE' : 'VIDAS RESTANTES'}`,
+      `RESTARTING — ${keepLives} ${keepLives === 1 ? 'LIFE LEFT' : 'LIVES LEFT'}`),
+    '#5ee9ff', 1.6);
+}
+
+function loseLifeFromRam(s: Fase4cState, events: Fase4Event[]): void {
+  if (s.invuln > 0 || s.act !== 'chase') return;
+  s.lives = Math.max(0, s.lives - 1);
+  s.deaths += 1;
+  s.crashes += 1;
+  s.invuln = 3.0;
+  s.shake = Math.max(s.shake, 13);
+  events.push('crash', 'death');
+  if (s.lives <= 0) {
+    s.hp = 0;
+    s.pendingGameOver = true; // deixa a queda da moto rodar antes de abrir o Game Over!
+  } else {
+    s.hp = 0;
+    s.pendingRespawn = true;  // deixa a queda da moto rodar e reinicia a fase com 1 vida a menos!
   }
 }
 
@@ -486,18 +533,46 @@ export function updateFase4c(s: Fase4cState, input: Fase4Input, dtRaw: number):
     }
   }
 
+  // Tela de Game Over (sem vidas restantes)
+  if (s.act === 'gameover') {
+    s.engineOn = false;
+    s.sirenOn = false;
+    if (input.confirm) return { action: 'restart', events };
+    if (input.click) {
+      const { x, y } = input.click;
+      if (x > CANVAS_W / 2 - 150 && x < CANVAS_W / 2 + 150) {
+        if (y > CANVAS_H / 2 + 30 && y < CANVAS_H / 2 + 78) return { action: 'restart', events };
+        if (y > CANVAS_H / 2 + 94 && y < CANVAS_H / 2 + 142) return { action: 'menu', events };
+      }
+    }
+    return { action: 'none', events };
+  }
+
   // ── Ronda de perseguição policial com câmera de frente (Jay atira nos pneus + drone) ──
   if (s.act === 'chase' && s.chase) {
-    s.engineOn = true;
-    s.speedNorm = 0.85;
+    s.engineOn = s.chase.crashT <= 0;
+    s.speedNorm = s.chase.crashT > 0 ? 0.2 : 0.85;
     const remBefore = remainingChaseThreats(s.chase);
     s.sirenOn = remBefore.cruisers > 0;
     const done = updateChase(s.chase, input, dt, s.invuln, events, {
       onDamage: () => damage(s, events),
+      onRamCrash: () => loseLifeFromRam(s, events),
       onDialogue: (who, text, dur) => sayNow(s, who, text, dur),
       onCallout: (text, color, dur) => popCallout(s, text, color, dur),
       onShake: (amt) => { s.shake = Math.max(s.shake, amt); },
     });
+    if (s.pendingGameOver && s.chase.crashT <= 0.22) {
+      s.pendingGameOver = false;
+      s.act = 'gameover';
+      s.engineOn = false;
+      s.sirenOn = false;
+      return { action: 'none', events };
+    }
+    if (s.pendingRespawn && s.chase.crashT <= 0.22) {
+      s.pendingRespawn = false;
+      respawnStageKeepingLives(s);
+      return { action: 'none', events };
+    }
     if (done) {
       const wasFinalGate = s.chase.isFinalGate;
       s.chase = null;
@@ -995,9 +1070,9 @@ export function drawFase4c(ctx: CanvasRenderingContext2D, s: Fase4cState): void 
   const shakeY = s.shake > 0 ? (Math.random() - 0.5) * s.shake * 0.6 : 0;
 
   // Modo câmera de frente: perseguição policial 2.5D (mouse atira nos pneus + drone, ←/→ desvia)
-  if (s.act === 'chase' && s.chase) {
+  if ((s.act === 'chase' || s.act === 'gameover') && s.chase) {
     drawChase(ctx, s.chase, s.t, s.invuln, shakeX, shakeY);
-    if (s.callout) {
+    if (s.callout && s.act === 'chase') {
       const a = Math.min(1, s.callout.until * 2.2);
       ctx.save();
       ctx.globalAlpha = a;
@@ -1014,6 +1089,7 @@ export function drawFase4c(ctx: CanvasRenderingContext2D, s: Fase4cState): void 
     }
     drawHUD4c(ctx, s);
     drawDialogue4c(ctx, s);
+    if (s.act === 'gameover') drawGameOver4c(ctx, s);
     return;
   }
 
@@ -1561,6 +1637,7 @@ export function drawFase4c(ctx: CanvasRenderingContext2D, s: Fase4cState): void 
   drawHUD4c(ctx, s);
   drawDialogue4c(ctx, s);
   if (s.act === 'cartao') drawCard4c(ctx, s);
+  else if (s.act === 'gameover') drawGameOver4c(ctx, s);
 }
 
 function objectiveText(s: Fase4cState): string {
@@ -1579,7 +1656,7 @@ function objectiveText(s: Fase4cState): string {
 }
 
 function drawHUD4c(ctx: CanvasRenderingContext2D, s: Fase4cState): void {
-  const PX = 10; const PY = 10; const PW = 300; const PH = 92;
+  const PX = 10; const PY = 10; const PW = 300; const PH = 108;
   const grad = ctx.createLinearGradient(0, PY, 0, PY + PH);
   grad.addColorStop(0, 'rgba(24,20,28,0.90)');
   grad.addColorStop(1, 'rgba(10,9,14,0.90)');
@@ -1592,9 +1669,9 @@ function drawHUD4c(ctx: CanvasRenderingContext2D, s: Fase4cState): void {
   ctx.fillText('HP', PX + 14, PY + 18);
   for (let i = 0; i < FASE4C_HP; i++) {
     const x = PX + 64 + i * 35;
-    ctx.beginPath(); ctx.roundRect(x, PY + 11, 30, 13, 3);
+    ctx.beginPath(); ctx.roundRect(x, PY + 11, 30, 12, 3);
     if (i < s.hp) {
-      const g = ctx.createLinearGradient(0, PY + 11, 0, PY + 24);
+      const g = ctx.createLinearGradient(0, PY + 11, 0, PY + 23);
       g.addColorStop(0, '#ff6a55'); g.addColorStop(1, '#a80f1d');
       ctx.fillStyle = g; ctx.fill();
       ctx.strokeStyle = 'rgba(255,130,115,0.55)'; ctx.stroke();
@@ -1603,17 +1680,33 @@ function drawHUD4c(ctx: CanvasRenderingContext2D, s: Fase4cState): void {
       ctx.strokeStyle = 'rgba(255,255,255,0.10)'; ctx.stroke();
     }
   }
+  // Barra azul de VIDAS (mesmo estilo das Fases 1–3)
+  ctx.fillStyle = 'rgba(216,208,200,0.75)';
+  ctx.fillText(tt('VIDAS', 'LIVES'), PX + 14, PY + 38);
+  for (let i = 0; i < FASE4C_LIVES; i++) {
+    const x = PX + 64 + i * 35;
+    ctx.beginPath(); ctx.roundRect(x, PY + 31, 30, 12, 3);
+    if (i < s.lives) {
+      const g = ctx.createLinearGradient(0, PY + 31, 0, PY + 43);
+      g.addColorStop(0, '#5ee9ff'); g.addColorStop(1, '#0d74b8');
+      ctx.fillStyle = g; ctx.fill();
+      ctx.strokeStyle = 'rgba(110,225,255,0.55)'; ctx.stroke();
+    } else {
+      ctx.fillStyle = 'rgba(255,255,255,0.05)'; ctx.fill();
+      ctx.strokeStyle = 'rgba(255,255,255,0.10)'; ctx.stroke();
+    }
+  }
   ctx.font = 'bold 9px monospace';
   ctx.fillStyle = 'rgba(216,208,200,0.55)';
-  ctx.fillText(tt('FASE 4 — SEM VOLTA', 'LEVEL 4 — NO WAY BACK'), PX + 14, PY + 44);
+  ctx.fillText(tt('FASE 4 — SEM VOLTA', 'LEVEL 4 — NO WAY BACK'), PX + 14, PY + 60);
   ctx.fillStyle = 'rgba(255,217,104,0.92)';
-  ctx.fillText(objectiveText(s), PX + 14, PY + 62);
+  ctx.fillText(objectiveText(s), PX + 14, PY + 77);
   // progresso do trecho
   const prog = Math.min(1, (s.position + PLAYER_Z) / finishZ);
   ctx.fillStyle = 'rgba(255,255,255,0.12)';
-  ctx.fillRect(PX + 14, PY + 76, PW - 28, 5);
+  ctx.fillRect(PX + 14, PY + 92, PW - 28, 5);
   ctx.fillStyle = '#c8a04b';
-  ctx.fillRect(PX + 14, PY + 76, (PW - 28) * prog, 5);
+  ctx.fillRect(PX + 14, PY + 92, (PW - 28) * prog, 5);
   // ultrapassagens + velocímetro (ou contador de ameaças na perseguição policial)
   const AW = 168; const AX = CANVAS_W - AW - 10;
   ctx.beginPath(); ctx.roundRect(AX, PY, AW, 92, 8);
@@ -1674,7 +1767,7 @@ function drawDialogue4c(ctx: CanvasRenderingContext2D, s: Fase4cState): void {
   const hudRightStart = CANVAS_W - 188;
   const gapW = hudRightStart - hudLeftEnd;
   let bx = CANVAS_W / 2 - w / 2;
-  let by = 108;
+  let by = 122;
   if (w <= gapW) {
     by = 14;
     if (bx < hudLeftEnd) bx = hudLeftEnd + (gapW - w) / 2;
@@ -1733,5 +1826,39 @@ function drawCard4c(ctx: CanvasRenderingContext2D, s: Fase4cState): void {
   };
   btn(CANVAS_H / 2 + 40, tt('↻ REPETIR A FASE', '↻ REPLAY LEVEL'));
   btn(CANVAS_H / 2 + 104, tt('MENU INICIAL', 'MAIN MENU'));
+  ctx.textAlign = 'left';
+}
+
+function drawGameOver4c(ctx: CanvasRenderingContext2D, s: Fase4cState): void {
+  ctx.fillStyle = 'rgba(14,4,8,0.72)';
+  ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
+  const w = 440; const h = 270;
+  const x = CANVAS_W / 2 - w / 2; const y = CANVAS_H / 2 - h / 2;
+  const grad = ctx.createLinearGradient(0, y, 0, y + h);
+  grad.addColorStop(0, 'rgba(34,12,20,0.97)');
+  grad.addColorStop(1, 'rgba(14,8,14,0.98)');
+  ctx.beginPath(); ctx.roundRect(x, y, w, h, 14);
+  ctx.fillStyle = grad; ctx.fill();
+  ctx.strokeStyle = 'rgba(255,72,96,0.72)'; ctx.lineWidth = 1.6; ctx.stroke();
+  ctx.textAlign = 'center';
+  ctx.font = 'bold 11px monospace'; ctx.fillStyle = '#ff6a80';
+  ctx.fillText(tt('FASE 4 — SEM VOLTA', 'LEVEL 4 — NO WAY BACK'), CANVAS_W / 2, y + 38);
+  ctx.font = 'bold 30px monospace'; ctx.fillStyle = '#fff0f2';
+  ctx.fillText(tt('DERRUBADOS!', 'WIPED OUT!'), CANVAS_W / 2, y + 80);
+  ctx.font = '13px monospace'; ctx.fillStyle = 'rgba(232,216,220,0.85)';
+  ctx.fillText(
+    tt(`Ultrapassagens: ${s.overtakes} · Rondas policiais: ${s.chaseRounds}`,
+      `Overtakes: ${s.overtakes} · Police waves: ${s.chaseRounds}`),
+    CANVAS_W / 2, y + 112,
+  );
+  const btn = (cy: number, label: string, accent: string) => {
+    ctx.beginPath(); ctx.roundRect(CANVAS_W / 2 - 150, cy, 300, 44, 10);
+    ctx.fillStyle = 'rgba(255,72,96,0.16)'; ctx.fill();
+    ctx.strokeStyle = accent; ctx.stroke();
+    ctx.font = 'bold 14px monospace'; ctx.fillStyle = '#ffe8ec';
+    ctx.fillText(label, CANVAS_W / 2, cy + 27);
+  };
+  btn(CANVAS_H / 2 + 30, tt('↻ TENTAR NOVAMENTE', '↻ TRY AGAIN'), 'rgba(255,96,118,0.85)');
+  btn(CANVAS_H / 2 + 94, tt('MENU INICIAL', 'MAIN MENU'), 'rgba(200,160,75,0.65)');
   ctx.textAlign = 'left';
 }
