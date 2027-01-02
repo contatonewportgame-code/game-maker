@@ -308,6 +308,32 @@ export function playFase4DroneLaser(vol = 0.62): void {
   if (ready) play(ready);
   else void ensureWeaponBuf('fase4DroneLaser').then(play);
 }
+
+// Whoosh direcional rápido para o giro orbital de 180° da câmera na Fase 4
+export function playCameraOrbitWhoosh(vol = 0.34): void {
+  try {
+    const a = ac();
+    const now = a.currentTime;
+    const dur = 0.68;
+    const src = a.createBufferSource();
+    src.buffer = noise(dur);
+    const flt = a.createBiquadFilter();
+    flt.type = 'bandpass';
+    flt.Q.setValueAtTime(2.6, now);
+    flt.frequency.setValueAtTime(220, now);
+    flt.frequency.exponentialRampToValueAtTime(1450, now + dur * 0.46);
+    flt.frequency.exponentialRampToValueAtTime(240, now + dur);
+    const g = a.createGain();
+    g.gain.setValueAtTime(0.0001, now);
+    g.gain.linearRampToValueAtTime(vol, now + dur * 0.42);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+    src.connect(flt);
+    flt.connect(g);
+    g.connect(a.destination);
+    src.start(now);
+    src.stop(now + dur + 0.02);
+  } catch (_) { /* ignore */ }
+}
 export function playWeaponPickup(vol = 0.23): void {
   // Único p/ 12, submetralhadora, troca e soma direta: confirmação
   // com brilho discreto, ~8dB abaixo do tiro da Jay.

@@ -26,6 +26,7 @@ import {
   createChaseState,
   updateChase,
   drawChase,
+  drawCameraOrbit180,
   remainingChaseThreats,
 } from './fase4cChase';
 
@@ -310,8 +311,16 @@ const overlap = (x1: number, w1: number, x2: number, w2: number, pct = 1) => {
 };
 
 // ── Estado ──────────────────────────────────────────────────────────────
+export interface CameraOrbitState {
+  dir: 'toChase' | 'toRide';
+  t: number;
+  dur: number;
+  wasFinalGate: boolean;
+  playerX: number;
+}
+
 export interface Fase4cState {
-  act: 'ride' | 'chase' | 'ending' | 'cartao' | 'gameover';
+  act: 'ride' | 'orbit' | 'chase' | 'ending' | 'cartao' | 'gameover';
   t: number;
   position: number;        // z da câmera
   playerX: number;         // posição lateral (em meias-pistas de ROAD_W)
@@ -324,6 +333,7 @@ export interface Fase4cState {
   fishT: number;           // >0: animação do peixe voando da feira no capacete da Jay
   forestMix: number;       // 0 = Cinéria cyberpunk, 1 = Borda da Zona Verde
   endingT: number;         // cronômetro da cena final no beco sem saída
+  orbit: CameraOrbitState | null;
   chase: ChaseState | null;
   chaseRounds: number;     // quantas rondas policiais já foram acionadas
   chaseCooldown: number;   // tempo de folga após vencer uma ronda antes de outra por batida
@@ -388,7 +398,7 @@ export function createFase4cState(): Fase4cState {
     act: 'ride', t: 0,
     position: 0, playerX: 0, speed: MAX_SPEED * 0.55, steer: 0, leanAngle: 0, braking: false,
     jumpH: 0, jumpV: 0, fishT: 0, forestMix: 0, endingT: 0,
-    chase: null, chaseRounds: 0, chaseCooldown: 0, pendingChaseT: 0,
+    orbit: null, chase: null, chaseRounds: 0, chaseCooldown: 0, pendingChaseT: 0,
     hp: FASE4C_HP, lives: FASE4C_LIVES, deaths: 0, invuln: 0, shake: 0, pendingGameOver: false, pendingRespawn: false,
     overtakes: 0, crashes: 0, nearMisses: 0, scannersDodged: 0, scannerHits: 0,
     traffic: buildTraffic(),
@@ -516,21 +526,52 @@ export function updateFase4c(s: Fase4cState, input: Fase4Input, dtRaw: number):
   }
   s.particles = s.particles.filter((p) => p.life > 0);
 
-  // Transição após batida que atrasou a moto -> polícia alcança e vira a câmera de frente!
+  // Transição após batida que atrasou a moto -> câmera orbita 180° para encarar a polícia!
   if (s.act === 'ride' && s.pendingChaseT > 0) {
     s.pendingChaseT = Math.max(0, s.pendingChaseT - dt);
     if (s.pendingChaseT <= 0) {
       s.chaseRounds += 1;
-      s.act = 'chase';
       s.chase = createChaseState(false, s.chaseRounds, s.playerX);
+      s.act = 'orbit';
+      s.orbit = { dir: 'toChase', t: 0, dur: 0.78, wasFinalGate: false, playerX: s.playerX };
       s.sirenOn = true;
-      popCallout(s, tt('POLÍCIA NA COLA! ATIRE NOS PNEUS!', 'POLICE ON YOUR TAIL! SHOOT THE TIRES!'), '#ff3858', 1.5);
+      events.push('cameraOrbit');
+      popCallout(s, tt('POLÍCIA NA COLA! ATIRE NOS PNEUS!', 'POLICE ON YOUR TAIL! SHOOT THE TIRES!'), '#ff3858', 1.7);
       sayNow(s, 'Prata',
         tt('Essa batida atrasou a gente — a polícia encostou! Mira nos pneus, Jay!',
           'That crash slowed us down — cops caught up! Shoot the tires, Jay!'),
         2.8);
       return { action: 'none', events };
     }
+  }
+
+  // Giro orbital de 180° da câmera (0° costas → 180° frente ao entrar na perseguição, ou 180° → 0° na volta!)
+  if (s.act === 'orbit' && s.orbit) {
+    s.orbit.t += dt;
+    s.engineOn = true;
+    s.speedNorm = 0.86;
+    s.sirenOn = s.orbit.dir === 'toChase';
+    if (s.orbit.dir === 'toChase' && s.chase) {
+      s.chase.worldPos -= 4600 * dt;
+    } else {
+      s.position = Math.min(finishZ - PLAYER_Z, s.position + 4400 * dt);
+      s.orbit.playerX += (0 - s.orbit.playerX) * Math.min(1, dt * 4.5);
+    }
+    if (s.orbit.t >= s.orbit.dur) {
+      if (s.orbit.dir === 'toChase') {
+        s.act = 'chase';
+        s.orbit = null;
+      } else {
+        s.chase = null;
+        s.orbit = null;
+        s.act = 'ride';
+        s.sirenOn = false;
+        s.steer = 0;
+        s.leanAngle = 0;
+        s.playerX = 0;
+      }
+    }
+    return { action: 'none', events };
   }
 
   // Tela de Game Over (sem vidas restantes)
@@ -575,8 +616,7 @@ export function updateFase4c(s: Fase4cState, input: Fase4Input, dtRaw: number):
     }
     if (done) {
       const wasFinalGate = s.chase.isFinalGate;
-      s.chase = null;
-      s.act = 'ride';
+      const lastPx = s.chase.playerX;
       s.sirenOn = false;
       s.invuln = 2.0;
       s.chaseCooldown = 6.5;
@@ -585,14 +625,17 @@ export function updateFase4c(s: Fase4cState, input: Fase4Input, dtRaw: number):
       s.leanAngle = 0;
       s.playerX = 0;
       if (wasFinalGate) {
-        // Radar final obrigatório vencido -> câmera volta atrás já entrando na 2ª parte (A Feira)!
+        // Radar final obrigatório vencido -> câmera gira 180° de volta já entrando na 2ª parte (A Feira)!
         s.position = feiraStart - PLAYER_Z + 2 * SEG;
         s.speed = Math.max(s.speed, MAX_SPEED * 0.65);
       } else {
-        // Radar desviável vencido -> continua na avenida de onde parou
+        // Radar desviável vencido -> câmera gira 180° de volta na avenida de onde parou
         s.position += 3 * SEG;
         s.speed = Math.max(s.speed, MAX_SPEED * 0.60);
       }
+      s.act = 'orbit';
+      s.orbit = { dir: 'toRide', t: 0, dur: 0.72, wasFinalGate, playerX: lastPx };
+      events.push('cameraOrbit');
     }
     return { action: 'none', events };
   }
@@ -749,11 +792,12 @@ export function updateFase4c(s: Fase4cState, input: Fase4Input, dtRaw: number):
         s.leitorFlash = 0.28;
         s.scannerHits += 1;
         s.shake = Math.max(s.shake, 5.5);
-        events.push('leitor', 'siren');
+        events.push('leitor', 'siren', 'cameraOrbit');
         s.chaseRounds += 1;
         s.pendingChaseT = 0;
-        s.act = 'chase';
         s.chase = createChaseState(isTotal, s.chaseRounds, s.playerX);
+        s.act = 'orbit';
+        s.orbit = { dir: 'toChase', t: 0, dur: 0.78, wasFinalGate: isTotal, playerX: s.playerX };
         s.sirenOn = true;
         popCallout(s,
           isTotal
@@ -1068,6 +1112,44 @@ export function drawFase4c(ctx: CanvasRenderingContext2D, s: Fase4cState): void 
   const W = CANVAS_W; const H = CANVAS_H;
   const shakeX = s.shake > 0 ? (Math.random() - 0.5) * s.shake : 0;
   const shakeY = s.shake > 0 ? (Math.random() - 0.5) * s.shake * 0.6 : 0;
+
+  // Giro orbital de 180° da câmera (0° costas ↔ 180° frente com os 5 ângulos reais da moto)
+  if (s.act === 'orbit' && s.orbit) {
+    const uRaw = s.orbit.dir === 'toChase'
+      ? Math.min(1, s.orbit.t / s.orbit.dur)
+      : Math.max(0, 1 - s.orbit.t / s.orbit.dur);
+    const refWorldPos = s.orbit.dir === 'toChase' && s.chase ? s.chase.worldPos : s.position;
+    drawCameraOrbit180(
+      ctx,
+      uRaw,
+      s.orbit.playerX,
+      refWorldPos,
+      s.t,
+      getAtlas(),
+      s.orbit.dir === 'toChase',
+      shakeX,
+      shakeY,
+      s.orbit.dir === 'toRide',
+    );
+    if (s.callout) {
+      const a = Math.min(1, s.callout.until * 2.2);
+      ctx.save();
+      ctx.globalAlpha = a;
+      ctx.font = 'bold 17px monospace';
+      ctx.textAlign = 'center';
+      const cy = H * 0.24 - (1.25 - Math.min(1.25, s.callout.until)) * 18;
+      ctx.fillStyle = 'rgba(8,10,18,0.84)';
+      const tw = ctx.measureText(s.callout.text).width + 24;
+      ctx.beginPath(); ctx.roundRect(W / 2 - tw / 2, cy - 18, tw, 28, 7); ctx.fill();
+      ctx.strokeStyle = s.callout.color; ctx.lineWidth = 1.5; ctx.stroke();
+      ctx.fillStyle = s.callout.color;
+      ctx.fillText(s.callout.text, W / 2, cy + 1);
+      ctx.restore();
+    }
+    drawHUD4c(ctx, s);
+    drawDialogue4c(ctx, s);
+    return;
+  }
 
   // Modo câmera de frente: perseguição policial 2.5D (mouse atira nos pneus + drone, ←/→ desvia)
   if ((s.act === 'chase' || s.act === 'gameover') && s.chase) {
@@ -1641,7 +1723,7 @@ export function drawFase4c(ctx: CanvasRenderingContext2D, s: Fase4cState): void 
 }
 
 function objectiveText(s: Fase4cState): string {
-  if (s.act === 'chase') {
+  if (s.act === 'chase' || (s.act === 'orbit' && s.orbit?.dir === 'toChase')) {
     return tt('PERSEGUIÇÃO — ATIRE NOS PNEUS E DRONE!', 'PURSUIT — SHOOT THE TIRES AND DRONE!');
   }
   const z = s.position + PLAYER_Z;

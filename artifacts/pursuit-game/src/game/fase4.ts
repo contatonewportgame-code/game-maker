@@ -17,7 +17,7 @@ export type Fase4Event =
   | 'shot' | 'reload' | 'empty' | 'hit' | 'crash' | 'knock' | 'checkpoint'
   | 'engineStart' | 'siren' | 'skid' | 'fish' | 'droneDown' | 'droneLaser' | 'carDown'
   | 'clank' | 'death' | 'finish' | 'musicStart' | 'musicStop' | 'horn'
-  | 'leitor' | 'gas';
+  | 'leitor' | 'gas' | 'cameraOrbit';
 
 export interface Fase4Input {
   keys: { up: boolean; down: boolean; left: boolean; right: boolean; c?: boolean; space: boolean };

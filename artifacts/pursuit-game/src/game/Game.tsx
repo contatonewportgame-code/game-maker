@@ -183,7 +183,7 @@ import {
   playGritoBuraco, preloadGritoBuraco,
   preloadFase2Ambient, updateFase2Ambient, stopFase2Ambient, playFase2CameraAlarm,
   setFase4Engine, setFase4Siren, playFase4Skid, playFase4Horn,
-  playFase4DroneLaser, stopFase4DroneLaser,
+  playFase4DroneLaser, stopFase4DroneLaser, playCameraOrbitWhoosh,
 } from './audio';
 import {
   drawSky, drawBuildings, drawAlleyDetails, drawJunkyardBackdrop, drawFireEscapeBuilding, drawFireEscapeFloors, drawGround, drawRiver, drawPotholes, drawShantyVillage, drawStaircase, drawStaircaseBuildingWall, drawHouseAfterStaircase, drawBlockingWall,
@@ -3143,6 +3143,7 @@ export default function Game() {
         case 'horn': playFase4Horn(0.34); break;
         case 'leitor': playPlim(0.5); break;
         case 'gas': playPlim(0.25); break;
+        case 'cameraOrbit': playCameraOrbitWhoosh(0.32); break;
         case 'death':
           stopFase4DroneLaser();
           playDeath();
@@ -8740,7 +8741,7 @@ export default function Game() {
         const f4b = fase4bRef.current;
         const f4c = fase4cRef.current;
         if ((f4 || f4b || f4c) && escJustPressed.current
-          && (f4 ? f4.act === 'ride' : f4b ? f4b.act === 'ride' : (f4c!.act === 'ride' || f4c!.act === 'chase'))) {
+          && (f4 ? f4.act === 'ride' : f4b ? f4b.act === 'ride' : (f4c!.act === 'ride' || f4c!.act === 'orbit' || f4c!.act === 'chase'))) {
           // ESC = pausa igual à Fase 1/3: congela onde está, menu de
           // pausa por cima; retoma exato. Nas caixas/cena o ESC pula.
           escJustPressed.current = false;
@@ -8753,6 +8754,7 @@ export default function Game() {
           if (canvasRef.current) canvasRef.current.style.cursor = '';
           setFase4Engine(false);
           setFase4Siren(false);
+          stopFase4DroneLaser();
           stopLongWeaponSounds(); gs.gamePhase = 'paused';
         } else if (f4 || f4b || f4c) {
           const input4 = {
