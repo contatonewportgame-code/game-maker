@@ -43,5 +43,8 @@ Additional CC0 / public-domain sounds (credit not required):
 - Knife pickup: Streety, Freesound 30245.
 - Phase 2 medicine package pickup: Kenney "RPG Audio" and
   "Interface Sounds".
+- Phase 4 chase drone laser shot (`fase4-drone-laser-v1.mp3`): Mixkit #1287
+  "Cinematic laser gun thunder" (Mixkit Sound Effects Free License,
+  https://mixkit.co/free-sound-effects/laser/). Trimmed and encoded as MP3.
 Changes: trimmed, layered where noted, volume-normalized and encoded
 as MP3.

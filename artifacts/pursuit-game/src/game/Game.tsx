@@ -183,6 +183,7 @@ import {
   playGritoBuraco, preloadGritoBuraco,
   preloadFase2Ambient, updateFase2Ambient, stopFase2Ambient, playFase2CameraAlarm,
   setFase4Engine, setFase4Siren, playFase4Skid, playFase4Horn,
+  playFase4DroneLaser, stopFase4DroneLaser,
 } from './audio';
 import {
   drawSky, drawBuildings, drawAlleyDetails, drawJunkyardBackdrop, drawFireEscapeBuilding, drawFireEscapeFloors, drawGround, drawRiver, drawPotholes, drawShantyVillage, drawStaircase, drawStaircaseBuildingWall, drawHouseAfterStaircase, drawBlockingWall,
@@ -3135,13 +3136,15 @@ export default function Game() {
         case 'siren': setFase4Siren(true, 0.6); break;
         case 'skid': playFase4Skid(0.3); break;
         case 'fish': playBoxHit(0.4); break;
-        case 'droneDown': playMetalHit(0.55); break;
+        case 'droneDown': stopFase4DroneLaser(); playMetalHit(0.55); break;
+        case 'droneLaser': playFase4DroneLaser(0.62); break;
         case 'carDown': playTireHit(0.7); break;
         case 'clank': playMetalHit(0.8); break;
         case 'horn': playFase4Horn(0.34); break;
         case 'leitor': playPlim(0.5); break;
         case 'gas': playPlim(0.25); break;
         case 'death':
+          stopFase4DroneLaser();
           playDeath();
           if (fase4Ref.current?.act === 'gameover') {
             stopBeat(); setFase4Engine(false); setFase4Siren(false);
@@ -3151,7 +3154,7 @@ export default function Game() {
           if (!menuMutedRef.current) { setMusicType('battleground'); startBeat(); }
           break;
         case 'musicStop': stopBeat(); break;
-        case 'finish': stopBeat(); setFase4Engine(false); setFase4Siren(false); break;
+        case 'finish': stopFase4DroneLaser(); stopBeat(); setFase4Engine(false); setFase4Siren(false); break;
       }
     }
   };

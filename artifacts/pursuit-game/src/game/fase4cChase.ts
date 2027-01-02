@@ -168,6 +168,10 @@ const CAM_H = 1150;
 const CAM_DEPTH = 0.84;
 const PLAYER_Z = CAM_H * CAM_DEPTH; // 966
 const SPR_REF_W = 700;
+const CRUISER_TIRE_RANGE_Z = 2250; // só libera acerto nos pneus quando a viatura já chegou perto e acendeu os círculos alvo
+const DRONE_MAX_HP = 4;
+const DRONE_LOCK_TOTAL = 0.58;
+const DRONE_LOCK_FIRM = 0.42; // últimos 0.42s trava firme na faixa (aviso justo p/ desviar c/ ←/→!)
 
 const CHASE_SPRITE_W: Record<string, number> = {
   fabrica: 3100, galpao: 2850, megatorre: 2150, chamine: 1300, caixa: 1350,
@@ -409,7 +413,7 @@ export function createChaseState(isFinalGate: boolean, roundNum: number, initial
     {
       id: 1, spawnAt: 11.5, state: 'pending',
       xNorm: 0.28 * (roundNum % 2 === 1 ? 1 : -1), yFrac: -0.14,
-      hp: 3, hitFlash: 0, attackCd: 2.4, lockT: 0, lockOffset: 0, boltT: 0,
+      hp: DRONE_MAX_HP, hitFlash: 0, attackCd: 0.38, lockT: 0, lockOffset: 0, boltT: 0,
       fallVy: 0, fallRot: 0,
       crashZ: 1600, crashVz: 0, crashH: 600, crashVh: 0, crashVx: 0, bounces: 0, groundY: CANVAS_H * 0.72,
       scrX: 0, scrY: 0, scrW: 0, scrH: 0,
@@ -973,25 +977,31 @@ export function updateChase(
       if (d.crashZ > 6400) d.state = 'gone';
       continue;
     } else if (d.state === 'hover') {
-      const wantX = c.playerX * 0.72 + Math.sin(c.t * 1.9 + d.id) * 0.34;
-      d.xNorm += (Math.max(-0.74, Math.min(0.74, wantX)) - d.xNorm) * Math.min(1, dt * 2.2);
-      const wantY = 0.29 + Math.sin(c.t * 3.2) * 0.028;
-      d.yFrac += (wantY - d.yFrac) * Math.min(1, dt * 2.6);
-      if (d.yFrac > 0.20) d.attackCd -= dt;
+      // Drone agressivo: desce rápido do céu, persegue a faixa da moto e trava a mira em cadência intensa!
+      const wantX = c.playerX * 0.90 + Math.sin(c.t * 3.8 + d.id) * 0.38;
+      d.xNorm += (Math.max(-0.76, Math.min(0.76, wantX)) - d.xNorm) * Math.min(1, dt * 4.2);
+      const wantY = 0.27 + Math.sin(c.t * 4.6) * 0.042;
+      d.yFrac += (wantY - d.yFrac) * Math.min(1, dt * 5.2);
+      if (d.yFrac > 0.14) d.attackCd -= dt;
       if (d.attackCd <= 0) {
         d.state = 'lockOn';
-        d.lockT = 0.92;
+        d.lockT = DRONE_LOCK_TOTAL;
         d.lockOffset = c.playerX;
+        // Dispara o laser cinematográfico (carga ~0.50s sincronizada com o lock-on + trovão no disparo!)
+        events.push('droneLaser');
       }
     } else if (d.state === 'lockOn') {
       d.lockT -= dt;
-      d.xNorm += (d.lockOffset * 0.85 - d.xNorm) * Math.min(1, dt * 3.5);
+      // Nos primeiros 0.16s o laser ainda acompanha a moto; nos últimos 0.42s trava firme no asfalto (desvie com ←/→!)
+      if (d.lockT > DRONE_LOCK_FIRM) {
+        d.lockOffset += (c.playerX - d.lockOffset) * Math.min(1, dt * 6.5);
+      }
+      d.xNorm += (d.lockOffset * 0.92 - d.xNorm) * Math.min(1, dt * 6.2);
       if (d.lockT <= 0) {
-        d.boltT = 0.22;
-        events.push('leitor');
+        d.boltT = 0.26;
         // Verifica se a moto ainda está na faixa travada pelo feixe do drone
         const boltX = projChase(PLAYER_Z, d.lockOffset, c.playerX, W, H).x;
-        spawnBurst(c, boltX, bikeY - 22, '#38e8ff', 14, 200, 260);
+        spawnBurst(c, boltX, bikeY - 22, '#38e8ff', 16, 220, 260);
         if (Math.abs(c.playerX - d.lockOffset) < 0.28 && invuln <= 0 && c.crashT <= 0) {
           c.shockT = 0.48;
           cb.onDamage();
@@ -1001,7 +1011,7 @@ export function updateChase(
           cb.onCallout(tt('ATINGIDO PELO RAIO! -1 HP', 'HIT BY DRONE BEAM! -1 HP'), '#42ecff', 1.25);
         }
         d.state = 'hover';
-        d.attackCd = 2.7;
+        d.attackCd = 0.62;
       }
     }
 
@@ -1030,7 +1040,7 @@ export function updateChase(
 
     // 1. Checa acerto no Drone primeiro (fica na frente visualmente se sobrepor)
     for (const d of c.drones) {
-      if (d.state !== 'hover' && d.state !== 'lockOn') continue;
+      if ((d.state !== 'hover' && d.state !== 'lockOn') || d.scrY < 22) continue;
       const rad = Math.max(28, d.scrW * 0.42);
       if (Math.hypot(mx - d.scrX, my - d.scrY) <= rad) {
         hitSomething = true;
@@ -1056,6 +1066,9 @@ export function updateChase(
           addFloater(c, d.scrX, d.scrY - 14, tt('DRONE DERRUBADO!', 'DRONE DOWN!'), '#58f2ff');
           cb.onCallout(tt('DRONE DERRUBADO!', 'DRONE DOWN!'), '#58f2ff', 1.2);
         } else {
+          // Drone dá um rápido desvio evasivo ao levar tiro p/ exigir mira ativa enquanto desvia!
+          const dodgeDir = d.xNorm >= 0 ? -1 : 1;
+          d.xNorm = Math.max(-0.76, Math.min(0.76, d.xNorm + dodgeDir * 0.20));
           addFloater(c, mx, my - 12, `DRONE -1`, '#8ef6ff');
         }
         break;
@@ -1069,6 +1082,18 @@ export function updateChase(
         .sort((a, b) => a.z - b.z);
 
       for (const v of activeCruisers) {
+        // Só permite acertar o pneu quando a viatura já entrou no alcance próximo (com os círculos alvo acesos!)
+        if (v.z > CRUISER_TIRE_RANGE_Z) {
+          if (mx >= v.scrX - v.scrW * 0.52 && mx <= v.scrX + v.scrW * 0.52
+            && my >= v.scrY - v.scrH && my <= v.scrY + 6) {
+            hitSomething = true;
+            spawnBurst(c, mx, my, '#9ec4ff', 5, 130, 210);
+            addFloater(c, mx, my - 12, tt('MUITO LONGE!', 'TOO FAR!'), '#9ec4ff');
+            break;
+          }
+          continue;
+        }
+
         const tlX = v.tireLX;
         const tlY = v.tireLY;
         const trX = v.tireRX;
@@ -1672,19 +1697,31 @@ function drawPoliceCruiser25D(
   ctx.fillStyle = sg;
   ctx.fillRect(sx - w * 0.55, sy - h * 0.55, w * 1.1, h * 1.1);
 
-  // Indicadores discretos nos dois pneus dianteiros quando a viatura já entrou no alcance de tiro
-  if ((v.state === 'chase' || v.state === 'ramTelegraph' || v.state === 'ramLunge') && w > 64) {
-    const pulse = 0.55 + Math.sin(t * 8 + v.id) * 0.35;
+  // Indicadores de mira nos dois pneus dianteiros quando a viatura já entrou no alcance próximo de tiro
+  if ((v.state === 'chase' || v.state === 'ramTelegraph' || v.state === 'ramLunge') && v.z <= CRUISER_TIRE_RANGE_Z) {
+    const pulse = 0.62 + Math.sin(t * 10 + v.id) * 0.34;
     const tires: [number, number][] = [
       [m.tireLX, m.tireLY],
       [m.tireRX, m.tireRY],
     ];
     for (const [tx, ty] of tires) {
-      const tr = Math.max(9, h * 0.12);
-      ctx.strokeStyle = `rgba(255,72,96,${0.66 * pulse})`;
-      ctx.lineWidth = 1.6;
+      const tr = Math.max(10, h * 0.13);
+      ctx.fillStyle = `rgba(255,58,86,${0.12 * pulse})`;
       ctx.beginPath();
       ctx.arc(tx, ty, tr, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = `rgba(255,72,96,${0.84 * pulse})`;
+      ctx.lineWidth = 2.0;
+      ctx.beginPath();
+      ctx.arc(tx, ty, tr, 0, Math.PI * 2);
+      ctx.stroke();
+      // 4 risquinhos curtos de mira indicando claramente o local do tiro no pneu
+      const tick = Math.max(3, tr * 0.32);
+      ctx.beginPath();
+      ctx.moveTo(tx - tr - tick * 0.6, ty); ctx.lineTo(tx - tr + tick * 0.6, ty);
+      ctx.moveTo(tx + tr - tick * 0.6, ty); ctx.lineTo(tx + tr + tick * 0.6, ty);
+      ctx.moveTo(tx, ty - tr - tick * 0.6); ctx.lineTo(tx, ty - tr + tick * 0.6);
+      ctx.moveTo(tx, ty + tr - tick * 0.6); ctx.lineTo(tx, ty + tr + tick * 0.6);
       ctx.stroke();
     }
   }
@@ -1936,18 +1973,34 @@ export function drawChase(
     const lockX = projChase(PLAYER_Z, d.lockOffset, c.playerX, W, H).x;
     // Feixe vermelho de rastreamento ou disparo elétrico
     if (d.state === 'lockOn') {
-      const pulse = 0.65 + Math.sin(t * 24) * 0.35;
+      const lockedFirm = d.lockT <= DRONE_LOCK_FIRM;
+      const pulse = lockedFirm ? (0.72 + Math.sin(t * 42) * 0.28) : (0.65 + Math.sin(t * 24) * 0.35);
       const lg = ctx.createLinearGradient(d.scrX, d.scrY + d.scrH * 0.35, lockX, H - 30);
-      lg.addColorStop(0, `rgba(255,38,72,${0.48 * pulse})`);
-      lg.addColorStop(1, `rgba(255,38,72,${0.12 * pulse})`);
+      lg.addColorStop(0, lockedFirm ? `rgba(255,52,72,${0.64 * pulse})` : `rgba(255,38,72,${0.48 * pulse})`);
+      lg.addColorStop(1, `rgba(255,38,72,${0.16 * pulse})`);
       fillQuad(ctx, d.scrX - 5, d.scrY + d.scrH * 0.35, d.scrX + 5, d.scrY + d.scrH * 0.35,
         lockX + 34, H - 22, lockX - 34, H - 22, lg);
-      // Alvo pulsante no asfalto avisando onde o drone vai disparar (desvie!)
-      ctx.strokeStyle = `rgba(255,58,86,${0.88 * pulse})`;
-      ctx.lineWidth = 2.2;
+      // Linha central do laser fica mais brilhante quando travou firme na faixa!
+      ctx.strokeStyle = lockedFirm ? `rgba(255,210,120,${0.86 * pulse})` : `rgba(255,72,96,${0.55 * pulse})`;
+      ctx.lineWidth = lockedFirm ? 2.2 : 1.2;
+      ctx.beginPath();
+      ctx.moveTo(d.scrX, d.scrY + d.scrH * 0.35);
+      ctx.lineTo(lockX, H - 24);
+      ctx.stroke();
+      // Alvo pulsante no asfalto avisando onde o drone vai disparar (com anel interno fechando!)
+      ctx.strokeStyle = lockedFirm ? `rgba(255,82,92,${0.95 * pulse})` : `rgba(255,58,86,${0.82 * pulse})`;
+      ctx.lineWidth = lockedFirm ? 2.6 : 2.0;
       ctx.beginPath();
       ctx.ellipse(lockX, H - 24, 34, 10, 0, 0, Math.PI * 2);
       ctx.stroke();
+      if (lockedFirm) {
+        const shrink = Math.max(0.15, d.lockT / DRONE_LOCK_FIRM);
+        ctx.strokeStyle = `rgba(255,220,120,${0.9 * pulse})`;
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.ellipse(lockX, H - 24, 34 * shrink, 10 * shrink, 0, 0, Math.PI * 2);
+        ctx.stroke();
+      }
     } else if (d.state === 'hover') {
       const lg = ctx.createLinearGradient(d.scrX, d.scrY + d.scrH * 0.35, d.scrX, d.scrY + 185);
       lg.addColorStop(0, 'rgba(255,45,75,0.26)');
@@ -1956,11 +2009,29 @@ export function drawChase(
         d.scrX + 44, d.scrY + 185, d.scrX - 44, d.scrY + 185, lg);
     }
     if (d.boltT > 0) {
-      ctx.strokeStyle = '#6cf4ff';
-      ctx.lineWidth = 4;
+      const bx0 = d.scrX;
+      const by0 = d.scrY + d.scrH * 0.35;
+      const bx1 = lockX;
+      const by1 = H - 24;
+      const segs = 6;
+      const pts: [number, number][] = [[bx0, by0]];
+      for (let s = 1; s < segs; s++) {
+        const f = s / segs;
+        const jit = Math.sin(t * 78 + s * 4.7) * 10;
+        pts.push([bx0 + (bx1 - bx0) * f + jit, by0 + (by1 - by0) * f]);
+      }
+      pts.push([bx1, by1]);
+      ctx.strokeStyle = 'rgba(56,232,255,0.65)';
+      ctx.lineWidth = 7;
       ctx.beginPath();
-      ctx.moveTo(d.scrX, d.scrY + d.scrH * 0.35);
-      ctx.lineTo(lockX, H - 24);
+      ctx.moveTo(pts[0][0], pts[0][1]);
+      for (let s = 1; s < pts.length; s++) ctx.lineTo(pts[s][0], pts[s][1]);
+      ctx.stroke();
+      ctx.strokeStyle = '#e8ffff';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.moveTo(pts[0][0], pts[0][1]);
+      for (let s = 1; s < pts.length; s++) ctx.lineTo(pts[s][0], pts[s][1]);
       ctx.stroke();
     }
 
@@ -1997,7 +2068,7 @@ export function drawChase(
       ctx.fillStyle = 'rgba(8,12,24,0.8)';
       ctx.fillRect(-bw / 2, -d.scrH / 2 - 10, bw, 5);
       ctx.fillStyle = d.hitFlash > 0 ? '#ffffff' : '#38e8ff';
-      ctx.fillRect(-bw / 2 + 1, -d.scrH / 2 - 9, (bw - 2) * (d.hp / 3), 3);
+      ctx.fillRect(-bw / 2 + 1, -d.scrH / 2 - 9, (bw - 2) * (d.hp / DRONE_MAX_HP), 3);
     }
     ctx.restore();
   }

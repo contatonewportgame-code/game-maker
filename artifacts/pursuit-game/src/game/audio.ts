@@ -46,7 +46,7 @@ export type WeaponSound =
   | 'pistol' | 'pistolReload' | 'shotgun' | 'shotgunPump'
   | 'smg' | 'smgReload' | 'sniper' | 'sniperReload' | 'rifle'
   | 'knifeThrow' | 'knifeBody' | 'grenadeExplosion' | 'bombExplosion'
-  | 'dryClick' | 'drone' | 'enemyPain' | 'dentePain' | 'denteFall'
+  | 'dryClick' | 'drone' | 'fase4DroneLaser' | 'enemyPain' | 'dentePain' | 'denteFall'
   | 'weaponPickup' | 'pistolAmmoPickup' | 'palitoAmmoBoxPickup'
   | 'medkitPickup' | 'knifePickup' | 'medicinePackagePickup';
 
@@ -66,6 +66,7 @@ const WEAPON_SOUND_URLS: Record<WeaponSound, string> = {
   bombExplosion: '/sounds/weapon-bomb-explosion-v1.mp3',
   dryClick: '/sounds/weapon-dry-click-v1.mp3',
   drone: '/sounds/laser2.mp3',
+  fase4DroneLaser: '/sounds/fase4-drone-laser-v1.mp3',
   enemyPain: '/sounds/enemy-pain-1-v1.mp3',
   dentePain: '/sounds/dente-pain-4-v1.mp3',
   denteFall: '/sounds/dente-fall-1-v1.mp3',
@@ -272,6 +273,40 @@ export function playDenteFall(vol = 0.30): void {
   // O evento nasce quando o corpo assenta, depois do grito inteiro
   // e da paralizada do impacto: baque sem atraso artificial.
   playWeaponSound('denteFall', vol);
+}
+
+// Laser cinematográfico do drone na Fase 4 (Mixkit #1287 — Cinematic laser gun thunder):
+// começa no lock-on (carga ~0.50s) e explode exatamente na hora do raio elétrico!
+let _fase4DroneLaserSrc: AudioBufferSourceNode | null = null;
+export function stopFase4DroneLaser(): void {
+  if (_fase4DroneLaserSrc) {
+    try { _fase4DroneLaserSrc.stop(); } catch (_) { /* já terminou */ }
+    _fase4DroneLaserSrc = null;
+  }
+}
+export function playFase4DroneLaser(vol = 0.62): void {
+  if (vol <= 0) return;
+  const play = (buf: AudioBuffer | null) => {
+    if (!buf) return;
+    try {
+      stopFase4DroneLaser();
+      const a = ac();
+      const g = a.createGain();
+      g.gain.setValueAtTime(vol, a.currentTime);
+      g.connect(weaponBus());
+      const src = a.createBufferSource();
+      src.buffer = buf;
+      src.connect(g);
+      _fase4DroneLaserSrc = src;
+      src.onended = () => {
+        if (_fase4DroneLaserSrc === src) _fase4DroneLaserSrc = null;
+      };
+      src.start(a.currentTime);
+    } catch (_) { /* ignore */ }
+  };
+  const ready = _weaponBufs.get('fase4DroneLaser');
+  if (ready) play(ready);
+  else void ensureWeaponBuf('fase4DroneLaser').then(play);
 }
 export function playWeaponPickup(vol = 0.23): void {
   // Único p/ 12, submetralhadora, troca e soma direta: confirmação
